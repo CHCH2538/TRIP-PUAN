@@ -163,7 +163,7 @@ export function TransferSheet(props: TransferSheetProps) {
     );
   } else if (asking && confirmsFor && !stale) {
     // The confirm step (SUC-82): final, so it is asked once more, with what the history will say.
-    title = format(t.onBehalf.confirmTitle, { name: toName });
+    title = role === "payer" ? t.onBehalf.confirmTitleSolo : format(t.onBehalf.confirmTitle, { name: toName });
     body = (
       <>
         {changed}
@@ -177,7 +177,7 @@ export function TransferSheet(props: TransferSheetProps) {
         <form action={receive}>
           {hidden}
           <Button type="submit" block icon={Check} busy={receiving} busyLabel={t.receive.confirming}>
-            {t.onBehalf.confirm}
+            {role === "payer" ? t.onBehalf.confirmSolo : t.onBehalf.confirm}
           </Button>
         </form>
         <Button variant="secondary" block onClick={() => setAsking(false)}>
@@ -212,20 +212,23 @@ export function TransferSheet(props: TransferSheetProps) {
             <section className="mt-3.5 w-full border-2 border-dashed border-ink px-4 py-3.5 text-left">
               <h3 className="m-0 flex items-center gap-2 text-[15px] leading-[1.35] font-bold">
                 <Icon icon={MessageCircleQuestion} size={18} />
-                {format(t.pay.noQrTitle, { name: receiver })}
+                {format(behalf ? t.pay.noQrTitleNameOnly : t.pay.noQrTitle, { name: receiver })}
               </h3>
-              <p className="m-0 mt-1.5 text-[14px] leading-[1.45] font-medium text-pretty">{format(t.pay.noQrBody, { name: receiver })}</p>
+              <p className="m-0 mt-1.5 text-[14px] leading-[1.45] font-medium text-pretty">{format(behalf ? t.pay.noQrBodyNameOnly : t.pay.noQrBody, { name: receiver })}</p>
             </section>
           )}
         </div>
         {sent && !solo ? (
           <>
-            <p className="m-0 mt-4 flex items-start gap-2 text-[14px] leading-normal font-semibold">
-              <Icon icon={Clock} className="mt-0.5 shrink-0" />
-              {behalf
-                ? format(t.pay.waitingOnBehalf, { when: x.sentAt ? formatTime(x.sentAt, today, locale) : "", confirmer, name: receiver })
-                : format(t.pay.waiting, { name: receiver, when: x.sentAt ? formatTime(x.sentAt, today, locale) : "" })}
-            </p>
+            {/* Not once the undo came back `received`: the banner above says it is confirmed, so nothing waits. */}
+            {error === "received" ? null : (
+              <p className="m-0 mt-4 flex items-start gap-2 text-[14px] leading-normal font-semibold">
+                <Icon icon={Clock} className="mt-0.5 shrink-0" />
+                {behalf
+                  ? format(t.pay.waitingOnBehalf, { when: x.sentAt ? formatTime(x.sentAt, today, locale) : "", confirmer, name: receiver })
+                  : format(t.pay.waiting, { name: receiver, when: x.sentAt ? formatTime(x.sentAt, today, locale) : "" })}
+              </p>
+            )}
             {props.undoSentAction && !stale ? (
               <form action={undoSent} className="mt-1">
                 {hidden}

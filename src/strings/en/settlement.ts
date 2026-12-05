@@ -88,6 +88,9 @@ export const settlement = {
     /** The receiver has no PromptPay on file: no QR, pay them directly. */
     noQrTitle: "{name} hasn't added PromptPay yet",
     noQrBody: "Pay {name} whatever way works, like asking for their account number in chat or paying cash, then tap “Sent”.",
+    /** SUC-82: a Name-only Member has no account here, so no PromptPay to add and no chat to ask in. */
+    noQrTitleNameOnly: "{name} has no PromptPay in this trip",
+    noQrBodyNameOnly: "Pay {name} whatever way works, like cash, or ask {name} for an account number.",
     note: "Once you've sent it, tap “Sent”. {name} confirms they got it.",
     sent: "Sent",
     sending: "Letting them know…",
@@ -126,6 +129,9 @@ export const settlement = {
     /** The payer closing their own, as nobody else can confirm. */
     confirmBodySolo: "{payer} → {name} {amount} will be cleared and can't be undone. The history records that nobody else could confirm.",
     confirm: "Confirm",
+    /** The payer's own confirm step: they confirm for nobody, so it says what the tap does. */
+    confirmTitleSolo: "Clear this transfer?",
+    confirmSolo: "Sent, clear it",
     notYet: "Not yet",
   },
 

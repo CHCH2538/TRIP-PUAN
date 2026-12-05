@@ -302,7 +302,10 @@ describe("a transfer to a Name-only Member (SUC-82)", () => {
     await tap("โอนแล้ว เคลียร์รายการนี้");
     expect(receive).not.toHaveBeenCalled();
     expect(screen.getByText("แพร → น้อง ฿500 จะเคลียร์ และแก้กลับไม่ได้ ประวัติจะบันทึกว่าไม่มีใครยืนยันแทนได้")).toBeTruthy();
-    await tap("ยืนยันแทน");
+    // The payer confirms for nobody: the step is named for what the tap does.
+    expect(screen.getByRole("heading", { name: "เคลียร์รายการนี้?" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ยืนยันแทน" })).toBeNull();
+    await tap("โอนแล้ว เคลียร์");
     expect(receive).toHaveBeenCalledTimes(1);
   });
 

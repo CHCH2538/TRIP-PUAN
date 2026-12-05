@@ -86,6 +86,9 @@ export const settlement = {
     /** The receiver has no PromptPay on file: no QR, pay them directly. */
     noQrTitle: "{name}ยังไม่ได้ใส่พร้อมเพย์",
     noQrBody: "โอนให้{name}ทางที่สะดวก เช่นถามเลขบัญชีในแชต หรือจ่ายเงินสด แล้วกด “โอนแล้ว”",
+    /** SUC-82: a Name-only Member has no account here, so no PromptPay to add and no chat to ask in. */
+    noQrTitleNameOnly: "{name}ไม่มีพร้อมเพย์ในทริป",
+    noQrBodyNameOnly: "จ่าย{name}ทางที่สะดวก เช่นเงินสด หรือถามเลขบัญชีจาก{name}เอง",
     note: "โอนแล้วกด “โอนแล้ว” {name}จะเป็นคนยืนยันว่าได้รับ",
     sent: "โอนแล้ว",
     sending: "กำลังแจ้ง…",
@@ -124,6 +127,9 @@ export const settlement = {
     /** The payer closing their own, as nobody else can confirm. */
     confirmBodySolo: "{payer} → {name} {amount} จะเคลียร์ และแก้กลับไม่ได้ ประวัติจะบันทึกว่าไม่มีใครยืนยันแทนได้",
     confirm: "ยืนยันแทน",
+    /** The payer's own confirm step: they confirm for nobody, so it says what the tap does. */
+    confirmTitleSolo: "เคลียร์รายการนี้?",
+    confirmSolo: "โอนแล้ว เคลียร์",
     notYet: "ยังก่อน",
   },
 
