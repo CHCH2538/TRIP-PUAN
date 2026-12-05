@@ -79,6 +79,11 @@ export const createTrip = {
     destination: "ใส่ว่าไปที่ไหน",
     dates: "เลือกวันไปและวันกลับ",
     beforeStart: "วันกลับต้องไม่ก่อนวันเริ่ม",
+    /** SUC-93, the Trip input limits (designer, Jira 12335). {days}: TRIP_MAX_DAYS. */
+    datesTooLong: "ทริปยาวได้ไม่เกิน {days} วัน เลือกวันกลับให้ใกล้ขึ้น",
+    datesTooFar: "วันที่ไกลจากวันนี้เกินไป เลือกวันที่ใกล้กว่านี้",
+    /** SUC-93: under the name or the destination. The character can't be seen, so it says to type again. */
+    badCharacter: "มีอักขระที่ใช้ไม่ได้ ซึ่งมักมากับข้อความที่วางมา ลบแล้วพิมพ์ใหม่",
     code: "ใส่ตัวอักษรอังกฤษ 3 ตัว",
     promptPayRequired: "ใส่เบอร์มือถือหรือเลขบัตรประชาชนที่ผูกพร้อมเพย์",
     promptPayInvalid: "ใช้เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก ที่ผูกพร้อมเพย์",
