@@ -4,12 +4,12 @@ import { useActionState, useEffect, useId, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
-import { Banner, Button, Sheet, buttonVariants } from "@/components/tp";
+import { Banner, Button, ChangedNotice, Sheet, buttonVariants } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { getStrings } from "@/strings/thai";
-import { AdvanceChanged } from "./advance-changed";
+import { useStrings } from "@/strings/client";
 import { advanceBlock } from "./advance-format";
 import type { Advance, AdvanceFormAction } from "./types";
 
@@ -30,6 +30,8 @@ export type DeleteAdvanceSheetProps = {
 /** The confirm step, as the Pool expense's: says what changes, and that Change history keeps it. */
 export function DeleteAdvanceSheet({ tripId, advance, counted, action, closeHref }: DeleteAdvanceSheetProps) {
   const t = getStrings().advances;
+  // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
+  const changed = useStrings().advances.changed;
   const d = t.delete;
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(action, null);
@@ -52,7 +54,7 @@ export function DeleteAdvanceSheet({ tripId, advance, counted, action, closeHref
       footer={
         blocked ? (
           <Link ref={closeRef} href={closeHref} className={cn(buttonVariants({ variant: "secondary", block: true }))}>
-            {blocked === "changed" ? t.changed.action : d.close}
+            {blocked === "changed" ? changed.action : d.close}
           </Link>
         ) : (
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
@@ -71,7 +73,7 @@ export function DeleteAdvanceSheet({ tripId, advance, counted, action, closeHref
         <input type="hidden" name="advanceId" value={advance.advanceId} />
         {blocked ? (
           blocked === "changed" ? (
-            <AdvanceChanged withAction={false} />
+            <ChangedNotice title={changed.title} body={changed.body} />
           ) : (
             <Banner live="alert" title={blocked === "closed" ? t.closed : t.forbidden} className="mt-2" />
           )

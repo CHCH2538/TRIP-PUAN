@@ -3,10 +3,10 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { Check, ReceiptText, TriangleAlert } from "lucide-react";
-import { Button, Icon, buttonVariants } from "@/components/tp";
+import { Button, ChangedNotice, Icon, buttonVariants } from "@/components/tp";
 import { cn } from "@/lib/utils";
 import { getStrings } from "@/strings/thai";
-import { AdvanceChanged } from "./advance-changed";
+import { useStrings } from "@/strings/client";
 import { advanceBlock } from "./advance-format";
 import type { AdvanceFormAction } from "./types";
 
@@ -40,6 +40,8 @@ export type AdvanceDecisionProps = {
  */
 export function AdvanceDecision({ tripId, advanceId, approveAction, hasReceiptOrWaiver, rejectHref, rejectId, size = "sm" }: AdvanceDecisionProps) {
   const t = getStrings().advances;
+  // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
+  const changedCopy = useStrings().advances.changed;
   const [state, formAction, isPending] = useActionState(approveAction, null);
   // The answer the person already reloaded past, so the fresh Advance shows without it.
   const [cleared, setCleared] = useState<typeof state>(null);
@@ -51,7 +53,7 @@ export function AdvanceDecision({ tripId, advanceId, approveAction, hasReceiptOr
     <div className="mt-3.5">
       {/* Changed meanwhile: no approve or reject on what the person hasn't seen; the notice is the way on. */}
       {changed ? (
-        <AdvanceChanged onReload={() => setCleared(state)} focusAction className="mt-0" />
+        <ChangedNotice {...changedCopy} onReload={() => setCleared(state)} className="mt-0" />
       ) : (
         <form action={formAction} className="grid grid-cols-2 gap-3">
           <input type="hidden" name="tripId" value={tripId} />

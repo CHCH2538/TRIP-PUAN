@@ -155,6 +155,20 @@ describe("ReceiptThumb and ReceiptViewer", () => {
     expect(screen.getByText("โหลดรูปไม่ได้")).toBeTruthy();
   });
 
+  it("loads the same photo again in place from the failed state, without reloading the page (SUC-76)", async () => {
+    render(<ReceiptThumb src="/api/receipts/slow" alt="รูปใบเสร็จของ ข้าวเย็น" />);
+    fireEvent.click(screen.getByRole("button", { name: "ดูรูปใบเสร็จเต็มจอ" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.error(dialog.querySelector("img")!);
+    expect(screen.getByRole("alert").textContent).toContain("รูปใบเสร็จยังเก็บไว้ครบ");
+    const retry = screen.getByRole("button", { name: "โหลดรูปอีกครั้ง" });
+    expect(document.activeElement).toBe(retry);
+    fireEvent.click(retry);
+    expect(dialog.querySelector("img")?.getAttribute("src")).toBe("/api/receipts/slow");
+    expect(screen.queryByText("โหลดรูปไม่ได้")).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("shows no image for a src it does not trust", async () => {
     render(<ReceiptThumb src="javascript:alert(1)" alt="x" />);
     expect(document.querySelector("img")).toBeNull();

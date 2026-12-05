@@ -159,9 +159,11 @@ describe("TransferSheet", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "ได้รับแล้ว" }));
     });
-    expect(screen.getByText("รายการโอนนี้เพิ่งเปลี่ยน")).toBeTruthy();
+    expect(screen.getByText("รายการโอนเปลี่ยนก่อนคุณบันทึก")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "ได้รับแล้ว" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "ดูรายการล่าสุด" }));
+    const reload = screen.getByRole("button", { name: "โหลดรายการโอนล่าสุด" });
+    expect(document.activeElement).toBe(reload);
+    fireEvent.click(reload);
     expect(replace).toHaveBeenCalledWith("#s", { scroll: false });
   });
 
