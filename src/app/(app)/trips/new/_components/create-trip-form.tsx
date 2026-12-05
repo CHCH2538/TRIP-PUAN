@@ -2,8 +2,9 @@
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { flushSync } from "react-dom";
-import { Banner, Button, Field, TopBar } from "@/components/tp";
-import { dateLabel, formatDateRange } from "@/domain/dates";
+import { Banner, Button, DateRangeField, Field, TopBar } from "@/components/tp";
+import type { DateRange } from "@/domain/date-range";
+import { formatDateRange } from "@/domain/dates";
 import { followDestination } from "@/domain/trip-code";
 import { format } from "@/strings/format";
 import { LookPicker } from "../../_components/look-picker";
@@ -39,21 +40,26 @@ type Problem = { kind: "fields" } | { kind: "failed" } | { kind: TripRefusal };
 
 /**
  * S03 Create trip: details, look, money. Saves once, at the end, through createTripAction. `readQr`
- * reads a QR picture on the device; only the design preview swaps it for a stand-in.
+ * reads a QR picture on the device; only the design preview swaps it for a stand-in, and only it sets
+ * `initialDates`, to walk to a later step without opening the date range sheet.
  */
 export function CreateTripForm({
   creatorName,
   maxOpenTrips,
   readQr = readQrInBrowser,
+  initialDates,
 }: {
   creatorName: string;
   maxOpenTrips: number;
   readQr?: ReadQr;
+  initialDates?: DateRange;
 }) {
   const locale = useLocale();
   const strings = useStrings();
   const t = strings.createTrip;
-  const [draft, setDraft] = useState(EMPTY);
+  const [draft, setDraft] = useState(() =>
+    initialDates ? { ...EMPTY, details: { ...EMPTY.details, startDate: initialDates.start, endDate: initialDates.end } } : EMPTY,
+  );
   const [stepIndex, setStepIndex] = useState(0);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -109,11 +115,13 @@ export function CreateTripForm({
     setDraft(change);
     if (errors[field]) setErrors((current) => ({ ...current, [field]: undefined }));
   };
-  const setDetail = (field: keyof CreateTripDraft["details"], value: string) =>
+  const setDetail = (field: "name" | "destination", value: string) =>
     update(field, (d) => {
       const details = { ...d.details, [field]: value };
       return field === "destination" ? { ...d, details, look: { ...d.look, ...followDestination(d.look, value) } } : { ...d, details };
     });
+
+  const setDates = (range: DateRange) => update("dates", (d) => ({ ...d, details: { ...d.details, startDate: range.start, endDate: range.end } }));
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -121,7 +129,8 @@ export function CreateTripForm({
     const found = checkStep(step, draft);
     if (Object.keys(found).length > 0) {
       flushSync(() => showErrors(found));
-      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      // data-invalid: the dates field is a button, which can't carry aria-invalid.
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus();
       return;
     }
     showErrors(found);
@@ -194,8 +203,7 @@ export function CreateTripForm({
           <>
             <Field label={t.details.name} value={name} maxLength={60} placeholder={t.details.namePlaceholder} onChange={(e) => setDetail("name", e.target.value)} error={errorFor("name")} />
             <Field label={t.details.destination} value={destination} maxLength={60} placeholder={t.details.destinationPlaceholder} onChange={(e) => setDetail("destination", e.target.value)} error={errorFor("destination")} />
-            <Field label={t.details.startDate} type="date" value={startDate} onChange={(e) => setDetail("startDate", e.target.value)} help={dateLabel(startDate, locale)} error={errorFor("startDate")} />
-            <Field label={t.details.endDate} type="date" value={endDate} min={startDate || undefined} onChange={(e) => setDetail("endDate", e.target.value)} help={dateLabel(endDate, locale)} error={errorFor("endDate")} />
+            <DateRangeField label={t.details.dates} start={startDate} end={endDate} onChange={setDates} error={errorFor("dates")} />
           </>
         ) : step === "look" ? (
           <>

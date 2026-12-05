@@ -21,8 +21,7 @@ export const createTrip = {
     namePlaceholder: "e.g. Tokyo, 5 days",
     destination: "Where to",
     destinationPlaceholder: "e.g. Tokyo, Japan",
-    startDate: "Start date",
-    endDate: "Return date",
+    dates: "Trip dates",
   },
   look: {
     previewName: "Trip name",
@@ -68,8 +67,7 @@ export const createTrip = {
   errors: {
     name: "Enter a Trip name",
     destination: "Enter where you're going",
-    startDate: "Pick a start date",
-    endDate: "Pick a return date",
+    dates: "Pick the start and end dates",
     beforeStart: "Return date can't be before the start date",
     code: "Enter 3 letters, A–Z",
     promptPayRequired: "Enter the mobile number or national ID number linked to PromptPay",

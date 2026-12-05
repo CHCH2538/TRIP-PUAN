@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActionResult } from "@/lib/action-result";
 import { getStrings } from "@/strings";
 
@@ -17,21 +17,64 @@ vi.stubGlobal(
   },
 );
 
+// The date range sheet (vaul) listens for media queries, and Radix Presence needs CSS.escape; jsdom has neither.
+vi.stubGlobal(
+  "matchMedia",
+  (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+    }) as unknown as MediaQueryList,
+);
+if (!globalThis.CSS?.escape) vi.stubGlobal("CSS", { escape: (value: string) => value });
+
 const { CreateTripForm } = await import("./create-trip-form");
 const t = getStrings().createTrip;
 const back = getStrings().tp.back;
 
-afterEach(cleanup);
+// The date range sheet shows the months around today: pin today, so April 2027 is always among them.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-06T05:00:00Z"));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 
-function fillDetails(destination = "Tokyo") {
+const datesField = () => screen.getByRole("button", { name: new RegExp(`^${t.details.dates}`) });
+
+/**
+ * Picks 3–7 April 2027 in the date range sheet (SUC-88), then finishes vaul's slide-out, which jsdom
+ * never runs, so the sheet is gone and the form can be reached again.
+ */
+async function pickDates() {
+  fireEvent.click(datesField());
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "3 เมษายน 2570" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "7 เมษายน 2570" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "ใช้ 3–7 เม.ย. · 5 วัน" }));
+  await waitFor(() => expect(dialog.getAttribute("data-state")).toBe("closed"));
+  // jsdom has no AnimationEvent, so fireEvent would drop animationName.
+  const end = Object.assign(new Event("animationend", { bubbles: true }), { animationName: getComputedStyle(dialog).animationName });
+  act(() => {
+    dialog.dispatchEvent(end);
+  });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
+
+async function fillDetails(destination = "Tokyo") {
   type(t.details.name, "โตเกียว 5 วัน");
   type(t.details.destination, destination);
-  type(t.details.startDate, "2027-04-03");
-  type(t.details.endDate, "2027-04-07");
+  await pickDates();
 }
 
 /** History moves arrive as popstate events, a moment later: wait for them. */
@@ -61,22 +104,30 @@ async function submit() {
 }
 
 describe("CreateTripForm", () => {
-  it("won't leave the details step until every field is right", () => {
+  it("won't leave the details step until every field is right", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
     press(t.next);
-    expect(screen.getByRole("alert").textContent).toContain("แก้ 4 ช่องก่อนสร้างทริป");
+    // The dates are one field (SUC-88).
+    expect(screen.getByRole("alert").textContent).toContain("แก้ 3 ช่องก่อนสร้างทริป");
     expect(screen.getByText(t.errors.name)).toBeTruthy();
+    expect(document.getElementById(datesField().getAttribute("aria-describedby")!)!.textContent).toBe(t.errors.dates);
 
-    fillDetails();
-    type(t.details.endDate, "2027-04-01");
+    type(t.details.name, "โตเกียว 5 วัน");
+    type(t.details.destination, "Tokyo");
     press(t.next);
-    expect(screen.getByText(t.errors.beforeStart)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("แก้ 1 ช่องก่อนสร้างทริป");
     expect(screen.queryByLabelText(t.look.code)).toBeNull();
+    // The dates field is the first one to fix now, so focus goes to it.
+    expect(document.activeElement).toBe(datesField());
+
+    await pickDates();
+    press(t.next);
+    expect(screen.getByLabelText(t.look.code)).toBeTruthy();
   });
 
   it("suggests the code from the destination until the creator types one, then offers it back", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails("มุมไบ");
+    await fillDetails("มุมไบ");
     press(t.next);
     expect(field(t.look.code).value).toBe("BOM");
 
@@ -93,7 +144,7 @@ describe("CreateTripForm", () => {
 
   it("says which airport the suggested code comes from (A-25)", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails("Tokyo");
+    await fillDetails("Tokyo");
     press(t.next);
     expect(screen.getByText(/ตามปลายทาง \(สนามบินฮาเนดะ โตเกียว\)/)).toBeTruthy();
 
@@ -113,7 +164,7 @@ describe("CreateTripForm", () => {
   it("steps back with the top bar's back button; the first step's back leaves for My Trips", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
     expect(screen.getByRole("link", { name: back }).getAttribute("href")).toBe("/");
-    fillDetails();
+    await fillDetails();
     press(t.next);
     press(t.next);
     expect(screen.getByLabelText(t.money.promptPay)).toBeTruthy();
@@ -128,7 +179,7 @@ describe("CreateTripForm", () => {
 
   it("goes back one step with the phone's or browser's back, keeping what was typed", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails();
+    await fillDetails();
     press(t.next);
     type(t.look.code, "kix");
     press(t.next);
@@ -138,7 +189,7 @@ describe("CreateTripForm", () => {
     expect(field(t.look.code).value).toBe("KIX");
     await systemBack();
     expect(field(t.details.name).value).toBe("โตเกียว 5 วัน");
-    expect(field(t.details.endDate).value).toBe("2027-04-07");
+    expect(datesField().textContent).toContain("3–7 เม.ย. · 5 วัน");
 
     // Forward again lands on the step it left, still filled in.
     await systemForward();
@@ -149,7 +200,7 @@ describe("CreateTripForm", () => {
 
   it("won't let browser forward skip a step that is no longer right", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails();
+    await fillDetails();
     press(t.next);
     press(t.next);
     await systemBack();
@@ -164,9 +215,9 @@ describe("CreateTripForm", () => {
     expect(screen.getByText(t.errors.name)).toBeTruthy();
   });
 
-  it("picks a colour and a sticker, and shuffles to something new", () => {
+  it("picks a colour and a sticker, and shuffles to something new", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails();
+    await fillDetails();
     press(t.next);
     fireEvent.click(screen.getByRole("radio", { name: "มินต์" }));
     expect(screen.getByRole("radio", { name: "มินต์" }).getAttribute("aria-checked")).toBe("true");
@@ -181,9 +232,9 @@ describe("CreateTripForm", () => {
     expect(screen.getByRole("radio", { name: "เงินบิน" }).getAttribute("aria-checked")).toBe("true");
   });
 
-  it("says the creator is the Money holder, and masks the PromptPay ID once entered", () => {
+  it("says the creator is the Money holder, and masks the PromptPay ID once entered", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails();
+    await fillDetails();
     press(t.next);
     press(t.next);
     expect(screen.getByText("ต้น (ฉัน)")).toBeTruthy();
@@ -199,7 +250,7 @@ describe("CreateTripForm", () => {
 
   it("sends the whole Trip once, and shows the server's field errors on their step", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails();
+    await fillDetails();
     press(t.next);
     press(t.next);
     press(t.submit);
@@ -222,7 +273,7 @@ describe("CreateTripForm", () => {
 
   it("plans Collections with a running per-person total, and sends them as typed", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails();
+    await fillDetails();
     press(t.next);
     press(t.next);
     type(t.money.promptPay, "0812345678");
@@ -269,7 +320,7 @@ describe("CreateTripForm", () => {
 
   it("explains the hourly limit on new Trips (SUC-40), keeping what was typed", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails();
+    await fillDetails();
     press(t.next);
     press(t.next);
     type(t.money.promptPay, "0812345678");
@@ -284,7 +335,7 @@ describe("CreateTripForm", () => {
 
   it("explains the open-Trip cap, and a generic failure", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails();
+    await fillDetails();
     press(t.next);
     press(t.next);
     type(t.money.promptPay, "0812345678");
@@ -298,38 +349,38 @@ describe("CreateTripForm", () => {
     expect(screen.getByRole("alert").textContent).toContain(t.failed);
   });
 
-  it("moves focus to the new step's heading, which names the step", () => {
+  it("moves focus to the new step's heading, which names the step", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails();
+    await fillDetails();
     press(t.next);
     const focused = document.activeElement as HTMLElement;
     expect(focused.tagName).toBe("H2");
     expect(focused.textContent).toBe(`ขั้นที่ 2 จาก 3 · ${t.steps.look}`);
   });
 
-  it("focuses the first field to fix, and counts down the Banner as fields are fixed", () => {
+  it("focuses the first field to fix, and counts down the Banner as fields are fixed", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
     press(t.next);
     expect(document.activeElement).toBe(field(t.details.name));
-    expect(screen.getByRole("alert").textContent).toContain("แก้ 4 ช่องก่อนสร้างทริป");
+    expect(screen.getByRole("alert").textContent).toContain("แก้ 3 ช่องก่อนสร้างทริป");
     type(t.details.name, "โตเกียว 5 วัน");
     type(t.details.destination, "Tokyo");
-    expect(screen.getByRole("alert").textContent).toContain("แก้ 2 ช่องก่อนสร้างทริป");
-    type(t.details.startDate, "2027-04-03");
-    type(t.details.endDate, "2027-04-07");
+    expect(screen.getByRole("alert").textContent).toContain("แก้ 1 ช่องก่อนสร้างทริป");
+    await pickDates();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("writes each chosen date in Thai under its field", () => {
+  it("picks both dates in one field and writes the range in words (SUC-88)", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    type(t.details.startDate, "2027-04-03");
-    expect(field(t.details.startDate).getAttribute("aria-describedby")).toBeTruthy();
-    expect(screen.getByText("3 เม.ย. 2570")).toBeTruthy();
+    expect(datesField().textContent).toContain(getStrings().tp.dateRange.placeholder);
+    expect(document.querySelector('input[type="date"]')).toBeNull();
+    await pickDates();
+    expect(datesField().textContent).toContain("3–7 เม.ย. · 5 วัน");
   });
 
-  it("focuses a new Collection's amount, and after a remove the X before it, else Add", () => {
+  it("focuses a new Collection's amount, and after a remove the X before it, else Add", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails();
+    await fillDetails();
     press(t.next);
     press(t.next);
     press(t.money.addCollection);
@@ -342,9 +393,9 @@ describe("CreateTripForm", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: t.money.addCollection }));
   });
 
-  it("reads out the per-person total as it changes", () => {
+  it("reads out the per-person total as it changes", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
-    fillDetails();
+    await fillDetails();
     press(t.next);
     press(t.next);
     press(t.money.addCollection);
@@ -358,7 +409,7 @@ describe("CreateTripForm", () => {
     const r = getStrings().receivingAccount;
     const readQr = vi.fn(async () => ({ ok: true as const, payload: "example-qr-text", id: { kind: "phone" as const, value: "0812345678" }, hadAmount: false }));
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} readQr={readQr} />);
-    fillDetails();
+    await fillDetails();
     press(t.next);
     press(t.next);
 

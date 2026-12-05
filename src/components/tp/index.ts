@@ -10,6 +10,7 @@ export { Celebration, type CelebrationProps } from "./celebration";
 export { ChatCard, ChatKV, type ChatCardProps } from "./chat-card";
 export { CheckChoices, RadioChoices, type ChoiceOption } from "./choice";
 export { Cover, type CoverProps } from "./cover";
+export { DateRangeField, type DateRangeFieldProps } from "./date-range-field";
 export { DueBlock, type DueBlockProps } from "./due-block";
 export { liftOnPress } from "./lift";
 export {

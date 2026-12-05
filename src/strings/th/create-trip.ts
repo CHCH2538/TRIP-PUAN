@@ -19,8 +19,8 @@ export const createTrip = {
     namePlaceholder: "เช่น โตเกียว 5 วัน",
     destination: "ไปที่ไหน",
     destinationPlaceholder: "เช่น โตเกียว ญี่ปุ่น",
-    startDate: "วันเริ่ม",
-    endDate: "วันกลับ",
+    /** One field for the start and the end (SUC-88). Also the date range sheet's title. */
+    dates: "วันที่เดินทาง",
   },
   look: {
     previewName: "ชื่อทริป",
@@ -66,8 +66,7 @@ export const createTrip = {
   errors: {
     name: "ใส่ชื่อทริป",
     destination: "ใส่ว่าไปที่ไหน",
-    startDate: "เลือกวันเริ่ม",
-    endDate: "เลือกวันกลับ",
+    dates: "เลือกวันไปและวันกลับ",
     beforeStart: "วันกลับต้องไม่ก่อนวันเริ่ม",
     code: "ใส่ตัวอักษรอังกฤษ 3 ตัว",
     promptPayRequired: "ใส่เบอร์มือถือหรือเลขบัตรประชาชนที่ผูกพร้อมเพย์",
