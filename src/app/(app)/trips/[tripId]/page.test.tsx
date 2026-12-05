@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
 }));
 const requireActor = vi.fn(async (returnTo: string) => ({ userId: "U1", name: returnTo }));
 vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => requireActor(returnTo) }));
-vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
+vi.mock("@/server/data", () => ({ getReadContext: async () => ({}) }));
 const getTripHomeFor = vi.fn(async (): Promise<TripHomeView | null> => null);
 vi.mock("@/server/data/trip-home", () => ({ getTripHomeFor: () => getTripHomeFor() }));
 const getMoneyHolderRequestFor = vi.fn(async (): Promise<{ requestedBy: string; currentHolder: string } | null> => null);

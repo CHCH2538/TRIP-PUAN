@@ -80,9 +80,10 @@ export function Toast({
       )}
     >
       {shown ? (
+        // No action on it, so it takes no taps (SUC-75): what is under it, such as a footer, still works.
         <Glass
           dense
-          className="pointer-events-auto inline-flex max-w-full animate-in items-center gap-2 px-[18px] py-2.5 text-[14px] leading-[1.3] font-semibold fade-in-0 slide-in-from-bottom-2 duration-300"
+          className="inline-flex max-w-full animate-in items-center gap-2 px-[18px] py-2.5 text-[14px] leading-[1.3] font-semibold fade-in-0 slide-in-from-bottom-2 duration-300"
         >
           <Icon icon={icon} />
           <span>{shown}</span>

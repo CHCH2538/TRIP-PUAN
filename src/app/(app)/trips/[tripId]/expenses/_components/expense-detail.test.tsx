@@ -62,7 +62,7 @@ describe("ExpenseDetail", () => {
     expect(fact("คนละ")).toBe("฿500–฿500.01");
   });
 
-  it("links แก้ไขแล้ว to the record's Change history only when edited, and always offers the history", () => {
+  it("shows แก้ไขแล้ว only when edited, as a plain pill, and always offers the history link (SUC-73)", () => {
     renderDetail();
     expect(screen.queryByText("แก้ไขแล้ว")).toBeNull();
     expect(screen.getByRole("link", { name: "ดูประวัติการแก้ไขของรายการนี้" }).getAttribute("href")).toBe(
@@ -70,7 +70,9 @@ describe("ExpenseDetail", () => {
     );
     cleanup();
     renderDetail({ expense: { ...expense, isEdited: true, note: "รวมทิปแล้ว" } });
-    expect(screen.getByRole("link", { name: "แก้ไขแล้ว" }).getAttribute("href")).toBe("/trips/t1/pool-log/history?record=x4");
+    // The pill looks like the status pill beside it, so it is not a link; the History link goes there.
+    expect(screen.getByText("แก้ไขแล้ว").closest("a")).toBeNull();
+    expect(screen.getByRole("link", { name: "ดูประวัติการแก้ไขของรายการนี้" })).toBeTruthy();
     expect(fact("หมายเหตุ")).toBe("รวมทิปแล้ว");
   });
 

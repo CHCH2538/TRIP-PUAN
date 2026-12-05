@@ -103,6 +103,17 @@ export async function listAmountRows(db: Ctx["db"], collectionId: string): Promi
   return rows;
 }
 
+/** Every Collection's own amounts in the Trip, in one read (SUC-65: not one read per Collection). */
+export async function listAmountRowsOfTrip(db: Ctx["db"], tripId: string): Promise<AmountRow[]> {
+  const { rows } = await db.listRows<AmountRow>({
+    databaseId: DATABASE_ID,
+    tableId: TABLES.collectionAmounts,
+    queries: [Query.equal("tripId", tripId), Query.limit(PAYMENT_LIMIT)],
+    total: false,
+  });
+  return rows;
+}
+
 async function listPaymentRows(db: Ctx["db"], collectionId: string): Promise<PaymentRow[]> {
   const { rows } = await db.listRows<PaymentRow>({
     databaseId: DATABASE_ID,

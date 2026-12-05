@@ -157,7 +157,7 @@ export function ReceiptField({
                 {failed ? <span className="block text-small font-medium text-ink-muted">{t.field.failedBody}</span> : null}
               </span>
             </p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               {failed ? (
                 <Button size="sm" variant="secondary" icon={RotateCcw} onClick={retry}>
                   {t.field.retry}

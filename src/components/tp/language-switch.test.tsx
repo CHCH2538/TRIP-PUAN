@@ -26,7 +26,14 @@ describe("LanguageSwitch (SUC-30)", () => {
     expect(english.getAttribute("value")).toBe("en");
   });
 
-  it("on a dark backdrop: cream outline and text, the current one cream with navy text, a sun focus ring", () => {
+  it("gives each language a 44px target, with a gap between the two (SUC-73)", () => {
+    render(<LanguageSwitch current="th" action={() => {}} />);
+    const thai = screen.getByRole("button", { name: "ไทย" });
+    expect(thai.className).toContain("min-h-11");
+    expect(thai.parentElement!.className).toContain("gap-1");
+  });
+
+  it("on a dark backdrop:cream outline and text, the current one cream with navy text, a sun focus ring", () => {
     render(<LanguageSwitch current="th" action={() => {}} tone="onDark" />);
     const thai = screen.getByRole("button", { name: "ไทย" });
     const english = screen.getByRole("button", { name: "English" });

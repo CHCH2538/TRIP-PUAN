@@ -13,6 +13,7 @@ import { PoolHero } from "./pool-hero";
 import { Section } from "./section";
 import { TOAST_ANNOUNCE_DELAY, Toast } from "./toast";
 import { IconButton } from "./icon-button";
+import { List, ListRow } from "./list-row";
 import { TopBar } from "./top-bar";
 
 // Radix radio groups measure themselves; jsdom has no ResizeObserver.
@@ -253,6 +254,26 @@ describe("IconButton", () => {
   });
 });
 
+describe("ListRow", () => {
+  // SUC-73: a row that opens something shows it, so every linked row gets the chevron unless told not to.
+  const chevrons = (el: HTMLElement) => el.querySelectorAll("svg.lucide-chevron-right").length;
+
+  it("draws the chevron on a linked row by default", () => {
+    render(<List><ListRow href="/trips/t1/settlement/x1" title="จ่ายให้บีม" /></List>);
+    expect(chevrons(screen.getByRole("link", { name: "จ่ายให้บีม" }))).toBe(1);
+  });
+
+  it("leaves a plain row without one, and chevron={false} turns it off on a link", () => {
+    const { container } = render(
+      <List>
+        <ListRow title="แค่ข้อความ" />
+        <ListRow href="/x" title="ไม่ต้องมีลูกศร" chevron={false} />
+      </List>,
+    );
+    expect(chevrons(container)).toBe(0);
+  });
+});
+
 describe("Banner", () => {
   it("is a status region by default", () => {
     render(<Banner variant="info" title="สลิปรอคนถือเงินตรวจ" body="ไม่ต้องจ่ายซ้ำ" />);
@@ -313,6 +334,21 @@ describe("Toast", () => {
     expect(region.className).toContain("fixed");
     expect(region.className).toContain("bottom-[calc(24px+env(safe-area-inset-bottom))]");
     expect(region.className).not.toContain("bottom-6");
+  });
+
+  it("lets taps through to what is under it: neither the region nor the capsule takes a tap (SUC-75)", () => {
+    vi.useFakeTimers();
+    try {
+      render(<Toast message="ลบทริปแล้ว" />);
+      act(() => vi.advanceTimersByTime(TOAST_ANNOUNCE_DELAY));
+      const region = screen.getByRole("status");
+      expect(region.className).toContain("pointer-events-none");
+      // Every element inside inherits none: none of them turns taps back on.
+      for (const el of region.querySelectorAll("*")) expect(el.getAttribute("class") ?? "").not.toContain("pointer-events-auto");
+      expect(region.textContent).toBe("ลบทริปแล้ว");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("atBottom={false} leaves the position to className (inside a sheet)", () => {
