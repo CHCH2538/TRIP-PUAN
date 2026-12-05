@@ -234,15 +234,15 @@ describe("updateTripDetails: the Trip input limits on a detail that changed (SUC
   }
 
   it.each([
-    ["a new name with a text-direction override", { name: "ญี่ปุ่น‮หน้าหนาว" }, [{ path: "details.name", code: "bad_character" }]],
-    ["a new destination with a soft hyphen", { destination: "Tok­yo" }, [{ path: "details.destination", code: "bad_character" }]],
+    ["a new name with a text-direction override", { name: "ญี่ปุ่น\u202Eหน้าหนาว" }, [{ path: "details.name", code: "bad_character" }]],
+    ["a new destination with a soft hyphen", { destination: "Tok\u00ADyo" }, [{ path: "details.destination", code: "bad_character" }]],
     ["a new destination with a control character", { destination: "Osaka\u0007" }, [{ path: "details.destination", code: "bad_character" }]],
     ["new dates that start the year before last", { startDate: "2024-12-30", endDate: "2025-01-03" }, [{ path: "details.startDate", code: "too_far" }]],
     ["new dates that end 4 years ahead", { startDate: "2029-12-30", endDate: "2030-01-02" }, [{ path: "details.endDate", code: "too_far" }]],
     ["new dates that run 367 days", { endDate: "2028-04-03" }, [{ path: "details.endDate", code: "too_long" }]],
     [
       "a new name and new dates, both over a limit",
-      { name: "ทริป﻿ทะเล", startDate: "2031-01-01", endDate: "2031-01-05" },
+      { name: "ทริป\uFEFFทะเล", startDate: "2031-01-01", endDate: "2031-01-05" },
       [
         { path: "details.name", code: "bad_character" },
         { path: "details.startDate", code: "too_far" },
@@ -259,19 +259,19 @@ describe("updateTripDetails: the Trip input limits on a detail that changed (SUC
 
   it("takes new dates that run exactly 366 days, and a name with an emoji joiner", async () => {
     const { tripId } = await setup();
-    const next = { name: "ก๊วนเพื่อนซี้ 👨‍👩", endDate: "2028-04-02" };
+    const next = { name: "ก๊วนเพื่อนซี้ 👨\u200D👩", endDate: "2028-04-02" };
     expect(await save(ton(), tripId, next)).toEqual({ status: "saved" });
     expect(detailsOf(tripId)).toEqual({ ...DETAILS, ...next });
   });
 
   it("an old Trip with a text-direction mark in its name can change its dates and its destination", async () => {
-    const { tripId, old } = await oldTrip({ name: "ทริป‮เก่า\u0007" });
+    const { tripId, old } = await oldTrip({ name: "ทริป\u202Eเก่า\u0007" });
     expect(await save(ton(), tripId, { name: old.name, destination: "Osaka", endDate: "2027-04-08" })).toEqual({ status: "saved" });
     expect(detailsOf(tripId)).toEqual({ ...old, destination: "Osaka", endDate: "2027-04-08" });
   });
 
   it("an old Trip with a refused character in its destination can be renamed", async () => {
-    const { tripId, old } = await oldTrip({ destination: "Tok‎yo­" });
+    const { tripId, old } = await oldTrip({ destination: "Tok\u200Eyo\u00AD" });
     expect(await save(ton(), tripId, { destination: old.destination, name: "โตเกียวหน้าหนาว" })).toEqual({ status: "saved" });
     expect(detailsOf(tripId)).toEqual({ ...old, name: "โตเกียวหน้าหนาว" });
   });
@@ -285,8 +285,8 @@ describe("updateTripDetails: the Trip input limits on a detail that changed (SUC
   });
 
   it("an old Trip's refused name can't be swapped for another refused name, nor its dates for other dates outside the window", async () => {
-    const { tripId, old } = await oldTrip({ name: "ทริป‮เก่า", startDate: "1999-12-25", endDate: "1999-12-31" });
-    expect(await issuesOf(save(ton(), tripId, { ...old, name: "ทริป‮ใหม่" }))).toEqual([{ path: "details.name", code: "bad_character" }]);
+    const { tripId, old } = await oldTrip({ name: "ทริป\u202Eเก่า", startDate: "1999-12-25", endDate: "1999-12-31" });
+    expect(await issuesOf(save(ton(), tripId, { ...old, name: "ทริป\u202Eใหม่" }))).toEqual([{ path: "details.name", code: "bad_character" }]);
     // Once either date changes, both are checked: the dates are one detail.
     expect(await issuesOf(save(ton(), tripId, { ...old, endDate: "2027-01-01" }))).toEqual([
       { path: "details.startDate", code: "too_far" },
@@ -303,7 +303,7 @@ describe("updateTripDetails: the Trip input limits on a detail that changed (SUC
     await startTheSettlement(tripId);
     expect(await issuesOf(save(ton(), tripId, { startDate: "2031-01-01", endDate: "2031-01-05" }))).toEqual([{ path: "dates", code: "settlement_started" }]);
     // The name is still checked: it can change during the Settlement.
-    expect(await issuesOf(save(ton(), tripId, { name: "ญี่ปุ่น‮" }))).toEqual([{ path: "details.name", code: "bad_character" }]);
+    expect(await issuesOf(save(ton(), tripId, { name: "ญี่ปุ่น\u202E" }))).toEqual([{ path: "details.name", code: "bad_character" }]);
     expect(detailsOf(tripId)).toEqual(DETAILS);
   });
 });

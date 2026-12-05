@@ -151,14 +151,14 @@ describe("TripDetailsForm (SUC-79)", () => {
       ],
     });
     render(<TripDetailsForm details={DETAILS} />);
-    fireEvent.change(nameField(), { target: { value: "เชียงใหม่‮ปีใหม่" } });
+    fireEvent.change(nameField(), { target: { value: "เชียงใหม่\u202Eปีใหม่" } });
     await save();
     expect(describedBy(nameField())).toBe("มีอักขระที่ใช้ไม่ได้ ซึ่งมักมากับข้อความที่วางมา ลบแล้วพิมพ์ใหม่");
     expect(describedBy(destinationField())).toBe("มีอักขระที่ใช้ไม่ได้ ซึ่งมักมากับข้อความที่วางมา ลบแล้วพิมพ์ใหม่");
     expect(describedBy(datesField())).toBe("ทริปยาวได้ไม่เกิน 366 วัน เลือกวันกลับให้ใกล้ขึ้น");
     expect(document.activeElement).toBe(nameField());
     // What was typed stays, and no Banner shows: the fix is at the fields.
-    expect(nameField().value).toBe("เชียงใหม่‮ปีใหม่");
+    expect(nameField().value).toBe("เชียงใหม่\u202Eปีใหม่");
     expect(screen.queryByRole("alert")).toBeNull();
 
     for (const path of ["details.startDate", "details.endDate"]) {
