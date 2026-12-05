@@ -395,6 +395,38 @@ describe("in a linked group", () => {
     expect(json()).not.toMatch(/฿|บาท|\d,\d{3}/);
   });
 
+  describe("a Collection only one Member owes keeps its typed name out of the group (SUC-64, H1)", () => {
+    /** "ค่าห้องเดี่ยวของกาย": only กาย owes it; his ฿10,000 one is paid, so it is the one his Slip is for. */
+    const soloForGuy = async (tripId: string, firstCollectionId: string) => {
+      await paidInFull(tripId, firstCollectionId, "กาย");
+      const zero = Object.fromEntries(["ต้น", "แพร", "มิ้นท์", "น้อง"].map((name) => [memberIdOf(name), "0"]));
+      await createCollection.execute(ton(), { tripId, name: "ค่าห้องเดี่ยวของกาย", amount: "1,800", dueDate: "2027-02-01", amounts: zero });
+    };
+
+    it("the received reply shows the default name", async () => {
+      const { tripId, collectionId } = await setup();
+      await linkTo(tripId);
+      await soloForGuy(tripId, collectionId);
+      await sendImage(await slipImage("REF2101"), { userId: GUY, groupId: GROUP });
+
+      expect(altText()).toContain("ส่งสลิปของกายให้แพรแล้ว");
+      expect(json()).toContain("เก็บเงินรอบที่ 2");
+      expect(json()).not.toContain("ค่าห้องเดี่ยว");
+    });
+
+    it("the used reply shows the default name too", async () => {
+      const { tripId, collectionId } = await setup();
+      await linkTo(tripId);
+      await soloForGuy(tripId, collectionId);
+      const image = await slipImage("REF2102");
+      await sendImage(image, { userId: GUY });
+      await sendImage(image, { userId: MINT, groupId: GROUP });
+
+      expect(json()).toContain("เก็บเงินรอบที่ 2");
+      expect(json()).not.toContain("ค่าห้องเดี่ยว");
+    });
+  });
+
   it("stays silent to a Left member (SUC-26), without downloading the image", async () => {
     const { tripId, collectionId } = await setup();
     await linkTo(tripId);

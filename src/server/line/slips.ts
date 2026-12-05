@@ -12,7 +12,7 @@ import { cleanSlipImage } from "../slip-image";
 import { parseSlipPostback, slipReply, type SlipTrip } from "./cards/slip-replies";
 import type { LineMessage } from "./client";
 import { signInMessage, tripColors } from "./messages";
-import { forTripMessage, nearestOpenTrip } from "./money-replies";
+import { forTripMessage, groupLabel, nearestOpenTrip } from "./money-replies";
 import type { BotDeps } from "./webhook";
 import { botStrings } from "./reply-language";
 
@@ -267,17 +267,18 @@ function outcomeReply(
             reuseChecked,
             links: { slip: deps.links.slip(tripId, collection.collectionId) },
           })
-        : slipReply({ kind: "received", where, trip, senderName, holderName, collection: { name: collection.name } });
+        : slipReply({ kind: "received", where, trip, senderName, holderName, collection: { name: groupLabel(collection) } });
     case "unreadable":
       // In a group an unreadable image gets no reply (its draft expires in 24 hours).
       return where === "dm" ? slipReply({ kind: "unreadable", where, slipId: outcome.slipId, holderName }) : null;
     case "used": {
+      const usedFor = home.collections.find((c) => c.collectionId === outcome.usedForCollectionId);
       const usedIn = outcome.usedOn
         ? {
             trip: "same" as const,
             on: outcome.usedOn,
-            // An earlier Slip with no Collection was for the Trip as a whole.
-            collectionName: home.collections.find((c) => c.collectionId === outcome.usedForCollectionId)?.name ?? home.trip.name,
+            // An earlier Slip with no Collection was for the Trip as a whole. In a group, SUC-64's default name.
+            collectionName: usedFor ? (where === "group" ? groupLabel(usedFor) : usedFor.name) : home.trip.name,
           }
         : { trip: "other" as const };
       return where === "dm" ? slipReply({ kind: "used", where, usedIn }) : slipReply({ kind: "used", where, trip, usedIn });

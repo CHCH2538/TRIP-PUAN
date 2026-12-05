@@ -101,8 +101,8 @@ function groupCollected(c: { sharedAmountSatang: Satang | null; paidCount: numbe
  */
 const groupMayList = (c: HomeCollectionView) => groupMayShowPerPersonAmount(c.memberCount);
 
-/** SUC-64 (H1): a Collection's name on a group card: the default name when only one Member owes it. */
-const groupLabel = (c: HomeCollectionView) =>
+/** SUC-64 (H1): a Collection's name on a group card or reply: the default name when only one Member owes it. */
+export const groupLabel = (c: HomeCollectionView) =>
   groupCollectionName(c.name, c.memberCount) ?? collectionName(null, c.collectionNumber, botStrings());
 
 async function status(
