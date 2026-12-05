@@ -15,6 +15,7 @@ import { TOAST_ANNOUNCE_DELAY, Toast } from "./toast";
 import { IconButton } from "./icon-button";
 import { List, ListRow } from "./list-row";
 import { TopBar } from "./top-bar";
+import { TripTile } from "./trip-tile";
 
 // Radix radio groups measure themselves; jsdom has no ResizeObserver.
 vi.stubGlobal(
@@ -251,6 +252,44 @@ describe("IconButton", () => {
     const button = screen.getByRole("button", { name: "เพิ่ม" });
     expect(button.className).toContain("hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)]");
     expect(button.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+  });
+
+  it("tints the plain button while it is pressed, so a phone sees feedback (SUC-74)", () => {
+    render(<IconButton icon={Plus} label="เพิ่ม" />);
+    const cls = screen.getByRole("button", { name: "เพิ่ม" }).className;
+    expect(cls).toContain("active:bg-[color-mix(in_srgb,currentColor_10%,transparent)]");
+    expect(cls).toContain("disabled:active:bg-transparent");
+  });
+
+  it("does not darken a disabled solid disc on hover (SUC-74)", () => {
+    render(<IconButton icon={Plus} label="กลับ" variant="solid" disabled />);
+    const button = screen.getByRole("button", { name: "กลับ" });
+    expect(button.className).toContain("[&:not(:disabled):not([aria-disabled=true]):hover>span]:bg-");
+    expect((button.firstElementChild as HTMLElement).className).not.toContain("hover/ib");
+  });
+});
+
+describe("ListRow", () => {
+  it("shades a link row while it is pressed, and leaves a plain row alone (SUC-74)", () => {
+    render(
+      <List>
+        <ListRow title="ค่าที่พัก" href="/x" />
+        <ListRow title="ค่าอาหาร" />
+      </List>,
+    );
+    expect(screen.getByRole("link").className).toContain("active:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)]");
+    expect(screen.getByText("ค่าอาหาร").closest("div")!.className).not.toContain("active:");
+  });
+});
+
+describe("TripTile", () => {
+  it("rests lifted on a touch screen and flattens when pressed, without motion when reduced (SUC-74)", () => {
+    render(<TripTile href="/t" theme="mint" code="TYO" sticker="mount_fuji" name="โตเกียว" meta="3 คน" />);
+    const cls = screen.getByRole("link").className;
+    expect(cls).toContain("pointer-coarse:not-active:-translate-y-0.5");
+    expect(cls).toContain("pointer-coarse:not-active:shadow-hard");
+    expect(cls).toContain("active:translate-0");
+    expect(cls).toContain("motion-reduce:transition-none");
   });
 });
 

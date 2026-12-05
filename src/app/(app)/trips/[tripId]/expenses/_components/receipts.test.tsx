@@ -188,11 +188,23 @@ describe("the incomplete mark and the waiver line", () => {
     expect(screen.queryByText("ขาดใบเสร็จ")).toBeNull();
   });
 
-  it("keeps a short title whole beside the mark, so the pill wraps instead (SUC-63)", () => {
-    render(<ReceiptMarkedTitle missing>test</ReceiptMarkedTitle>);
+  it("lays the title and the mark out as inline text, never as flex items (SUC-63, SUC-83)", () => {
+    const { container } = render(<ReceiptMarkedTitle missing>test</ReceiptMarkedTitle>);
     const title = screen.getByText("test");
+    const pill = screen.getByText("ขาดใบเสร็จ");
     expect(title.hasAttribute("data-receipt-title")).toBe(true);
-    expect(title.className).toContain("[overflow-wrap:break-word]");
+    // Siblings straight in the row's title, with no wrapper that could make them flex items.
+    expect(title.parentElement).toBe(container);
+    expect(pill.parentElement).toBe(container);
+    // One real space between them: the only place the line may break before the pill.
+    expect(title.nextSibling?.nodeType).toBe(Node.TEXT_NODE);
+    expect(title.nextSibling?.textContent).toBe(" ");
+    expect(title.nextSibling?.nextSibling).toBe(pill);
+    // The pill is one inline box, never wider than the title column: its words wrap inside it there.
+    expect(pill.className).toContain("inline-flex");
+    expect(pill.className).toContain("max-w-full");
+    expect(pill.className).toContain("whitespace-normal");
+    expect(pill.className).not.toContain("whitespace-nowrap");
   });
 
   it("names who waived it, for every Member", () => {

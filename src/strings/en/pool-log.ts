@@ -125,6 +125,10 @@ export const poolLog = {
     },
     transfer: {
       sent: "{actor} marked a transfer to {member} as sent",
+      // SUC-82. {receiver}: the Name-only Member; {payer}: who paid them.
+      sentUndone: "{actor} undid “Sent” to {receiver}",
+      receivedOnBehalf: "{actor} confirmed for {receiver} that {payer}'s {amount} arrived",
+      soloClose: "{actor} paid {receiver} and cleared it, as nobody else could confirm",
       subject: "Transfer to {member}",
     },
     fields: {

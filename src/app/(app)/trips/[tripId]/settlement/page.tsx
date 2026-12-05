@@ -13,7 +13,7 @@ import { getSettlementFor, isTryAgain } from "@/server/data/settlement";
 import { getTripFor } from "@/server/data/trips";
 import { themeKey } from "../../_components/look-draft";
 import { ShareToGroupButton } from "../_components/share-to-group-button";
-import { markTransferSentAction, receiveTransferAction } from "./actions";
+import { markTransferSentAction, receiveTransferAction, undoTransferSentAction } from "./actions";
 import { SettlementList } from "./_components/settlement-list";
 import { settlementProgressShareText } from "./_components/share-text";
 import { TransferSheet } from "./_components/transfer-sheet";
@@ -79,6 +79,9 @@ export default async function SettlementPage({ params, searchParams }: PageProps
           : await getPayeeAccountChangedFor(ctx, tripId, transfer.to.memberId, today);
     // SUC-28: a Closed (or archived) Trip takes no mark; its open transfers stay as they are, view-only.
     const takesMarks = !(await isClosedTripFor(ctx, tripId));
+    // SUC-82: for a Name-only receiver, whoever the server names confirms on their behalf (the payer
+    // only when nobody else can, and then their "โอนแล้ว" closes it). The mutation checks again.
+    const mayReceive = role === "receiver" || Boolean(open.onBehalf?.mayConfirm);
     sheet = (
       <TransferSheet
         key={`${transfer.transferId}-${transfer.status}`}
@@ -87,8 +90,10 @@ export default async function SettlementPage({ params, searchParams }: PageProps
         version={view.version}
         qr={qrOf(open)}
         accountChanged={accountChanged ?? undefined}
-        markSentAction={takesMarks && role === "payer" && transfer.status === "todo" ? markTransferSentAction.bind(null, tripId) : undefined}
-        receiveAction={takesMarks && role === "receiver" && transfer.status !== "received" ? receiveTransferAction.bind(null, tripId) : undefined}
+        markSentAction={takesMarks && role === "payer" && !mayReceive && transfer.status === "todo" ? markTransferSentAction.bind(null, tripId) : undefined}
+        undoSentAction={takesMarks && role === "payer" && transfer.status === "sent" ? undoTransferSentAction.bind(null, tripId) : undefined}
+        receiveAction={takesMarks && mayReceive && transfer.status !== "received" ? receiveTransferAction.bind(null, tripId) : undefined}
+        undone={query.undone === "1" && role === "payer" && transfer.status === "todo"}
         shareSlot={transfer.status === "received" ? shareSlot : undefined}
         // Only straight after "ได้รับแล้ว" (receiveTransferAction): once, for the receiver who tapped.
         celebrate={query.celebrate === "1" && role === "receiver" && transfer.status === "received"}

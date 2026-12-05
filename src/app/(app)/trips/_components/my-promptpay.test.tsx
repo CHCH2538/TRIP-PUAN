@@ -45,6 +45,13 @@ describe("MyPromptPayRow", () => {
 });
 
 describe("MyPromptPayForm", () => {
+  it("shows the account on file as a ruled note, not a boxed field (SUC-74)", () => {
+    render(<MyPromptPayForm {...base} current={MINE} saveAction={ok()} />);
+    const box = screen.getByText("xxx-xxx-1111").parentElement!.parentElement!;
+    expect(box.className).toContain("border-l-4");
+    expect(box.className).not.toMatch(/border-2|border-dashed/);
+  });
+
   it("says who sees it before anything is typed", () => {
     render(<MyPromptPayForm {...base} current={null} saveAction={ok()} />);
     expect(screen.getByRole("heading", { name: "ใครเห็นบ้าง" })).toBeTruthy();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { memberBalances, type BalanceRecords } from "./balance";
 import { poolWalletFigures } from "./pool-wallet";
-import { settlementTransfers, type SettlementTransfer } from "./settlement";
+import { onBehalfConfirmers, settlementTransfers, type SettlementTransfer } from "./settlement";
 import { splitEqually } from "./split";
 
 const none: BalanceRecords = { payments: [], shares: [], advances: [], repayments: [], sideExpenses: [] };
@@ -217,5 +217,28 @@ describe("settlementTransfers over many random Trips", () => {
       expect(transfers.length, `seed ${seed}`).toBeLessThanOrEqual(Math.max(0, toSettle - 1));
       expect(transfers.length, `seed ${seed}`).toBeLessThanOrEqual(members.length - 1);
     }
+  });
+});
+
+describe("onBehalfConfirmers: who confirms a transfer to a Name-only Member (SUC-82)", () => {
+  const line = (memberId: string, left = false) => ({ memberId, hasAccount: true, left });
+  const nameOnly = { memberId: "nong", hasAccount: false, left: false };
+  const everyone = [line("ton"), line("prae"), line("guy"), nameOnly];
+
+  it("is the Trip creator alone, when active and not the payer", () => {
+    expect(onBehalfConfirmers({ members: everyone, creatorMemberId: "ton", payerMemberId: "prae" })).toEqual({ by: "creator", memberIds: ["ton"] });
+  });
+
+  it("is every other active Member with an account when the creator is the payer, or has left", () => {
+    expect(onBehalfConfirmers({ members: everyone, creatorMemberId: "ton", payerMemberId: "ton" })).toEqual({ by: "member", memberIds: ["prae", "guy"] });
+    const creatorLeft = [line("ton", true), line("prae"), line("guy"), nameOnly];
+    expect(onBehalfConfirmers({ members: creatorLeft, creatorMemberId: "ton", payerMemberId: "prae" })).toEqual({ by: "member", memberIds: ["guy"] });
+  });
+
+  it("is the payer only when nobody else can: never a Left member or a Name-only Member", () => {
+    expect(onBehalfConfirmers({ members: [line("ton"), line("guy", true), nameOnly], creatorMemberId: "ton", payerMemberId: "ton" })).toEqual({ by: "payer", memberIds: ["ton"] });
+    expect(onBehalfConfirmers({ members: [line("ton", true), nameOnly], creatorMemberId: "ton", payerMemberId: "ton" })).toEqual({ by: "payer", memberIds: [] });
+    const twoNameOnly = [line("ton", true), nameOnly, { memberId: "pa", hasAccount: false, left: false }];
+    expect(onBehalfConfirmers({ members: twoNameOnly, creatorMemberId: "ton", payerMemberId: "pa" })).toEqual({ by: "payer", memberIds: [] });
   });
 });

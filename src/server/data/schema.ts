@@ -320,6 +320,10 @@ export const SCHEMA: TableSpec[] = [
           // targetId: the Trip. Masked values only. promptpay_changed is written when it takes effect.
           "promptpay_change_requested",
           "promptpay_change_cancelled",
+          // SUC-82. received_on_behalf: targetId the settlement_transfers row, memberId who confirmed for a
+          // Name-only receiver. sent_undone: targetId the settlement_sent row the payer took back.
+          "settlement_transfer_received_on_behalf",
+          "settlement_transfer_sent_undone",
         ],
       },
       // The Collection, payment, Pool expense or Side expense that changed; the Trip itself for trip_archived/unarchived.

@@ -31,6 +31,14 @@ export const account = {
     title: "My data",
     lead: "One JSON file with your profile, the Trips you're in and the records you made.",
     download: "Download my data",
+    // SUC-81, inside LINE only: its browser saves no file, so the file goes to the phone's share sheet.
+    preparing: "Getting your file ready…",
+    /** The share sheet didn't open by itself (or was closed): the file is kept for the next press. */
+    ready: "Your file is ready. Tap Download again to save it.",
+    failed: "Couldn't download. Try again.",
+    /** This phone can't hand a file to the share sheet from LINE: why, and what to do. */
+    lineCantSave: "LINE can't save this file. Open this page in your phone's browser, then tap Download again.",
+    openInBrowser: "Open in browser",
   },
 
   /** The quiet way in, at the foot of the page. The danger style waits for the confirm. */
