@@ -83,8 +83,8 @@ export function ReceivingAccountStatus({ tripId, waiting, recent, aboveTabBar, c
           <>
             <span className="block">{format(t.pending.member.body, values)}</span>
             <span className="mt-1 block">
-              {waiting.holderIsCreator
-                ? format(t.pending.member.askOne, { name: waiting.holderName })
+              {waiting.holderIsCreator || !waiting.holderName
+                ? format(t.pending.member.askOne, { name: waiting.holderName || waiting.creatorName })
                 : format(t.pending.member.ask, { holder: waiting.holderName, creator: waiting.creatorName })}
             </span>
           </>

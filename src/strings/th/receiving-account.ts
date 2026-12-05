@@ -58,7 +58,7 @@ export const receivingAccount = {
       "สมาชิกจะเห็นแจ้งในหน้าจ่ายเงิน 7 วันว่าคุณเปลี่ยนบัญชี",
       "เงินที่ยืนยันแล้วไม่เปลี่ยน",
     ],
-    /** SUC-62: the sheet when the new account waits 12 hours (something was paid). Draft: designer to review. */
+    /** SUC-62: the sheet when the new account waits 12 hours (something was paid). */
     waitPoints: ["ทุกคนยังโอนเข้าบัญชีเดิมได้อีก 12 ชั่วโมง แล้วบัญชีใหม่จึงเริ่มใช้", "เงินที่ยืนยันแล้วอยู่ครบ ไม่ต้องโอนใหม่"],
     /** SUC-62 (designer 12208 §4e): above the save button while a change waits. */
     pendingLine: "มีการเปลี่ยนรออยู่ ถ้าบันทึกบัญชีใหม่ จะแทนที่อันเดิมและเริ่มนับ 12 ชั่วโมงใหม่",
@@ -105,7 +105,6 @@ export const receivingAccount = {
       busy: "กำลังยกเลิก…",
     },
     cancelled: "ยกเลิกแล้ว บัญชีเดิมใช้ต่อ",
-    /** Not in 12208: draft, designer to review. Already taken effect or cancelled by the other one. */
     /** Not cancelled for a plain reason (network, busy): trying again can work. */
     cancelFailed: "ยกเลิกไม่สำเร็จ ลองอีกครั้ง",
     /** Nothing left to cancel: the change started already, or someone else cancelled it. */

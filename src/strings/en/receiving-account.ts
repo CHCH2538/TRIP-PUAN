@@ -57,7 +57,7 @@ export const receivingAccount = {
       "For 7 days, Members see a notice on the pay screen that you changed accounts.",
       "Confirmed money doesn't change.",
     ],
-    /** SUC-62: the sheet when the new account waits 12 hours (something was paid). Draft: designer to review. */
+    /** SUC-62: the sheet when the new account waits 12 hours (something was paid). */
     waitPoints: ["Everyone keeps paying into the current account for 12 more hours, then the new one starts.", "Payments already confirmed stay as they are. Nobody pays again."],
     /** SUC-62 (designer 12208 §4e): above the save button while a change waits. */
     pendingLine: "A change is already pending. Saving a new account replaces it and restarts the 12 hours.",
@@ -104,7 +104,6 @@ export const receivingAccount = {
       busy: "Cancelling…",
     },
     cancelled: "Cancelled. The old account stays.",
-    /** Not in 12208: draft, designer to review. Already taken effect or cancelled by the other one. */
     /** Not cancelled for a plain reason (network, busy): trying again can work. */
     cancelFailed: "Couldn't cancel. Try again.",
     /** Nothing left to cancel: the change started already, or someone else cancelled it. */

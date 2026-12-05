@@ -117,6 +117,12 @@ describe("ReceivingAccountStatus (SUC-62 §4)", () => {
     expect(text()).toContain("บอกแพรหรือต้นให้กดยกเลิก");
   });
 
+  it("§4b: only the Trip creator's name when the Money holder's name is missing", () => {
+    render(<ReceivingAccountStatus tripId="t1" waiting={{ ...waiting(false), holderName: "" }} />);
+    expect(text()).toContain("ถ้าดูไม่ถูก บอกต้นให้กดยกเลิก");
+    expect(text()).not.toContain("หรือ");
+  });
+
   it("§4b: one name when the Money holder is also the Trip creator", () => {
     render(<ReceivingAccountStatus tripId="t1" waiting={{ ...waiting(false), requestedByName: "ต้น", holderName: "ต้น", holderIsCreator: true }} />);
     expect(text()).toContain("ถ้าดูไม่ถูก บอกต้นให้กดยกเลิก");
