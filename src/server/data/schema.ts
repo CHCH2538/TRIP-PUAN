@@ -324,6 +324,11 @@ export const SCHEMA: TableSpec[] = [
           // Name-only receiver. sent_undone: targetId the settlement_sent row the payer took back.
           "settlement_transfer_received_on_behalf",
           "settlement_transfer_sent_undone",
+          // SUC-79. The Trip creator changed the Trip's name, destination or dates. targetId: the Trip.
+          // Fields: name, destination, or startDate and endDate, before and after.
+          "trip_renamed",
+          "trip_destination_changed",
+          "trip_dates_changed",
         ],
       },
       // The Collection, payment, Pool expense or Side expense that changed; the Trip itself for trip_archived/unarchived.

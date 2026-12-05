@@ -1,6 +1,9 @@
 /**
  * A Trip's phase follows its dates (GLOSSARY: Pre-trip phase, Trip phase, Settling phase).
- * Phases are labels and block nothing. Closed is a separate state, set in Stage 3.
+ * A phase is worked out from the dates, never stored. The Settling phase is also a gate, checked on the
+ * server: starting the Settlement and paying its transfers (settlement.ts), closing the Trip
+ * (close-trip.ts) and showing a payee's account to a payer (account-promptpay.ts) all need it. So a
+ * change to a Trip's dates can open or shut those. Closed is a separate state, set in Stage 3.
  * Dates are calendar dates ("YYYY-MM-DD") with no time zone; "today" is the Bangkok calendar day.
  */
 

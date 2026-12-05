@@ -127,4 +127,22 @@ describe("sendDirectPush (SUC-62: 1:1 notices)", () => {
     expect(await sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type: "slip-confirmed", messages: MESSAGES })).toEqual({ sent: false, reason: "type-off" });
     expect(calls).toHaveLength(0);
   });
+
+  // SUC-91: a 1:1 card may carry names and ฿, so it only ever goes to a LINE user ID.
+  it.each([
+    ["a group ID", GROUP_ID],
+    ["a room ID", "R00000000000000000000000000000000"],
+    ["a user ID with a capital hex letter", "U0123456789ABCDEF0123456789abcdef"],
+    ["a user ID one character short", "U0123456789abcdef0123456789abcde"],
+    ["a user ID with something after it", `${CREATOR_ID}\n`],
+    ["junk", "everyone"],
+    ["nothing", ""],
+  ])("refuses %s: nothing is sent or counted, and one line is logged without the ID", async (_what, to) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await sendDirectPush({ db: fake.db, line: line() }, { to, type: "receiving-account", messages: MESSAGES })).toEqual({ sent: false, reason: "failed" });
+    expect(calls).toHaveLength(0);
+    expect(fake.tables("push_log")).toHaveLength(0);
+    expect(warn.mock.calls).toEqual([["LINE 1:1 push refused: not a LINE user ID (receiving-account)"]]);
+    warn.mockRestore();
+  });
 });

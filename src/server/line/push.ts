@@ -1,6 +1,7 @@
 import "server-only";
 import type { TablesDB } from "node-appwrite";
 import { bangkokToday } from "@/domain/trip-phase";
+import { LINE_USER_ID } from "../auth/account";
 import { findGroupIdForTrip } from "../data/group-links";
 import { countMembers } from "../data/members";
 import { logPush, pushRecipientsInMonth, unlogPush, type PushType } from "../data/push-log";
@@ -54,12 +55,20 @@ export async function sendPush(
  * SUC-62: pushes to one person's 1:1 chat with the bot (`to`: their LINE user ID), counted as one
  * recipient. A person who blocked the bot or never added it makes LINE refuse: "failed", logged without
  * the ID. Never throws for that.
+ *
+ * SUC-91: `to` must be a LINE user ID. A 1:1 card may carry Member names and ฿ figures, which a group
+ * never gets (src/domain/group-disclosure.ts), so a group ID, a room ID or anything else is refused
+ * before anything is counted or sent: "failed", logged without the ID.
  */
 export async function sendDirectPush(
   deps: { db: TablesDB; line: LineClient },
   input: { to: string; type: PushType; messages: LineMessage[] },
 ): Promise<PushResult> {
   if (!PUSH_TYPE_ON[input.type]) return { sent: false, reason: "type-off" };
+  if (!LINE_USER_ID.test(input.to)) {
+    console.warn(`LINE 1:1 push refused: not a LINE user ID (${input.type})`);
+    return { sent: false, reason: "failed" };
+  }
   return pushCounted(deps, input.to, 1, input.type, input.messages);
 }
 
