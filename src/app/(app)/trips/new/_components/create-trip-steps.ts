@@ -1,6 +1,8 @@
 import { parseBaht } from "@/domain/money";
 import { parsePromptPayId } from "@/domain/promptpay-id";
 import { isTripCode } from "@/domain/trip-code";
+import { tripDateIssue, tripRangeIssue, tripTextIssue } from "@/domain/trip-input-limits";
+import { bangkokToday } from "@/domain/trip-phase";
 import type { ActionIssue } from "@/lib/action-result";
 import type { LookDraft } from "../../_components/look-draft";
 import type { PromptPayEntry } from "../../_components/promptpay-entry";
@@ -31,8 +33,9 @@ export type FieldName = "name" | "destination" | "dates" | "code" | "promptPayId
 /**
  * `qr`: the server would not read the QR the browser accepted (rare); the field asks to type instead.
  * `unavailable`: the server can't save a PromptPay right now (SUC-53); try again later.
+ * `tooFar`, `tooLong`, `badCharacter`: the Trip input limits (SUC-93, src/domain/trip-input-limits.ts).
  */
-export type FieldError = "required" | "invalid" | "beforeStart" | "too_small" | "past" | "qr" | "unavailable";
+export type FieldError = "required" | "invalid" | "beforeStart" | "too_small" | "past" | "qr" | "unavailable" | "tooFar" | "tooLong" | "badCharacter";
 export type FieldErrors = Partial<Record<FieldName, FieldError>>;
 
 const FIELD_STEP: Record<Exclude<FieldName, CollectionFieldName>, Step> = {
@@ -49,16 +52,21 @@ const stepOf = (field: FieldName): Step => (isCollectionField(field) ? "money" :
 /**
  * What stops "ต่อไป" on a step. The server checks everything again (createTripInput); these checks
  * only save a round trip and point at the field. A past due date is left to the server, which knows
- * today's date in Bangkok.
+ * today's date in Bangkok. The Trip input limits (SUC-93) are the same functions the server runs;
+ * `today` is the Bangkok calendar day, as the date picker uses.
  */
-export function checkStep(step: Step, draft: CreateTripDraft): FieldErrors {
+export function checkStep(step: Step, draft: CreateTripDraft, today: string = bangkokToday()): FieldErrors {
   const errors: FieldErrors = {};
   if (step === "details") {
     const { name, destination, startDate, endDate } = draft.details;
     if (!name.trim()) errors.name = "required";
+    else if (tripTextIssue(name)) errors.name = "badCharacter";
     if (!destination.trim()) errors.destination = "required";
+    else if (tripTextIssue(destination)) errors.destination = "badCharacter";
     if (!startDate || !endDate) errors.dates = "required";
     else if (endDate < startDate) errors.dates = "beforeStart";
+    else if (tripDateIssue(startDate, today) || tripDateIssue(endDate, today)) errors.dates = "tooFar";
+    else if (tripRangeIssue(startDate, endDate)) errors.dates = "tooLong";
   }
   if (step === "look" && !isTripCode(draft.look.code)) errors.code = "invalid";
   if (step === "money") {
@@ -83,13 +91,14 @@ const COLLECTION_CODES: readonly string[] = ["required", "invalid", "too_small",
 
 function fieldError(path: string, code: string): [FieldName, FieldError] | null {
   switch (path) {
+    // The Trip input limits (SUC-93) name their own codes; anything else is the older check on that path.
     case "details.name":
     case "details.destination":
-      return [path.slice("details.".length) as FieldName, "required"];
+      return [path.slice("details.".length) as FieldName, code === "bad_character" ? "badCharacter" : "required"];
     case "details.startDate":
-      return ["dates", "required"];
+      return ["dates", code === "too_far" ? "tooFar" : "required"];
     case "details.endDate":
-      return ["dates", "beforeStart"];
+      return ["dates", code === "too_far" ? "tooFar" : code === "too_long" ? "tooLong" : "beforeStart"];
     case "look.code":
       return ["code", "invalid"];
     case "promptPayId":

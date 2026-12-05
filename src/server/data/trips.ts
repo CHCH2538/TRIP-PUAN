@@ -6,6 +6,7 @@ import type { Satang } from "@/domain/money";
 import { STICKERS } from "@/domain/stickers";
 import { bangkokDay } from "@/domain/thai-date";
 import { isTripCode } from "@/domain/trip-code";
+import { tripDateIssue, tripRangeIssue, tripTextIssue } from "@/domain/trip-input-limits";
 import { bangkokToday, isCalendarDate, tripGroup, tripPhase, type TripGroup, type TripPhase } from "@/domain/trip-phase";
 import { TONES, TRIP_THEMES, type Tone } from "@/domain/trip-theme";
 import { hashedRowId, MAX_OPEN_TRIPS, MAX_TRIPS_CREATED_PER_HOUR } from "../limits";
@@ -50,6 +51,25 @@ export const tripDetailsInput = z
   .object({ name: text(60), destination: text(60), startDate: calendarDate, endDate: calendarDate })
   .refine((d) => d.endDate >= d.startDate, { path: ["endDate"], message: "ends before it starts" });
 
+/**
+ * SUC-93: a new Trip's details, with the input limits (src/domain/trip-input-limits.ts) on every field,
+ * each refused under its own path with the limit's code: `too_far` and `too_long` on the dates,
+ * `bad_character` on the name and the destination. Not part of tripDetailsInput on purpose: Edit trip
+ * shares that schema and applies a limit only to a field that changed, so a Trip saved before the limits
+ * can still be renamed. No read applies them.
+ */
+const newTripDetails = tripDetailsInput.superRefine((details, ctx) => {
+  const refuse = (field: keyof typeof details, code: string | null) => {
+    if (code) ctx.addIssue({ code: "custom", path: [field], message: code, params: { code } });
+  };
+  const today = bangkokToday();
+  refuse("name", tripTextIssue(details.name));
+  refuse("destination", tripTextIssue(details.destination));
+  refuse("startDate", tripDateIssue(details.startDate, today));
+  refuse("endDate", tripDateIssue(details.endDate, today));
+  refuse("endDate", tripRangeIssue(details.startDate, details.endDate));
+});
+
 /** At most this many Collections can be planned while creating a Trip (S03). */
 export const MAX_PLANNED_COLLECTIONS = 12;
 
@@ -60,7 +80,7 @@ export const MAX_PLANNED_COLLECTIONS = 12;
 export const createTripInput = z
   .object({
     collections: z.array(z.object({ amount: bahtAmount, dueDate })).max(MAX_PLANNED_COLLECTIONS).default([]),
-    details: tripDetailsInput,
+    details: newTripDetails,
     look: tripLookInput,
     // Typed, or the text of the Money holder's own bank QR (SUC-48): the server reads the ID itself.
     ...receivingAccountFields,

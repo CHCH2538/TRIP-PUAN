@@ -80,6 +80,11 @@ export const createTrip = {
     destination: "Enter where you're going",
     dates: "Pick the start and end dates",
     beforeStart: "Return date can't be before the start date",
+    /** SUC-93, the Trip input limits (designer, Jira 12335). {days}: TRIP_MAX_DAYS. */
+    datesTooLong: "A trip can be up to {days} days. Pick an earlier end date.",
+    datesTooFar: "These dates are too far from today. Pick dates closer to now.",
+    /** SUC-93: under the name or the destination. The character can't be seen, so it says to type again. */
+    badCharacter: "This has a character that can't be used, often from pasted text. Delete it and type it again.",
     code: "Enter 3 letters, A–Z",
     promptPayRequired: "Enter the mobile number or national ID number linked to PromptPay",
     promptPayInvalid: "Use a 10-digit mobile number or 13-digit national ID number linked to PromptPay",
