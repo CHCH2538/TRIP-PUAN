@@ -1,8 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Download, Plug, QrCode, Trash2 } from "lucide-react";
+import { Plug, QrCode, Trash2 } from "lucide-react";
 import { Avatar, Icon, List, ListRow, RowIcon, Section, buttonVariants, type AvatarHead } from "@/components/tp";
 import { useStrings } from "@/strings/use-strings";
+import { DownloadMyData } from "./download-my-data";
 
 /** IDs of the links that open a sheet, so focus goes back to them when it closes (useReturnFocus). */
 export const accountOpenerIds = { delete: "account-delete-opener" } as const;
@@ -19,7 +20,8 @@ export type AccountOverviewProps = {
   /**
    * The export route: a GET that answers with one JSON file (profile, the Trips they're in, the records
    * they made) and `Content-Disposition: attachment`. A plain link with `download`, not a Next.js Link,
-   * so the browser saves the file instead of routing to it.
+   * so the browser saves the file instead of routing to it. Inside LINE, DownloadMyData hands the file
+   * to the share sheet instead (SUC-81).
    */
   exportHref: string;
   /** Opens the delete sheet (`?delete=1`). */
@@ -77,10 +79,7 @@ export function AccountOverview({ me, language, promptPayHref, claudeHref, expor
       <Section title={t.data.title}>
         <p className="m-0 mt-2 max-w-[40ch] text-body text-pretty">{t.data.lead}</p>
         <div className="mt-3">
-          <a href={exportHref} download className={buttonVariants({ variant: "secondary" })}>
-            <Icon icon={Download} />
-            {t.data.download}
-          </a>
+          <DownloadMyData href={exportHref} />
         </div>
       </Section>
 
