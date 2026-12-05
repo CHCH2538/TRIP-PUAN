@@ -309,8 +309,8 @@ function pickReply(deps: BotDeps, { home, where }: Sender, pickId: string, owed:
     slipId: pickId,
     senderName: home.viewer.displayName,
     holderName: home.moneyHolderName,
-    // No amounts: a group never sees what one Member owes.
-    choices: owed.map((c) => ({ collectionId: c.collectionId, number: c.collectionNumber, name: c.name, due: c.dueDate })),
+    // No amounts: a group never sees what one Member owes. SUC-64: nor the typed name of one only they owe.
+    choices: owed.map((c) => ({ collectionId: c.collectionId, number: c.collectionNumber, name: groupLabel(c), due: c.dueDate })),
     links: { pick: deps.links.trip(home.trip.tripId) },
   });
 }

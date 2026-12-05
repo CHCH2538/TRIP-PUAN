@@ -414,6 +414,18 @@ describe("in a linked group", () => {
       expect(json()).not.toContain("ค่าห้องเดี่ยว");
     });
 
+    it("the group Collection picker shows the default name for it", async () => {
+      const { tripId } = await setup();
+      await linkTo(tripId);
+      const zero = Object.fromEntries(["ต้น", "แพร", "มิ้นท์", "น้อง"].map((name) => [memberIdOf(name), "0"]));
+      await createCollection.execute(ton(), { tripId, name: "ค่าห้องเดี่ยวของกาย", amount: "1,800", dueDate: "2027-02-01", amounts: zero });
+      await sendImage(await slipImage("REF2103"), { userId: GUY, groupId: GROUP });
+
+      // The default name shows as its short label, as for any unnamed Collection.
+      expect(altText()).toBe("กายส่งสลิปแล้ว เลือกว่าจ่ายรอบไหน: รอบที่ 1, รอบที่ 2");
+      expect(json()).not.toContain("ค่าห้องเดี่ยว");
+    });
+
     it("the used reply shows the default name too", async () => {
       const { tripId, collectionId } = await setup();
       await linkTo(tripId);
