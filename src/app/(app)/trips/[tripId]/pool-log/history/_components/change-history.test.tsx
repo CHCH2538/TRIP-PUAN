@@ -314,3 +314,38 @@ describe("ChangeHistory: Members, Invite links, rejected Slips and sent marks (S
     expect(screen.getByText("Only: กาย")).toBeTruthy();
   });
 });
+
+describe("ChangeHistory: confirming for a Name-only Member, and \"sent\" taken back (SUC-82)", () => {
+  const NONG = { memberId: "m9", displayName: "น้อง" };
+  const base = { at: "2027-04-08T03:00:00Z", fields: [] as ChangeEntry["fields"], action: "create" as const };
+  const onBehalf = { kind: "settlementReceivedOnBehalf", recordId: "st1-0", member: NONG, payer: PRAE, satang: 50_000 } as const;
+  const rows: ChangeEntry[] = [
+    { ...base, changeId: "b1", actor: TON, subject: { ...onBehalf, sole: false } },
+    { ...base, changeId: "b2", actor: PRAE, subject: { ...onBehalf, sole: true } },
+    { ...base, changeId: "b3", actor: PRAE, action: "edit", subject: { kind: "settlementTransfer", recordId: "st1-0", member: NONG } },
+  ];
+  const titles = () => items().map((li) => li.querySelector("p")?.textContent);
+
+  it("says who confirmed for whom, from whom and how much; a solo close; and an undo, with no pill", () => {
+    render(<ChangeHistory changes={rows} />);
+    expect(titles()).toEqual([
+      "ต้น (ฉัน)ยืนยันแทนน้องว่าได้รับเงินจากแพร ฿500",
+      "แพรโอนให้น้องแล้ว เคลียร์เอง เพราะไม่มีใครยืนยันแทนได้",
+      "แพรยกเลิก “โอนแล้ว” ที่แจ้งน้อง",
+    ]);
+    expect(screen.queryByText("ลบแล้ว")).toBeNull();
+  });
+
+  it("in English", () => {
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <ChangeHistory changes={rows} />
+      </StringsProvider>,
+    );
+    expect(titles()).toEqual([
+      "ต้น (you) confirmed for น้อง that แพร's ฿500 arrived",
+      "แพร paid น้อง and cleared it, as nobody else could confirm",
+      "แพร undid “Sent” to น้อง",
+    ]);
+  });
+});

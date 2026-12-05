@@ -25,7 +25,7 @@ const canShareToLine = vi.fn(async () => false);
 const shareToLine = vi.fn<(messages: unknown) => Promise<string>>(async () => "sent");
 vi.mock("@/lib/liff", () => ({ canShareToLine: () => canShareToLine(), shareToLine: (messages: unknown) => shareToLine(messages) }));
 vi.mock("@/server/data/trips", () => ({ getTripFor: async () => ({ name: "เชียงใหม่", look: { code: "CNX", theme: { kind: "preset", id: "tomato" }, sticker: "sun" } }) }));
-vi.mock("./actions", () => ({ markTransferSentAction: vi.fn(), receiveTransferAction: vi.fn(), startSettlementAction: vi.fn() }));
+vi.mock("./actions", () => ({ markTransferSentAction: vi.fn(), receiveTransferAction: vi.fn(), startSettlementAction: vi.fn(), undoTransferSentAction: vi.fn() }));
 const accountChanged = vi.fn(async (): Promise<{ holderName: string; changedOn: string } | null> => null);
 vi.mock("@/server/data/pool-wallets", () => ({ getAccountChangedNotice: () => accountChanged() }));
 const isClosedTripFor = vi.fn(async () => false);
@@ -210,5 +210,50 @@ describe("Settlement page (S06c progress, S15)", () => {
     render(await SettlementPage(props({ transfer: T2 })));
     expect(qrSvg).not.toHaveBeenCalled();
     expect(screen.queryByRole("img", { name: /QR/ })).toBeNull();
+  });
+
+  describe("a transfer to a Name-only Member (SUC-82)", () => {
+    /** แพร → มิ้นท์, where มิ้นท์ is a Name-only Member and ต้น (the viewer) is neither side. */
+    const toNameOnly = (onBehalf: NonNullable<SettlementTransferView["onBehalf"]>) => view({ transfers: [transfers[0]!, { ...transfers[1]!, onBehalf }] });
+
+    it("only whoever the data layer lets confirm gets ยืนยันแทน, and never on a Closed Trip", async () => {
+      getSettlementFor.mockResolvedValue(toNameOnly({ by: "creator", mayConfirm: true, confirmerName: "ต้น" }));
+      render(await SettlementPage(props({ transfer: T2 })));
+      expect(screen.getByRole("button", { name: t.onBehalf.button })).toBeTruthy();
+      cleanup();
+      isClosedTripFor.mockResolvedValue(true);
+      render(await SettlementPage(props({ transfer: T2 })));
+      expect(screen.queryByRole("button", { name: t.onBehalf.button })).toBeNull();
+      cleanup();
+      isClosedTripFor.mockResolvedValue(false);
+      getSettlementFor.mockResolvedValue(toNameOnly({ by: "creator", mayConfirm: false, confirmerName: "กาย" }));
+      render(await SettlementPage(props({ transfer: T2 })));
+      expect(screen.queryByRole("button", { name: t.onBehalf.button })).toBeNull();
+      expect(screen.getByText("รอกายยืนยันแทนมิ้นท์")).toBeTruthy();
+    });
+
+    it("the payer who told gets the undo, not on a Closed Trip; a payer who hasn't told gets none", async () => {
+      const mine = { ...transfers[1]!, from: party("m3", "แพร", true) };
+      getSettlementFor.mockResolvedValue(view({ transfers: [mine] }));
+      render(await SettlementPage(props({ transfer: T2 })));
+      expect(screen.getByRole("button", { name: t.undo.button })).toBeTruthy();
+      cleanup();
+      isClosedTripFor.mockResolvedValue(true);
+      render(await SettlementPage(props({ transfer: T2 })));
+      expect(screen.queryByRole("button", { name: t.undo.button })).toBeNull();
+      cleanup();
+      isClosedTripFor.mockResolvedValue(false);
+      getSettlementFor.mockResolvedValue(view());
+      render(await SettlementPage(props({ transfer: T1 })));
+      expect(screen.queryByRole("button", { name: t.undo.button })).toBeNull();
+    });
+
+    it("solo: the payer's own button clears it, and there is no plain โอนแล้ว", async () => {
+      const solo = { ...transfers[0]!, qr: undefined, receiverHasPromptPay: false, onBehalf: { by: "payer", mayConfirm: true } as const };
+      getSettlementFor.mockResolvedValue(view({ transfers: [solo] }));
+      render(await SettlementPage(props({ transfer: T1 })));
+      expect(screen.getByRole("button", { name: t.pay.sentSolo })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: t.pay.sent })).toBeNull();
+    });
   });
 });

@@ -189,3 +189,165 @@ describe("TransferSheet", () => {
     expect(screen.queryByRole("button", { name: "โอนแล้ว" })).toBeNull();
   });
 });
+
+// SUC-82: น้อง is a Name-only Member. แพร pays her; ต้น (the Trip creator) confirms on her behalf.
+describe("a transfer to a Name-only Member (SUC-82)", () => {
+  type OnBehalf = NonNullable<SettlementTransfer["onBehalf"]>;
+  const toNong = (me: string, onBehalf: OnBehalf, more: Partial<SettlementTransfer> = {}): SettlementTransfer => ({
+    transferId: "n1",
+    from: m("แพร", me),
+    to: m("น้อง", me),
+    satang: 50_000 as Satang,
+    status: "todo",
+    receiverHasPromptPay: false,
+    href: "#n1",
+    onBehalf,
+    ...more,
+  });
+  const byCreator = (mayConfirm: boolean): OnBehalf => ({ by: "creator", mayConfirm, confirmerName: "ต้น" });
+  const SENT = { status: "sent", sentAt: "2027-04-10T06:12:00Z" } as const;
+  const tap = (name: string) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
+
+  it("the payer is told who confirms for them, never that the Name-only Member will", () => {
+    render(<TransferSheet transfer={toNong("แพร", byCreator(false))} today={TODAY} markSentAction={vi.fn()} closeHref="#s" />);
+    expect(screen.getByText("โอนแล้วกด “โอนแล้ว” น้องไม่มีบัญชี LINE ในทริป ต้นจะยืนยันแทน")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("น้องจะเป็นคนยืนยันว่าได้รับ");
+  });
+
+  it("the payer who told can take it back: a ghost button under the waiting line, and ปิด stays", async () => {
+    const undo = vi.fn<SettlementAction>(async () => ({ ok: true, data: undefined }));
+    render(<TransferSheet transfer={toNong("แพร", byCreator(false), SENT)} today={TODAY} version="v7" undoSentAction={undo} closeHref="#s" />);
+    expect(screen.getByText("แจ้งแล้วเมื่อ 13:12 น. · รอต้นยืนยันแทนน้อง")).toBeTruthy();
+    expect(screen.getByText("กดผิด หรือยังไม่ได้โอนจริง ยกเลิกได้จนกว่าจะมีคนยืนยันว่าได้รับ")).toBeTruthy();
+    // The sheet's own close, and the footer's ปิด.
+    expect(screen.getAllByRole("button", { name: "ปิด" })).toHaveLength(2);
+    await tap("ยกเลิก “โอนแล้ว”");
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(undo.mock.calls[0]![1].get("transferId")).toBe("n1");
+    expect(undo.mock.calls[0]![1].get("version")).toBe("v7");
+  });
+
+  it("any payer who told can take it back, to a receiver with an account too; not without the action", () => {
+    const sent = transfersAs("กาย")[1]!;
+    const { unmount } = render(<TransferSheet transfer={sent} today={TODAY} undoSentAction={vi.fn()} closeHref="#s" />);
+    expect(screen.getByRole("button", { name: "ยกเลิก “โอนแล้ว”" })).toBeTruthy();
+    unmount();
+    render(<TransferSheet transfer={sent} today={TODAY} closeHref="#s" />);
+    expect(screen.queryByRole("button", { name: "ยกเลิก “โอนแล้ว”" })).toBeNull();
+  });
+
+  it("an undo that came too late says who confirmed, and the only way on is the latest", async () => {
+    const undo: SettlementAction = async () => ({ ok: false, error: "received" });
+    render(<TransferSheet transfer={toNong("แพร", byCreator(false), SENT)} today={TODAY} undoSentAction={undo} closeHref="#s" />);
+    await tap("ยกเลิก “โอนแล้ว”");
+    expect(screen.getByText("ยกเลิกไม่ได้ ต้นยืนยันแทนน้องแล้ว")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ยกเลิก “โอนแล้ว”" })).toBeNull();
+    expect(screen.getByRole("button", { name: "ดูรายการล่าสุด" })).toBeTruthy();
+  });
+
+  it("after an undo the payer is told once that it is back to not sent", async () => {
+    vi.useFakeTimers();
+    try {
+      render(<TransferSheet transfer={toNong("แพร", byCreator(false))} today={TODAY} markSentAction={vi.fn()} undone closeHref="#s" />);
+      await act(async () => void vi.advanceTimersByTime(200));
+      expect(screen.getByText("ยกเลิกแล้ว รายการนี้กลับเป็นยังไม่โอน")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the confirmer gets the receive layout and a confirm step before anything is sent", async () => {
+    const receive = vi.fn<SettlementAction>(async () => ({ ok: true, data: undefined }));
+    render(<TransferSheet transfer={toNong("ต้น", byCreator(true), SENT)} today={TODAY} version="v7" receiveAction={receive} closeHref="#s" />);
+    expect(screen.getByRole("heading", { name: "ยืนยันแทนน้อง" })).toBeTruthy();
+    expect(screen.getByText("แพรแจ้งว่าโอนแล้ว 13:12 น.")).toBeTruthy();
+    expect(screen.getByText("น้องไม่มีบัญชี LINE ในทริป กดยืนยันเมื่อรู้แน่ว่าเงินถึงน้องแล้ว เช่นถามน้องก่อน")).toBeTruthy();
+
+    await tap("ยืนยันแทนว่าได้รับแล้ว");
+    expect(receive).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "ยืนยันแทนน้อง?" })).toBeTruthy();
+    expect(screen.getByText("แพร → น้อง ฿500 จะเคลียร์ และแก้กลับไม่ได้ ประวัติจะบันทึกว่าคุณยืนยันแทน")).toBeTruthy();
+
+    await tap("ยังก่อน");
+    expect(receive).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "ยืนยันแทนน้อง" })).toBeTruthy();
+
+    await tap("ยืนยันแทนว่าได้รับแล้ว");
+    await tap("ยืนยันแทน");
+    expect(receive).toHaveBeenCalledTimes(1);
+    expect(receive.mock.calls[0]![1].get("transferId")).toBe("n1");
+    expect(receive.mock.calls[0]![1].get("version")).toBe("v7");
+  });
+
+  it("the confirmer is told when the payer has not said they sent it", () => {
+    render(<TransferSheet transfer={toNong("ต้น", byCreator(true))} today={TODAY} receiveAction={vi.fn()} closeHref="#s" />);
+    expect(screen.getByText("แพรยังไม่ได้แจ้งว่าโอน")).toBeTruthy();
+  });
+
+  it("a confirm that lost the race shows the latest is needed, back on the sheet", async () => {
+    const receive: SettlementAction = async () => ({ ok: false, error: "changed" });
+    render(<TransferSheet transfer={toNong("กาย", { by: "member", mayConfirm: true })} today={TODAY} receiveAction={receive} closeHref="#s" />);
+    await tap("ยืนยันแทนว่าได้รับแล้ว");
+    await tap("ยืนยันแทน");
+    expect(screen.getByText("รายการโอนนี้เพิ่งเปลี่ยน")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ยืนยันแทน" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "ยืนยันแทนว่าได้รับแล้ว" })).toBeNull();
+  });
+
+  it("solo: the payer's โอนแล้ว clears it, through the same confirm step with the solo words", async () => {
+    const receive = vi.fn<SettlementAction>(async () => ({ ok: true, data: undefined }));
+    render(<TransferSheet transfer={toNong("แพร", { by: "payer", mayConfirm: true })} today={TODAY} receiveAction={receive} closeHref="#s" />);
+    expect(screen.getByText("ไม่มีใครในทริปยืนยันแทนน้องได้ กด “โอนแล้ว” แล้วรายการนี้จะเคลียร์เลย")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "โอนแล้ว" })).toBeNull();
+    await tap("โอนแล้ว เคลียร์รายการนี้");
+    expect(receive).not.toHaveBeenCalled();
+    expect(screen.getByText("แพร → น้อง ฿500 จะเคลียร์ และแก้กลับไม่ได้ ประวัติจะบันทึกว่าไม่มีใครยืนยันแทนได้")).toBeTruthy();
+    await tap("ยืนยันแทน");
+    expect(receive).toHaveBeenCalledTimes(1);
+  });
+
+  it("everyone else sees who it waits for: the named confirmer, or another member", () => {
+    const { unmount } = render(<TransferSheet transfer={toNong("กาย", byCreator(false))} today={TODAY} closeHref="#s" />);
+    expect(screen.getByText("รอต้นยืนยันแทนน้อง")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ยืนยันแทนว่าได้รับแล้ว" })).toBeNull();
+    unmount();
+    render(<TransferSheet transfer={toNong("ต้น", { by: "member", mayConfirm: false })} today={TODAY} closeHref="#s" />);
+    expect(screen.getByText("รอสมาชิกคนอื่นยืนยันแทนน้อง")).toBeTruthy();
+  });
+
+  it("done: says who confirmed for them, or that nobody else could", () => {
+    const done = { status: "received", receivedAt: "2027-04-10T07:30:00Z", onBehalf: undefined } as const;
+    const { unmount } = render(<TransferSheet transfer={toNong("กาย", byCreator(false), { ...done, receivedOnBehalf: { by: "ต้น", sole: false } })} today={TODAY} closeHref="#s" />);
+    expect(screen.getByText("ต้นยืนยันแทนน้อง 14:30 น.")).toBeTruthy();
+    unmount();
+    render(<TransferSheet transfer={toNong("แพร", byCreator(false), { ...done, receivedOnBehalf: { by: "แพร", sole: true } })} today={TODAY} closeHref="#s" />);
+    expect(screen.getByText("เคลียร์เมื่อ 14:30 น. · ไม่มีใครยืนยันแทนได้")).toBeTruthy();
+  });
+
+  it("Trip home: the confirmer gets รอคุณยืนยันแทน with the open transfers, each opening its sheet", () => {
+    const transfers = [toNong("ต้น", byCreator(true), SENT), ...transfersAs("ต้น").slice(3)];
+    render(<SettlementSection started transfers={transfers} listHref="#all" />);
+    expect(screen.getByRole("heading", { name: "รอคุณยืนยันแทน" })).toBeTruthy();
+    const row = screen.getByRole("link", { name: /แพร → น้อง/ });
+    expect(row.getAttribute("href")).toBe("#n1");
+    expect(row.textContent).toContain("แจ้งว่าโอนแล้ว");
+    expect(screen.queryByText("คุณไม่ต้องโอนหรือรับเงิน ยอดของคุณลงตัวแล้ว")).toBeNull();
+  });
+
+  it("Trip home: no such section for anyone else, once it is received, or for the solo payer", () => {
+    const { unmount } = render(<SettlementSection started transfers={[toNong("กาย", byCreator(false))]} listHref="#all" />);
+    expect(screen.queryByRole("heading", { name: "รอคุณยืนยันแทน" })).toBeNull();
+    unmount();
+    const received = toNong("ต้น", byCreator(true), { status: "received", receivedAt: "2027-04-10T07:30:00Z" });
+    const second = render(<SettlementSection started transfers={[received]} listHref="#all" />);
+    expect(screen.queryByRole("heading", { name: "รอคุณยืนยันแทน" })).toBeNull();
+    second.unmount();
+    render(<SettlementSection started transfers={[toNong("แพร", { by: "payer", mayConfirm: true })]} listHref="#all" />);
+    expect(screen.queryByRole("heading", { name: "รอคุณยืนยันแทน" })).toBeNull();
+  });
+
+  it("Trip home: the payer's row says who confirms for the Name-only Member", () => {
+    render(<SettlementSection started transfers={[toNong("แพร", byCreator(false))]} listHref="#all" />);
+    expect(screen.getByText("ต้นยืนยันแทนน้อง")).toBeTruthy();
+  });
+});

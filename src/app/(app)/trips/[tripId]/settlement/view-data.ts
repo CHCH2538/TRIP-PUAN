@@ -23,6 +23,8 @@ export function uiTransferOf(tripId: string, t: SettlementTransferView): Settlem
     status: t.status,
     ...(t.sentAt && { sentAt: t.sentAt }),
     ...(t.receivedAt && { receivedAt: t.receivedAt }),
+    ...(t.onBehalf && { onBehalf: t.onBehalf }),
+    ...(t.receivedOnBehalf && { receivedOnBehalf: t.receivedOnBehalf }),
     receiverHasPromptPay: t.receiverHasPromptPay,
     href: transferHref(tripId, t.transferId),
   };

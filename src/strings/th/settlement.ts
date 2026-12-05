@@ -32,6 +32,10 @@ export const settlement = {
     /** Under a row: who confirms it. */
     confirmsIt: "{name}เป็นคนกดยืนยัน",
     youConfirm: "คุณกดยืนยันเมื่อเงินเข้า",
+    /** SUC-82: under a row the viewer pays to a Name-only Member. */
+    confirmsOnBehalf: "{confirmer}ยืนยันแทน{name}",
+    /** SUC-82: transfers to a Name-only Member the viewer confirms for them. */
+    waitingForYou: "รอคุณยืนยันแทน",
     noQr: "ยังไม่มีพร้อมเพย์ · โอนตามที่ตกลงกัน",
     /** The one primary: the first transfer still to make. */
     payButton: "โอน {amount} ให้ {name}",
@@ -87,7 +91,40 @@ export const settlement = {
     sending: "กำลังแจ้ง…",
     /** After โอนแล้ว, until the receiver confirms. */
     waiting: "แจ้ง{name}แล้วเมื่อ {when} · รอ{name}ยืนยัน",
+    // SUC-82: the receiver is a Name-only Member. {confirmer}: who confirms on their behalf.
+    noteOnBehalf: "โอนแล้วกด “โอนแล้ว” {name}ไม่มีบัญชี LINE ในทริป {confirmer}จะยืนยันแทน",
+    waitingOnBehalf: "แจ้งแล้วเมื่อ {when} · รอ{confirmer}ยืนยันแทน{name}",
+    /** Nobody else can confirm: the payer's own tap closes it (after the confirm step). */
+    noteSolo: "ไม่มีใครในทริปยืนยันแทน{name}ได้ กด “โอนแล้ว” แล้วรายการนี้จะเคลียร์เลย",
+    sentSolo: "โอนแล้ว เคลียร์รายการนี้",
     close: "ปิด",
+  },
+
+  // SUC-82: the payer takes back โอนแล้ว, until the transfer is confirmed received.
+  undo: {
+    button: "ยกเลิก “โอนแล้ว”",
+    help: "กดผิด หรือยังไม่ได้โอนจริง ยกเลิกได้จนกว่าจะมีคนยืนยันว่าได้รับ",
+    busy: "กำลังยกเลิก…",
+    toast: "ยกเลิกแล้ว รายการนี้กลับเป็นยังไม่โอน",
+    tooLate: "ยกเลิกไม่ได้ {name}ยืนยันว่าได้รับแล้ว",
+    tooLateOnBehalf: "ยกเลิกไม่ได้ {confirmer}ยืนยันแทน{name}แล้ว",
+  },
+
+  // SUC-82: confirming for a Name-only Member (the Trip creator, else another Member; S15 receive layout).
+  onBehalf: {
+    /** {confirmer} when it is not one named person. */
+    anotherMember: "สมาชิกคนอื่น",
+    title: "ยืนยันแทน{name}",
+    notSent: "{payer}ยังไม่ได้แจ้งว่าโอน",
+    body: "{name}ไม่มีบัญชี LINE ในทริป กดยืนยันเมื่อรู้แน่ว่าเงินถึง{name}แล้ว เช่นถาม{name}ก่อน",
+    button: "ยืนยันแทนว่าได้รับแล้ว",
+    // The confirm step: it is final.
+    confirmTitle: "ยืนยันแทน{name}?",
+    confirmBody: "{payer} → {name} {amount} จะเคลียร์ และแก้กลับไม่ได้ ประวัติจะบันทึกว่าคุณยืนยันแทน",
+    /** The payer closing their own, as nobody else can confirm. */
+    confirmBodySolo: "{payer} → {name} {amount} จะเคลียร์ และแก้กลับไม่ได้ ประวัติจะบันทึกว่าไม่มีใครยืนยันแทนได้",
+    confirm: "ยืนยันแทน",
+    notYet: "ยังก่อน",
   },
 
   // The receiver's sheet (S15 receive).
@@ -106,6 +143,8 @@ export const settlement = {
   view: {
     title: "รายการโอน",
     waitingFor: "รอ{name}กดยืนยันว่าได้รับ",
+    /** SUC-82: the receiver is a Name-only Member. */
+    waitingOnBehalf: "รอ{confirmer}ยืนยันแทน{name}",
   },
 
   // Both sides, once the receiver confirmed (S15 done).
@@ -114,6 +153,9 @@ export const settlement = {
     title: "เคลียร์รายการนี้แล้ว",
     line: "{from} → {to} {amount}",
     confirmedBy: "{name}ยืนยัน {when}",
+    /** SUC-82: confirmed for a Name-only Member; or closed by its payer, as nobody else could. */
+    confirmedOnBehalf: "{confirmer}ยืนยันแทน{name} {when}",
+    clearedSolo: "เคลียร์เมื่อ {when} · ไม่มีใครยืนยันแทนได้",
     finish: "เสร็จ",
   },
 
