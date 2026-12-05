@@ -10,8 +10,9 @@ import { ClaudeConnections } from "./_components/claude-connections";
 const dateOf = (iso: string) => formatThaiDate(bangkokDay(iso));
 
 // SUC-29, SUC-90: the signed-in person's connected AI apps (our name for the app and its host, read or
-// read-and-write, when connected, when last used), each with Disconnect. Only their own; nobody else's
-// is ever listed. The path keeps its first name, so old links still open it.
+// read-and-write, when connected, when last used), each with Disconnect. An unverified app shows by its
+// host alone, marked "unverified", with the day its connection ends. Only their own; nobody else's is
+// ever listed. The path keeps its first name, so old links still open it.
 export default async function ClaudeConnectionsPage() {
   await requireActor("/account/claude");
   const connections = await listClaudeConnectionsFor(await getDataContext());
@@ -27,6 +28,8 @@ export default async function ClaudeConnectionsPage() {
           connectedOn: dateOf(c.connectedAt),
           lastUsed: c.lastUsedAt ? dateOf(c.lastUsedAt) : null,
           scope: c.canWrite ? "readWrite" : "read",
+          unverified: c.unverified,
+          expires: c.endsAt ? dateOf(c.endsAt) : null,
         }))}
         disconnectAction={disconnectClaudeAction}
       />

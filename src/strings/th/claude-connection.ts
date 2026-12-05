@@ -71,6 +71,42 @@ export const claudeConnection = {
     /** Allow refused: the 10 live connections are used up. (Rate limits use `limits.tryLater`.) */
     tooMany: "เชื่อมแอป AI ไว้ครบ 10 อันแล้ว ยกเลิกอันที่ไม่ใช้ในหน้าแอป AI ก่อน",
     failed: "เชื่อมไม่สำเร็จ ลองอีกครั้ง",
+
+    /**
+     * An unverified app (SUC-90; designer, comments 12304 and 12325): any app that is not on our known
+     * list. It is named by its host only; `{name}` is what it calls itself, shown small under the host.
+     */
+    unverified: {
+      bannerTitle: "แอปนี้ยังไม่ได้ตรวจ",
+      bannerBody: "ทริปป่วนยังไม่ได้ตรวจว่าแอปนี้เป็นของใคร อนุญาตเฉพาะแอปที่คุณรู้จัก และเพิ่งกดเชื่อมเอง",
+      /** Over the host. */
+      asks: "แอปที่ขอดูทริปของคุณ",
+      /** One line under the host: the name is cut when it doesn't fit, the second part always shows. */
+      callsItself: "เรียกตัวเองว่า “{name}”",
+      ownName: "ชื่อนี้แอปตั้งเอง",
+      readTitle: "ดูได้อย่างเดียว",
+      readIncludes: "รวมชื่อสมาชิก จำนวนเงิน ยอด และรายจ่าย",
+      neverTitle: "ไม่ได้",
+      never: "เลขบัญชีและพร้อมเพย์ (แม้แบบปิดบางส่วน) รูปสลิป ประวัติการแก้ไข และสลิปที่รอตรวจ",
+      cannotTitle: "แก้ไม่ได้",
+      cannot: "เพิ่ม แก้ หรือลบอะไรในทริปไม่ได้เลย",
+      /** Only when the app asked for write. */
+      askedWrite: "แอปนี้ขอสิทธิ์แก้ไขด้วย ทริปป่วนไม่ให้ แอปที่ยังไม่ได้ตรวจดูได้อย่างเดียว",
+      privacy: "ข้อมูลทริปที่คุณเห็น รวมถึงชื่อและจำนวนเงินของสมาชิกคนอื่น จะถูกส่งไปให้ {host}",
+      lifetime: "เชื่อมได้ 30 วัน จากนั้นต้องอนุญาตใหม่ ยกเลิกก่อนได้ที่หน้าแอป AI",
+      /** The required tick. Never set for the person. */
+      trust: "ฉันรู้จักและไว้ใจ {host}",
+      goesTo: "ตอบแล้วจะไปที่ {host}",
+      allow: "อนุญาตให้ดู",
+      tickFirst: "ติ๊กช่องด้านบนก่อน จึงจะอนุญาตได้",
+      /** 3 unverified apps already: the page has no tick and no Allow. */
+      limitTitle: "เชื่อมแอปที่ยังไม่ได้ตรวจไว้ครบ 3 แอปแล้ว",
+      limitBody: "ยกเลิกแอปที่ไม่ใช้ในหน้าแอป AI ก่อน แล้วกดเชื่อมจากแอปนี้ใหม่",
+      openApps: "เปิดหน้าแอป AI",
+      /** The fresh sign-in step (ADR 0006's screen): the line under its title, and the second button. */
+      freshBody: "{host} เป็นแอปที่ทริปป่วนยังไม่ได้ตรวจ ก่อนให้แอปนี้ดูทริป เข้าสู่ระบบด้วย LINE อีกครั้ง",
+      freshDeny: "ไม่อนุญาต กลับไปที่ {host}",
+    },
   },
 
   settings: {
@@ -79,6 +115,9 @@ export const claudeConnection = {
     /** The scope pill on each row. */
     readOnly: "ดูอย่างเดียว",
     readWrite: "ดูและแก้ไข",
+    /** The first pill on an unverified app's row, and when its connection ends (30 days after Allow). */
+    unverified: "ยังไม่ได้ตรวจ",
+    expires: "หมดอายุ {date}",
     connectedOn: "เชื่อมเมื่อ {date}",
     lastUsed: "ใช้ล่าสุด {date}",
     neverUsed: "ยังไม่เคยใช้",

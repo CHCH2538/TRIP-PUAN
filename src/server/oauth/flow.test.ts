@@ -4,8 +4,16 @@ import type { Actor } from "../data/mutation";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import { resolveBearer, resolveBearerGrant } from "./bearer";
 import { clearClientMetadataCache } from "./client-metadata";
-import { allowClaude, deleteClaudeGrantsOf, deleteExpiredOAuthRows, denyRedirect, disconnectClaude, listClaudeConnectionsFor, ALLOWS_PER_MINUTE, MAX_LIVE_GRANTS } from "../data/claude-grants";
+import { allowClaude, deleteClaudeGrantsOf, deleteExpiredOAuthRows, denyRedirect, disconnectClaude, listClaudeConnectionsFor, unknownConnectionsFull, ALLOWS_PER_MINUTE, MAX_LIVE_GRANTS } from "../data/claude-grants";
+import { getStoredAuthorizationRequest, storeAuthorizationRequest } from "../data/oauth-requests";
+import { MAX_UNKNOWN_CONNECTIONS, STORED_REQUESTS_PER_MINUTE, UNKNOWN_APP_NEW_GRANTS_PER_DAY } from "./client-limits";
 import { revoke, token, TOKEN_CALLS_PER_MINUTE, type OAuthDeps } from "./token-endpoint";
+
+// The metadata document is fetched by safeFetch (real DNS, a pinned socket: safe-fetch.test.ts). Here it
+// answers from the stubbed `fetch` below.
+vi.mock("./safe-fetch", async (original) => ({ ...(await original<typeof import("./safe-fetch")>()), safeFetch: (url: string) => fetch(url) }));
+// The site-wide cap on fetches from unknown hosts counts in the database.
+vi.mock("../data/db", () => ({ tablesDb: () => fake.db }));
 
 const CLIENT = "https://claude.ai/oauth/mcp-client-metadata";
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
@@ -13,6 +21,10 @@ const RESOURCE = "https://trippuan.vercel.app/api/mcp";
 const ISSUER = "https://trippuan.vercel.app";
 const VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
+
+/** An app on no list: an unknown ("unverified") app. */
+const APP = "https://tripbot.example/oauth/client.json";
+const APP_REDIRECT = "https://tripbot.example/oauth/callback";
 
 const ME = "U11111111111111111111111111111111";
 const OTHER = "U22222222222222222222222222222222";
@@ -75,7 +87,13 @@ beforeEach(() => {
   clearClientMetadataCache();
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(JSON.stringify({ client_id: CLIENT, client_name: "Claude", redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" }))),
+    vi.fn(async (url: string) => {
+      const app = /^https:\/\/tripbot[0-9]*\.example\/oauth\/client\.json$/.test(url);
+      const document = app
+        ? { client_id: url, client_name: "Trip Bot", redirect_uris: [url.replace("client.json", "callback")] }
+        : { client_id: CLIENT, client_name: "Claude", redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" };
+      return new Response(JSON.stringify(document));
+    }),
   );
 });
 afterEach(() => {
@@ -400,7 +418,7 @@ describe("resolveBearer", () => {
     const grantOf = async (accessToken: string) =>
       resolveBearerGrant(new Request(RESOURCE, { headers: { authorization: `Bearer ${accessToken}` } }), deps());
     const read = await grantOf((await connect()).access_token);
-    expect(read).toEqual({ actor: me, grantId: fake.tables("claude_grants")[0]!.$id, scopes: ["trips:read"], clientHost: "claude.ai" });
+    expect(read).toEqual({ actor: me, grantId: fake.tables("claude_grants")[0]!.$id, scopes: ["trips:read"], clientHost: "claude.ai", app: { unverified: false, limitKey: CLIENT } });
     const exchanged = await exchange(await codeFor(me, { scope: "trips:read trips:write" }, true));
     if (!exchanged.ok) throw new Error(exchanged.error);
     const write = await grantOf(exchanged.body.access_token);
@@ -436,7 +454,9 @@ describe("the person's connections", () => {
     await connect({ userId: OTHER, name: "x" });
     await allow(); // Allowed but never connected: not listed.
     const list = await listClaudeConnectionsFor({ actor: me, db: fake.db });
-    expect(list).toEqual([{ id: expect.stringMatching(/^[0-9a-f]{32}$/), name: "Claude", host: "claude.ai", canWrite: false, connectedAt: expect.any(String), lastUsedAt: expect.any(String) }]);
+    expect(list).toEqual([
+      { id: expect.stringMatching(/^[0-9a-f]{32}$/), name: "Claude", host: "claude.ai", canWrite: false, connectedAt: expect.any(String), lastUsedAt: expect.any(String), unverified: false, endsAt: null },
+    ]);
     expect(await listClaudeConnectionsFor({ actor: null, db: fake.db })).toEqual([]);
   });
 
@@ -482,5 +502,266 @@ describe("cleanup", () => {
     expect(fake.tables("claude_grants").map((g) => g.userId)).toEqual([OTHER]);
     expect(await bearer(other.access_token)).toEqual({ userId: OTHER, name: "Guy" });
     expect(fake.tables("oauth_tokens").every((t) => t.grantId === fake.tables("claude_grants")[0]!.$id)).toBe(true);
+  });
+});
+
+describe("an unknown app (SUC-90, ADR 0007 sections 3 to 5)", () => {
+  const MINUTE = 60_000;
+  const DAY = 24 * 60 * MINUTE;
+  /** Signed in to LINE again just now: what an unknown app's Allow needs. */
+  const fresh = (actor: Actor = me): Actor => ({ ...actor, signedInAt: new Date().toISOString() });
+  const app = (n: number | "" = "") => `https://tripbot${n}.example/oauth/client.json`;
+  const appParams = (n: number | "" = "", overrides: Record<string, string | undefined> = {}) =>
+    params({ client_id: app(n), redirect_uri: app(n).replace("client.json", "callback"), ...overrides });
+
+  const allowApp = (actor: Actor | null = fresh(), options: { n?: number | ""; trust?: boolean; write?: boolean; scope?: string } = {}) =>
+    allowClaude.execute({ actor, db: fake.db }, { params: appParams(options.n ?? "", { scope: options.scope ?? "trips:read" }), write: options.write ?? false, trust: options.trust ?? true });
+
+  const exchangeApp = async (redirect: string, n: number | "" = "", now?: Date) =>
+    exchange(new URL(redirect).searchParams.get("code")!, { client_id: app(n), redirect_uri: app(n).replace("client.json", "callback") }, now);
+
+  async function connectApp(actor: Actor = fresh(), n: number | "" = "") {
+    const result = await exchangeApp(await allowApp(actor, { n }), n);
+    if (!result.ok) throw new Error(result.error);
+    return result.body;
+  }
+  const refreshApp = (refreshToken: string, now?: Date, n: number | "" = "") => refresh(refreshToken, { client_id: app(n) }, now);
+  const grantOf = (accessToken: string, now?: Date) => resolveBearerGrant(new Request(RESOURCE, { headers: { authorization: `Bearer ${accessToken}` } }), deps(now));
+
+  it("Allow needs a LINE sign-in in the last 10 minutes: an ordinary session, or an older fresh one, is refused with reauth", async () => {
+    const reauth = { issues: [{ path: "signIn", code: "reauth" }] };
+    await expect(allowApp(me)).rejects.toMatchObject(reauth);
+    await expect(allowApp({ ...me, signedInAt: new Date(Date.now() - 10 * MINUTE - 1).toISOString() })).rejects.toMatchObject(reauth);
+    expect(fake.tables("claude_grants")).toEqual([]);
+    await expect(allowApp()).resolves.toContain(`${APP_REDIRECT}?code=`);
+    // A known app's Allow never asks for it.
+    await expect(allow(me)).resolves.toContain("code=");
+  });
+
+  it("Allow needs the trust tick, checked on the server: a form without it gets no code", async () => {
+    await expect(allowApp(fresh(), { trust: false })).rejects.toMatchObject({ issues: [{ path: "trust", code: "required" }] });
+    // The field left out altogether is the same as unticked.
+    await expect(allowClaude.execute({ actor: fresh(), db: fake.db }, { params: appParams(), write: false })).rejects.toMatchObject({ issues: [{ path: "trust", code: "required" }] });
+    expect(fake.tables("claude_grants")).toEqual([]);
+    expect(fake.tables("oauth_tokens")).toEqual([]);
+  });
+
+  it("gets read only, whatever it asked for and whatever the form sent, and the grant is stored as unknown", async () => {
+    const result = await exchangeApp(await allowApp(fresh(), { scope: "trips:read trips:write", write: true }));
+    if (!result.ok) throw new Error(result.error);
+    expect(result.body.scope).toBe("trips:read");
+    expect(fake.tables("claude_grants")).toEqual([expect.objectContaining({ userId: ME, clientId: APP, scope: "trips:read", tier: "unknown" })]);
+    // What the app calls itself is stored nowhere.
+    expect(JSON.stringify([fake.tables("claude_grants"), fake.tables("oauth_tokens")])).not.toContain("Trip Bot");
+    expect(await grantOf(result.body.access_token)).toEqual({
+      actor: me,
+      grantId: fake.tables("claude_grants")[0]!.$id,
+      scopes: ["trips:read"],
+      clientHost: "tripbot.example",
+      app: { unverified: true, limitKey: "tripbot.example" },
+    });
+  });
+
+  it("a grant row that says write is still read only for an unknown app, and so is a known-looking row with no known client", async () => {
+    const tokens = await connectApp();
+    const row = fake.tables("claude_grants")[0]!;
+    row.scope = "trips:read trips:write";
+    expect((await grantOf(tokens.access_token))?.scopes).toEqual(["trips:read"]);
+    await expect(refreshApp(tokens.refresh_token)).resolves.toMatchObject({ ok: true, body: { scope: "trips:read" } });
+    // The tier column lost (or never written): the client ID is on no list, so it is still unknown.
+    delete row.tier;
+    const again = await exchangeApp(await allowApp(fresh(), { n: 2 }), 2);
+    if (!again.ok) throw new Error(again.error);
+    delete fake.tables("claude_grants")[1]!.tier;
+    fake.tables("claude_grants")[1]!.scope = "trips:read trips:write";
+    expect(await grantOf(again.body.access_token)).toMatchObject({ scopes: ["trips:read"], app: { unverified: true, limitKey: "tripbot2.example" } });
+  });
+
+  it("tokens: access 15 minutes, refresh 7 days, rotated with reuse detection", async () => {
+    const result = await exchangeApp(await allowApp());
+    if (!result.ok) throw new Error(result.error);
+    expect(result.body.expires_in).toBe(15 * 60);
+    expect(await bearer(result.body.access_token, later(15 * MINUTE - 1000))).toEqual(me);
+    expect(await bearer(result.body.access_token, later(15 * MINUTE + 1))).toBeNull();
+    await expect(refreshApp(result.body.refresh_token, later(7 * DAY + 1000))).resolves.toEqual({ ok: false, error: "invalid_grant" });
+
+    const second = await refreshApp(result.body.refresh_token, later(6 * DAY));
+    if (!second.ok) throw new Error(second.error);
+    expect(second.body.expires_in).toBe(15 * 60);
+    expect(second.body.refresh_token).not.toBe(result.body.refresh_token);
+    // The first refresh token again: the whole connection is revoked.
+    await expect(refreshApp(result.body.refresh_token, later(6 * DAY))).resolves.toEqual({ ok: false, error: "invalid_grant" });
+    expect(await bearer(second.body.access_token, later(6 * DAY))).toBeNull();
+    expect(fake.tables("claude_grants")).toEqual([]);
+  });
+
+  it("the connection ends 30 days after Allow whatever happens: tokens are cut to that end, then nothing works", async () => {
+    const first = await connectApp();
+    const createdAt = Date.parse(fake.tables("claude_grants")[0]!.$createdAt as string);
+    const end = createdAt + 30 * DAY;
+    // Refreshed every 6 days, so the refresh token never runs out on its own.
+    let current = first.refresh_token;
+    for (const day of [6, 12, 18, 24]) {
+      const next = await refreshApp(current, new Date(createdAt + day * DAY));
+      if (!next.ok) throw new Error(next.error);
+      current = next.body.refresh_token;
+    }
+    // 5 minutes before the end: the new access token lasts 5 minutes, not 15, and the refresh token ends there too.
+    const late = await refreshApp(current, new Date(end - 5 * MINUTE));
+    if (!late.ok) throw new Error(late.error);
+    expect(late.body.expires_in).toBe(5 * 60);
+    expect(fake.tables("oauth_tokens").filter((t) => t.kind !== "used").every((t) => Date.parse(t.expiresAt as string) <= end)).toBe(true);
+    expect(await bearer(late.body.access_token, new Date(end - 1000))).toEqual(me);
+    expect(await bearer(late.body.access_token, new Date(end))).toBeNull();
+    await expect(refreshApp(late.body.refresh_token, new Date(end))).resolves.toEqual({ ok: false, error: "invalid_grant" });
+    // Even a token row that claims to last longer is dead once the grant has ended.
+    for (const t of fake.tables("oauth_tokens")) t.expiresAt = new Date(end + 30 * DAY).toISOString();
+    expect(await bearer(late.body.access_token, new Date(end + 1))).toBeNull();
+    await expect(refreshApp(late.body.refresh_token, new Date(end + 1))).resolves.toEqual({ ok: false, error: "invalid_grant" });
+  });
+
+  it("a code is not exchanged once the 30 days are over (a row with an old date)", async () => {
+    const redirect = await allowApp();
+    fake.tables("claude_grants")[0]!.$createdAt = new Date(Date.now() - 30 * DAY - 1).toISOString();
+    await expect(exchangeApp(redirect)).resolves.toEqual({ ok: false, error: "invalid_grant" });
+  });
+
+  it(`at most ${MAX_UNKNOWN_CONNECTIONS} unknown apps per person, counting an Allow whose code is not exchanged yet; known apps are not counted`, async () => {
+    freezeClock();
+    await connect();
+    for (let n = 1; n < MAX_UNKNOWN_CONNECTIONS; n++) {
+      await connectApp(fresh(), n);
+      nextMinute();
+    }
+    expect(await unknownConnectionsFull({ actor: me, db: fake.db })).toBe(false);
+    // The last place is taken by an Allow that has not connected yet.
+    const pending = await allowApp(fresh(), { n: MAX_UNKNOWN_CONNECTIONS });
+    expect(await unknownConnectionsFull({ actor: me, db: fake.db })).toBe(true);
+    const full = { issues: [{ path: "limit", code: "too_many_unverified" }] };
+    await expect(allowApp(fresh(), { n: 9 })).rejects.toMatchObject(full);
+    await exchangeApp(pending, MAX_UNKNOWN_CONNECTIONS);
+    nextMinute();
+    await expect(allowApp(fresh(), { n: 9 })).rejects.toMatchObject(full);
+    // Someone else is not held back by my three, and a known app still connects.
+    await expect(allowApp(fresh({ userId: OTHER, name: "x" }), { n: 9 })).resolves.toContain("code=");
+    await expect(allow(me)).resolves.toContain("code=");
+    expect(await unknownConnectionsFull({ actor: null, db: fake.db })).toBe(false);
+
+    // Disconnecting one frees a place.
+    const { id } = (await listClaudeConnectionsFor({ actor: me, db: fake.db })).find((c) => c.unverified)!;
+    await disconnectClaude.execute({ actor: me, db: fake.db }, { grantId: id });
+    nextMinute();
+    await expect(allowApp(fresh(), { n: 9 })).resolves.toContain("code=");
+  });
+
+  it(`one unknown host gets at most ${UNKNOWN_APP_NEW_GRANTS_PER_DAY} new connections a day across everyone, whatever its client ID path`, async () => {
+    freezeClock();
+    const person = (i: number): Actor => fresh({ userId: `U${String(i).padStart(32, "0")}`, name: "x" });
+    for (let i = 0; i < UNKNOWN_APP_NEW_GRANTS_PER_DAY; i++) await expect(allowApp(person(i))).resolves.toContain("code=");
+    const grants = fake.tables("claude_grants").length;
+    await expect(allowApp(person(99))).rejects.toMatchObject({ issues: [{ path: "limit", code: "rate_limited" }] });
+    expect(fake.tables("claude_grants")).toHaveLength(grants);
+    // Another host has its own count; a known app has none.
+    await expect(allowApp(person(99), { n: 2 })).resolves.toContain("code=");
+    await expect(allow(person(98))).resolves.toContain("code=");
+  });
+
+  it("the person's list shows it by its host alone, read only, marked unverified, with the day it ends", async () => {
+    await connectApp();
+    const row = fake.tables("claude_grants")[0]!;
+    row.scope = "trips:read trips:write";
+    const list = await listClaudeConnectionsFor({ actor: me, db: fake.db });
+    expect(list).toEqual([
+      {
+        id: row.$id,
+        name: null,
+        host: "tripbot.example",
+        canWrite: false,
+        connectedAt: row.$createdAt,
+        lastUsedAt: expect.any(String),
+        unverified: true,
+        endsAt: new Date(Date.parse(row.$createdAt as string) + 30 * DAY).toISOString(),
+      },
+    ]);
+    // Unused for 7 days, or past its 30: no longer listed.
+    expect(await listClaudeConnectionsFor({ actor: me, db: fake.db }, later(7 * DAY + 1000))).toEqual([]);
+    row.lastUsedAt = later(29 * DAY).toISOString();
+    expect(await listClaudeConnectionsFor({ actor: me, db: fake.db }, later(30 * DAY - MINUTE))).toHaveLength(1);
+    expect(await listClaudeConnectionsFor({ actor: me, db: fake.db }, later(30 * DAY + 1000))).toEqual([]);
+  });
+
+  it("the daily job deletes an unknown app's connection after 7 unused days or 30 days in all, and keeps a known app's", async () => {
+    await connect();
+    await connectApp();
+    await deleteExpiredOAuthRows(fake.db, later(6 * DAY));
+    expect(fake.tables("claude_grants")).toHaveLength(2);
+    await deleteExpiredOAuthRows(fake.db, later(7 * DAY + 1000));
+    expect(fake.tables("claude_grants").map((g) => g.clientId)).toEqual([CLIENT]);
+
+    await connectApp(fresh(), 2);
+    const used = fake.tables("claude_grants").find((g) => g.clientId === app(2))!;
+    used.lastUsedAt = later(29 * DAY).toISOString();
+    await deleteExpiredOAuthRows(fake.db, later(29 * DAY + MINUTE));
+    expect(fake.tables("claude_grants").map((g) => g.clientId)).toContain(app(2));
+    fake.tables("claude_grants").find((g) => g.clientId === CLIENT)!.lastUsedAt = later(30 * DAY).toISOString();
+    used.lastUsedAt = later(30 * DAY).toISOString();
+    await deleteExpiredOAuthRows(fake.db, later(30 * DAY + MINUTE));
+    expect(fake.tables("claude_grants").map((g) => g.clientId)).toEqual([CLIENT]);
+  });
+
+  describe("the request stored for the fresh sign-in", () => {
+    const store = (actor: Actor | null = me, p: Record<string, string> = appParams()) => storeAuthorizationRequest.execute({ actor, db: fake.db }, { params: p });
+
+    it("is kept for the person who stored it, read back by its ID, and checked: only an unknown app's good request is kept", async () => {
+      const id = await store();
+      expect(id).toMatch(/^ar-[0-9a-f]{33}$/);
+      expect(await getStoredAuthorizationRequest({ actor: me, db: fake.db }, id)).toEqual(appParams());
+      expect(fake.tables("oauth_requests")).toEqual([expect.objectContaining({ $id: id, userId: ME })]);
+      await expect(store(null)).rejects.toThrow("Not allowed");
+      await expect(store(me, params())).rejects.toMatchObject({ issues: [{ path: "request", code: "not_needed" }] });
+      await expect(store(me, appParams("", { redirect_uri: "https://evil.example/cb" }))).rejects.toMatchObject({ issues: [{ path: "request", code: "redirect_uri" }] });
+      await expect(store(me, appParams("", { code_challenge_method: "plain" }))).rejects.toMatchObject({ issues: [{ path: "request", code: "invalid_request" }] });
+      await expect(storeAuthorizationRequest.execute({ actor: me, db: fake.db }, { params: { ...appParams(), userId: OTHER } })).rejects.toThrow("Invalid input");
+      expect(fake.tables("oauth_requests")).toHaveLength(1);
+    });
+
+    it("nobody reads another person's, an expired one, a made-up ID or one whose row was changed into something else", async () => {
+      const id = await store();
+      expect(await getStoredAuthorizationRequest({ actor: { userId: OTHER, name: "x" }, db: fake.db }, id)).toBeNull();
+      expect(await getStoredAuthorizationRequest({ actor: null, db: fake.db }, id)).toBeNull();
+      expect(await getStoredAuthorizationRequest({ actor: me, db: fake.db }, id, later(15 * MINUTE + 1000))).toBeNull();
+      expect(await getStoredAuthorizationRequest({ actor: me, db: fake.db }, `ar-${"0".repeat(33)}`)).toBeNull();
+      expect(await getStoredAuthorizationRequest({ actor: me, db: fake.db }, "../claude_grants")).toBeNull();
+      fake.tables("oauth_requests")[0]!.params = JSON.stringify({ client_id: APP, next: "https://evil.example" });
+      expect(await getStoredAuthorizationRequest({ actor: me, db: fake.db }, id)).toBeNull();
+      fake.tables("oauth_requests")[0]!.params = "not json";
+      expect(await getStoredAuthorizationRequest({ actor: me, db: fake.db }, id)).toBeNull();
+    });
+
+    it(`the same request again renews the same row; ${STORED_REQUESTS_PER_MINUTE} a minute per person`, async () => {
+      freezeClock();
+      const id = await store();
+      const firstEnd = fake.tables("oauth_requests")[0]!.expiresAt;
+      vi.setSystemTime(later(10_000));
+      expect(await store()).toBe(id);
+      expect(fake.tables("oauth_requests")).toHaveLength(1);
+      expect(fake.tables("oauth_requests")[0]!.expiresAt).not.toBe(firstEnd);
+      // Another person's same request is another row.
+      expect(await store({ userId: OTHER, name: "x" })).not.toBe(id);
+      for (let i = 2; i < STORED_REQUESTS_PER_MINUTE; i++) await store(me, appParams("", { state: `st-${i}` }));
+      await expect(store(me, appParams("", { state: "one-more" }))).rejects.toMatchObject({ issues: [{ path: "limit", code: "rate_limited" }] });
+      expect(fake.tables("oauth_requests").filter((r) => r.userId === ME)).toHaveLength(STORED_REQUESTS_PER_MINUTE - 1);
+    });
+
+    it("the daily job deletes stored requests past their 15 minutes, and the account delete removes the person's", async () => {
+      await store();
+      await store({ userId: OTHER, name: "x" });
+      await deleteClaudeGrantsOf(fake.db, ME);
+      expect(fake.tables("oauth_requests").map((r) => r.userId)).toEqual([OTHER]);
+      await deleteExpiredOAuthRows(fake.db, later(14 * MINUTE));
+      expect(fake.tables("oauth_requests")).toHaveLength(1);
+      await deleteExpiredOAuthRows(fake.db, later(15 * MINUTE + 1000));
+      expect(fake.tables("oauth_requests")).toEqual([]);
+    });
   });
 });

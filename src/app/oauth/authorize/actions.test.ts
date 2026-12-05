@@ -8,6 +8,7 @@ const runAction = vi.fn();
 vi.mock("@/server/data", () => ({ runAction: (...args: unknown[]) => runAction(...args) }));
 const denyRedirect = vi.fn();
 vi.mock("@/server/data/claude-grants", () => ({ allowClaude: { name: "allowClaude" }, denyRedirect: (p: unknown) => denyRedirect(p) }));
+vi.mock("@/server/data/oauth-requests", () => ({ storeAuthorizationRequest: { name: "storeAuthorizationRequest" } }));
 const getActor = vi.fn<() => Promise<{ userId: string; name: string } | null>>(async () => ({ userId: "U1", name: "Guy" }));
 vi.mock("@/server/auth/session", () => ({ getActor: () => getActor() }));
 
@@ -29,13 +30,38 @@ describe("allowAction (SUC-29)", () => {
   it("hands the bound parameters and only the write box to allowClaude, then redirects to its URL", async () => {
     runAction.mockResolvedValueOnce({ ok: true, data: "https://claude.ai/api/mcp/auth_callback?code=c&state=s&iss=i" });
     await expect(allowAction({ state: "s" }, null, form({ write: "on", userId: "U2" }))).rejects.toThrow("redirect https://claude.ai/api/mcp/auth_callback?code=c");
-    expect(runAction).toHaveBeenCalledWith({ name: "allowClaude" }, { params: { state: "s" }, write: true });
+    expect(runAction).toHaveBeenCalledWith({ name: "allowClaude" }, { params: { state: "s" }, write: true, trust: false });
+  });
+
+  it("reads the trust tick from the form only as `trust=on` (SUC-90): anything else is unticked", async () => {
+    for (const [entries, trust] of [[{ trust: "on" }, true], [{ trust: "true" }, false], [{ trust: "1" }, false], [{}, false]] as const) {
+      runAction.mockReset();
+      runAction.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [{ path: "trust", code: "required" }] });
+      await allowAction({ state: "s" }, null, form(entries));
+      expect(runAction).toHaveBeenCalledWith({ name: "allowClaude" }, { params: { state: "s" }, write: false, trust });
+    }
+  });
+
+  it("an Allow refused only for an old sign-in stores the request and goes back to it by its ID, never to an address from the form", async () => {
+    const reauth = { ok: false, error: "invalid", issues: [{ path: "signIn", code: "reauth" }] };
+    runAction.mockResolvedValueOnce(reauth).mockResolvedValueOnce({ ok: true, data: `ar-${"a".repeat(33)}` });
+    await expect(allowAction({ state: "s" }, null, form({ trust: "on", returnTo: "https://evil.example", request: "ar-x" }))).rejects.toThrow(
+      `redirect /oauth/authorize?request=ar-${"a".repeat(33)}`,
+    );
+    expect(runAction).toHaveBeenLastCalledWith({ name: "storeAuthorizationRequest" }, { params: { state: "s" } });
+    expect(redirect).toHaveBeenCalledTimes(1);
+    // The request could not be stored: the refusal goes back to the page, and nothing redirects.
+    redirect.mockClear();
+    runAction.mockResolvedValueOnce(reauth).mockResolvedValueOnce({ ok: false, error: "rate_limited" });
+    await expect(allowAction({ state: "s" }, null, form({ trust: "on" }))).resolves.toEqual(reauth);
+    expect(redirect).not.toHaveBeenCalled();
   });
 
   it("returns a refusal to the page and redirects nowhere", async () => {
     runAction.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [{ path: "request", code: "redirect_uri" }] });
     await expect(allowAction({}, null, form())).resolves.toEqual({ ok: false, error: "invalid", issues: [{ path: "request", code: "redirect_uri" }] });
-    expect(runAction).toHaveBeenCalledWith({ name: "allowClaude" }, { params: {}, write: false });
+    expect(runAction).toHaveBeenCalledWith({ name: "allowClaude" }, { params: {}, write: false, trust: false });
+    expect(runAction).toHaveBeenCalledTimes(1);
     expect(redirect).not.toHaveBeenCalled();
   });
 });

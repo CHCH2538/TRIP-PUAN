@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useCallback, useEffect, useId, useRef, useState } from "react";
-import { Unplug } from "lucide-react";
+import { ShieldAlert, Unplug } from "lucide-react";
 import { Banner, Button, List, ListRow, Pill, ResultState, Sheet, Toast } from "@/components/tp";
 import type { FormAction } from "../../../trips/[tripId]/collections/_components/types";
 import { format } from "@/strings/format";
@@ -20,6 +20,13 @@ export type ClaudeConnectionItem = {
   /** null: no token was ever used ("ยังไม่เคยใช้"). */
   lastUsed: string | null;
   scope: "read" | "readWrite";
+  /**
+   * An unverified app (SUC-90): the row shows its host alone (`name` is null, and what the app calls
+   * itself is never shown here), the "unverified" pill, and when the connection ends.
+   */
+  unverified?: boolean;
+  /** "5 ม.ค.": when an unverified app's connection ends (30 days after Allow). */
+  expires?: string | null;
 };
 
 export type ClaudeConnectionsProps = {
@@ -73,11 +80,24 @@ function ConnectionRow({ connection: c, action, startOpen }: { connection: Claud
             {/* Each phrase stays whole: a line breaks at the dot, never inside a date. */}
             <span className="whitespace-nowrap">{format(t.connectedOn, { date: c.connectedOn })}</span> ·{" "}
             <span className="whitespace-nowrap">{c.lastUsed ? format(t.lastUsed, { date: c.lastUsed }) : t.neverUsed}</span>
+            {c.unverified && c.expires ? (
+              <>
+                {" "}
+                · <span className="whitespace-nowrap">{format(t.expires, { date: c.expires })}</span>
+              </>
+            ) : null}
             {/* Disconnect sits on the pill row, so the name and dates get the full width at 375px. */}
             <span className="mt-1.5 flex items-center justify-between gap-3">
-              <Pill variant="line" className="text-ink">
-                {c.scope === "readWrite" ? t.readWrite : t.readOnly}
-              </Pill>
+              <span className="flex min-w-0 flex-wrap items-center gap-2">
+                {c.unverified ? (
+                  <Pill variant="alert" icon={ShieldAlert}>
+                    {t.unverified}
+                  </Pill>
+                ) : null}
+                <Pill variant="line" className="text-ink">
+                  {c.scope === "readWrite" ? t.readWrite : t.readOnly}
+                </Pill>
+              </span>
               <Button ref={button} type="button" variant="secondary" size="sm" aria-label={`${t.disconnect} ${title}`} onClick={() => setOpen(true)}>
                 {t.disconnect}
               </Button>
@@ -108,6 +128,7 @@ function ConnectionRow({ connection: c, action, startOpen }: { connection: Claud
       >
         {state?.ok === false ? <Banner live="alert" title={t.disconnectFailed} className="mt-2" /> : null}
         <p className="m-0 mt-2 text-body font-semibold [overflow-wrap:anywhere]">{title}</p>
+        {c.unverified ? <p className="m-0 mt-1 text-small text-ink-muted">{t.unverified}</p> : null}
         <p className="m-0 mt-1 text-body text-pretty">{format(t.confirm.body, { name: nameOf(c) })}</p>
       </Sheet>
     </>

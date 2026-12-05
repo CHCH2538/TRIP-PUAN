@@ -2,7 +2,9 @@ import "server-only";
 import { z } from "zod";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "../data/mutation";
 import { checkLimit, type Limit } from "../limits";
+import { KNOWN_APP_READS_PER_MINUTE, UNKNOWN_APP_READS_PER_MINUTE } from "../oauth/client-limits";
 import type { Scope } from "../oauth/config";
+import { UNVERIFIED_APP_TOOLS } from "./unverified-app";
 
 /**
  * The one registry of Claude's tools (SUC-29): each name maps to its scope, its hints, its strict
@@ -29,8 +31,10 @@ export type Tool<Args extends z.ZodObject = z.ZodObject> = {
   hints: Hints;
   /** `.strict()`: an unknown argument is refused, never ignored. */
   args: Args;
-  /** The data for Claude, or null when there is nothing this person may see (the read said no). */
+  /** The data for the app, or null when there is nothing this person may see (the read said no). */
   handler: (ctx: MutationContext, args: z.output<Args>) => Promise<Record<string, unknown> | null>;
+  /** What an unverified app gets of the handler's data, when that is less (ADR 0007 section 3: `get_settlement`). */
+  forUnverifiedApp?: (data: Record<string, unknown>) => Record<string, unknown>;
 };
 
 /** Keeps each tool's handler typed by its own arguments. */
@@ -45,18 +49,35 @@ export type ToolOutcome =
   | { kind: "unknown_tool" }
   | { kind: "insufficient_scope" };
 
-export type Caller = { ctx: MutationContext; grantId: string; scopes: readonly Scope[] };
+/**
+ * The connected app behind a call, from the stored grant (resolveBearerGrant): unverified or not, and
+ * what its per-app read limit counts by. /api/mcp always passes it. Left out (tests of the tools
+ * themselves): a known app with no per-app limit.
+ */
+export type CallerApp = { unverified: boolean; limitKey: string };
+
+export type Caller = { ctx: MutationContext; grantId: string; scopes: readonly Scope[]; app?: CallerApp };
+
+/**
+ * THE gate for what an unverified app may call: a name on UNVERIFIED_APP_TOOLS that is a trips:read
+ * tool. Both, so a write tool could never get through by a mistake in the list. A known app: every tool.
+ */
+export function toolOpenTo(app: CallerApp | undefined, name: string, tool: Tool): boolean {
+  return !app?.unverified || (UNVERIFIED_APP_TOOLS.has(name) && tool.scope === "trips:read");
+}
 
 const issuesOf = (error: z.ZodError): Issue[] => error.issues.map((issue) => ({ path: issue.path.join("."), code: issue.code }));
 
 /**
- * Runs one tool for one grant: the name from the fixed map only, then the scope gate, the per-grant
- * limit, the strict arguments, and the handler. InvalidInputError and ForbiddenError from the read or
- * mutation become tool errors carrying issue codes only. Anything else is the caller's server error.
+ * Runs one tool for one grant: the name from the fixed map only, then the unverified-app gate, the
+ * scope gate, the per-grant limit, the per-app limit, the strict arguments, and the handler.
+ * InvalidInputError and ForbiddenError from the read or mutation become tool errors carrying issue
+ * codes only. Anything else is the caller's server error.
  */
 export async function callTool(tools: ReadonlyMap<string, Tool>, name: string, rawArgs: unknown, caller: Caller): Promise<ToolOutcome> {
   const tool = tools.get(name);
-  if (!tool) return { kind: "unknown_tool" };
+  // A tool an unverified app doesn't have is no tool at all for it: the same answer as a made-up name.
+  if (!tool || !toolOpenTo(caller.app, name, tool)) return { kind: "unknown_tool" };
   if (!caller.scopes.includes(tool.scope)) return { kind: "insufficient_scope" };
 
   // By scope, not hints: anything but a trips:read tool gets the write limits.
@@ -71,12 +92,19 @@ export async function callTool(tools: ReadonlyMap<string, Tool>, name: string, r
   for (const [scope, limit] of limits) {
     if (!(await checkLimit(caller.ctx.db, scope, caller.grantId, { ...limit, failClosed: true }))) return { kind: "tool_error", code: "rate_limited" };
   }
+  // Per app, across everyone who connected it (ADR 0007 section 5), for reads. After the grant's own
+  // limit, so one connection over its limit can't use up the app's.
+  if (caller.app && tool.scope === "trips:read") {
+    const [scope, perMinute] = caller.app.unverified ? ["mcp-unknown-app-read", UNKNOWN_APP_READS_PER_MINUTE] : ["mcp-known-app-read", KNOWN_APP_READS_PER_MINUTE];
+    if (!(await checkLimit(caller.ctx.db, scope, caller.app.limitKey, { perMinute, failClosed: true }))) return { kind: "tool_error", code: "rate_limited" };
+  }
 
   const args = tool.args.safeParse(rawArgs ?? {});
   if (!args.success) return { kind: "tool_error", code: "invalid_input", issues: issuesOf(args.error) };
   try {
     const data = await tool.handler(caller.ctx, args.data);
-    return data ? { kind: "ok", data } : { kind: "tool_error", code: "not_found" };
+    if (!data) return { kind: "tool_error", code: "not_found" };
+    return { kind: "ok", data: caller.app?.unverified && tool.forUnverifiedApp ? tool.forUnverifiedApp(data) : data };
   } catch (error) {
     if (error instanceof InvalidInputError) return { kind: "tool_error", code: "invalid_input", issues: [...error.issues] };
     if (error instanceof ForbiddenError) return { kind: "tool_error", code: "forbidden" };

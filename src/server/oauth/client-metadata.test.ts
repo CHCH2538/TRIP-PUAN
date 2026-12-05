@@ -1,6 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearClientMetadataCache, clientIdUrl, fetchClientMetadata, isLoopbackRedirect, redirectUriAllowed } from "./client-metadata";
+import {
+  cleanClaimedName,
+  clearClientMetadataCache,
+  clientIdUrl,
+  fetchClientMetadata,
+  isLoopbackRedirect,
+  loadClient,
+  redirectUriAllowed,
+  type ClientMetadata,
+} from "./client-metadata";
 import { matchKnownClient } from "./known-clients";
+import { FetchRefused } from "./safe-fetch";
 
 const CLAUDE_AI = "https://claude.ai/oauth/mcp-client-metadata";
 const CLAUDE_CODE = "https://claude.ai/oauth/claude-code-client-metadata";
@@ -68,6 +78,7 @@ describe("fetchClientMetadata", () => {
   it("reads the Claude document: host and redirect URIs, under our own name for the app", async () => {
     const fetcher = vi.fn(async () => jsonResponse(document()));
     await expect(fetchClientMetadata(CLAUDE_AI, fetcher)).resolves.toEqual({
+      tier: "known",
       clientId: CLAUDE_AI,
       appName: "Claude",
       host: "claude.ai",
@@ -98,19 +109,12 @@ describe("fetchClientMetadata", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("fetches https with no redirects and a timeout", async () => {
+  it("asks the fetcher for the client ID URL itself, with no redirects (the timeout and the pin are safeFetch's)", async () => {
     const fetcher = vi.fn(async (url: string, init: RequestInit) => (url && init ? jsonResponse(document()) : jsonResponse(null)));
     await fetchClientMetadata(CLAUDE_AI, fetcher);
     const [url, init] = fetcher.mock.calls[0]!;
     expect(url).toBe(CLAUDE_AI);
     expect(init.redirect).toBe("error");
-    expect(init.signal).toBeInstanceOf(AbortSignal);
-  });
-
-  it("never fetches a client ID no known app owns", async () => {
-    const fetcher = vi.fn(async () => jsonResponse(document({ client_id: "https://example.com/c" })));
-    await expect(fetchClientMetadata("https://example.com/c", fetcher)).resolves.toBeNull();
-    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("keeps a good document for a day, and a failed fetch for a minute", async () => {
@@ -159,14 +163,160 @@ describe("fetchClientMetadata", () => {
 
   it("never takes the app's name from its document", async () => {
     const metadata = await fetchClientMetadata(CLAUDE_AI, async () => jsonResponse(document({ client_name: "ChatGPT" })));
-    expect(metadata?.appName).toBe("Claude");
+    expect(metadata).toMatchObject({ tier: "known", appName: "Claude" });
     expect(JSON.stringify(metadata)).not.toContain("client_name");
+    expect(JSON.stringify(metadata)).not.toContain("ChatGPT");
     expect(metadata).not.toHaveProperty("clientName");
+    expect(metadata).not.toHaveProperty("claimedName");
   });
 });
 
+describe("an unknown app (ADR 0007 section 3)", () => {
+  const APP = "https://trip-helper.example/oauth/client.json";
+  const appDocument = (overrides: Record<string, unknown> = {}) => ({
+    client_id: APP,
+    client_name: "Trip Helper",
+    redirect_uris: ["https://trip-helper.example/callback"],
+    ...overrides,
+  });
+  const allowed = async () => true;
+  const load = (clientId: string, respond: () => Response | Promise<Response>, mayFetch = allowed) => loadClient(clientId, async () => respond(), mayFetch);
+
+  it("reads its document as unknown: the host as parsed, its redirect URIs, and what it calls itself", async () => {
+    await expect(load(APP, () => jsonResponse(appDocument()))).resolves.toEqual({
+      ok: true,
+      client: { tier: "unknown", clientId: APP, host: "trip-helper.example", redirectUris: ["https://trip-helper.example/callback"], claimedName: "Trip Helper" },
+    });
+  });
+
+  it("is never given a known app's name, whatever it calls itself", async () => {
+    const loaded = await load(APP, () => jsonResponse(appDocument({ client_name: "Claude" })));
+    expect(loaded).toMatchObject({ ok: true, client: { tier: "unknown", claimedName: "Claude" } });
+    expect(loaded.ok && loaded.client).not.toHaveProperty("appName");
+  });
+
+  it.each([
+    ["a known app's host with a trailing dot", "https://claude.ai./oauth/client", "host_name"],
+    ["ChatGPT's host with a trailing dot", "https://chatgpt.com./oauth/client.json", "host_name"],
+    ["an IPv4 address", "https://127.0.0.1/client.json", "host_name"],
+    ["a public IPv4 address", "https://8.8.8.8/client.json", "host_name"],
+    ["an IPv6 address", "https://[::1]/client.json", "host_name"],
+    ["a single label", "https://localhost/client.json", "host_name"],
+    ["an intranet name", "https://intranet/client.json", "host_name"],
+    ["a port", "https://trip-helper.example:8443/client.json", "client_id_shape"],
+    ["http", "http://trip-helper.example/client.json", "client_id_shape"],
+    ["a host not in its ASCII form", "https://tr\u00efp-helper.example/client.json", "client_id_shape"],
+    ["a path on a known app's host that is not its own", "https://chatgpt.com/share/client.json", "known_host_other_path"],
+    ["a subdomain of a known app's host", "https://evil.chatgpt.com/oauth/client.json", "known_host_other_path"],
+  ])("refuses %s with no fetch", async (_what, clientId, rule) => {
+    const fetcher = vi.fn(async () => jsonResponse(appDocument({ client_id: clientId })));
+    const mayFetch = vi.fn(allowed);
+    await expect(loadClient(clientId, fetcher, mayFetch)).resolves.toEqual({ ok: false, rule });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(mayFetch).not.toHaveBeenCalled();
+  });
+
+  it("shows a non-ASCII host name in its ASCII (xn--) form only", async () => {
+    const id = "https://xn--bcher-kva.example/client.json";
+    const loaded = await load(id, () => jsonResponse(appDocument({ client_id: id, redirect_uris: ["https://xn--bcher-kva.example/cb"] })));
+    expect(loaded).toMatchObject({ ok: true, client: { host: "xn--bcher-kva.example" } });
+  });
+
+  it.each([
+    ["a document naming another client_id", appDocument({ client_id: "https://other.example/client.json" }), "document_client_id"],
+    ["a confidential client", appDocument({ token_endpoint_auth_method: "client_secret_basic" }), "document_auth"],
+    // Only ChatGPT's entry reads "offered"; an unknown app must say none, or nothing.
+    ["private_key_jwt that also offers none", appDocument({ token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_methods_supported: ["none"] }), "document_auth"],
+    ["no redirect URIs", appDocument({ redirect_uris: [] }), "document"],
+  ])("refuses %s", async (_why, body, rule) => {
+    await expect(load(APP, () => jsonResponse(body))).resolves.toEqual({ ok: false, rule });
+  });
+
+  it("names the rule the fetch refused by (a private address, a redirect), for the server log", async () => {
+    for (const rule of ["address", "redirect", "dns", "timeout", "too_big"] as const) {
+      clearClientMetadataCache();
+      await expect(
+        load(APP, () => {
+          throw new FetchRefused(rule);
+        }),
+      ).resolves.toEqual({ ok: false, rule: `fetch_${rule}` });
+    }
+  });
+
+  it("keeps a failed fetch for 10 minutes for the whole host: no other path on it is fetched meanwhile", async () => {
+    vi.useFakeTimers();
+    try {
+      const failing = vi.fn(async () => new Response("", { status: 500 }));
+      await expect(loadClient(APP, failing, allowed)).resolves.toEqual({ ok: false, rule: "fetch_status" });
+      const other = "https://trip-helper.example/another/client.json";
+      const good = vi.fn(async () => jsonResponse(appDocument({ client_id: other })));
+      await expect(loadClient(other, good, allowed)).resolves.toEqual({ ok: false, rule: "recent_failure" });
+      await expect(loadClient(APP, good, allowed)).resolves.toEqual({ ok: false, rule: "recent_failure" });
+      vi.advanceTimersByTime(10 * 60_000 - 1000);
+      await expect(loadClient(other, good, allowed)).resolves.toEqual({ ok: false, rule: "recent_failure" });
+      expect(good).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1001);
+      await expect(loadClient(other, good, allowed)).resolves.toMatchObject({ ok: true });
+      expect(good).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the site-wide cap: over it nothing is fetched, and nothing is remembered against the host", async () => {
+    const fetcher = vi.fn(async () => jsonResponse(appDocument()));
+    await expect(loadClient(APP, fetcher, async () => false)).resolves.toEqual({ ok: false, rule: "fetch_cap" });
+    expect(fetcher).not.toHaveBeenCalled();
+    await expect(loadClient(APP, fetcher, allowed)).resolves.toMatchObject({ ok: true });
+  });
+
+  it("the cap counts fetches only: not a document already kept, and never a known app's", async () => {
+    const mayFetch = vi.fn(allowed);
+    const fetcher = vi.fn(async (url: string) => jsonResponse(url === APP ? appDocument() : document()));
+    await loadClient(APP, fetcher, mayFetch);
+    await loadClient(APP, fetcher, mayFetch);
+    await loadClient(CLAUDE_AI, fetcher, mayFetch);
+    expect(mayFetch).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("cleanClaimedName: what an unknown app calls itself, as plain text on one line", () => {
+  it.each([
+    ["a plain name", "Trip Helper", "Trip Helper"],
+    ["Thai", "ผู้ช่วยทริป", "ผู้ช่วยทริป"],
+    ["a right-to-left override", "\u202Eelpmaxe.tpgtahc\u202C", "elpmaxe.tpgtahc"],
+    ["direction isolates and marks", "\u2066Claude\u2069\u200F\u200E\u061C", "Claude"],
+    ["zero-width characters", "Chat\u200BG\u200DPT\uFEFF", "ChatGPT"],
+    ["line breaks and tabs", "Trip\r\nHelper\tApp\u2028now\u2029here", "Trip Helper App now here"],
+    ["control characters", "Trip\u0000\u0007\u001B[31mHelper\u007F", "Trip [31mHelper"],
+    ["runs of spaces", "  Trip     Helper  ", "Trip Helper"],
+  ])("%s", (_what, raw, cleaned) => {
+    expect(cleanClaimedName(raw)).toBe(cleaned);
+  });
+
+  it("is cut to 40 characters, counting whole characters", () => {
+    expect(cleanClaimedName("a".repeat(200))).toBe("a".repeat(40));
+    expect([...cleanClaimedName("😀".repeat(60))!]).toHaveLength(40);
+  });
+
+  it.each([["nothing", undefined], ["a number", 42], ["an object", { toString: () => "Claude" }], ["empty", ""], ["only spaces and controls", " \u200B\n\u202E "]])(
+    "is null for %s",
+    (_what, raw) => {
+      expect(cleanClaimedName(raw)).toBeNull();
+    },
+  );
+});
+
 describe("redirectUriAllowed", () => {
-  const claude = (redirectUris: string[]) => ({ redirectUris, known: matchKnownClient(new URL(CLAUDE_AI))! });
+  const claude = (redirectUris: string[]): ClientMetadata => ({
+    tier: "known",
+    clientId: CLAUDE_AI,
+    appName: "Claude",
+    host: "claude.ai",
+    redirectUris,
+    known: matchKnownClient(new URL(CLAUDE_AI))!,
+  });
   const hosted = claude(["https://claude.ai/api/mcp/auth_callback"]);
   const loopback = claude(["http://localhost/callback", "http://127.0.0.1/callback"]);
 
@@ -196,12 +346,66 @@ describe("redirectUriAllowed", () => {
   });
 
   it("ChatGPT gets no loopback redirect, and no https one its entry does not allow, even when its document lists them", () => {
-    const chatgpt = { redirectUris: [CHATGPT_REDIRECT, "http://localhost/callback", "https://chatgpt.com/other"], known: matchKnownClient(new URL(CHATGPT))! };
+    const chatgpt: ClientMetadata = {
+      tier: "known",
+      clientId: CHATGPT,
+      appName: "ChatGPT",
+      host: "chatgpt.com",
+      redirectUris: [CHATGPT_REDIRECT, "http://localhost/callback", "https://chatgpt.com/other"],
+      known: matchKnownClient(new URL(CHATGPT))!,
+    };
     expect(redirectUriAllowed(CHATGPT_REDIRECT, chatgpt)).toBe(true);
     expect(redirectUriAllowed("http://localhost:3118/callback", chatgpt)).toBe(false);
     expect(redirectUriAllowed("https://chatgpt.com/other", chatgpt)).toBe(false);
     // The entry allows it, the document does not list it.
     expect(redirectUriAllowed(CHATGPT_REDIRECT, { ...chatgpt, redirectUris: ["https://chatgpt.com/other"] })).toBe(false);
+  });
+
+  describe("an unknown app: https, on the client ID's own host, listed exactly, never loopback", () => {
+    const app = (redirectUris: string[]): ClientMetadata => ({
+      tier: "unknown",
+      clientId: "https://trip-helper.example/oauth/client.json",
+      host: "trip-helper.example",
+      redirectUris,
+      claimedName: null,
+    });
+    const listed = [
+      "https://trip-helper.example/callback",
+      "https://other.example/callback",
+      "https://sub.trip-helper.example/callback",
+      "https://trip-helper.example:8443/callback",
+      "https://trip-helper.example.evil.example/callback",
+      "http://trip-helper.example/callback",
+      "http://localhost/callback",
+      "http://127.0.0.1/callback",
+    ];
+
+    it("takes the listed redirect on its own host", () => {
+      expect(redirectUriAllowed("https://trip-helper.example/callback", app(listed))).toBe(true);
+    });
+
+    it.each([
+      ["another host", "https://other.example/callback"],
+      ["a subdomain of its host", "https://sub.trip-helper.example/callback"],
+      ["its host on another port", "https://trip-helper.example:8443/callback"],
+      ["its host as a prefix of another", "https://trip-helper.example.evil.example/callback"],
+      ["http on its host", "http://trip-helper.example/callback"],
+      ["loopback by name", "http://localhost/callback"],
+      ["loopback by name on a port", "http://localhost:3118/callback"],
+      ["loopback by address", "http://127.0.0.1/callback"],
+    ])("refuses %s even though its document lists it", (_what, uri) => {
+      expect(redirectUriAllowed(uri, app(listed))).toBe(false);
+    });
+
+    it.each([
+      ["a path the document does not list", "https://trip-helper.example/other"],
+      ["the listed one with a query", "https://trip-helper.example/callback?next=1"],
+      ["the listed one with a fragment", "https://trip-helper.example/callback#x"],
+      ["the listed one with user info", "https://user@trip-helper.example/callback"],
+      ["the listed one with a trailing slash", "https://trip-helper.example/callback/"],
+    ])("refuses %s", (_what, uri) => {
+      expect(redirectUriAllowed(uri, app(listed))).toBe(false);
+    });
   });
 
   it("knows a loopback redirect (shown as 'on this computer')", () => {

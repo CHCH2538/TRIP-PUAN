@@ -54,7 +54,7 @@ export type ClaudeConsentProps = {
   error?: ConsentErrorKind;
 };
 
-function errorOf(state: ActionResult | null): ConsentErrorKind | null {
+export function errorOf(state: ActionResult | null): ConsentErrorKind | null {
   if (!state || state.ok) return null;
   if (state.error !== "invalid") return "failed";
   const code = state.issues[0]?.code;
@@ -63,7 +63,7 @@ function errorOf(state: ActionResult | null): ConsentErrorKind | null {
   return "invalid";
 }
 
-function Point({ icon, children }: { icon: LucideIcon; children: string }) {
+export function Point({ icon, children }: { icon: LucideIcon; children: string }) {
   return (
     <li className="flex items-start gap-2.5">
       <Icon icon={icon} className="mt-0.5" />

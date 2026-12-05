@@ -1,5 +1,17 @@
 import "server-only";
-import { findActiveActor, getGrant, getLiveToken, issueTokens, revokeGrant, spend, tokenScopes, type GrantRow, type OAuthDeps, type TokenResponse } from "../data/oauth-tokens";
+import {
+  findActiveActor,
+  getGrant,
+  getLiveGrant,
+  getLiveToken,
+  issueTokens,
+  revokeGrant,
+  spend,
+  tokenScopes,
+  type GrantRow,
+  type OAuthDeps,
+  type TokenResponse,
+} from "../data/oauth-tokens";
 import { checkLimit } from "../limits";
 import { mcpResource } from "./config";
 import { pkceMatches } from "./tokens";
@@ -61,7 +73,7 @@ async function exchangeCode({ db, users, now = new Date() }: OAuthDeps, form: UR
   if (resource !== mcpResource()) return fail("invalid_target");
 
   const row = await getLiveToken(db, code, ["code"], now);
-  const grant = row ? await getGrant(db, row.grantId) : null;
+  const grant = row ? await getLiveGrant(db, row.grantId, now) : null;
   if (!row || !grant) return fail("invalid_grant");
   if (await overLimit(db, grant, now)) return SLOW_DOWN;
   if (grant.clientId !== clientId || row.redirectUri !== redirectUri || grant.resource !== resource) return fail("invalid_grant");
@@ -81,7 +93,8 @@ async function refresh({ db, users, now = new Date() }: OAuthDeps, form: URLSear
   if (resource !== undefined && resource !== mcpResource()) return fail("invalid_target");
 
   const row = await getLiveToken(db, refreshToken, ["refresh"], now);
-  const grant = row ? await getGrant(db, row.grantId) : null;
+  // An unknown app's connection past its 30 days is gone for a refresh too: connecting again is a new consent.
+  const grant = row ? await getLiveGrant(db, row.grantId, now) : null;
   if (!row || !grant) return fail("invalid_grant");
   if (await overLimit(db, grant, now)) return SLOW_DOWN;
   if (grant.clientId !== clientId || grant.resource !== mcpResource()) return fail("invalid_grant");
