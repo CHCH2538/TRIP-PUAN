@@ -15,7 +15,6 @@ import { TOAST_ANNOUNCE_DELAY, Toast } from "./toast";
 import { IconButton } from "./icon-button";
 import { List, ListRow } from "./list-row";
 import { TopBar } from "./top-bar";
-import { List, ListRow } from "./list-row";
 import { TripTile } from "./trip-tile";
 
 // Radix radio groups measure themselves; jsdom has no ResizeObserver.
