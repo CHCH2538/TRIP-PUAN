@@ -227,4 +227,76 @@ describe("My PromptPay page (SUC-38)", () => {
       expect(screen.getByText(/^บัญชีใหม่ กสิกรไทย ···· 7890 จะเริ่มใช้ [^ร]*$/)).toBeTruthy();
     });
   });
+
+  // Security's LOW 2 on #279: a save redirects to this same route, so React would keep the form's state.
+  describe("after a save, a cancel or a remove, the form starts again: nothing typed stays (SUC-87)", () => {
+    const WAITING: Waiting = { method: BANK, effectiveAt: "2027-04-08T10:40:00.000Z" };
+    // Fake values only.
+    const NUMBER = "0001112223";
+    const NAME = "ชื่อ ทดสอบ";
+    const typeBank = () => {
+      fireEvent.click(screen.getByRole("radio", { name: /บัญชีธนาคาร/ }));
+      fireEvent.change(screen.getByRole("combobox", { name: "ธนาคาร" }), { target: { value: "004" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "เลขบัญชี" }), { target: { value: NUMBER } });
+      fireEvent.change(screen.getByRole("textbox", { name: "ชื่อบัญชี" }), { target: { value: NAME } });
+    };
+    const nothingTypedStays = () => {
+      expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+      expect(screen.queryByDisplayValue(NUMBER)).toBeNull();
+      expect(screen.queryByDisplayValue(NAME)).toBeNull();
+      expect(document.body.innerHTML).not.toContain(NUMBER);
+      expect(document.body.innerHTML).not.toContain(NAME);
+    };
+
+    it("a first bank account: the fields and the typed number are gone, and the masked account shows", async () => {
+      const { rerender } = render(await MyPromptPayPage(props()));
+      typeBank();
+      expect(screen.getByDisplayValue(NUMBER)).toBeTruthy();
+      // The save's redirect: the same route, now with the account on file.
+      onFile(BANK);
+      rerender(await MyPromptPayPage(props({ promptPay: "saved" })));
+      nothingTypedStays();
+      expect(screen.getByText("กสิกรไทย ···· 7890")).toBeTruthy();
+      expect(screen.getByText("บุญมา ส.")).toBeTruthy();
+    });
+
+    it("a replace that waits: the old account still shows, masked, under the wait", async () => {
+      onFile(PHONE);
+      const { rerender } = render(await MyPromptPayPage(props()));
+      fireEvent.click(screen.getByRole("button", { name: "เปลี่ยน" }));
+      typeBank();
+      onFile(PHONE, WAITING);
+      rerender(await MyPromptPayPage(props({ promptPay: "waiting" })));
+      nothingTypedStays();
+      expect(screen.getByText("บัญชีใหม่จะเริ่มใช้ใน 1 ชั่วโมง")).toBeTruthy();
+      expect(screen.getByText(/xxx-xxx-5432/)).toBeTruthy();
+    });
+
+    it("a replace by an account that masks the same (same bank, last 4 digits and short name)", async () => {
+      onFile(BANK);
+      const { rerender } = render(await MyPromptPayPage(props()));
+      fireEvent.click(screen.getByRole("button", { name: "เปลี่ยน" }));
+      typeBank();
+      onFile(BANK);
+      rerender(await MyPromptPayPage(props({ promptPay: "changed" })));
+      nothingTypedStays();
+    });
+
+    it("a cancelled wait (the page is read again with no redirect)", async () => {
+      onFile(PHONE, WAITING);
+      const { rerender } = render(await MyPromptPayPage(props()));
+      fireEvent.click(screen.getByRole("button", { name: "เปลี่ยน" }));
+      typeBank();
+      onFile(PHONE);
+      rerender(await MyPromptPayPage(props()));
+      nothingTypedStays();
+    });
+
+    it("typing is kept while nothing on file changes (a refused save renders the same page)", async () => {
+      const { rerender } = render(await MyPromptPayPage(props()));
+      typeBank();
+      rerender(await MyPromptPayPage(props()));
+      expect(screen.getByDisplayValue(NUMBER)).toBeTruthy();
+    });
+  });
 });

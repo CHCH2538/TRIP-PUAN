@@ -1,4 +1,5 @@
 import { FreshSignIn, TopBar } from "@/components/tp";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { freshSignInHref, isFreshSignIn } from "@/server/auth/fresh-sign-in";
 import { freshSignInRetryFor } from "@/server/auth/fresh-sign-in-retry";
 import { requireActor } from "@/server/auth/session";
@@ -13,6 +14,10 @@ import { backHrefOf, fromTripOf, screenHrefOf, toastOf } from "./hrefs";
 import { PERSONAL_ACCOUNT_DELAY_MS } from "@/server/data/receiving-account-delay";
 import { getLocale, getRequestStrings } from "@/server/locale";
 import { format } from "@/strings/format";
+
+/** A masked method as a few words for a React key: the kind and the masked value, never a whole number or name. */
+const maskedKeyOf = (method: MaskedReceivingMethod | null): string =>
+  method === null ? "none" : method.kind === "bank" ? `bank:${method.account.bankCode}:${method.account.last4}:${method.account.shortName}` : `promptpay:${method.masked}`;
 
 // SUC-38, SUC-87: the signed-in person's own Personal account for the Settlement (used in every Trip):
 // PromptPay or a bank account. They see only their own, masked; the full number never reaches the
@@ -37,6 +42,11 @@ export default async function MyPromptPayPage({ searchParams }: PageProps<"/acco
   // ADR 0008: a replace that waits. The number of hours is the wait rule's own.
   const waitingToast = query.promptPay === "waiting" ? format(t.toast.waiting, { hours: waitHours }) : null;
   const needsFresh = !isFreshSignIn(actor);
+  // A save redirects to this same route, so React would keep the form's state: the fields open, with the
+  // whole number and name just typed. This key changes whenever what is on file changes (a save, a
+  // replace that waits, a cancel, a remove) and with the redirect's own answer (a new account can mask
+  // the same as the old one), so the form starts again from the masked values. Masked values only.
+  const formKey = [maskedKeyOf(current), account?.waiting ? `${account.waiting.method.kind}:${account.waiting.effectiveAt}` : "none", toast ?? (waitingToast ? "waiting" : "")].join("|");
   return (
     <main className="flex flex-1 flex-col">
       <TopBar title={t.title} backHref={back} />
@@ -59,6 +69,7 @@ export default async function MyPromptPayPage({ searchParams }: PageProps<"/acco
         </>
       ) : (
         <MyPromptPay
+          key={formKey}
           current={current}
           saveAction={setMyPromptPayAction.bind(null, from)}
           removeAction={current ? removeMyPromptPayAction.bind(null, from) : undefined}
