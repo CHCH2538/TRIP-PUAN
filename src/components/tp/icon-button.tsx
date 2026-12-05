@@ -17,9 +17,12 @@ const plainHover =
 const solidDisc =
   "grid size-10 place-items-center rounded-full bg-ink text-surface transition-transform duration-120 ease-out group-active/ib:scale-[0.92] motion-reduce:transition-none motion-reduce:group-active/ib:scale-100 motion-reduce:group-active/ib:opacity-80";
 
-/** The solid disc darkens on hover only while the button is enabled (set on the button, so no stacked groups). */
+/**
+ * The solid disc darkens on hover only while the button is enabled (set on the button, so no stacked groups),
+ * and only on devices that really hover, so iOS doesn't leave the disc dark after a tap.
+ */
 const solidHover =
-  "[&:not(:disabled):not([aria-disabled=true]):hover>span]:bg-[color-mix(in_srgb,var(--ink)_85%,var(--surface))]";
+  "[@media(hover:hover)]:[&:not(:disabled):not([aria-disabled=true]):hover>span]:bg-[color-mix(in_srgb,var(--ink)_85%,var(--surface))]";
 
 export type IconButtonVariant = "plain" | "solid";
 
