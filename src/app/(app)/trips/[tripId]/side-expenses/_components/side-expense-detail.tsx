@@ -17,8 +17,8 @@ export type SideExpenseDetailProps = {
   manage?: { editHref: string; deleteHref: string };
   /** The Trip is Closed: no manage links, a lock line instead. */
   closed?: boolean;
-  /** Its Change history. */
-  historyHref: string;
+  /** Its Change history. None yet (SUC-73): without it there is no history link and the pill is plain. */
+  historyHref?: string;
   backHref: string;
 };
 
@@ -90,11 +90,15 @@ export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref,
       </p>
       {e.isEdited ? (
         <p className="m-0 mt-2">
-          <Link href={historyHref} className="group/edited inline-flex min-h-11 items-center text-inherit no-underline">
-            <Pill icon={Pencil} className="group-hover/edited:underline group-hover/edited:underline-offset-3">
-              {t.edited}
-            </Pill>
-          </Link>
+          {historyHref ? (
+            <Link href={historyHref} className="group/edited inline-flex min-h-11 items-center text-inherit no-underline">
+              <Pill icon={Pencil} className="group-hover/edited:underline group-hover/edited:underline-offset-3">
+                {t.edited}
+              </Pill>
+            </Link>
+          ) : (
+            <Pill icon={Pencil}>{t.edited}</Pill>
+          )}
         </p>
       ) : null}
       <SideNote className="mt-3" />
@@ -149,12 +153,14 @@ export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref,
         <p className="m-0 mt-3 text-small text-ink-muted">{t.settle}</p>
       </Section>
 
-      <p className="m-0 mt-2">
-        <Link href={historyHref} className={linkClass}>
-          <Icon icon={History} size={18} />
-          {t.history}
-        </Link>
-      </p>
+      {historyHref ? (
+        <p className="m-0 mt-2">
+          <Link href={historyHref} className={linkClass}>
+            <Icon icon={History} size={18} />
+            {t.history}
+          </Link>
+        </p>
+      ) : null}
 
       {closed ? (
         <p className="m-0 mt-4 flex items-center gap-2 text-small text-ink-muted">

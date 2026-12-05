@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
 }));
 const requireActor = vi.fn(async (returnTo: string) => ({ userId: "U1", name: returnTo }));
 vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => requireActor(returnTo) }));
-vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
+vi.mock("@/server/data", () => ({ getReadContext: async () => ({}) }));
 const getTripHomeFor = vi.fn(async (): Promise<TripHomeView | null> => null);
 vi.mock("@/server/data/trip-home", () => ({ getTripHomeFor: () => getTripHomeFor() }));
 const getMoneyHolderRequestFor = vi.fn(async (): Promise<{ requestedBy: string; currentHolder: string } | null> => null);
@@ -593,7 +593,8 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
     settling();
     getSettlementFor.mockResolvedValueOnce({ tryAgain: true });
     render(await TripPage(props()));
-    expect(screen.getByText(strings.settlement.tryAgain)).toBeTruthy();
+    expect(screen.getByText(strings.settlement.tryAgain.title)).toBeTruthy();
+    expect(screen.getByRole("button", { name: strings.settlement.tryAgain.action })).toBeTruthy();
   });
 
   it("SUC-28: the Trip creator gets \"ปิดทริป\" under it; anyone else no link", async () => {

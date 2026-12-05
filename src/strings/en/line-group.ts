@@ -20,7 +20,7 @@ export const lineGroup = {
   copy: "Copy",
   copied: "Copied",
   linkedBody: "This Trip's group chat is linked to the bot. To switch groups, get a new code and type it in the new group.",
-  groupSees: "Anyone in the linked group who types “App” sees the Trip name, how many Members it has and the Money holder's name.",
+  groupSees: "Anyone in the linked group who types “App” sees the Trip name and how many Members it has.",
   unlink: "Unlink",
   unlinked: "Group unlinked",
   // A Closed Trip (SUC-28): it can only let its group go, so the group is free for the next Trip.

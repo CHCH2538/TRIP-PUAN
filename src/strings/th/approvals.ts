@@ -19,6 +19,14 @@ export const approvals = {
 
   // one Slip card
   slipAlt: "สลิปของ{name}",
+  /** SUC-75: the Slip thumbnail is a button that opens it full screen, to check against the bank app. */
+  slipViewer: {
+    view: "ดูสลิปเต็มจอ",
+    title: "รูปสลิป",
+    close: "ปิดรูปสลิป",
+    failed: "โหลดรูปไม่ได้",
+    failedBody: "อาจเป็นเพราะสัญญาณเน็ต รูปสลิปยังเก็บไว้ครบ ไม่ได้หายไป",
+  },
   who: "{name} · {collection}",
   sent: "ส่งสลิป {time}",
   qrOk: "QR นี้ยังไม่เคยใช้",

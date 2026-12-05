@@ -23,7 +23,8 @@ import { botLocale, botStrings, inLanguage } from "./reply-language";
  *
  * Who gets what:
  * - A receiving-account change: one 1:1 message each to the Money holder and the Trip creator (one if
- *   they are the same person), and ONE message to the linked group with no digits at all.
+ *   they are the same person), and ONE message to the linked group with no digits at all and no name:
+ *   the group reads "คนถือเงิน" (SUC-77).
  * - A new Money holder accepting: the same, with no wait.
  * - Someone changing their own PromptPay (not the first save): 1:1 to them only.
  *
@@ -94,7 +95,7 @@ export async function noticeReceivingAccountChange(deps: NoticeDeps, tripId: str
         });
       }),
     );
-    sent.push(await toGroup(deps, tripId, () => tripCard(deps, facts, { title: format(botStrings().botReceivingAccount.waiting.group, { name, when: when() }) })));
+    sent.push(await toGroup(deps, tripId, () => tripCard(deps, facts, { title: format(botStrings().botReceivingAccount.waiting.group, { when: when() }) })));
     return sent;
   }
   const last4 = facts.last4;
@@ -105,7 +106,7 @@ export async function noticeReceivingAccountChange(deps: NoticeDeps, tripId: str
       return tripCard(deps, facts, { title: format(t.title, { name, trip }), body: format(t.body, { last4 }), next: t.next });
     }),
   );
-  sent.push(await toGroup(deps, tripId, () => tripCard(deps, facts, { title: format(botStrings().botReceivingAccount.changed.group, { name }) })));
+  sent.push(await toGroup(deps, tripId, () => tripCard(deps, facts, { title: botStrings().botReceivingAccount.changed.group })));
   return sent;
 }
 
@@ -126,7 +127,7 @@ export async function noticeMoneyHolderAccepted(deps: NoticeDeps, tripId: string
       });
     }),
   );
-  sent.push(await toGroup(deps, tripId, () => tripCard(deps, facts, { title: format(botStrings().botReceivingAccount.accepted.group, { name }) })));
+  sent.push(await toGroup(deps, tripId, () => tripCard(deps, facts, { title: botStrings().botReceivingAccount.accepted.group })));
   return sent;
 }
 

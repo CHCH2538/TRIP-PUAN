@@ -2,12 +2,13 @@
 
 // Interactive demos for the design system preview (dev only).
 import { useEffect, useState } from "react";
-import { Calendar, ChevronDown, Link2, Plus, RotateCcw } from "lucide-react";
+import { ChevronDown, Link2, Plus, RotateCcw } from "lucide-react";
 import {
   Avatar,
   Button,
   Celebration,
   CheckChoices,
+  DateRangeField,
   Field,
   Glass,
   OfflineState,
@@ -69,15 +70,23 @@ export function ButtonDemo() {
   );
 }
 
+/** SUC-88: the one field for a range of days. Opens the real sheet. `locked` (SUC-79): it can't change, and `help` says why. */
+function DateRangeDemo({ start = "", end = "", error, locked, help }: { start?: string; end?: string; error?: string; locked?: boolean; help?: string }) {
+  const [range, setRange] = useState({ start, end });
+  return <DateRangeField label="วันที่เดินทาง" start={range.start} end={range.end} onChange={setRange} error={error} locked={locked} help={help} />;
+}
+
 export function FieldDemos() {
   return (
     <>
       <Field label="ชื่อทริป" placeholder="เช่น โตเกียว 5 วัน" defaultValue="โตเกียว 5 วัน" />
       <Field label="ต่อคน" prefix="฿" inputMode="numeric" defaultValue="10,000" help="ทุกคนจ่ายเท่ากัน" />
-      <Field label="วันเริ่ม" icon={Calendar} defaultValue="3 เม.ย. 2570" />
+      <DateRangeDemo />
+      <DateRangeDemo start="2026-12-28" end="2027-01-02" />
+      <DateRangeDemo error="เลือกวันไปและวันกลับ" />
+      <DateRangeDemo start="2026-12-28" end="2027-01-02" locked help="เริ่มเคลียร์เงินแล้ว แก้วันที่ไม่ได้" />
       <Field label="ลิงก์เชิญ" leadIcon={Link2} defaultValue="liff.line.me/…/j/K7Q2" readOnly />
       <Field label="คนถือเงิน" icon={ChevronDown} defaultValue="ต้น (ฉัน)" help="คนที่รับเงินกองกลางเข้าบัญชีตัวเอง" />
-      <Field label="วันกลับ" icon={Calendar} defaultValue="1 เม.ย. 2570" error="วันกลับต้องไม่ก่อนวันเริ่ม" />
       <Field variant="code" label="ตัวย่อ 3 ตัว (code)" defaultValue="HND" help="ตามปลายทาง เปลี่ยนปลายทางแล้วตัวย่อเปลี่ยนตาม หรือพิมพ์เองได้" />
       <Field variant="code" label="ตัวย่อ 3 ตัว (code, error)" defaultValue="HN" error="ใส่ตัวอักษรอังกฤษ 3 ตัว" />
       <TextAreaField label="เหตุผล (ต้องใส่)" maxLength={200} help="แพรจะเห็นข้อความนี้ในแอปและในแชท LINE" placeholder="บอกนุ่นว่าไม่ผ่านเพราะอะไร ต้องทำอะไรต่อ" />

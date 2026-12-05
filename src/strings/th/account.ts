@@ -30,6 +30,14 @@ export const account = {
     title: "ข้อมูลของฉัน",
     lead: "ไฟล์ JSON ไฟล์เดียว มีโปรไฟล์ของคุณ ทริปที่คุณอยู่ และรายการที่คุณบันทึก",
     download: "ดาวน์โหลดข้อมูลของฉัน",
+    // SUC-81, inside LINE only: its browser saves no file, so the file goes to the phone's share sheet.
+    preparing: "กำลังเตรียมไฟล์…",
+    /** The share sheet didn't open by itself (or was closed): the file is kept for the next press. */
+    ready: "ไฟล์พร้อมแล้ว กดดาวน์โหลดอีกครั้งเพื่อบันทึก",
+    failed: "ดาวน์โหลดไม่สำเร็จ ลองอีกครั้ง",
+    /** This phone can't hand a file to the share sheet from LINE: why, and what to do. */
+    lineCantSave: "LINE บันทึกไฟล์นี้ไม่ได้ เปิดหน้านี้ในเบราว์เซอร์ของเครื่อง แล้วกดดาวน์โหลดอีกครั้ง",
+    openInBrowser: "เปิดในเบราว์เซอร์",
   },
 
   /** The quiet way in, at the foot of the page. The danger style waits for the confirm. */
@@ -92,7 +100,9 @@ export const account = {
     cancel: "ยกเลิก",
     failed: "ลบบัญชีไม่สำเร็จ ลองอีกครั้ง",
     /** The server found a blocking Trip after the sheet opened. */
-    blockedLate: "มีทริปที่ยังต้องมีคุณอยู่ ปิดหน้านี้แล้วเปิดใหม่ เพื่อดูว่าต้องทำอะไรก่อน",
+    blockedLate: "ระหว่างที่เปิดหน้านี้ มีทริปที่ยังต้องมีคุณอยู่ บัญชีของคุณยังไม่ถูกลบ โหลดข้อมูลล่าสุดเพื่อดูว่าต้องทำอะไรก่อน",
+    /** The button under it: loads the sheet's list of blocking Trips. */
+    blockedLateAction: "โหลดข้อมูลล่าสุด",
   },
 
   /** After the delete: signed out, the whole screen. */

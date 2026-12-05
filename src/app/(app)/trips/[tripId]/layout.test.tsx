@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TripView } from "@/server/data/trips";
 import { getStrings } from "@/strings";
 
-vi.mock("@/server/data", () => ({ getDataContext: async () => ({ db: {} }) }));
+vi.mock("@/server/data", () => ({ getReadContext: async () => ({ db: {} }) }));
 const getTrip = vi.fn(async (): Promise<TripView | null> => null);
 vi.mock("@/server/data/trips", () => ({ getTripFor: () => getTrip(), tripNameFor: async () => null }));
 const deleted = vi.fn(async () => false);

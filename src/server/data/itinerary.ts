@@ -45,6 +45,18 @@ async function listItemRows(db: Ctx["db"], tripId: string): Promise<ItineraryIte
   return rows.toSorted((a, b) => a.position - b.position || a.$createdAt.localeCompare(b.$createdAt) || a.$id.localeCompare(b.$id));
 }
 
+/**
+ * The Trip's items on a day outside these dates, in date order (SUC-79: a Trip's new dates must still
+ * cover every item).
+ */
+export async function listItemsOutside(db: Ctx["db"], tripId: string, startDate: string, endDate: string): Promise<Array<{ title: string; date: string }>> {
+  const rows = await listItemRows(db, tripId);
+  return rows
+    .filter((row) => row.date < startDate || row.date > endDate)
+    .toSorted((a, b) => a.date.localeCompare(b.date))
+    .map(({ title, date }) => ({ title, date }));
+}
+
 /** An item of this Trip, or null (also for one of another Trip). */
 async function getItemRow(db: Ctx["db"], tripId: string, itemId: string): Promise<ItineraryItemRow | null> {
   try {

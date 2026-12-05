@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { locales } from "@/strings";
+import { StringsProvider } from "@/strings/client";
 import { splitEqually } from "@/domain/split";
 import { AdvanceCard, type AdvanceToReview } from "../../approvals/_components/advance-card";
 import { approvalsReviewLabel } from "../../approvals/_components/review-label";
@@ -139,6 +141,12 @@ describe("AdvanceDetail", () => {
     expect(screen.getByRole("link", { name: "ไม่อนุมัติ" }).getAttribute("href")).toBe("?reject=a1");
   });
 
+  it("shows แก้ไขแล้ว as a plain pill, not a link; the History link is the way to the history (SUC-73)", () => {
+    renderDetail({ advance: { ...ICE, isEdited: true } });
+    expect(screen.getByText("แก้ไขแล้ว").closest("a")).toBeNull();
+    expect(screen.getByRole("link", { name: /ประวัติ/ }).getAttribute("href")).toBe("/h");
+  });
+
   it("the payer's pending view says they can still change it, and offers no approve", () => {
     renderDetail({ advance: { ...ICE, paidBy: { ...BEAM, isViewer: true } } });
     expect(screen.getByText("ยังไม่นับ รอต้นหรือแพรอนุมัติ แก้หรือลบได้จนกว่าจะอนุมัติ")).toBeTruthy();
@@ -166,15 +174,15 @@ describe("AdvanceDetail", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "อนุมัติ" }));
     });
-    expect(screen.getByRole("alert").textContent).toContain("รายการนี้เพิ่งเปลี่ยน");
+    expect(screen.getByRole("alert").textContent).toContain("มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ");
     expect(screen.queryByRole("button", { name: "อนุมัติ" })).toBeNull();
-    const reload = screen.getByRole("button", { name: "ดูรายการล่าสุด" });
+    const reload = screen.getByRole("button", { name: "โหลดข้อมูลล่าสุด" });
     expect(document.activeElement).toBe(reload);
     await act(async () => {
       fireEvent.click(reload);
     });
     expect(refresh).toHaveBeenCalled();
-    expect(screen.queryByText("รายการนี้เพิ่งเปลี่ยน")).toBeNull();
+    expect(screen.queryByText("มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ")).toBeNull();
     expect(screen.getByRole("button", { name: "อนุมัติ" })).toBeTruthy();
   });
 
@@ -287,9 +295,9 @@ describe("AdvanceForm", () => {
     await act(async () => {
       fireEvent.submit(document.querySelector("form")!);
     });
-    expect(screen.getByRole("alert").textContent).toContain("ยังไม่ได้บันทึกอะไร");
+    expect(screen.getByRole("alert").textContent).toContain("ที่คุณเพิ่งทำยังไม่ได้บันทึก");
     expect(screen.queryByText(/แก้ .* ช่องก่อนบันทึก/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "ดูรายการล่าสุด" }));
+    fireEvent.click(screen.getByRole("button", { name: "โหลดข้อมูลล่าสุด" }));
     expect(replace).toHaveBeenCalledWith("/close", { scroll: false });
   });
 
@@ -317,8 +325,22 @@ describe("RejectAdvanceSheet", () => {
     await act(async () => {
       fireEvent.submit(document.querySelector("form")!);
     });
-    expect(screen.getByText("รายการนี้เพิ่งเปลี่ยน")).toBeTruthy();
+    expect(screen.getByText("มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ")).toBeTruthy();
     expect(screen.queryByText("เช็กช่องนี้อีกครั้ง")).toBeNull();
+  });
+
+  it("changed meanwhile, in English: the notice is in the reader's language (SUC-76)", async () => {
+    const en = locales.en.advances.changed;
+    render(
+      <StringsProvider locale="en" strings={locales.en}>
+        <RejectAdvanceSheet tripId="t1" advance={ICE} deciderName="แพร" action={changed} closeHref="/c" />
+      </StringsProvider>,
+    );
+    await act(async () => {
+      fireEvent.submit(document.querySelector("form")!);
+    });
+    expect(screen.getByRole("alert").textContent).toContain(en.title);
+    expect(screen.getByRole("button", { name: en.action })).toBeTruthy();
   });
 
   it("a missing reason is said under the field", async () => {
@@ -369,9 +391,9 @@ describe("DeleteAdvanceSheet, changed meanwhile", () => {
     await act(async () => {
       fireEvent.submit(document.querySelector("form")!);
     });
-    expect(screen.getByText("รายการนี้เพิ่งเปลี่ยน")).toBeTruthy();
+    expect(screen.getByText("มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "ลบสำรองจ่ายนี้" })).toBeNull();
-    expect(screen.getByRole("link", { name: "ดูรายการล่าสุด" }).getAttribute("href")).toBe("/c");
+    expect(screen.getByRole("link", { name: "โหลดข้อมูลล่าสุด" }).getAttribute("href")).toBe("/c");
   });
 });
 

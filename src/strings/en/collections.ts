@@ -15,8 +15,8 @@ export const collections = {
   /** S08 created: the message LINE's share screen pre-fills. Never a Balance. */
   share: {
     button: "Share in group",
-    text: "{name}\n{amount} each · Due {date}\nTap to pay: {url}",
-    textNoAmount: "{name}\nDue {date}\nTap to pay: {url}",
+    /** No amount (SUC-77): the pay link shows each Member their own. */
+    text: "{name}\nDue {date}\nTap to pay: {url}",
   },
 
   new: {

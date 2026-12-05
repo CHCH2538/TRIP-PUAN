@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { format } from "@/strings";
 import { StartSettlement } from "./start-settlement";
 import { PartyFace, RecalculatedNotice, TransferStatus, actorName, partyName } from "./settlement-parts";
-import { isMine, type SettlementTransfer } from "./types";
+import { confirmerName, isMine, type SettlementTransfer } from "./types";
 import type { FormAction } from "../../collections/_components/types";
 import { useStrings } from "@/strings/use-strings";
 
@@ -67,6 +67,8 @@ export function SettlementSection(props: SettlementSectionProps) {
   const { transfers } = props;
   const paying = transfers.filter((x) => isMine(x.from));
   const receiving = transfers.filter((x) => isMine(x.to));
+  // SUC-82: transfers to a Name-only Member that wait for the viewer to confirm on their behalf.
+  const confirming = transfers.filter((x) => x.status !== "received" && x.onBehalf?.mayConfirm && !isMine(x.from));
   const next = paying.find((x) => x.status === "todo");
   const done = transfers.filter((x) => x.status === "received").length;
   const mineDone = paying.length + receiving.length > 0 && [...paying, ...receiving].every((x) => x.status === "received");
@@ -84,7 +86,13 @@ export function SettlementSection(props: SettlementSectionProps) {
                 href={x.href}
                 lead={<PartyFace party={x.to} />}
                 title={format(x.from.kind === "pool" ? s.payFromPool : s.payTo, { name: partyName(x.to, t) })}
-                sub={x.receiverHasPromptPay ? format(s.confirmsIt, { name: actorName(x.to) }) : s.noQr}
+                sub={
+                  x.onBehalf && x.onBehalf.by !== "payer"
+                    ? format(s.confirmsOnBehalf, { confirmer: confirmerName(x, t), name: actorName(x.to) })
+                    : x.receiverHasPromptPay
+                      ? format(s.confirmsIt, { name: actorName(x.to) })
+                      : s.noQr
+                }
                 end={
                   <>
                     <Amount satang={x.satang} size="sm" />
@@ -131,7 +139,28 @@ export function SettlementSection(props: SettlementSectionProps) {
         </Section>
       ) : null}
 
-      {paying.length + receiving.length === 0 ? <p className="m-0 mt-space-5 text-body">{s.nothing}</p> : null}
+      {confirming.length > 0 ? (
+        <Section title={s.waitingForYou}>
+          <List>
+            {confirming.map((x) => (
+              <ListRow
+                key={x.transferId}
+                href={x.href}
+                lead={<PartyFace party={x.from} />}
+                title={format(t.list.from, { from: partyName(x.from, t), to: partyName(x.to, t) })}
+                end={
+                  <>
+                    <Amount satang={x.satang} size="sm" />
+                    <TransferStatus status={x.status} />
+                  </>
+                }
+              />
+            ))}
+          </List>
+        </Section>
+      ) : null}
+
+      {paying.length + receiving.length + confirming.length === 0 ? <p className="m-0 mt-space-5 text-body">{s.nothing}</p> : null}
       {mineDone ? <p className="m-0 mt-3 text-body font-semibold">{s.allDone}</p> : null}
 
       <Section title={s.whole} link={{ href: props.listHref, label: s.seeAll }}>

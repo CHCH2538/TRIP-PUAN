@@ -94,11 +94,10 @@ describe("celebrateConfirmation", () => {
     expect(pushes).toHaveLength(1);
     expect(pushes[0]!.to).toBe(GROUP);
     expect(altText()).toBe("เก็บเงินรอบที่ 1 ครบแล้ว ทุกคนจ่ายครบ 5 คน");
-    expect(json()).toContain("฿50,000");
     expect(json()).toContain(`${LIFF}/trips/${tripId}/collections/${collectionId}`);
-    // Group rule: no one Member's name or amount.
+    // Group rule (SUC-77): no Member name and no ฿ figure, the Pool total included.
     for (const name of EVERYONE) expect(json()).not.toContain(name);
-    expect(json()).not.toContain("฿10,000");
+    expect(json()).not.toMatch(/฿|50,000|10,000/);
     expect(fake.tables("celebrations_sent")).toEqual([
       expect.objectContaining({ tripId, collectionId, kind: "collection", paymentId, result: "sent" }),
     ]);
@@ -160,7 +159,7 @@ describe("celebrateConfirmation", () => {
     expect(pushes[1]!.messages).toHaveLength(1);
     expect(altText()).toBe("เงินกองกลางครบทุกรอบแล้ว เก็บเงิน 2 รอบ ทุกคนจ่ายครบ 5 คน");
     expect(json()).toContain(HERO);
-    expect(json()).toContain("฿55,000");
+    expect(json()).not.toMatch(/฿|55,000/);
     expect(json()).toContain(`"uri":"${LIFF}/trips/${tripId}"`);
     expect(fake.tables("celebrations_sent").map((r) => [r.kind, r.collectionId, r.result])).toEqual([
       ["collection", collectionId, "sent"],
@@ -269,70 +268,25 @@ describe("celebrateConfirmation", () => {
   });
 });
 
-describe("the Pool total on a celebration card (M6)", () => {
-  /** A confirmed payment with no Collection, as a Slip sent when none is open ends up. */
-  const paidWithoutCollection = (tripId: string, name: string, amountSatang: number) =>
-    fake.tables("payments").push({
-      $id: `no-collection-${name}`,
-      $createdAt: new Date().toISOString(),
-      tripId,
-      collectionId: null,
-      memberId: memberIdOf(name),
-      amountSatang,
-      status: "confirmed",
-      via: "slip",
-      method: null,
-      recordedByMemberId: null,
-      confirmedAt: new Date().toISOString(),
-    });
-
-  it("card A shows what the fully paid Collections asked for: no overpayment, no part of an open one, no payment without a Collection", async () => {
+describe("no Pool total on a celebration card (SUC-77)", () => {
+  it("card A and card C carry no ฿ figure, whoever paid what", async () => {
     const { tripId, collectionId, secondId } = await twoCollections();
-    // In the real total, each of these would show as a difference the group could pin on its payer.
-    await record(tripId, secondId, "กาย", "400");
-    paidWithoutCollection(tripId, "มิ้นท์", 70_000);
     await payEveryone(tripId, collectionId, EVERYONE.slice(0, 4));
     expect((await record(tripId, collectionId, "น้อง", "10,123")).outcome).toBe("sent");
+    expect(altText()).toContain("ครบ 5 คน");
+    expect(json()).not.toMatch(/฿|บาท|\d,\d{3}/);
 
-    expect(json()).toContain("฿50,000");
-    // What came in: ฿50,123 for Collection 1, ฿400 on Collection 2 and ฿700 with no Collection.
-    expect(json()).not.toContain("฿51,223");
-  });
-
-  it("card C shows what every Collection asked for, not what came in", async () => {
-    const { tripId, collectionId, secondId } = await twoCollections();
-    paidWithoutCollection(tripId, "มิ้นท์", 70_000);
-    await payEveryone(tripId, collectionId, EVERYONE);
-    await payEveryone(tripId, secondId, EVERYONE.slice(0, 4), "1,000");
-    expect((await record(tripId, secondId, "น้อง", "1,250")).outcome).toBe("sent");
-
+    expect((await payEveryone(tripId, secondId, EVERYONE, "1,000")).outcome).toBe("sent");
     expect(altText()).toContain("ครบทุกรอบ");
-    expect(json()).toContain("฿55,000");
-    expect(json()).not.toContain("฿55,950");
+    expect(json()).not.toMatch(/฿|บาท|\d,\d{3}/);
   });
 
-  it("leaves out a Collection only one Member owes: its total is their own amount (SUC-55 H1)", async () => {
-    // Collection 2 is a ฿1,000 top-up for กาย alone.
-    const { tripId, collectionId, secondId } = await twoCollections({ amounts: { ต้น: "0", แพร: "0", มิ้นท์: "0", น้อง: "0" } });
-    await payEveryone(tripId, collectionId, EVERYONE);
-    expect((await record(tripId, secondId, "กาย", "1,000")).outcome).toBe("sent");
-
-    expect(altText()).toContain("ครบทุกรอบ");
-    expect(json()).toContain("฿50,000");
-    expect(json()).not.toContain("฿51,000");
-  });
-
-  it("shows no total made up by fewer than 3 payers: with 2, each could take theirs off and learn the other's", async () => {
+  it("a Collection 2 Members owe still gets its card, by count alone", async () => {
     // Collection 2: only กาย and น้อง owe.
-    const { tripId, collectionId, secondId } = await twoCollections({ amounts: { ต้น: "0", แพร: "0", มิ้นท์: "0", น้อง: "1,500" } });
+    const { tripId, secondId } = await twoCollections({ amounts: { ต้น: "0", แพร: "0", มิ้นท์: "0", น้อง: "1,500" } });
     await record(tripId, secondId, "กาย", "1,000");
     expect((await record(tripId, secondId, "น้อง", "1,500")).outcome).toBe("sent");
     expect(altText()).toContain("ครบ 2 คน");
-    expect(json()).not.toMatch(/฿/);
-
-    // Once Collection 1 is paid too, 5 Members make up the total.
-    expect((await payEveryone(tripId, collectionId, EVERYONE)).outcome).toBe("sent");
-    expect(altText()).toContain("ครบทุกรอบ");
-    expect(json()).toContain("฿52,500");
+    expect(json()).not.toMatch(/฿|\d,\d{3}/);
   });
 });

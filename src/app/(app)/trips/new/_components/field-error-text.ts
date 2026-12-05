@@ -11,8 +11,8 @@ export function fieldErrorText(t: Strings["createTrip"]["errors"], errors: Field
     return messages[error] ?? messages.invalid;
   }
   switch (field) {
-    case "endDate":
-      return error === "beforeStart" ? t.beforeStart : t.endDate;
+    case "dates":
+      return error === "beforeStart" ? t.beforeStart : t.dates;
     case "code":
       return t.code;
     case "promptPayId":

@@ -3,7 +3,7 @@ import { ArrowRight, Ban, Trash2 } from "lucide-react";
 import { Amount, Avatar, Icon, Pill, Reason, ViaAppLabel } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { bangkokDay } from "@/domain/thai-date";
-import { formatDate, formatTime } from "@/domain/dates";
+import { dateLabel, formatDate, formatDateRange, formatTime } from "@/domain/dates";
 import { format, getStrings, type Strings as AllStrings } from "@/strings";
 import { customCollectionName, memberName } from "../../_components/pool-log-list";
 import type { ChangeEntry, ChangeField, ChangeSubject } from "../../_components/types";
@@ -18,8 +18,23 @@ type CollectionSubject = Extract<ChangeSubject, { collection: unknown }>;
 const collectionLabel = (subject: CollectionSubject, t: Strings) =>
   format(t.history.collection, { number: subject.collection.collectionNumber });
 
+type TripDatesChange = Extract<Extract<ChangeSubject, { kind: "tripDetails" }>["change"], { detail: "dates" }>;
+
+/**
+ * A Trip's old and new dates (SUC-79), as the Trip tiles show them: "3–7 เม.ย.". Once the change touches
+ * more than one year, every day carries its year, so a move to next year doesn't read as no change.
+ */
+function tripDatesSides(change: TripDatesChange, locale: Locale): { old: string; new: string } {
+  const days = [change.before.startDate, change.before.endDate, change.after.startDate, change.after.endDate];
+  const oneYear = new Set(days.map((day) => day.slice(0, 4))).size === 1;
+  const withYear = (day: string) => dateLabel(day, locale) ?? day;
+  const text = ({ startDate, endDate }: TripDatesChange["before"]) =>
+    oneYear ? formatDateRange(startDate, endDate, locale) : startDate === endDate ? withYear(startDate) : `${withYear(startDate)} – ${withYear(endDate)}`;
+  return { old: text(change.before), new: text(change.after) };
+}
+
 /** "แพร ยืนยันสลิปของนุ่น", "ต้น แก้ไขเก็บเงินรอบที่ 2": who, the verb, and what. */
-export function changeTitle(change: ChangeEntry, t: Strings, v: AllStrings["voidPayment"]): string {
+export function changeTitle(change: ChangeEntry, t: Strings, v: AllStrings["voidPayment"], locale: Locale): string {
   const actor = memberName(change.actor, t);
   const { subject } = change;
   // Only a payment is ever voided (SUC-56 M5); anything else would read as removed.
@@ -50,7 +65,20 @@ export function changeTitle(change: ChangeEntry, t: Strings, v: AllStrings["void
     case "slip":
       return format(t.history.slip.reject, { actor, member: memberName(subject.member, t) });
     case "settlementTransfer":
-      return format(t.history.transfer.sent, { actor, member: memberName(subject.member, t) });
+      return action === "create"
+        ? format(t.history.transfer.sent, { actor, member: memberName(subject.member, t) })
+        : format(t.history.transfer.sentUndone, { actor, receiver: memberName(subject.member, t) });
+    case "settlementReceivedOnBehalf": {
+      const receiver = memberName(subject.member, t);
+      return subject.sole
+        ? format(t.history.transfer.soloClose, { actor, receiver })
+        : format(t.history.transfer.receivedOnBehalf, { actor, receiver, payer: memberName(subject.payer, t), amount: formatBaht(subject.satang) });
+    }
+    case "tripDetails": {
+      const { change: changed } = subject;
+      if (changed.detail === "dates") return format(t.history.tripDetails.dates, { actor, ...tripDatesSides(changed, locale) });
+      return format(t.history.tripDetails[changed.detail], { actor, old: changed.before, new: changed.after });
+    }
   }
 }
 
@@ -71,7 +99,10 @@ export function subjectLabel(subject: ChangeSubject, t: Strings): string {
     case "slip":
       return format(t.history.slip.subject, { member: memberName(subject.member, t) });
     case "settlementTransfer":
+    case "settlementReceivedOnBehalf":
       return format(t.history.transfer.subject, { member: memberName(subject.member, t) });
+    case "tripDetails":
+      return t.history.tripDetails.subject;
   }
 }
 
@@ -190,7 +221,7 @@ export function ChangeRow({ change, day }: ChangeRowProps) {
       <Avatar name={change.actor.displayName} size="md" />
       <div className="min-w-0">
         <div className="flex items-start justify-between gap-2">
-          <p className="m-0 min-w-0 text-[16px] leading-[1.35] font-semibold">{changeTitle(change, t, strings.voidPayment)}</p>
+          <p className="m-0 min-w-0 text-[16px] leading-[1.35] font-semibold">{changeTitle(change, t, strings.voidPayment, locale)}</p>
           {change.action === "delete" ? (
             <Pill variant="line" icon={Trash2} className="shrink-0">
               {t.history.deleted}

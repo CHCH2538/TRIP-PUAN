@@ -148,7 +148,7 @@ export function MyPromptPayForm({ current, saveAction, removeAction, readQr, can
       {current ? (
         <div className="mt-space-5 grid gap-1.5">
           <span className="text-label">{t.current}</span>
-          <div className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 border-2 border-ink bg-surface-raised px-3.5 py-2">
+          <div className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 border-l-4 border-ink bg-surface-raised px-3.5 py-2">
             <span className="min-w-0 flex-1">
               <span aria-hidden="true" className="block font-display text-[19px] leading-[1.3] font-bold whitespace-nowrap">
                 {current.masked}

@@ -5,7 +5,7 @@ import type { MutationContext } from "../data/mutation";
 import { dropPendingSignIn, getPendingSignIn, saveLoginRequest, savePendingSignIn, takeLoginRequest, takePendingSignIn } from "../data/sign-ins";
 import { readLineLoginEnv } from "../env";
 import { checkLimit, SIGN_IN_STARTS_PER_MINUTE } from "../limits";
-import { clientKindOf, isInLineApp, provesFreshLogin, type FreshSignInTry } from "./fresh-sign-in";
+import { isInLineApp, provesFreshLogin, type FreshSignInTry } from "./fresh-sign-in";
 import { buildAuthorizeUrl, exchangeCode, verifyIdToken, type LineProfile, type VerifiedLineLogin } from "./line";
 import { codeChallengeFor, createLoginRequest } from "./login-request";
 import { safeReturnTo } from "./return-to";
@@ -162,7 +162,6 @@ export async function completeWebLogin(
   // same LINE user, with a method LINE reports. Nothing from the callback's query counts.
   const fresh = provesFreshLogin(request.fresh?.userId ?? null, { lineUserId: profile.lineUserId, amr: verified.amr });
   const freshNotProven = request.fresh != null && !fresh;
-  if (request.fresh) console.info(`[suc62-fresh] try=${request.fresh.try} amr=${amrForLog(verified.amr)} client=${clientKindOf(userAgent)} result=${fresh ? "proven" : "not-proven"}`); // shortcut: remove after SUC-62 device check
   if (freshNotProven) console.warn(`Fresh sign-in not proven: LINE amr ${amrForLog(verified.amr)}`);
   // A fresh login for another LINE user than the session that asked never switches accounts (SUC-62):
   // no session, no pending sign-in; the old session stays.

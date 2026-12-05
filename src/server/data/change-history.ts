@@ -70,6 +70,14 @@ export type ChangeAction =
   /** SUC-61: the payer marked a Settlement transfer sent (targetId: the sent row). Field `amountSatang` after, memberId the receiver. */
   | "settlement_transfer_sent"
   /**
+   * SUC-82: a Settlement transfer to a Name-only Member, marked received on their behalf (targetId: its
+   * row; memberId: who confirmed). Fields: `amountSatang` after with memberId the receiver, `payer`
+   * (memberId), and `soleConfirmer` when the payer closed their own because nobody else could confirm.
+   */
+  | "settlement_transfer_received_on_behalf"
+  /** SUC-82: the payer took back "sent" (targetId: the sent row, now gone). Field `amountSatang` before, memberId the receiver. */
+  | "settlement_transfer_sent_undone"
+  /**
    * SUC-61: someone joined by the Invite link, as a new Member or by claiming a Name-only Member (at once,
    * or when the Trip creator approves). targetId and memberId: that Member. No fields, never the token.
    */
@@ -80,7 +88,14 @@ export type ChangeAction =
    * masked before). targetId: the Trip. When it takes effect, promptpay_changed as before.
    */
   | "promptpay_change_requested"
-  | "promptpay_change_cancelled";
+  | "promptpay_change_cancelled"
+  /**
+   * SUC-79: the Trip creator changed the Trip's name, destination or dates. targetId: the Trip. Fields:
+   * `name`, `destination`, or `startDate` and `endDate`, each before and after.
+   */
+  | "trip_renamed"
+  | "trip_destination_changed"
+  | "trip_dates_changed";
 
 /**
  * One field's change. Money is integer satang, dates YYYY-MM-DD; memberId when it is one Member's value.

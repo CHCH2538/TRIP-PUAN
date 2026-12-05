@@ -2,12 +2,12 @@
 
 import type { ReactNode } from "react";
 import { Pencil } from "lucide-react";
-import { Avatar, Icon, Reason } from "@/components/tp";
+import { Avatar, ChangedNotice, Icon, Reason } from "@/components/tp";
 import { format } from "@/strings/format";
 import { getStrings } from "@/strings/thai";
 import { ExpenseSheetForm } from "../../expenses/_components/pool-expense-form";
 import type { AddCategoryAction, ExpenseCategory, ExpenseMember } from "../../expenses/_components/types";
-import { AdvanceChanged } from "./advance-changed";
+import { useStrings } from "@/strings/client";
 import { approversLine, payerLabel } from "./advance-format";
 import { PaidBySwitch } from "./advance-row";
 import type { AdvanceFormAction } from "./types";
@@ -77,6 +77,8 @@ export function AdvanceForm({
   ...form
 }: AdvanceFormProps) {
   const t = getStrings().advances;
+  // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
+  const changed = useStrings().advances.changed;
   const f = t.form;
   const isEdit = form.initial !== undefined;
 
@@ -133,7 +135,7 @@ export function AdvanceForm({
         titlePlaceholder: f.titlePlaceholder,
         forbidden: t.forbidden,
       }}
-      changedSlot={<AdvanceChanged closeHref={form.closeHref} />}
+      changedSlot={<ChangedNotice {...changed} closeHref={form.closeHref} />}
       paidBySlot={payerBlock}
       receiptSlot={receiptSlot}
     />

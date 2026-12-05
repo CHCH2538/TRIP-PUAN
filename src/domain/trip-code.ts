@@ -13,7 +13,7 @@ export function isTripCode(value: string): boolean {
  * Places Thai groups often travel to, with English and Thai names, and their main airport.
  * A city with no airport of its own uses the one travellers fly into (Kyoto → KIX).
  */
-const PLACES: ReadonlyArray<[code: string, names: ReadonlyArray<string>]> = [
+export const PLACES: ReadonlyArray<[code: string, names: ReadonlyArray<string>]> = [
   // Thailand
   ["BKK", ["bangkok", "กรุงเทพ", "กทม"]],
   ["CNX", ["chiang mai", "เชียงใหม่"]],
@@ -81,7 +81,8 @@ const PLACES: ReadonlyArray<[code: string, names: ReadonlyArray<string>]> = [
   ["CXR", ["nha trang", "ญาจาง"]],
   ["VTE", ["vientiane", "เวียงจันทน์"]],
   ["LPQ", ["luang prabang", "หลวงพระบาง"]],
-  ["PNH", ["phnom penh", "พนมเปญ"]],
+  // Phnom Penh's flights moved from PNH to the new Techo airport in 2025.
+  ["KTI", ["phnom penh", "พนมเปญ"]],
   ["SAI", ["siem reap", "เสียมราฐ", "angkor", "นครวัด"]],
   ["RGN", ["yangon", "ย่างกุ้ง"]],
   ["MNL", ["manila", "มะนิลา"]],
@@ -157,16 +158,21 @@ const PLACES: ReadonlyArray<[code: string, names: ReadonlyArray<string>]> = [
 /**
  * The Thai name of an airport, where travellers know it by a name other than its city's (Tokyo →
  * ฮาเนดะ). Any other airport is called by its city's Thai name, the first Thai name in PLACES.
+ * A city's second airport (DMK, NRT, ITM, GMP) is only named here, for the destination search.
  */
-const AIRPORT_NAMES: Readonly<Record<string, string>> = {
+export const AIRPORT_NAMES: Readonly<Record<string, string>> = {
   BKK: "สุวรรณภูมิ",
+  DMK: "ดอนเมือง",
   UTP: "อู่ตะเภา",
   HND: "ฮาเนดะ",
+  NRT: "นาริตะ",
   KIX: "คันไซ",
+  ITM: "อิตามิ",
   CTS: "นิวชิโตเสะ",
   NGO: "ชูบุ",
   OKA: "นาฮะ",
   ICN: "อินชอน",
+  GMP: "กิมโป",
   PUS: "กิมแฮ",
   TPE: "เถาหยวน",
   PVG: "ผู่ตง",
@@ -268,7 +274,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * Names of whole countries. A country says less than a city, so it only counts when the text has no
  * city (SUC-68: "Munich, Germany" is MUC, not BER). A region such as Lapland or Hawaii is not one.
  */
-const COUNTRY_NAMES: ReadonlySet<string> = new Set([
+export const COUNTRY_NAMES: ReadonlySet<string> = new Set([
   "japan", "ญี่ปุ่น", "korea", "เกาหลี", "taiwan", "ไต้หวัน", "china", "จีน", "mongolia", "มองโกเลีย",
   "malaysia", "มาเลเซีย", "nepal", "เนปาล", "bhutan", "ภูฏาน", "sri lanka", "ศรีลังกา", "maldives", "มัลดีฟส์",
   "qatar", "กาตาร์", "turkey", "ตุรกี", "egypt", "อียิปต์", "kazakhstan", "คาซัคสถาน", "georgia", "จอร์เจีย",

@@ -101,10 +101,10 @@ describe("sendCollectionReminders", () => {
     expect(pushes[0]!.to).toBe(GROUP);
     expect(altText()).toContain("อีก 3 วันครบกำหนด");
     expect(altText()).toContain("จ่ายแล้ว 1 จาก 4 คน");
-    // นุ่น's Slip is waiting: she isn't reminded.
-    expect(altText()).toContain("ต้น, กาย");
-    expect(altText()).not.toContain("นุ่น");
-    expect(json()).toContain("คนละ");
+    // นุ่น's Slip is waiting: she isn't counted as unpaid. Nobody is named and no amount shows (SUC-77).
+    expect(altText()).toContain("ยังไม่จ่าย 2 คน");
+    for (const name of ["ต้น", "มิ้นท์", "กาย", "นุ่น"]) expect(json()).not.toContain(name);
+    expect(json()).not.toMatch(/฿|คนละ|1,000/);
     expect(json()).toContain(`${LIFF}/trips/${tripId}/collections/${collectionId}/pay`);
     expect(fake.tables("reminders_sent")).toEqual([
       expect.objectContaining({ tripId, collectionId, kind: "3-days", date: "2027-01-12", result: "sent" }),
@@ -156,10 +156,10 @@ describe("sendCollectionReminders", () => {
     expect(pushes).toHaveLength(1);
     expect(altText()).toContain("จ่ายแล้ว 0 จาก 1 คน");
     expect(altText()).not.toContain("นุ่น");
-    expect(altText()).not.toContain("ยังไม่จ่าย");
+    expect(altText()).toContain("ยังไม่จ่าย 1 คน");
     expect(json()).not.toContain("นุ่น");
     expect(json()).not.toMatch(/฿|1,800|คนละ/);
-    expect(json()).toContain("แต่ละคนจ่ายไม่เท่ากัน");
+    expect(json()).toContain("กดจ่ายเลยเพื่อดูว่าคุณต้องจ่ายเท่าไร");
   });
 
   it("for a Collection only one Member owes, uses the default name, not the typed one (SUC-64)", async () => {
@@ -176,11 +176,11 @@ describe("sendCollectionReminders", () => {
     expect(json()).toContain("ค่าที่พัก");
   });
 
-  it("with 2 Members owing the same, still shows the amount and who is unpaid", async () => {
+  it("with 2 Members owing the same, shows the counts only: no amount and nobody named (SUC-77)", async () => {
     await newTrip({ amounts: { ต้น: "0", มิ้นท์: "0" } });
     await run(12);
-    expect(altText()).toContain("คนละ ฿1,000");
-    expect(altText()).toContain("จ่ายแล้ว 0 จาก 2 คน · ยังไม่จ่าย กาย, นุ่น");
+    expect(altText()).toContain("จ่ายแล้ว 0 จาก 2 คน · ยังไม่จ่าย 2 คน");
+    expect(json()).not.toMatch(/฿|1,000|กาย|นุ่น/);
   });
 
   it("only for a Trip linked to a group, and not Closed", async () => {

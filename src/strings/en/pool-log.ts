@@ -125,7 +125,18 @@ export const poolLog = {
     },
     transfer: {
       sent: "{actor} marked a transfer to {member} as sent",
+      // SUC-82. {receiver}: the Name-only Member; {payer}: who paid them.
+      sentUndone: "{actor} undid “Sent” to {receiver}",
+      receivedOnBehalf: "{actor} confirmed for {receiver} that {payer}'s {amount} arrived",
+      soloClose: "{actor} paid {receiver} and cleared it, as nobody else could confirm",
       subject: "Transfer to {member}",
+    },
+    // SUC-79: the Trip creator changed the Trip's name, destination or dates. The title says old and new.
+    tripDetails: {
+      name: "{actor} renamed the trip from “{old}” to “{new}”",
+      destination: "{actor} changed the destination from {old} to {new}",
+      dates: "{actor} changed the trip dates from {old} to {new}",
+      subject: "Trip details",
     },
     fields: {
       amount: "Amount",

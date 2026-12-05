@@ -26,7 +26,8 @@ export type CreateTripDraft = {
 
 /** A collection's field, by its position: the server reports `collections.<index>.amount`. */
 export type CollectionFieldName = `collections.${number}.amount` | `collections.${number}.dueDate`;
-export type FieldName = "name" | "destination" | "startDate" | "endDate" | "code" | "promptPayId" | CollectionFieldName;
+/** `dates`: the Trip's start and end, picked together in one field (SUC-88). */
+export type FieldName = "name" | "destination" | "dates" | "code" | "promptPayId" | CollectionFieldName;
 /**
  * `qr`: the server would not read the QR the browser accepted (rare); the field asks to type instead.
  * `unavailable`: the server can't save a PromptPay right now (SUC-53); try again later.
@@ -37,8 +38,7 @@ export type FieldErrors = Partial<Record<FieldName, FieldError>>;
 const FIELD_STEP: Record<Exclude<FieldName, CollectionFieldName>, Step> = {
   name: "details",
   destination: "details",
-  startDate: "details",
-  endDate: "details",
+  dates: "details",
   code: "look",
   promptPayId: "money",
 };
@@ -57,9 +57,8 @@ export function checkStep(step: Step, draft: CreateTripDraft): FieldErrors {
     const { name, destination, startDate, endDate } = draft.details;
     if (!name.trim()) errors.name = "required";
     if (!destination.trim()) errors.destination = "required";
-    if (!startDate) errors.startDate = "required";
-    if (!endDate) errors.endDate = "required";
-    else if (startDate && endDate < startDate) errors.endDate = "beforeStart";
+    if (!startDate || !endDate) errors.dates = "required";
+    else if (endDate < startDate) errors.dates = "beforeStart";
   }
   if (step === "look" && !isTripCode(draft.look.code)) errors.code = "invalid";
   if (step === "money") {
@@ -86,10 +85,11 @@ function fieldError(path: string, code: string): [FieldName, FieldError] | null 
   switch (path) {
     case "details.name":
     case "details.destination":
-    case "details.startDate":
       return [path.slice("details.".length) as FieldName, "required"];
+    case "details.startDate":
+      return ["dates", "required"];
     case "details.endDate":
-      return ["endDate", "beforeStart"];
+      return ["dates", "beforeStart"];
     case "look.code":
       return ["code", "invalid"];
     case "promptPayId":

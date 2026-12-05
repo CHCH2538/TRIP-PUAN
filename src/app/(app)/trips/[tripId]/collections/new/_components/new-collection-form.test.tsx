@@ -120,6 +120,9 @@ describe("NewCollectionForm", () => {
       />,
     );
     expect(screen.getByText("เก็บเพิ่มเพื่อปิดเงินที่ขาด ฿3,240")).toBeTruthy();
+    // A note carries a left rule, not a boxed outline that reads like a field or a card (SUC-74).
+    expect(screen.getByText("เก็บเพิ่มเพื่อปิดเงินที่ขาด ฿3,240").closest("p")!.className).toContain("border-l-4");
+    expect(screen.getByText("เก็บเพิ่มเพื่อปิดเงินที่ขาด ฿3,240").closest("p")!.className).not.toMatch(/border-2|border-dashed/);
     expect((screen.getByLabelText("จำนวนต่อคน") as HTMLInputElement).value).toBe("1,080");
     expect(screen.getByText("รวม ฿3,240 จาก 3 คน")).toBeTruthy();
     // The default name stays "เก็บเงินรอบที่ N".

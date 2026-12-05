@@ -119,7 +119,7 @@ describe("a receiving-account change that waits 12 hours", () => {
     expect(read(PRAE)).toContain("ถ้าไม่ใช่คุณ เปิดแอปแล้วกดยกเลิกก่อน 7 ธ.ค. 02:30 น.");
     expect(read(TON)).toContain("แพรขอเปลี่ยนบัญชีรับเงินของทริป “ญี่ปุ่น”");
     expect(read(TON)).toContain("ถ้าไม่ได้ขอเปลี่ยน เปิดแอปแล้วกดยกเลิกก่อน");
-    expect(read(GROUP)).toContain("แพรขอเปลี่ยนบัญชีรับเงินของทริป เริ่มใช้ 7 ธ.ค. 02:30 น. ก่อนโอนให้ดูบัญชีในแอปทุกครั้ง");
+    expect(read(GROUP)).toContain("คนถือเงินขอเปลี่ยนบัญชีรับเงินของทริป เริ่มใช้ 7 ธ.ค. 02:30 น. ก่อนโอนให้ดูบัญชีในแอปทุกครั้ง");
     expect(read(GUY)).toBe("");
     expectContentRules();
   });
@@ -145,7 +145,8 @@ describe("a receiving-account change with no wait (nothing paid yet)", () => {
     expect(pushed.map((p) => p.to)).toEqual([TON, GROUP]);
     expect(read(TON)).toContain("ต้นเปลี่ยนบัญชีรับเงินของทริป “ญี่ปุ่น” แล้ว");
     expect(read(TON)).toContain("ตอนนี้ใช้บัญชีลงท้าย 5432");
-    expect(read(GROUP)).toContain("ต้นเปลี่ยนบัญชีรับเงินของทริปแล้ว ก่อนโอนให้ดูบัญชีในแอปทุกครั้ง");
+    expect(read(GROUP)).toContain("คนถือเงินเปลี่ยนบัญชีรับเงินของทริปแล้ว ก่อนโอนให้ดูบัญชีในแอปทุกครั้ง");
+    expect(read(GROUP)).not.toContain("ต้น");
     expectContentRules();
   });
 });
@@ -160,7 +161,8 @@ describe("a new Money holder accepting: the same notice, no wait", () => {
     expect(read(PRAE)).toContain("คุณเป็นคนถือเงินของทริป “ญี่ปุ่น” แล้ว");
     expect(read(PRAE)).toContain("เงินของทริปจะโอนเข้าพร้อมเพย์ลงท้าย 2222");
     expect(read(TON)).toContain("แพรตอบรับเป็นคนถือเงินแล้ว");
-    expect(read(GROUP)).toContain("แพรเป็นคนถือเงินของทริปแล้ว");
+    expect(read(GROUP)).toContain("ทริปนี้มีคนถือเงินคนใหม่แล้ว");
+    expect(read(GROUP)).not.toContain("แพร");
     expectContentRules();
   });
 });
