@@ -4,6 +4,8 @@ import {
   PAYERS_MIN_FOR_GROUP_AMOUNT,
   groupMayShowAmounts,
   groupMayShowPerPersonAmount,
+  groupPayerName,
+  type GroupPayerName,
 } from "./group-disclosure";
 
 describe("groupMayShowPerPersonAmount (H1)", () => {
@@ -30,5 +32,23 @@ describe("groupMayShowAmounts (M6)", () => {
   it("from 3 payers", () => {
     expect(groupMayShowAmounts(3)).toBe(true);
     expect(groupMayShowAmounts(10)).toBe(true);
+  });
+});
+
+describe("groupPayerName (H1 on a group's Pool log row, SUC-67)", () => {
+  it("names the payer of a Collection 2 or more Members owe", () => {
+    expect(groupPayerName("นุ่น", 2)).toBe("นุ่น");
+    expect(groupPayerName("นุ่น", 6)).toBe("นุ่น");
+  });
+
+  it("names nobody for a Collection one Member owes: the row would tell their top-up", () => {
+    expect(groupPayerName("นุ่น", 1)).toBeNull();
+    expect(groupPayerName("นุ่น", 0)).toBeNull();
+  });
+
+  it("is the only way to make a name a group row may carry", () => {
+    // @ts-expect-error a plain string is not a name the rule has passed
+    const name: GroupPayerName = "นุ่น";
+    expect(name).toBe("นุ่น");
   });
 });

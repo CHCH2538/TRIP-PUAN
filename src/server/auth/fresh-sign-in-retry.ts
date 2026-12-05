@@ -1,22 +1,22 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
-import { appUrl } from "../app-url";
-import { FRESH_NOT_PROVEN_COOKIE, isInLineApp } from "./fresh-sign-in";
-import { safeReturnTo } from "./return-to";
-
-/** What FreshSignIn shows after an unproven forced login: the phone-browser link inside LINE, else null. */
-export type FreshSignInRetry = { openInPhoneBrowserUrl: string | null };
+import { clientKindOf, FRESH_NOT_PROVEN_COOKIE, freshSignInPasswordHref } from "./fresh-sign-in";
 
 /**
- * SUC-59 safety net. Undefined unless the last forced LINE login came back unproven (the callback's
- * httpOnly cookie, set from the verified amr). Inside the LINE app, LINE tends to auto-login, so instead
- * of the same LINE button again (a loop) the screen offers this same screen in the phone's own browser,
- * via LINE's `openExternalBrowser=1` on our APP_ORIGIN URL. It only picks a message; it grants nothing.
+ * Which FreshSignIn panel shows besides the one-tap one (SUC-62), with the password route back to the
+ * same screen. `fallback`: a phone whose last one-tap try came back unproven. `desktop`: a computer,
+ * always (LINE's auto login never answers there), leading with the QR code.
+ */
+export type FreshSignInRetry = { panel: "fallback" | "desktop"; passwordUrl: string };
+
+/**
+ * Undefined for the one-tap panel: a phone, with no unproven try in the last 10 minutes (the callback's
+ * httpOnly cookie, set from the verified result). Display only: the user agent and the cookie pick what
+ * the screen shows and grant nothing; the callback's proof rule is the same on every route.
  */
 export async function freshSignInRetryFor(screenHref: string): Promise<FreshSignInRetry | undefined> {
+  const passwordUrl = freshSignInPasswordHref(screenHref);
+  if (clientKindOf((await headers()).get("user-agent")) === "desktop") return { panel: "desktop", passwordUrl };
   if ((await cookies()).get(FRESH_NOT_PROVEN_COOKIE)?.value !== "1") return undefined;
-  if (!isInLineApp((await headers()).get("user-agent"))) return { openInPhoneBrowserUrl: null };
-  const url = new URL(appUrl(safeReturnTo(screenHref)));
-  url.searchParams.set("openExternalBrowser", "1");
-  return { openInPhoneBrowserUrl: url.toString() };
+  return { panel: "fallback", passwordUrl };
 }

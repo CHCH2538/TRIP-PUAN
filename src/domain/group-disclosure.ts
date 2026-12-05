@@ -17,6 +17,24 @@ export function groupMayShowPerPersonAmount(owingCount: number): boolean {
   return owingCount >= OWING_MEMBERS_MIN_FOR_GROUP_AMOUNT;
 }
 
+declare const passedGroupRule: unique symbol;
+
+/**
+ * SUC-67 (H1): a Member's name a group may see on a Pool log Payment row. Only `groupPayerName` makes
+ * one, so a group card can't be handed a name the rule didn't pass. No other row names a Member in a
+ * group: Pool money going to one Member (an Advance paid back) would tell what they got back.
+ */
+export type GroupPayerName = string & { readonly [passedGroupRule]: true };
+
+/**
+ * H1 on a group's Pool log Payment row: the payer's name, or null when the Collection is one fewer than
+ * 2 Members owe (`owingCount`, exempt Members left out). That row names nobody: with the Pool total before
+ * and after it, it would tell that Member's own top-up.
+ */
+export function groupPayerName(displayName: string, owingCount: number): GroupPayerName | null {
+  return groupMayShowPerPersonAmount(owingCount) ? (displayName as GroupPayerName) : null;
+}
+
 /**
  * M6: Pool amounts built from payments (the Pool wallet, collected, a celebration total) show in a
  * group only when at least this many different Members have a confirmed Payment. With 2 payers, each

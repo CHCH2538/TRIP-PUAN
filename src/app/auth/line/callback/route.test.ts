@@ -40,6 +40,15 @@ describe("LINE callback: remembering a forced login that came back unproven (SUC
     expect(cookie).not.toMatch(/^tp_fresh_not_proven=1/);
   });
 
+  it("a fresh login for another LINE user goes back to the screen as not proven, the session cookie untouched (SUC-62)", async () => {
+    result = { outcome: "not-proven", returnTo: "/trips/t1/promptpay" };
+    const response = await callback();
+    expect(response.headers.get("location")).toBe("https://trippuan.example/trips/t1/promptpay");
+    expect(notProvenCookie(response)).toMatch(/^tp_fresh_not_proven=1;/);
+    // Only the login cookie and the not-proven cookie: nothing replaces or clears the person's session.
+    expect(response.headers.getSetCookie().map((cookie) => cookie.split("=")[0])).toEqual(["tp_line_login", "tp_fresh_not_proven"]);
+  });
+
   it("leaves it alone when the sign-in failed", async () => {
     result = { outcome: "failed", returnTo: "/" };
     expect(notProvenCookie(await callback())).toBeUndefined();

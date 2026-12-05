@@ -6,44 +6,50 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => (name === "tp_fresh_not_proven" && cookie ? { value: cookie } : undefined) }),
   headers: async () => ({ get: (name: string) => (name === "user-agent" ? userAgent : null) }),
 }));
-vi.mock("../env", () => ({ readAppOriginEnv: () => ({ APP_ORIGIN: "https://trippuan.example" }) }));
 
 const { freshSignInRetryFor } = await import("./fresh-sign-in-retry");
 
 const IN_LINE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/14.20.0";
 const SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+const DESKTOP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
+
+const passwordRoute = (screen: string) => `/auth/line/start?${new URLSearchParams({ returnTo: screen, fresh: "password" })}`;
 
 beforeEach(() => {
-  cookie = "1";
-  userAgent = IN_LINE;
+  cookie = undefined;
+  userAgent = SAFARI;
 });
 
-describe("freshSignInRetryFor: the screen after a forced login came back unproven (SUC-59)", () => {
-  it("inside LINE, offers this same screen in the phone's own browser: our origin, openExternalBrowser=1", async () => {
-    const retry = await freshSignInRetryFor("/trips/t1/promptpay?from=settings");
-    const url = new URL(retry!.openInPhoneBrowserUrl!);
-    expect(url.origin).toBe("https://trippuan.example");
-    expect(url.pathname).toBe("/trips/t1/promptpay");
-    expect(url.searchParams.get("from")).toBe("settings");
-    expect(url.searchParams.get("openExternalBrowser")).toBe("1");
-  });
-
-  it("never links off our origin, whatever screen path it is given", async () => {
-    for (const screen of ["//evil.example/x", "https://evil.example/", "/\\evil.example"]) {
-      const url = new URL((await freshSignInRetryFor(screen))!.openInPhoneBrowserUrl!);
-      expect(url.origin).toBe("https://trippuan.example");
-    }
-  });
-
-  it("outside LINE, keeps the ordinary sign-in button (no phone-browser link)", async () => {
-    userAgent = SAFARI;
-    expect(await freshSignInRetryFor("/account/promptpay")).toEqual({ openInPhoneBrowserUrl: null });
-  });
-
-  it("is nothing without the callback's cookie: the usual fresh sign-in screen", async () => {
-    cookie = undefined;
+describe("freshSignInRetryFor: which gate panel shows (SUC-62; display only, never proof)", () => {
+  it("a phone's first try is the one-tap panel (nothing extra)", async () => {
     expect(await freshSignInRetryFor("/account/promptpay")).toBeUndefined();
+    userAgent = IN_LINE;
+    expect(await freshSignInRetryFor("/account/promptpay")).toBeUndefined();
+  });
+
+  it("after an unproven try on a phone, the fallback panel with the password route back to the same screen", async () => {
+    cookie = "1";
+    expect(await freshSignInRetryFor("/trips/t1/promptpay?from=settings")).toEqual({
+      panel: "fallback",
+      passwordUrl: passwordRoute("/trips/t1/promptpay?from=settings"),
+    });
+    userAgent = IN_LINE;
+    expect(await freshSignInRetryFor("/account")).toEqual({ panel: "fallback", passwordUrl: passwordRoute("/account") });
+  });
+
+  it("a computer always gets the desktop panel, which leads with the QR code (the password route)", async () => {
+    userAgent = DESKTOP;
+    expect(await freshSignInRetryFor("/account")).toEqual({ panel: "desktop", passwordUrl: passwordRoute("/account") });
+    cookie = "1";
+    expect(await freshSignInRetryFor("/account")).toEqual({ panel: "desktop", passwordUrl: passwordRoute("/account") });
+  });
+
+  it("only the callback's cookie value counts, and the route never leaves our site", async () => {
     cookie = "anything-else";
     expect(await freshSignInRetryFor("/account/promptpay")).toBeUndefined();
+    cookie = "1";
+    for (const screen of ["//evil.example/x", "https://evil.example/", "/\\evil.example"]) {
+      expect((await freshSignInRetryFor(screen))!.passwordUrl).toBe(passwordRoute("/"));
+    }
   });
 });

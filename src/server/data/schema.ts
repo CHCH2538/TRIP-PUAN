@@ -517,8 +517,12 @@ export const SCHEMA: TableSpec[] = [
       { key: "nonce", type: "varchar", size: 64, required: true },
       { key: "codeVerifier", type: "varchar", size: 128, required: true },
       { key: "returnTo", type: "varchar", size: 1024, required: true },
-      // SUC-59: /start was asked for a fresh sign-in (prompt=login). Set by /start only, never read from the callback.
+      // SUC-59: /start was asked for a fresh sign-in. Set by /start only, never read from the callback.
       { key: "forceLogin", type: "boolean", required: false },
+      // SUC-62: which fresh try (one tap: no prompt=login; the password route: prompt=login), and the user
+      // ID of the signed-in session that asked: the ID token's `sub` must equal it (ADR 0006).
+      { key: "freshTry", type: "enum", required: false, elements: ["one-tap", "password-route"] },
+      { key: "freshUserId", type: "varchar", size: ID_SIZE, required: false },
     ],
     indexes: [],
   },

@@ -12,6 +12,7 @@ import { Pill } from "./pill";
 import { PoolHero } from "./pool-hero";
 import { Section } from "./section";
 import { TOAST_ANNOUNCE_DELAY, Toast } from "./toast";
+import { IconButton } from "./icon-button";
 import { TopBar } from "./top-bar";
 
 // Radix radio groups measure themselves; jsdom has no ResizeObserver.
@@ -222,6 +223,33 @@ describe("TopBar", () => {
     unmount();
     render(<TopBar title="ทริปของฉัน" />);
     expect(screen.queryByLabelText("ย้อนกลับ")).toBeNull();
+  });
+
+  it("draws back as a solid 40px ink disc inside the 44px target, link or button (SUC-66)", () => {
+    const { unmount } = render(<TopBar title="สร้างทริป" backHref="/" />);
+    const link = screen.getByRole("link", { name: "ย้อนกลับ" });
+    expect(link.className).toContain("size-11");
+    expect(link.className).not.toContain("hover:bg-[color-mix(in_srgb,currentColor_10%");
+    const disc = link.firstElementChild as HTMLElement;
+    expect(disc.tagName).toBe("SPAN");
+    expect(disc.className).toContain("size-10");
+    expect(disc.className).toContain("bg-ink");
+    expect(disc.className).toContain("text-surface");
+    expect(disc.className).toContain("motion-reduce:group-active/ib:opacity-80");
+    expect(disc.querySelector("svg")?.getAttribute("stroke-width")).toBe("2.5");
+    unmount();
+    render(<TopBar title="สร้างทริป" onBack={vi.fn()} />);
+    const button = screen.getByRole("button", { name: "ย้อนกลับ" });
+    expect((button.firstElementChild as HTMLElement).className).toContain("bg-ink");
+  });
+});
+
+describe("IconButton", () => {
+  it("stays a plain glyph with the hover tint unless asked for solid", () => {
+    render(<IconButton icon={Plus} label="เพิ่ม" />);
+    const button = screen.getByRole("button", { name: "เพิ่ม" });
+    expect(button.className).toContain("hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)]");
+    expect(button.firstElementChild?.tagName.toLowerCase()).toBe("svg");
   });
 });
 

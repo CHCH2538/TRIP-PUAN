@@ -119,20 +119,20 @@ describe("Change receiving account page (SUC-48)", () => {
       expect(screen.getByText("xxx-xxx-5678")).toBeTruthy();
     });
 
-    describe("back from a forced LINE login that didn't ask for a password or QR (SUC-59)", () => {
+    describe("back from a one-tap try that came back unproven (SUC-59, SUC-62)", () => {
       const holder = () => account.mockResolvedValueOnce({ kind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" });
 
-      it("inside LINE: says why and opens this same screen in the phone's browser, never LINE's button again", async () => {
+      it("on a phone: the fallback panel, its password route back to this same screen, never the one-tap button", async () => {
         signedInMinutesAgo = 11; // an unproven session is never fresh
         notProvenCookie = "1";
         userAgent = IN_LINE;
         holder();
         render(await ChangePromptPayPage(props({ from: "settings" })));
-        expect(screen.getByText(s.notProven.inLine)).toBeTruthy();
-        const open = new URL(screen.getByRole("link", { name: s.notProven.openInBrowser }).getAttribute("href")!);
-        expect(open.origin).toBe("https://trippuan.example");
-        expect(`${open.pathname}?from=${open.searchParams.get("from")}`).toBe("/trips/t1/promptpay?from=settings");
-        expect(open.searchParams.get("openExternalBrowser")).toBe("1");
+        expect(screen.getByText(s.fallback.title)).toBeTruthy();
+        const start = new URL(screen.getByRole("link", { name: s.fallback.button }).getAttribute("href")!, "https://trippuan.example");
+        expect(start.pathname).toBe("/auth/line/start");
+        expect(start.searchParams.get("fresh")).toBe("password");
+        expect(start.searchParams.get("returnTo")).toBe("/trips/t1/promptpay?from=settings");
         expect(screen.queryByRole("link", { name: s.button })).toBeNull();
         expect(screen.queryByText(getStrings().receivingAccount.change.submit)).toBeNull();
       });
@@ -140,20 +140,19 @@ describe("Change receiving account page (SUC-48)", () => {
       it("the flag grants nothing: with it set, a session that isn't fresh still gets no form", async () => {
         signedInMinutesAgo = 11;
         notProvenCookie = "1";
-        userAgent = "Mozilla/5.0 Safari/604.1";
+        userAgent = IN_LINE;
         holder();
         render(await ChangePromptPayPage(props()));
-        expect(screen.getByText(s.notProven.outside)).toBeTruthy();
-        expect(screen.getByRole("link", { name: s.button })).toBeTruthy();
+        expect(screen.getByRole("link", { name: s.fallback.button })).toBeTruthy();
         expect(screen.queryByText(getStrings().receivingAccount.change.submit)).toBeNull();
       });
 
-      it("a query can't switch the message on: without the callback's cookie it is the usual screen", async () => {
+      it("a query can't switch the panel: without the callback's cookie it is the one-tap panel", async () => {
         signedInMinutesAgo = 11;
         userAgent = IN_LINE;
         holder();
         render(await ChangePromptPayPage(props({ from: "settings", openExternalBrowser: "1", freshNotProven: "1", tp_fresh_not_proven: "1" })));
-        expect(screen.queryByText(s.notProven.title)).toBeNull();
+        expect(screen.queryByText(s.fallback.title)).toBeNull();
         expect(screen.getByRole("link", { name: s.button })).toBeTruthy();
       });
     });

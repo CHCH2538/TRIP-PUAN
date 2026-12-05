@@ -5,7 +5,7 @@ import type { MutationContext } from "../data/mutation";
 import { dropPendingSignIn, getPendingSignIn, saveLoginRequest, savePendingSignIn, takeLoginRequest, takePendingSignIn } from "../data/sign-ins";
 import { readLineLoginEnv } from "../env";
 import { checkLimit, SIGN_IN_STARTS_PER_MINUTE } from "../limits";
-import { isInLineApp, provesFreshLogin } from "./fresh-sign-in";
+import { clientKindOf, isInLineApp, provesFreshLogin, type FreshSignInTry } from "./fresh-sign-in";
 import { buildAuthorizeUrl, exchangeCode, verifyIdToken, type LineProfile, type VerifiedLineLogin } from "./line";
 import { codeChallengeFor, createLoginRequest } from "./login-request";
 import { safeReturnTo } from "./return-to";
@@ -27,7 +27,9 @@ export class SignInStartLimitedError extends Error {
  * Step 1: where to send the browser, and the cookie that binds this attempt to this browser. The
  * request itself (nonce, PKCE verifier, returnTo) is kept server-side under a hash of the state: LINE's
  * in-app browser on iOS can hop to the LINE app and return in a browser without this cookie.
- * `forceLogin`: a fresh sign-in (fresh-sign-in.ts), LINE shows its sign-in screen even if already signed in.
+ * `fresh`: a fresh sign-in (fresh-sign-in.ts): which try, and the signed-in user the login must match.
+ * The password route asks LINE to show its sign-in screen (`prompt=login`); one tap doesn't, so LINE's
+ * auto login can answer. `qrFirst`: the password route on a computer leads with the QR code (display only).
  * `clientIp`: the caller's network address; starts from one address are limited per minute (SUC-60) and
  * the address is only ever hashed into the limiter's row ID.
  */
@@ -35,40 +37,48 @@ export async function beginWebLogin(
   origin: string,
   returnTo: unknown,
   db: Db = tablesDb(),
-  options: { forceLogin?: boolean; clientIp?: string | null; now?: Date } = {},
+  options: { fresh?: { try: FreshSignInTry; userId: string }; qrFirst?: boolean; clientIp?: string | null; now?: Date } = {},
 ) {
   const { LINE_LOGIN_CHANNEL_ID } = readLineLoginEnv();
   if (options.clientIp && !(await checkLimit(db, "sign-in-start", options.clientIp, { perMinute: SIGN_IN_STARTS_PER_MINUTE }, options.now))) {
     throw new SignInStartLimitedError();
   }
   const request = createLoginRequest(typeof returnTo === "string" ? returnTo : "/");
-  // forceLogin lives on the server-side row: the callback reads it from there, never from its own query.
+  // The fresh try and its user live on the server-side row: the callback reads them from there, never
+  // from its own query.
   await saveLoginRequest(db, request.state, {
     nonce: request.nonce,
     codeVerifier: request.codeVerifier,
     returnTo: request.returnTo,
-    forceLogin: options.forceLogin === true,
+    fresh: options.fresh ?? null,
   });
+  const passwordRoute = options.fresh?.try === "password-route";
   const authorizeUrl = buildAuthorizeUrl({
     channelId: LINE_LOGIN_CHANNEL_ID,
     redirectUri: new URL(CALLBACK_PATH, origin).toString(),
     state: request.state,
     nonce: request.nonce,
     codeChallenge: codeChallengeFor(request.codeVerifier),
-    forceLogin: options.forceLogin,
+    forceLogin: passwordRoute,
+    qrFirst: passwordRoute && options.qrFirst === true,
   });
   return { authorizeUrl, cookieValue: request.state };
 }
 
 /**
- * `freshNotProven`: this was a forced login (fresh sign-in) and LINE's amr didn't prove it, typically
- * auto login inside the LINE app. The callback remembers it so the screen can offer the phone's own
- * browser instead (SUC-59 safety net). It only changes a message; it grants nothing.
+ * `freshNotProven`: this was a fresh login and LINE's amr didn't prove it (single sign-on, no method).
+ * The callback remembers it so the screen can offer the password route too (SUC-59 safety net, SUC-62).
+ * It only changes what the screen shows; it grants nothing.
  */
 export type WebLoginResult =
   | { outcome: "signed-in"; returnTo: string; freshNotProven: boolean }
   /** Verified, but the /start cookie didn't come back: the person confirms who they are first. */
   | { outcome: "confirm"; pendingId: string; freshNotProven: boolean }
+  /**
+   * A fresh login for another LINE user than the signed-in one that asked (SUC-62): no session opened,
+   * the old one kept. Back to the screen, where it shows as not proven.
+   */
+  | { outcome: "not-proven"; returnTo: string }
   | { outcome: "cancelled" | "failed"; returnTo: string };
 
 /** Why a callback was turned away before the token exchange. Logged by name, never with a value. */
@@ -148,11 +158,15 @@ export async function completeWebLogin(
   }
 
   const { profile } = verified;
-  // Fresh (SUC-59) only when this server's own login request was forced AND the verified token's amr
-  // shows the person proved who they are. Nothing from the callback's query counts.
-  const fresh = provesFreshLogin(request.forceLogin, verified.amr);
-  const freshNotProven = request.forceLogin && !fresh;
+  // Fresh (SUC-59, SUC-62) only by THE rule on this server's own login request row: saved fresh, for this
+  // same LINE user, with a method LINE reports. Nothing from the callback's query counts.
+  const fresh = provesFreshLogin(request.fresh?.userId ?? null, { lineUserId: profile.lineUserId, amr: verified.amr });
+  const freshNotProven = request.fresh != null && !fresh;
+  if (request.fresh) console.info(`[suc62-fresh] try=${request.fresh.try} amr=${amrForLog(verified.amr)} client=${clientKindOf(userAgent)} result=${fresh ? "proven" : "not-proven"}`); // shortcut: remove after SUC-62 device check
   if (freshNotProven) console.warn(`Fresh sign-in not proven: LINE amr ${amrForLog(verified.amr)}`);
+  // A fresh login for another LINE user than the session that asked never switches accounts (SUC-62):
+  // no session, no pending sign-in; the old session stays.
+  if (request.fresh && request.fresh.userId !== profile.lineUserId) return { outcome: "not-proven", returnTo };
 
   if (cookie === "match") {
     await deps.startSession(profile, { fresh });

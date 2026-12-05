@@ -43,6 +43,14 @@ describe("buildAuthorizeUrl", () => {
     expect(new URL(buildAuthorizeUrl({ ...base, forceLogin: true })).searchParams.get("prompt")).toBe("login");
     expect(new URL(buildAuthorizeUrl(base)).searchParams.has("prompt")).toBe(false);
   });
+
+  it("leads LINE's screen with the QR code when asked (the password route on a computer, SUC-62), and only then", () => {
+    const base = { channelId: "1650000000", redirectUri: "https://app.test/auth/line/callback", state: "s", nonce: "n", codeChallenge: "c" };
+    const qr = new URL(buildAuthorizeUrl({ ...base, forceLogin: true, qrFirst: true })).searchParams;
+    expect(qr.get("initial_amr_display")).toBe("lineqr");
+    expect(qr.get("prompt")).toBe("login");
+    expect(new URL(buildAuthorizeUrl({ ...base, forceLogin: true })).searchParams.has("initial_amr_display")).toBe(false);
+  });
 });
 
 describe("exchangeCode", () => {

@@ -453,10 +453,11 @@ exports[`snapshots > poolCard, group 1`] = `
               "contents": [
                 {
                   "color": "#0A0F2C",
+                  "maxLines": 2,
                   "size": "14px",
-                  "text": "นุ่น จ่ายรอบที่ 1",
+                  "text": "นุ่น จ่ายรอบที่ 1",
                   "type": "text",
-                  "wrap": false,
+                  "wrap": true,
                 },
                 {
                   "color": "#4A4F66",
@@ -505,10 +506,11 @@ exports[`snapshots > poolCard, group 1`] = `
               "contents": [
                 {
                   "color": "#0A0F2C",
+                  "maxLines": 2,
                   "size": "14px",
-                  "text": "มิ้นท์ จ่ายรอบที่ 1",
+                  "text": "มิ้นท์ จ่ายรอบที่ 1",
                   "type": "text",
-                  "wrap": false,
+                  "wrap": true,
                 },
                 {
                   "color": "#4A4F66",
@@ -557,10 +559,11 @@ exports[`snapshots > poolCard, group 1`] = `
               "contents": [
                 {
                   "color": "#0A0F2C",
+                  "maxLines": 2,
                   "size": "14px",
-                  "text": "บอม จ่ายรอบที่ 1",
+                  "text": "บอม จ่ายรอบที่ 1",
                   "type": "text",
-                  "wrap": false,
+                  "wrap": true,
                 },
                 {
                   "color": "#4A4F66",
@@ -609,10 +612,11 @@ exports[`snapshots > poolCard, group 1`] = `
               "contents": [
                 {
                   "color": "#0A0F2C",
+                  "maxLines": 2,
                   "size": "14px",
-                  "text": "ต้น จ่ายรอบที่ 1",
+                  "text": "ต้น จ่ายรอบที่ 1",
                   "type": "text",
-                  "wrap": false,
+                  "wrap": true,
                 },
                 {
                   "color": "#4A4F66",
@@ -661,10 +665,11 @@ exports[`snapshots > poolCard, group 1`] = `
               "contents": [
                 {
                   "color": "#0A0F2C",
+                  "maxLines": 2,
                   "size": "14px",
-                  "text": "แพร จ่ายรอบที่ 1",
+                  "text": "แพร จ่ายรอบที่ 1",
                   "type": "text",
-                  "wrap": false,
+                  "wrap": true,
                 },
                 {
                   "color": "#4A4F66",

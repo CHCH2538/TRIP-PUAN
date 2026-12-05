@@ -1,6 +1,6 @@
 import "server-only";
 import type { PaymentStatus } from "@/domain/collections";
-import { groupMayShowPerPersonAmount } from "@/domain/group-disclosure";
+import { groupMayShowPerPersonAmount, groupPayerName } from "@/domain/group-disclosure";
 import type { Satang } from "@/domain/money";
 import { bangkokDay } from "@/domain/thai-date";
 import { bangkokToday } from "@/domain/trip-phase";
@@ -244,15 +244,6 @@ function pool(
   payerCount: number,
 ): LineMessage {
   const row = botStrings().poolLog.row;
-  // SUC-55 (H1): a group sees no row for a Collection only one Member owes, which would name them.
-  const owing = new Map(home.collections.map((c) => [c.collectionId, c.memberCount]));
-  const shown = audience === "group" ? entries.filter((e) => groupMayShowPerPersonAmount(owing.get(e.collection.collectionId) ?? 0)) : entries;
-  const rows = shown.map((e) => ({
-    direction: "in" as const,
-    title: format(row.payment, { name: e.member.displayName, number: e.collection.collectionNumber }),
-    date: bangkokDay(e.at),
-    satang: e.satang,
-  }));
   // Below zero is a Shortfall: walletSatang alone is floored at 0, so the card could never show one.
   const inPool = home.pool.walletSatang - home.pool.shortfallSatang;
   const base = {
@@ -267,9 +258,25 @@ function pool(
     today,
     links: { log: deps.links.poolLog(home.trip.tripId) },
   };
-  if (audience === "user") return poolCard({ ...base, audience: "user", log: rows });
-  // A group row pairs a name with no amount.
-  return poolCard({ ...base, audience: "group", payerCount, log: rows.map(({ direction, title, date }) => ({ direction, title, date })) });
+  if (audience === "user") {
+    const log = entries.map((e) => ({
+      direction: "in" as const,
+      title: format(row.payment, { name: e.member.displayName, number: e.collection.collectionNumber }),
+      date: bangkokDay(e.at),
+      satang: e.satang,
+    }));
+    return poolCard({ ...base, audience: "user", log });
+  }
+  // SUC-55/SUC-67 (H1): a group row names the payer only when the rule passes it; a Payment on a
+  // Collection one Member owes reads "สมาชิก 1 คนจ่าย เก็บเงินรอบที่ N". No row carries an amount.
+  const owing = new Map(home.collections.map((c) => [c.collectionId, c.memberCount]));
+  const log = entries.map((e) => ({
+    kind: "payment" as const,
+    payer: groupPayerName(e.member.displayName, owing.get(e.collection.collectionId) ?? 0),
+    collectionNumber: e.collection.collectionNumber,
+    date: bangkokDay(e.at),
+  }));
+  return poolCard({ ...base, audience: "group", payerCount, log });
 }
 
 /**
