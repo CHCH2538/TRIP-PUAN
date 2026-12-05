@@ -246,14 +246,6 @@ export async function getMyPersonalAccountFor(ctx: Ctx): Promise<MyPersonalAccou
   };
 }
 
-/**
- * The actor's own PromptPay, masked, for the screens that show only a PromptPay ID. Null when signed
- * out, when none is set, or when their Receiving method in use is a bank account.
- */
-export async function getMyPromptPayFor(ctx: Ctx): Promise<{ kind: PromptPayId["kind"]; masked: MaskedPromptPayId; last4: string } | null> {
-  const method = (await getMyPersonalAccountFor(ctx))?.method;
-  return method?.kind === "promptpay" ? { kind: method.idKind, masked: method.masked, last4: method.last4 } : null;
-}
 
 /**
  * ADR 0008 §9: the person's own Personal account in full, for their own data export only

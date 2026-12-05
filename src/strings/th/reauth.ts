@@ -5,8 +5,8 @@ export const reauth = {
   /** Why, per step. One short line each. */
   reason: {
     promptpay: "สมาชิกทุกคนโอนเงินเข้าบัญชีนี้ เลยต้องยืนยันด้วย LINE ก่อนเปลี่ยน",
-    /** /account/promptpay: the person's own PromptPay, paid into at the Settlement. */
-    myPromptPay: "เพื่อนโอนเงินเข้าพร้อมเพย์นี้ตอนเคลียร์เงิน เลยต้องยืนยันด้วย LINE ก่อนเปลี่ยน",
+    /** /account/promptpay: the person's own Personal account, paid into at the Settlement (SUC-87: every set, the first too). */
+    myPromptPay: "เพื่อนโอนเงินเข้าบัญชีนี้ตอนเคลียร์เงิน เลยต้องยืนยันด้วย LINE ก่อนใส่หรือเปลี่ยน",
     acceptHolder: "คนถือเงินรับเงินของทุกคนเข้าพร้อมเพย์ของตัวเอง เลยต้องยืนยันด้วย LINE ก่อนตอบรับ",
     deleteAccount: "ลบบัญชีแล้วย้อนกลับไม่ได้ เลยต้องยืนยันด้วย LINE ก่อน",
   },

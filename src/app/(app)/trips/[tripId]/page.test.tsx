@@ -52,9 +52,9 @@ vi.mock("@/server/data/settlement", () => ({
   getSettlementFor: () => getSettlementFor(),
   isTryAgain: (state: object | null) => state !== null && "tryAgain" in state,
 }));
-type MyPromptPay = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").getMyPromptPayFor>>;
-const getMyPromptPayFor = vi.fn(async (): Promise<MyPromptPay> => null);
-vi.mock("@/server/data/account-promptpay", () => ({ getMyPromptPayFor: () => getMyPromptPayFor() }));
+type MyAccount = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").getMyPersonalAccountFor>>;
+const getMyPersonalAccountFor = vi.fn(async (): Promise<MyAccount> => ({ method: null, waiting: null }));
+vi.mock("@/server/data/account-promptpay", () => ({ getMyPersonalAccountFor: () => getMyPersonalAccountFor() }));
 vi.mock("./settlement/actions", () => ({ startSettlementAction: vi.fn() }));
 vi.mock("./settlement/close-actions", () => ({ closeTripAction: vi.fn() }));
 

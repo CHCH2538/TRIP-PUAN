@@ -5,7 +5,7 @@ import { resolveTripColors } from "@/domain/trip-theme";
 import { appUrl } from "@/server/app-url";
 import { requireActor } from "@/server/auth/session";
 import { getReadContext } from "@/server/data";
-import { getMyPromptPayFor } from "@/server/data/account-promptpay";
+import { getMyPersonalAccountFor } from "@/server/data/account-promptpay";
 import { canRecordAdvanceFor, listMyAdvancesFor, listPendingAdvancesFor } from "@/server/data/advances";
 import { getItineraryFor } from "@/server/data/itinerary";
 import { getSettlementFor, isTryAgain } from "@/server/data/settlement";
@@ -80,8 +80,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   if (!home) notFound();
   // SUC-27: the Settlement, in the Settling phase (TripHome places it there); SUC-28: a Closed Trip's, read-only.
   const phase = home.phaseInfo.phase;
-  const [settlement, myPromptPay] =
-    phase === "settling" || phase === "closed" ? await Promise.all([getSettlementFor(ctx, tripId, { today }), getMyPromptPayFor(ctx)]) : [null, null];
+  const [settlement, myAccount] =
+    phase === "settling" || phase === "closed" ? await Promise.all([getSettlementFor(ctx, tripId, { today }), getMyPersonalAccountFor(ctx)]) : [null, null];
 
   const strings = getRequestStrings();
   const collectionPath = (collectionId: string) => `${tripPath}/collections/${encodeURIComponent(collectionId)}`;
@@ -182,7 +182,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           listHref={settlementPath(tripId)}
           recalculatedOn={settlement.recalculatedOn ?? undefined}
           myPromptPaySlot={
-            receives && !myPromptPay ? <MyPromptPayRow current={null} href={`/account/promptpay?from=${encodeURIComponent(tripId)}`} /> : undefined
+            receives && !myAccount?.method ? <MyPromptPayRow current={null} href={`/account/promptpay?from=${encodeURIComponent(tripId)}`} /> : undefined
           }
         />
         {shareButton ? <div className="mt-space-5">{shareButton}</div> : null}

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TablesDB } from "node-appwrite";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import { signedInJustNow } from "@/test/fresh-sign-in";
-import { getMyPromptPayFor } from "./account-promptpay";
+import { getMyPersonalAccountFor } from "./account-promptpay";
 import { recordAdvance, canRecordAdvanceFor, listMyAdvancesFor, listPendingAdvancesFor } from "./advances";
 import { getLeftViewerFor } from "./balance";
 import { createCollection } from "./collections";
@@ -99,7 +99,7 @@ async function loadTripHome(ctx: MutationContext, tripId: string, today: string)
     getReceivingAccountStatusFor(ctx, tripId),
   ]);
   const phase = page[0]?.phaseInfo.phase;
-  const settling = phase === "settling" || phase === "closed" ? await Promise.all([getSettlementFor(ctx, tripId, { today }), getMyPromptPayFor(ctx)]) : null;
+  const settling = phase === "settling" || phase === "closed" ? await Promise.all([getSettlementFor(ctx, tripId, { today }), getMyPersonalAccountFor(ctx)]) : null;
   return { name, trip, left, deleted, page, settling };
 }
 
