@@ -79,18 +79,18 @@ A stolen session cookie still can't make itself fresh, for three reasons:
 
 ## Per-platform `amr` (what we expect)
 
-**D** = documented by LINE. **I** = inferred. **O** = observed. **C** = device-confirmed, through the temporary SUC-62 device log.
+**D** = documented by LINE. **I** = inferred. **O** = observed. **C** = device-confirmed, by the owner's phone test on Production.
 
-No row is device-confirmed yet. The owner's phone test fills in the last column.
+One row is device-confirmed. On 6 Dec the owner tested Production (main `01e1729`) on an iPhone, inside LINE: the one-tap try passed, and LINE asked for no email and no password (Jira SUC-62, comments 12308 and 12317). The other rows were not tested on a device before the temporary log was removed, so they stay as documented or inferred.
 
 | Client | One tap (no `prompt`) | Password route (`prompt=login`) | Confirmed |
 |---|---|---|---|
-| LINE in-app browser, iOS | `lineautologin` (D) | Auto login is off (D). SUC-59 saw it come back unproven inside LINE (O; `amr` not recorded) | pending |
-| LINE in-app browser, Android | `lineautologin` (D) | as iOS (D, I) | pending |
-| iPhone Safari | `lineautologin` when the Universal Link opens LINE (D). Otherwise the email screen gives `pwd`, or `linesso` if the browser has LINE's cookie (D) | `pwd` or `lineqr` (D) | pending |
-| iPhone Chrome | as Safari, though Universal Links are less reliable (I) | `pwd` or `lineqr` (D) | pending |
-| Android Chrome | `lineautologin` through the App Link (D), else as Safari | `pwd` or `lineqr` (D) | pending |
-| Computer | Auto login doesn't work on LINE for PC (D). `linesso` with a cookie (D), so the panel goes straight to the password route | `lineqr` (QR first) or `pwd` (D) | pending |
+| LINE in-app browser, iOS | `lineautologin` (D) | Auto login is off (D). SUC-59 saw it come back unproven inside LINE (O; `amr` not recorded) | **C**, one tap: the owner's test on 6 Dec passed with nothing typed. The temporary log's lines for that test were not kept (Vercel holds runtime logs for 1 hour), except one line read during the SUC-92 diagnosis: try `one-tap`, `amr` `lineautologin`, client `line-ios`, result `proven` (5 Dec, 21:49 UTC). Password route: not tested |
+| LINE in-app browser, Android | `lineautologin` (D) | as iOS (D, I) | not tested |
+| iPhone Safari | `lineautologin` when the Universal Link opens LINE (D). Otherwise the email screen gives `pwd`, or `linesso` if the browser has LINE's cookie (D) | `pwd` or `lineqr` (D) | not tested |
+| iPhone Chrome | as Safari, though Universal Links are less reliable (I) | `pwd` or `lineqr` (D) | not tested |
+| Android Chrome | `lineautologin` through the App Link (D), else as Safari | `pwd` or `lineqr` (D) | not tested |
+| Computer | Auto login doesn't work on LINE for PC (D). `linesso` with a cookie (D), so the panel goes straight to the password route | `lineqr` (QR first) or `pwd` (D) | not tested |
 
 `mfa`: when LINE sends it is undocumented (U).
 
@@ -112,6 +112,6 @@ The notes are in `suc-62-line-login-research.md`.
 
 `forceLogin` stays `true` on every fresh row, so code from before this change still reads it during the deploy. A row saved before this change has no `freshUserId`, so it can never prove fresh: the person taps again.
 
-**Temporary device log (removed).** A one-line log per fresh callback confirmed the per-platform table on real devices. It held only the try, the `amr` names, a coarse client kind and the result. It was removed after the SUC-62 device check.
+**Temporary device log (removed).** A one-line log per fresh callback was there to check the per-platform table on real devices. It held only the try, the `amr` names, a coarse client kind and the result. It was removed after the owner's phone test on 6 Dec, which confirmed the iPhone-inside-LINE row (see the table).
 
 **Removed.** The SUC-59 "open in the phone's browser" link inside LINE is gone. The designer's fallback panel replaces it.
