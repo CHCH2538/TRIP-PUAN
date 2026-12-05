@@ -108,13 +108,8 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1">
         <AdvanceStatusPill state={state} />
-        {advance.isEdited ? (
-          <Link href={historyHref} className="group/edited inline-flex min-h-11 items-center text-inherit no-underline">
-            <Pill icon={Pencil} className="group-hover/edited:underline group-hover/edited:underline-offset-3">
-              {getStrings().expenses.detail.edited}
-            </Pill>
-          </Link>
-        ) : null}
+        {/* Plain, like the status pill beside it: the History link below is the way in (SUC-73). */}
+        {advance.isEdited ? <Pill icon={Pencil}>{getStrings().expenses.detail.edited}</Pill> : null}
       </div>
       {/* What the state means, in one line: the pill is the word, this is the consequence. */}
       <p className="m-0 mt-1 flex items-start gap-1.5 text-[15px] leading-[1.45] font-semibold">

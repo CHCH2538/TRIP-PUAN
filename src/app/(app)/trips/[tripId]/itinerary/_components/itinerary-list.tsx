@@ -181,7 +181,7 @@ export function ItineraryList({ tripId, startDate, endDate, today, items, canEdi
       />
     );
     return (
-      <form action={moveFormAction} className="flex">
+      <form action={moveFormAction} className="flex gap-2">
         <input type="hidden" name="tripId" value={tripId} />
         <input type="hidden" name="itemId" value={item.itemId} />
         {arrow("up", slot.position > 1)}

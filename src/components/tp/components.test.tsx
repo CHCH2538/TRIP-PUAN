@@ -13,6 +13,7 @@ import { PoolHero } from "./pool-hero";
 import { Section } from "./section";
 import { TOAST_ANNOUNCE_DELAY, Toast } from "./toast";
 import { IconButton } from "./icon-button";
+import { List, ListRow } from "./list-row";
 import { TopBar } from "./top-bar";
 
 // Radix radio groups measure themselves; jsdom has no ResizeObserver.
@@ -250,6 +251,26 @@ describe("IconButton", () => {
     const button = screen.getByRole("button", { name: "เพิ่ม" });
     expect(button.className).toContain("hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)]");
     expect(button.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+  });
+});
+
+describe("ListRow", () => {
+  // SUC-73: a row that opens something shows it, so every linked row gets the chevron unless told not to.
+  const chevrons = (el: HTMLElement) => el.querySelectorAll("svg.lucide-chevron-right").length;
+
+  it("draws the chevron on a linked row by default", () => {
+    render(<List><ListRow href="/trips/t1/settlement/x1" title="จ่ายให้บีม" /></List>);
+    expect(chevrons(screen.getByRole("link", { name: "จ่ายให้บีม" }))).toBe(1);
+  });
+
+  it("leaves a plain row without one, and chevron={false} turns it off on a link", () => {
+    const { container } = render(
+      <List>
+        <ListRow title="แค่ข้อความ" />
+        <ListRow href="/x" title="ไม่ต้องมีลูกศร" chevron={false} />
+      </List>,
+    );
+    expect(chevrons(container)).toBe(0);
   });
 });
 

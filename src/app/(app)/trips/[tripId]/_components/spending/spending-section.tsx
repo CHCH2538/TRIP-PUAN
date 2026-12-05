@@ -131,7 +131,7 @@ export function SpendingSection({
   return (
     <Section title={t.title} link={{ href: poolLogHref, label: t.poolLog }}>
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label={t.view.label} className="inline-flex gap-0.5 rounded-full border-2 border-ink p-0.5">
+        <div role="group" aria-label={t.view.label} className="inline-flex gap-2 rounded-full border-2 border-ink p-0.5">
           {seg("category", t.view.category)}
           {seg("day", t.view.day)}
         </div>
