@@ -192,7 +192,7 @@ export function CreateTripForm({
         </h2>
         {step === "details" ? (
           <>
-            <Field label={t.details.name} value={name} maxLength={60} placeholder={t.details.namePlaceholder} onChange={(e) => setDetail("name", e.target.value)} error={errorFor("name")} />
+            <Field label={t.details.name} value={name} maxLength={60} placeholder={t.details.namePlaceholder} onChange={(e) => setDetail("name", e.target.value)} help={t.details.nameHelp} error={errorFor("name")} />
             <Field label={t.details.destination} value={destination} maxLength={60} placeholder={t.details.destinationPlaceholder} onChange={(e) => setDetail("destination", e.target.value)} error={errorFor("destination")} />
             <Field label={t.details.startDate} type="date" value={startDate} onChange={(e) => setDetail("startDate", e.target.value)} help={dateLabel(startDate, locale)} error={errorFor("startDate")} />
             <Field label={t.details.endDate} type="date" value={endDate} min={startDate || undefined} onChange={(e) => setDetail("endDate", e.target.value)} help={dateLabel(endDate, locale)} error={errorFor("endDate")} />

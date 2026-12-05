@@ -13,19 +13,19 @@ export const botReceivingAccount = {
     body: "บัญชีใหม่ลงท้าย {last4} จะเริ่มใช้ {when} ระหว่างนี้ยังใช้บัญชีเดิมลงท้าย {oldLast4}",
     next: "ถ้าไม่ได้ขอเปลี่ยน เปิดแอปแล้วกดยกเลิกก่อน {when}",
     nextYou: "ถ้าไม่ใช่คุณ เปิดแอปแล้วกดยกเลิกก่อน {when}",
-    /** The linked group: no digits of any account. */
-    group: "{name}ขอเปลี่ยนบัญชีรับเงินของทริป เริ่มใช้ {when} ก่อนโอนให้ดูบัญชีในแอปทุกครั้ง",
+    /** The linked group: no digits of any account, and the role word, never the Money holder's name (SUC-77). */
+    group: "คนถือเงินขอเปลี่ยนบัญชีรับเงินของทริป เริ่มใช้ {when} ก่อนโอนให้ดูบัญชีในแอปทุกครั้ง",
   },
   /** A change with no wait (nothing paid yet). */
   changed: {
     title: "{name}เปลี่ยนบัญชีรับเงินของทริป “{trip}” แล้ว",
     body: "ตอนนี้ใช้บัญชีลงท้าย {last4}",
     next: "ถ้าไม่ได้เปลี่ยนเอง เปิดแอปแล้วเปลี่ยนกลับ",
-    group: "{name}เปลี่ยนบัญชีรับเงินของทริปแล้ว ก่อนโอนให้ดูบัญชีในแอปทุกครั้ง",
+    group: "คนถือเงินเปลี่ยนบัญชีรับเงินของทริปแล้ว ก่อนโอนให้ดูบัญชีในแอปทุกครั้ง",
   },
   /** A new Money holder accepted: the same notice, with no wait. */
   accepted: {
-    group: "{name}เป็นคนถือเงินของทริปแล้ว ก่อนโอนให้ดูบัญชีในแอปทุกครั้ง",
+    group: "ทริปนี้มีคนถือเงินคนใหม่แล้ว ก่อนโอนให้ดูบัญชีในแอปทุกครั้ง",
     title: "{name}ตอบรับเป็นคนถือเงินแล้ว",
     titleYou: "คุณเป็นคนถือเงินของทริป “{trip}” แล้ว",
     body: "เงินของทริปจะโอนเข้าพร้อมเพย์ลงท้าย {last4}",

@@ -99,7 +99,8 @@ describe("Collection page (S08)", () => {
     const share = screen.getByRole("link", { name: t.share.button }) as HTMLAnchorElement;
     const text = new URL(share.href).searchParams.get("text")!;
     expect(text).toContain("https://app.test/trips/t1/collections/c1/pay");
-    expect(text).toContain("฿10,000 ต่อคน");
+    // SUC-77: the text lands in a LINE group, so it carries no amount.
+    expect(text).not.toMatch(/฿|10,000/);
   });
 
   it("gives a plain Member no share, no record buttons, and their own pay button", async () => {

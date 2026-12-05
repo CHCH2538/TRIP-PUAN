@@ -1,72 +1,59 @@
 import { describe, expect, it } from "vitest";
-import {
-  OWING_MEMBERS_MIN_FOR_GROUP_AMOUNT,
-  PAYERS_MIN_FOR_GROUP_AMOUNT,
-  groupCollectionName,
-  groupMayShowAmounts,
-  groupMayShowPerPersonAmount,
-  groupPayerName,
-  type GroupPayerName,
-} from "./group-disclosure";
+import { OWING_MEMBERS_MIN_FOR_GROUP, groupCollectionName, groupLeaks, groupMayAnnounce } from "./group-disclosure";
 
-describe("groupMayShowPerPersonAmount (H1)", () => {
-  it("never with fewer than 2 Members who owe: the amount would be that one Member's", () => {
-    expect(OWING_MEMBERS_MIN_FOR_GROUP_AMOUNT).toBe(2);
-    expect(groupMayShowPerPersonAmount(0)).toBe(false);
-    expect(groupMayShowPerPersonAmount(1)).toBe(false);
+describe("groupMayAnnounce", () => {
+  it("is false with nobody or one Member owing: the news would be about that one Member", () => {
+    expect(OWING_MEMBERS_MIN_FOR_GROUP).toBe(2);
+    expect(groupMayAnnounce(0)).toBe(false);
+    expect(groupMayAnnounce(1)).toBe(false);
   });
 
-  it("from 2 Members who owe", () => {
-    expect(groupMayShowPerPersonAmount(2)).toBe(true);
-    expect(groupMayShowPerPersonAmount(6)).toBe(true);
+  it("is true from 2 Members owing", () => {
+    expect(groupMayAnnounce(2)).toBe(true);
+    expect(groupMayAnnounce(6)).toBe(true);
   });
 });
 
-describe("groupCollectionName (H1 on a Collection's name in a group, SUC-64)", () => {
-  it("keeps the typed name of a Collection 2 or more Members owe", () => {
+describe("groupCollectionName (a Collection's typed name in a group, SUC-64)", () => {
+  it("is the typed name when 2 or more Members owe", () => {
     expect(groupCollectionName("ค่าที่พัก", 2)).toBe("ค่าที่พัก");
     expect(groupCollectionName("ค่าที่พัก", 6)).toBe("ค่าที่พัก");
   });
 
-  it("drops the typed name of a Collection one Member owes, so the card shows the default name", () => {
-    // "ค่าห้องเดี่ยวของกาย" with "0 of 1 paid" would tell the group that กาย owes and hasn't paid.
+  it("is null when one Member owes: a typed name could name them", () => {
     expect(groupCollectionName("ค่าห้องเดี่ยวของกาย", 1)).toBeNull();
     expect(groupCollectionName("ค่าห้องเดี่ยวของกาย", 0)).toBeNull();
   });
 
-  it("passes no name through when none was typed", () => {
+  it("is null when the Collection has no typed name", () => {
     expect(groupCollectionName(null, 3)).toBeNull();
   });
 });
 
-describe("groupMayShowAmounts (M6)", () => {
-  it("never with fewer than 3 payers: with 2, each can work out the other's amount", () => {
-    expect(PAYERS_MIN_FOR_GROUP_AMOUNT).toBe(3);
-    expect(groupMayShowAmounts(0)).toBe(false);
-    expect(groupMayShowAmounts(1)).toBe(false);
-    expect(groupMayShowAmounts(2)).toBe(false);
+describe("groupLeaks (the strict rule, SUC-77)", () => {
+  const card = (words: string) => ({ type: "flex", altText: words, contents: { type: "bubble", body: { contents: [{ type: "text", text: words }] } } });
+
+  it("passes counts, dates and typed Trip and Collection names", () => {
+    expect(groupLeaks(card("ทริปป่วน · ญี่ปุ่น · ค่าที่พัก · จ่ายแล้ว 4 จาก 6 คน · ภายใน 15 ม.ค. 2570"), ["กาย", "นุ่น"])).toEqual([]);
   });
 
-  it("from 3 payers", () => {
-    expect(groupMayShowAmounts(3)).toBe(true);
-    expect(groupMayShowAmounts(10)).toBe(true);
-  });
-});
-
-describe("groupPayerName (H1 on a group's Pool log row, SUC-67)", () => {
-  it("names the payer of a Collection 2 or more Members owe", () => {
-    expect(groupPayerName("นุ่น", 2)).toBe("นุ่น");
-    expect(groupPayerName("นุ่น", 6)).toBe("นุ่น");
+  it("catches a ฿ sign, and a number with บาท, baht or THB, anywhere in the message", () => {
+    expect(groupLeaks(card("กองกลางเหลือ ฿12,500"), [])).toHaveLength(2);
+    expect(groupLeaks({ type: "text", text: "คนละ 1,000 บาท" }, [])).toHaveLength(1);
+    expect(groupLeaks({ type: "text", text: "1000baht each" }, [])).toHaveLength(1);
+    expect(groupLeaks({ type: "text", text: "total 250.50 THB" }, [])).toHaveLength(1);
+    expect(groupLeaks({ action: { type: "uri", label: "จ่าย ฿500", uri: "https://example.test" } }, [])).toHaveLength(1);
   });
 
-  it("names nobody for a Collection one Member owes: the row would tell their top-up", () => {
-    expect(groupPayerName("นุ่น", 1)).toBeNull();
-    expect(groupPayerName("นุ่น", 0)).toBeNull();
+  it("catches a Member's name in the alt text, the body, a label or a quick reply", () => {
+    expect(groupLeaks(card("ยังไม่จ่าย กาย"), ["กาย", "นุ่น"])).toHaveLength(2);
+    expect(groupLeaks({ quickReply: { items: [{ action: { label: "รอนุ่นตรวจ" } }] } }, ["กาย", "นุ่น"])).toEqual([
+      "Member name “นุ่น” in label: รอนุ่นตรวจ",
+    ]);
   });
 
-  it("is the only way to make a name a group row may carry", () => {
-    // @ts-expect-error a plain string is not a name the rule has passed
-    const name: GroupPayerName = "นุ่น";
-    expect(name).toBe("นุ่น");
+  it("reads a list of messages, and never takes a link or button data for a name", () => {
+    expect(groupLeaks([{ type: "text", text: "ok" }, { type: "text", text: "ของกาย" }], ["กาย"])).toHaveLength(1);
+    expect(groupLeaks({ action: { type: "uri", label: "เปิดในแอป", uri: "https://liff.line.me/1-a/t/abc" } }, ["a", "abc"])).toEqual([]);
   });
 });

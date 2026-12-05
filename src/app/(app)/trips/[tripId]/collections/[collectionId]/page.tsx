@@ -27,7 +27,7 @@ import { DeleteCollectionSheet } from "./_components/delete-collection-sheet";
 import { EditCollectionSheet } from "./_components/edit-collection-sheet";
 import { PayBar } from "./_components/pay-bar";
 import { RecordPaymentSheet } from "./_components/record-payment-sheet";
-import { collectionShareText, samePerMember } from "./_components/share-text";
+import { collectionShareText } from "./_components/share-text";
 import { getLocale, getRequestStrings } from "@/server/locale";
 
 /** Whole days from one "YYYY-MM-DD" to a later one (both Bangkok calendar days). */
@@ -79,13 +79,11 @@ export default async function CollectionPage({ params, searchParams }: PageProps
       themeKey: themeKey(trip.look.theme),
       collectionNumber: view.number,
       collectionName: view.name ?? undefined,
-      perMemberSatang: samePerMember(owedSatang),
-      totalSatang: owedSatang.reduce((sum, satang) => sum + satang, 0),
       memberCount: owedSatang.filter((satang) => satang > 0).length,
       dueDate: view.dueDate,
       payUrl,
     });
-    const text = collectionShareText({ name, dueDate: view.dueDate, owedSatang, payUrl });
+    const text = collectionShareText({ name, dueDate: view.dueDate, payUrl });
     shareSlot = (
       <ShareToGroupButton
         messages={[card]}
