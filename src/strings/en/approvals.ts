@@ -21,6 +21,14 @@ export const approvals = {
 
   // one Slip card
   slipAlt: "{name}'s Slip",
+  /** SUC-75: the Slip thumbnail is a button that opens it full screen, to check against the bank app. */
+  slipViewer: {
+    view: "View Slip full screen",
+    title: "Slip photo",
+    close: "Close Slip photo",
+    failed: "Couldn't load the photo",
+    failedBody: "Close it and open it again.",
+  },
   who: "{name} · {collection}",
   sent: "Slip sent {time}",
   qrOk: "QR not used before",
