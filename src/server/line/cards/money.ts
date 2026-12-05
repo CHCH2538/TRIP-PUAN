@@ -345,8 +345,9 @@ function logRow(row: { direction: "in" | "out"; title: string; date: string }, s
         borderWidth: "1px",
         borderColor: isIn ? C.sun : C.navy,
       }),
-      // Up to 2 lines (SUC-67): on one, a long name beside the 1:1 amount was cut ("นุ่น จ่ายรอ…").
-      vbox([text(row.title, { maxLines: 2 }), text(formatDate(row.date, botLocale()), { size: "13px", color: C.muted, wrap: false })], {
+      // Up to 2 lines (SUC-67): on one, a long name beside the 1:1 amount was cut ("นุ่น จ่ายรอ…"). In 1:1 the
+      // amount narrows the column, and a long name plus the no-break "จ่ายรอบที่ N" still lost its end: 3 there (SUC-83).
+      vbox([text(row.title, { maxLines: satang === null ? 2 : 3 }), text(formatDate(row.date, botLocale()), { size: "13px", color: C.muted, wrap: false })], {
         flex: 1,
         paddingStart: "10px",
       }),

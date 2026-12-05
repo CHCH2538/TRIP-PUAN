@@ -632,11 +632,17 @@ describe("poolCard", () => {
     expect(text).toContain("ยังไม่มีรายการ");
   });
 
-  it("a long title reads whole on up to 2 lines in 1:1, beside the amount (SUC-67)", () => {
+  it("a long title reads whole on up to 3 lines in 1:1, beside the amount (SUC-67, SUC-83)", () => {
     const title = "ค่าอาหารเย็นร้านดังริมแม่น้ำสุมิดะกับทุกคนในทริป";
     const user = poolCard({ ...poolUser, log: [{ direction: "out", title, date: "2027-04-05", satang: baht(2_400) }] });
     const [row] = all(user, (n) => n.type === "text" && n.text === title);
-    expect(row).toMatchObject({ wrap: true, maxLines: 2 });
+    expect(row).toMatchObject({ wrap: true, maxLines: 3 });
+  });
+
+  it("the group card's rows, which have no amount beside them, stay at 2 lines (SUC-83)", () => {
+    const rows = all(poolCard(poolGroup), (n) => n.type === "text" && /^(รายจ่าย|จ่ายรอบที่)/.test(String(n.text)) && n.maxLines !== undefined);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row).toMatchObject({ wrap: true, maxLines: 2 });
   });
 });
 
