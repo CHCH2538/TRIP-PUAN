@@ -33,6 +33,20 @@ export const trip = {
       archived: "This trip is archived, so its details can't change",
     },
     /**
+     * The same three arrived while the form was open, and the save was refused (ChangedNotice, above the
+     * fields, no button: the form reloads by itself). The body is `body`; once the Settlement has started
+     * `stillEditable` follows it, as the name and destination still save.
+     */
+    changedWhileEditing: {
+      title: {
+        settlement: "Settling started while you were editing",
+        closed: "The trip was closed while you were editing",
+        archived: "The trip was archived while you were editing",
+      },
+      body: "Your changes were not saved.",
+      stillEditable: "You can still change the name and destination. Tap Save again.",
+    },
+    /**
      * The new dates leave Itinerary items out. {items}: at most three by name, "Doi Suthep (3 Jan) and
      * Warorot Market (4 Jan)", or "One (3 Jan), Two (4 Jan), Three (5 Jan) and 2 more".
      */
