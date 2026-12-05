@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ActionResult } from "@/lib/action-result";
 import { runAction } from "@/server/data";
-import { markTransferReceived, markTransferSent, startSettlement } from "@/server/data/settlement";
+import { markTransferReceived, markTransferSent, startSettlement, undoTransferSent } from "@/server/data/settlement";
 import type { SettlementActionResult } from "./_components/types";
 import { transferHref } from "./view-data";
 
@@ -33,6 +33,7 @@ function refused(result: Exclude<ActionResult<unknown>, { ok: true }>): Settleme
   if (result.error !== "invalid") return result;
   if (result.issues.some((i) => i.path === "version" && i.code === "changed")) return { ok: false, error: "changed" };
   if (result.issues.some((i) => i.path === "trip" && i.code === "closed")) return { ok: false, error: "closed" };
+  if (result.issues.some((i) => i.path === "transfer" && i.code === "received")) return { ok: false, error: "received" };
   return result;
 }
 
@@ -47,7 +48,19 @@ export async function markTransferSentAction(tripId: string, _state: SettlementA
 }
 
 /**
- * S15 "ได้รับแล้ว": the receiver closes the transfer. FormData `transferId`, `version`. On success it opens
+ * S15 "ยกเลิก โอนแล้ว" (SUC-82): the payer takes their heads-up back, until the transfer is received.
+ * FormData `transferId`, `version`. On success it opens the sheet again with `undone=1`, for the toast.
+ */
+export async function undoTransferSentAction(tripId: string, _state: SettlementActionResult | null, formData: FormData): Promise<SettlementActionResult> {
+  const result = await runAction(undoTransferSent, sheetInput(tripId, formData));
+  if (!result.ok) return refused(result);
+  saved();
+  redirect(`${transferHref(tripId, result.data.transferId)}&undone=1`);
+}
+
+/**
+ * S15 "ได้รับแล้ว": the receiver closes the transfer; "ยืนยันแทน" (SUC-82): whoever the server allows
+ * closes it for a Name-only receiver, through the same mutation. FormData `transferId`, `version`. On success it opens
  * the received transfer's sheet with `celebrate=1`: the person who tapped sees the celebration once; any
  * later visit, and everyone else, gets its still end frame.
  */
