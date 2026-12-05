@@ -22,7 +22,7 @@ function useFieldIds(id?: string) {
   return { input: base, help: `${base}-help`, error: `${base}-error` };
 }
 
-function FieldMessage({ id, error, help, count }: { id: { help: string; error: string }; error?: ReactNode; help?: ReactNode; count?: string }) {
+export function FieldMessage({ id, error, help, count }: { id: { help: string; error: string }; error?: ReactNode; help?: ReactNode; count?: string }) {
   if (error) {
     return (
       <p id={id.error} className="m-0 flex items-center gap-1.5 bg-tomato px-2.5 py-1.5 text-small leading-[1.4] font-semibold text-on-tomato">
@@ -50,7 +50,7 @@ const boxClass = (error: boolean, code = false) =>
     error ? "border-3" : "border-2",
   );
 
-const controlClass =
+export const controlClass =
   "min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 font-[inherit] text-inherit outline-none placeholder:text-ink-muted focus-visible:outline-none disabled:cursor-not-allowed";
 
 export type FieldProps = ShellProps &

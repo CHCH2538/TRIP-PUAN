@@ -21,6 +21,13 @@ export const createTrip = {
     nameHelp: "ชื่อนี้ขึ้นในกลุ่ม LINE อย่าใส่ชื่อคน",
     destination: "ไปที่ไหน",
     destinationPlaceholder: "เช่น โตเกียว ญี่ปุ่น",
+    /** SUC-68 place search: said politely to screen readers as the rows change. */
+    placesFound: "พบ {count} ที่",
+    /** SUC-68: nothing on the airport list matches. Information, not an error. */
+    placeNotFound: "ไม่เจอ “{typed}” ในรายการสนามบิน",
+    placeNotFoundBody: "ใช้ชื่อนี้ได้เลย ตัวย่อ 3 ตัวตั้งเองในขั้นต่อไป",
+    /** SUC-68: under the field once a row is picked. {airport}: look.airport, or the airport's English name. */
+    codePicked: "ตัวย่อทริป {code} ({airport}) · แก้ได้ในขั้นต่อไป",
     startDate: "วันเริ่ม",
     endDate: "วันกลับ",
   },

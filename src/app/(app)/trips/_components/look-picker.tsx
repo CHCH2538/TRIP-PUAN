@@ -16,6 +16,11 @@ export type LookPickerProps = {
   onChange: (look: LookDraft) => void;
   /** The code follows this destination until the creator types their own. */
   destination: string;
+  /**
+   * The airport picked in Create trip's destination search (SUC-68): the code follows it instead of
+   * the text. `airport` is the name the picked row showed ("สนามบินอิตามิ").
+   */
+  picked?: { code: string; airport: string };
   /** What the live preview tile says under the cover. */
   preview: { name: string; meta: string };
   codeError?: string;
@@ -33,11 +38,15 @@ function airportHelp(destination: string, t: Strings["createTrip"]["look"], loca
  * The Trip's poster (S03 look step, S17): a live preview tile, the 3-letter code, a colour and a
  * sticker. The same picker on Create trip and Trip settings.
  */
-export function LookPicker({ value, onChange, destination, preview, codeError }: LookPickerProps) {
+export function LookPicker({ value, onChange, destination, picked, preview, codeError }: LookPickerProps) {
   const t = useStrings().createTrip.look;
   const locale = useLocale();
   const [category, setCategory] = useState(() => categoryOf(value.sticker));
-  const suggestion = suggestTripCode(destination);
+  const suggestion = picked?.code ?? suggestTripCode(destination);
+  const type = (raw: string) => {
+    const typed = typeCode(raw, destination);
+    return picked ? { ...typed, typed: typed.code !== picked.code } : typed;
+  };
 
   const shuffle = () => {
     const dealt = shuffleLook();
@@ -53,7 +62,7 @@ export function LookPicker({ value, onChange, destination, preview, codeError }:
           {" · "}
           <button
             type="button"
-            onClick={() => onChange({ ...value, ...suggestedCode(destination) })}
+            onClick={() => onChange({ ...value, ...(picked ? { code: picked.code, typed: false } : suggestedCode(destination)) })}
             className="inline-flex min-h-11 cursor-pointer items-center border-0 bg-transparent p-0 font-bold text-ink underline decoration-2 underline-offset-3"
           >
             {format(t.useSuggestion, { code: suggestion })}
@@ -61,6 +70,8 @@ export function LookPicker({ value, onChange, destination, preview, codeError }:
         </>
       ) : null}
     </>
+  ) : picked ? (
+    format(t.codeFollowsAirport, { place: picked.airport })
   ) : suggestion ? (
     airportHelp(destination, t, locale) ?? t.codeFollows
   ) : (
@@ -87,7 +98,7 @@ export function LookPicker({ value, onChange, destination, preview, codeError }:
         variant="code"
         label={t.code}
         value={value.code}
-        onChange={(e) => onChange({ ...value, ...typeCode(e.target.value, destination) })}
+        onChange={(e) => onChange({ ...value, ...type(e.target.value) })}
         autoCapitalize="characters"
         autoComplete="off"
         spellCheck={false}

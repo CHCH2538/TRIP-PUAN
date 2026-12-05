@@ -23,6 +23,13 @@ export const createTrip = {
     nameHelp: "This name shows in the LINE group. Don't put a person's name in it.",
     destination: "Where to",
     destinationPlaceholder: "e.g. Tokyo, Japan",
+    /** SUC-68 place search: said politely to screen readers as the rows change. */
+    placesFound: "{count} {count|place|places} found",
+    /** SUC-68: nothing on the airport list matches. Information, not an error. */
+    placeNotFound: "“{typed}” isn't in the airport list.",
+    placeNotFoundBody: "You can keep this name; set the 3-letter code on the next step.",
+    /** SUC-68: under the field once a row is picked. {airport}: look.airport, or the airport's English name. */
+    codePicked: "Trip code {code} ({airport}) · change it on the next step",
     startDate: "Start date",
     endDate: "Return date",
   },

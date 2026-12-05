@@ -11,6 +11,7 @@ import { toTripLook } from "../../_components/look-draft";
 import { emptyPromptPayEntry, type ReadQr } from "../../_components/promptpay-entry";
 import { readQrInBrowser } from "../../_components/read-qr";
 import { createTripAction } from "../../actions";
+import type { PlaceMatch } from "@/domain/place-search";
 import {
   checkStep,
   errorsFromIssues,
@@ -22,6 +23,7 @@ import {
   type CollectionDraft,
   type TripRefusal,
 } from "./create-trip-steps";
+import { DestinationField, placeAirport } from "./destination-field";
 import { fieldErrorText } from "./field-error-text";
 import { MoneyStep } from "./money-step";
 import { stepsBack, useStepHistory } from "./step-history";
@@ -57,6 +59,8 @@ export function CreateTripForm({
   const [stepIndex, setStepIndex] = useState(0);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [problem, setProblem] = useState<Problem | null>(null);
+  // The airport row picked in the destination search (SUC-68), until the destination is typed again.
+  const [picked, setPicked] = useState<{ code: string; airport: string } | null>(null);
   const [saving, startSaving] = useTransition();
   const topRef = useRef<HTMLDivElement>(null);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -114,6 +118,17 @@ export function CreateTripForm({
       const details = { ...d.details, [field]: value };
       return field === "destination" ? { ...d, details, look: { ...d.look, ...followDestination(d.look, value) } } : { ...d, details };
     });
+
+  const pickPlace = (row: PlaceMatch) => {
+    const destination = row.label.slice(0, 60);
+    setPicked({ code: row.code, airport: placeAirport(row, t.look) });
+    // A code typed by hand sticks, as when the destination is typed.
+    update("destination", (d) => ({
+      ...d,
+      details: { ...d.details, destination },
+      look: d.look.typed ? d.look : { ...d.look, code: row.code, typed: false },
+    }));
+  };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -193,7 +208,16 @@ export function CreateTripForm({
         {step === "details" ? (
           <>
             <Field label={t.details.name} value={name} maxLength={60} placeholder={t.details.namePlaceholder} onChange={(e) => setDetail("name", e.target.value)} help={t.details.nameHelp} error={errorFor("name")} />
-            <Field label={t.details.destination} value={destination} maxLength={60} placeholder={t.details.destinationPlaceholder} onChange={(e) => setDetail("destination", e.target.value)} error={errorFor("destination")} />
+            <DestinationField
+              value={destination}
+              onChange={(value) => {
+                setPicked(null);
+                setDetail("destination", value);
+              }}
+              onPick={pickPlace}
+              help={picked && !draft.look.typed ? format(t.details.codePicked, picked) : undefined}
+              error={errorFor("destination")}
+            />
             <Field label={t.details.startDate} type="date" value={startDate} onChange={(e) => setDetail("startDate", e.target.value)} help={dateLabel(startDate, locale)} error={errorFor("startDate")} />
             <Field label={t.details.endDate} type="date" value={endDate} min={startDate || undefined} onChange={(e) => setDetail("endDate", e.target.value)} help={dateLabel(endDate, locale)} error={errorFor("endDate")} />
           </>
@@ -203,6 +227,7 @@ export function CreateTripForm({
               value={draft.look}
               onChange={(look) => update("code", (d) => ({ ...d, look }))}
               destination={destination}
+              picked={picked ?? undefined}
               preview={{ name: name.trim() || t.look.previewName, meta: `${dates}${t.look.previewMembers}` }}
               codeError={errorFor("code")}
             />
