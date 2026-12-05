@@ -2,9 +2,10 @@
 
 Date: 2026-12-06. Status: **accepted** by the owner (6 Dec). Build ticket: SUC-90, then SUC-89. File it as `docs/adr/0007`.
 
-Revised twice after acceptance, the same day:
+Revised three times after acceptance, the same day:
 1. Section 6 carries the owner's rule for money tools ("Apply the new rule to all").
 2. The owner answered the open points on Collections, the Invite link and the consent boxes. Sections 4 and 6 carry the answers, and section 9 is closed.
+3. Section 2 says how ChatGPT's document declares its auth method, found while building SUC-90. The rule itself is unchanged: we take `none` only.
 
 Owner decisions (question dialogs, 6 Dec):
 1. ChatGPT and Gemini first, plus any MCP app. "Known list full, others read-only + warning". "Security checks, you approve".
@@ -106,6 +107,7 @@ A `client_id` on a known app's host that does **not** match its entry is **refus
   - redirect is exactly `https://chatgpt.com/connector_platform_oauth_redirect`, or `https://chatgpt.com/connector/oauth/{callback_id}` with the **same** `{callback_id}`;
   - the redirect must also be listed in the fetched document;
   - auth method `none` (public client, PKCE). We do not take `private_key_jwt` now, so there is no JWKS fetch.
+  - ChatGPT's document names `private_key_jwt` as its method and lists `none` in `token_endpoint_auth_methods_supported` (read live on 6 Dec). We accept that document because it offers `none`. Our server still advertises and takes only `none`, never reads a client assertion, and never fetches the JWKS. PKCE S256 and the two pinned redirects carry the trust, as they do for Claude.
 - **Gemini is not on the list** (owner). It is treated as any unknown app: see "Gemini today" in section 3.
 
 ### 3. Unknown apps ("any MCP app")
