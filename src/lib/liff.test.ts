@@ -15,6 +15,7 @@ const sdk = {
   isLoggedIn: vi.fn(),
   isApiAvailable: vi.fn(),
   shareTargetPicker: vi.fn(),
+  openWindow: vi.fn(),
   login: vi.fn(),
   getAccessToken: vi.fn(),
   getIDToken: vi.fn(),
@@ -498,5 +499,30 @@ describe("LIFF share", () => {
     });
     const liff = await load();
     expect(await liff.canShareToLine()).toBe(false);
+  });
+});
+
+describe("openInPhoneBrowser: out of LINE's browser, which saves no file (SUC-81)", () => {
+  const URL_TO_OPEN = "https://trippuan.example/account?openExternalBrowser=1";
+
+  it("with LIFF running: LIFF opens the page in the phone's own browser, and this page stays", async () => {
+    const go = vi.fn();
+    await (await load()).openInPhoneBrowser(URL_TO_OPEN, go);
+    expect(sdk.openWindow).toHaveBeenCalledWith({ url: URL_TO_OPEN, external: true });
+    expect(go).not.toHaveBeenCalled();
+    neverTouchesTokens();
+  });
+
+  it.each([
+    ["LIFF may not start in this tab (opened by the normal URL)", () => window.history.replaceState(null, "", "/account")],
+    ["there is no LIFF ID", () => vi.stubEnv("NEXT_PUBLIC_LIFF_ID", "")],
+    ["init fails", () => sdk.init.mockRejectedValue(new Error("x"))],
+    ["LIFF's own way out throws", () => sdk.openWindow.mockImplementation(() => { throw new Error("x"); })],
+  ])("when %s: a plain visit to the link, which LINE reads the mark on", async (_case, arrange) => {
+    arrange();
+    const go = vi.fn();
+    await (await load()).openInPhoneBrowser(URL_TO_OPEN, go);
+    expect(go).toHaveBeenCalledWith(URL_TO_OPEN);
+    expect(sdk.login).not.toHaveBeenCalled();
   });
 });
