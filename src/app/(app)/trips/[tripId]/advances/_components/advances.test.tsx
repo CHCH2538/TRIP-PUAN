@@ -139,6 +139,12 @@ describe("AdvanceDetail", () => {
     expect(screen.getByRole("link", { name: "ไม่อนุมัติ" }).getAttribute("href")).toBe("?reject=a1");
   });
 
+  it("shows แก้ไขแล้ว as a plain pill, not a link; the History link is the way to the history (SUC-73)", () => {
+    renderDetail({ advance: { ...ICE, isEdited: true } });
+    expect(screen.getByText("แก้ไขแล้ว").closest("a")).toBeNull();
+    expect(screen.getByRole("link", { name: /ประวัติ/ }).getAttribute("href")).toBe("/h");
+  });
+
   it("the payer's pending view says they can still change it, and offers no approve", () => {
     renderDetail({ advance: { ...ICE, paidBy: { ...BEAM, isViewer: true } } });
     expect(screen.getByText("ยังไม่นับ รอต้นหรือแพรอนุมัติ แก้หรือลบได้จนกว่าจะอนุมัติ")).toBeTruthy();
