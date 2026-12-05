@@ -70,10 +70,10 @@ export function ButtonDemo() {
   );
 }
 
-/** SUC-88: the one field for a range of days. Opens the real sheet. */
-function DateRangeDemo({ start = "", end = "", error }: { start?: string; end?: string; error?: string }) {
+/** SUC-88: the one field for a range of days. Opens the real sheet. `locked` (SUC-79): it can't change, and `help` says why. */
+function DateRangeDemo({ start = "", end = "", error, locked, help }: { start?: string; end?: string; error?: string; locked?: boolean; help?: string }) {
   const [range, setRange] = useState({ start, end });
-  return <DateRangeField label="วันที่เดินทาง" start={range.start} end={range.end} onChange={setRange} error={error} />;
+  return <DateRangeField label="วันที่เดินทาง" start={range.start} end={range.end} onChange={setRange} error={error} locked={locked} help={help} />;
 }
 
 export function FieldDemos() {
@@ -84,6 +84,7 @@ export function FieldDemos() {
       <DateRangeDemo />
       <DateRangeDemo start="2026-12-28" end="2027-01-02" />
       <DateRangeDemo error="เลือกวันไปและวันกลับ" />
+      <DateRangeDemo start="2026-12-28" end="2027-01-02" locked help="เริ่มเคลียร์เงินแล้ว แก้วันที่ไม่ได้" />
       <Field label="ลิงก์เชิญ" leadIcon={Link2} defaultValue="liff.line.me/…/j/K7Q2" readOnly />
       <Field label="คนถือเงิน" icon={ChevronDown} defaultValue="ต้น (ฉัน)" help="คนที่รับเงินกองกลางเข้าบัญชีตัวเอง" />
       <Field variant="code" label="ตัวย่อ 3 ตัว (code)" defaultValue="HND" help="ตามปลายทาง เปลี่ยนปลายทางแล้วตัวย่อเปลี่ยนตาม หรือพิมพ์เองได้" />
