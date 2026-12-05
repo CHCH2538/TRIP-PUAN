@@ -20,6 +20,8 @@ export type ChangedNoticeProps = {
   onReload?: () => void;
   /** Instead of reloading the page: try again in place (the Receipt viewer loads the photo again). */
   onRetry?: () => void;
+  /** Move focus to the button when it shows (default). False where it can show on page load, so the page doesn't jump. */
+  autoFocus?: boolean;
   className?: string;
 };
 
@@ -28,12 +30,12 @@ export type ChangedNoticeProps = {
  * was saved. The alert Banner says so, and one button under it reloads the latest (SUC-76). Focus moves
  * to that button, so the way on is where the person already is. Never "close and open again".
  */
-export function ChangedNotice({ title, body, action, closeHref, onReload, onRetry, className }: ChangedNoticeProps) {
+export function ChangedNotice({ title, body, action, closeHref, onReload, onRetry, autoFocus = true, className }: ChangedNoticeProps) {
   const router = useRouter();
   const actionRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    actionRef.current?.focus();
-  }, []);
+    if (autoFocus) actionRef.current?.focus();
+  }, [autoFocus]);
   return (
     <div className={cn("mt-2", className)}>
       <Banner live="alert" title={title} body={body} />

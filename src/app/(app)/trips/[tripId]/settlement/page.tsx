@@ -42,7 +42,7 @@ export default async function SettlementPage({ params, searchParams }: PageProps
     return (
       <main className="flex flex-1 flex-col pb-8">
         {top}
-        <ChangedNotice {...t.tryAgain} className="mt-3" />
+        <ChangedNotice {...t.tryAgain} autoFocus={false} className="mt-3" />
       </main>
     );
   }

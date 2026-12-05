@@ -25,6 +25,11 @@ describe("ChangedNotice (SUC-76)", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: copy.action }));
   });
 
+  it("leaves focus alone when it can show on page load (autoFocus false), so the page doesn't jump", () => {
+    render(<ChangedNotice {...copy} autoFocus={false} />);
+    expect(document.activeElement).not.toBe(screen.getByRole("button", { name: copy.action }));
+  });
+
   it("reloads where it is, after its own step", async () => {
     const order: string[] = [];
     refresh.mockImplementation(() => order.push("refresh"));
