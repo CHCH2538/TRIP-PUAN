@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Eye, Lock, RefreshCw, Trash2, Wallet } from "lucide-react";
 import { Banner, Button, Field, Icon, List, ListRow, RadioChoices, SelectField, Sheet, buttonVariants } from "@/components/tp";
@@ -165,6 +165,12 @@ export function MyPromptPayForm({ current, saveAction, removeAction, readQr, can
   const setSheet = (next: SheetKind | null) => setOpened(next ? { kind: next, save: saveState, remove: removeState } : null);
   const ids = { save: useId(), remove: useId(), who: useId(), how: useId() };
   const changeRef = useRef<HTMLButtonElement>(null);
+  // React resets a form after every action, even one that returned errors, and unlike an input a
+  // controlled <select> is not put back to its value. Put it back after each render that follows.
+  const bankSelect = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (bankSelect.current && bankSelect.current.value !== bank.code) bankSelect.current.value = bank.code;
+  });
 
   const saveErrors = errorsOf(saveState, strings);
   const fieldError = (path: FieldPath) => localErrors[path] ?? saveErrors.fields[path];
@@ -262,6 +268,7 @@ export function MyPromptPayForm({ current, saveAction, removeAction, readQr, can
           {kind === "bank" ? (
             <>
               <SelectField
+                ref={bankSelect}
                 label={t.bank.bankLabel}
                 name="bankCode"
                 value={bank.code}

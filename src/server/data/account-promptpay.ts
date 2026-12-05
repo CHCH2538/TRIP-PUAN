@@ -3,7 +3,7 @@ import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import type { BankAccount } from "@/domain/bank-account";
 import type { Satang } from "@/domain/money";
-import type { MaskedPromptPayId, PromptPayId } from "@/domain/promptpay-id";
+import type { MaskedPromptPayId } from "@/domain/promptpay-id";
 import { promptPayPayload } from "@/domain/promptpay-qr";
 import { maskReceivingMethod, sameReceivingMethod, type MaskedReceivingMethod, type ReceivingMethod } from "@/domain/receiving-method";
 import { bangkokDay } from "@/domain/thai-date";
@@ -245,7 +245,6 @@ export async function getMyPersonalAccountFor(ctx: Ctx): Promise<MyPersonalAccou
     waiting: waiting ? { method: maskReceivingMethod(waiting.method), effectiveAt: waiting.effectiveAt } : null,
   };
 }
-
 
 /**
  * ADR 0008 §9: the person's own Personal account in full, for their own data export only

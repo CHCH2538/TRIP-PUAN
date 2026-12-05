@@ -1,12 +1,31 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { MaskedBankAccount } from "@/domain/bank-account";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
 import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { getStrings } from "@/strings";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/account/promptpay" }));
+// The method choice (a radio group) and the sheets measure themselves.
+beforeAll(() => {
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/account/promptpay" }));
 // Signed in with LINE `signedInMinutesAgo` minutes ago (SUC-48, ADR 0008 §4: every set needs under 10).
 let signedInMinutesAgo = 0;
 const requireActor = vi.fn<(returnTo: string) => Promise<{ userId: string; name: string; signedInAt: string }>>(async () => ({

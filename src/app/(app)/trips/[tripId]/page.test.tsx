@@ -2,6 +2,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { TOAST_ANNOUNCE_DELAY } from "@/components/tp/toast";
+import type { MaskedBankAccount } from "@/domain/bank-account";
 import { formatThaiDate } from "@/domain/thai-date";
 import type { TripHomeView } from "@/server/data/trip-home";
 import { format, getStrings } from "@/strings";
@@ -575,6 +576,15 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
     const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
     expect(hrefs).toContain("/trips/t1/settlement?transfer=aaaaaaaaaaaaaaaaaaaaaaaa");
     expect(hrefs).toContain("/account/promptpay?from=t1");
+  });
+
+  it("SUC-87: a receiver with a bank account on file is not asked to add an account", async () => {
+    settling();
+    getSettlementFor.mockResolvedValueOnce(settlementView());
+    // Example values only.
+    getMyPersonalAccountFor.mockResolvedValueOnce({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount }, waiting: null });
+    render(await TripPage(props()));
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).not.toContain("/account/promptpay?from=t1");
   });
 
   it("says when the transfers were worked out again, only when the data layer gives a day", async () => {

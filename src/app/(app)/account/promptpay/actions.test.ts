@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+const revalidatePath = vi.fn();
+vi.mock("next/cache", () => ({ revalidatePath: (path: string) => revalidatePath(path) }));
 const redirect = vi.fn((url: string) => {
   throw new Error(`redirect ${url}`);
 });
@@ -17,9 +18,10 @@ vi.mock("@/server/line/receiving-account-notices", () => ({ afterOwnAccountChang
 vi.mock("@/server/data/account-promptpay", () => ({
   setMyPersonalAccount: { name: "setMyPersonalAccount" },
   removeMyPersonalAccount: { name: "removeMyPersonalAccount" },
+  cancelMyPersonalAccountChange: { name: "cancelMyPersonalAccountChange" },
 }));
 
-const { removeMyPromptPayAction, setMyPromptPayAction } = await import("./actions");
+const { cancelMyPersonalAccountChangeAction, removeMyPromptPayAction, setMyPromptPayAction } = await import("./actions");
 
 const form = (entries: Record<string, string>) => {
   const data = new FormData();
@@ -30,6 +32,7 @@ const form = (entries: Record<string, string>) => {
 beforeEach(() => {
   runAction.mockReset();
   redirect.mockClear();
+  revalidatePath.mockClear();
   afterOwnAccountChanged.mockReset();
   later.length = 0;
 });
@@ -63,6 +66,17 @@ describe("setMyPromptPayAction (SUC-38)", () => {
     expect(runAction).toHaveBeenCalledWith({ name: "setMyPersonalAccount" }, { promptPayId: undefined, promptPayQr: "000201..." });
   });
 
+  it("SUC-87: sends a bank account's three fields as typed, with the method; the mutation checks them", async () => {
+    runAction.mockResolvedValueOnce({ ok: true, data: "saved" });
+    // Fake values only.
+    const sent = form({ receivingMethod: "bank", bankCode: "004", bankAccountNumber: "123-456-7890", bankAccountName: "บุญมา สมใจ", userId: "U2", memberId: "m2" });
+    await expect(setMyPromptPayAction(undefined, null, sent)).rejects.toThrow("redirect /account/promptpay?promptPay=saved");
+    expect(runAction).toHaveBeenCalledWith(
+      { name: "setMyPersonalAccount" },
+      { receivingMethod: "bank", promptPayId: undefined, promptPayQr: undefined, bankCode: "004", bankAccountNumber: "123-456-7890", bankAccountName: "บุญมา สมใจ" },
+    );
+  });
+
   it("says changed after a change, on this screen when not opened from a Trip", async () => {
     runAction.mockResolvedValueOnce({ ok: true, data: "changed" });
     await expect(setMyPromptPayAction(undefined, null, form({ promptPayId: "0898765432" }))).rejects.toThrow(
@@ -94,5 +108,21 @@ describe("removeMyPromptPayAction (SUC-38)", () => {
     runAction.mockResolvedValueOnce({ ok: false, error: "failed" });
     expect(await removeMyPromptPayAction(undefined)).toEqual({ ok: false, error: "failed" });
     expect(redirect).not.toHaveBeenCalled();
+  });
+});
+
+describe("cancelMyPersonalAccountChangeAction (ADR 0008 §6)", () => {
+  it("cancels the signed-in person's own waiting change, reading nothing from the browser", async () => {
+    runAction.mockResolvedValueOnce({ ok: true, data: "cancelled" });
+    expect(await cancelMyPersonalAccountChangeAction()).toEqual({ ok: true, data: "cancelled" });
+    expect(runAction).toHaveBeenCalledWith({ name: "cancelMyPersonalAccountChange" }, {});
+    expect(revalidatePath).toHaveBeenCalledWith("/account/promptpay");
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("returns a refusal as it is", async () => {
+    runAction.mockResolvedValueOnce({ ok: false, error: "failed" });
+    expect(await cancelMyPersonalAccountChangeAction()).toEqual({ ok: false, error: "failed" });
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
