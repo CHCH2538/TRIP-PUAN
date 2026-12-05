@@ -77,14 +77,22 @@ describe("ErrorScreen (S20)", () => {
     vi.stubGlobal("location", { reload });
     const retry = vi.fn();
     render(<AppError error={new UnrecognizedActionError("Failed to find Server Action")} retry={retry} />);
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toContain(t.errors.updated.title);
-    expect(alert.textContent).toContain(t.errors.updated.body);
+    // The boundary replaced the whole page, so the notice is the screen: a heading, the body, one button.
+    expect(screen.getByRole("heading", { level: 1, name: t.errors.updated.title })).toBeTruthy();
+    expect(screen.getByText(t.errors.updated.body)).toBeTruthy();
     expect(screen.queryByText(t.errors.failed.title)).toBeNull();
-    // Next's retry() keeps the old JavaScript, so the same submit would fail again.
-    fireEvent.click(screen.getByRole("button", { name: t.errors.updated.action }));
+    // No way back to ทริปของฉัน: that link would keep the old JavaScript, and the next submit would fail the same way.
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    // Next's retry() keeps the old JavaScript too, so the button loads the page in full.
+    const button = screen.getByRole("button", { name: t.errors.updated.action });
+    fireEvent.click(button);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(retry).not.toHaveBeenCalled();
+    // Busy once tapped, so a slow reload doesn't look dead, and a second tap does nothing.
+    expect(screen.getByRole("button").getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(screen.getByRole("button"));
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("any other thrown error keeps the plain S20 screen", () => {

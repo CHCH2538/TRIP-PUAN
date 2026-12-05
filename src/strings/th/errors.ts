@@ -22,7 +22,8 @@ export const errors = {
   // S20 after a new version went live while this page was open: the tap reached nothing (SUC-78).
   updated: {
     title: "แอปเพิ่งอัปเดตเป็นเวอร์ชันใหม่",
-    body: "ที่คุณเพิ่งกดยังไม่ได้บันทึก โหลดหน้านี้ใหม่ แล้วทำอีกครั้ง",
+    body: "ที่คุณเพิ่งกดยังไม่ได้บันทึก โหลดหน้านี้ใหม่ แล้วทำอีกครั้ง ที่พิมพ์ไว้ต้องใส่ใหม่",
     action: "โหลดหน้านี้ใหม่",
+    reloading: "กำลังโหลดใหม่…",
   },
 };
