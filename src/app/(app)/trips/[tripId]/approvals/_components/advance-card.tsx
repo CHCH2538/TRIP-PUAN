@@ -52,8 +52,8 @@ export function AdvanceCard({ tripId, advance, today, href, approveAction, rejec
     <article className="mt-3 border-t-2 border-ink pt-3 first:border-t-0">
       <div className="grid grid-cols-[auto_1fr] items-start gap-3">
         {receiptSlot ?? (
-          // No Receipt: a dashed square (straight, outline) where the photo would be.
-          <span aria-hidden="true" className="grid h-24 w-[72px] place-items-center border-2 border-dashed border-ink-muted text-ink-muted">
+          // No Receipt: a muted filled square (straight, no border: a placeholder, not an "add" button) where the photo would be.
+          <span aria-hidden="true" className="grid h-24 w-[72px] place-items-center bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] text-ink-muted">
             <Icon icon={ReceiptText} size={28} />
           </span>
         )}

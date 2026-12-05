@@ -26,7 +26,7 @@ export function ChangeHistory({ changes, recordFilter, moreHref }: ChangeHistory
   const t = poolLog.history;
   return (
     <div>
-      <p className="m-0 flex items-start gap-2 border-2 border-ink bg-surface-raised p-3 text-[14px] leading-[1.5] font-medium">
+      <p className="m-0 flex items-start gap-2 border-l-4 border-ink bg-surface-raised p-3 text-[14px] leading-[1.5] font-medium">
         <Icon icon={Lock} size={18} className="mt-0.5" />
         <span>{t.note}</span>
       </p>

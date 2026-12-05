@@ -46,6 +46,9 @@ describe("SlipStatus waiting (S10 sent)", () => {
       />,
     );
     expect(screen.getByText(/อ่าน QR ในสลิปไม่ได้/)).toBeTruthy();
+    // A note carries a left rule, not a boxed outline that reads like a field or a card (SUC-74).
+    expect(screen.getByText(/อ่าน QR ในสลิปไม่ได้/).className).toContain("border-l-4");
+    expect(screen.getByText(/อ่าน QR ในสลิปไม่ได้/).className).not.toMatch(/border-2|border-dashed/);
     expect(screen.getByRole("img", { name: "สลิปที่ส่ง ค่ามัดจำที่พัก" }).getAttribute("src")).toBe("/api/trips/t1/slips/s1/image");
     expect(screen.getByText(`${formatThaiDate("2027-01-03")} 14:32 น.`)).toBeTruthy();
     expect(screen.getByText("ค่ามัดจำที่พัก")).toBeTruthy();

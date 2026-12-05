@@ -94,6 +94,10 @@ describe("ChangeHistory", () => {
     expect(screen.getByText("ทุกการเพิ่ม แก้ไข และลบในทริปนี้ ทั้งรายการเงิน สมาชิก และลิงก์เชิญ ประวัตินี้แก้ไขหรือลบไม่ได้")).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["15 ม.ค.", "10 ม.ค.", "9 ม.ค."]);
     expect(screen.queryByRole("button")).toBeNull();
+    // A note carries a left rule, not a boxed outline that reads like a field or a card (SUC-74).
+    const note = screen.getByText(/ประวัตินี้แก้ไขหรือลบไม่ได้/).closest("p")!;
+    expect(note.className).toContain("border-l-4");
+    expect(note.className).not.toMatch(/border-2|border-dashed/);
   });
 
   it("names who did what to whose record, with the time", () => {

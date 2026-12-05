@@ -30,6 +30,8 @@ export const createTrip = {
     previewName: "Trip name",
     previewMembers: "1 person",
     code: "3-letter code",
+    /** The word over the preview tile: it shows the look, it is not a Trip to open (SUC-74). */
+    previewCaption: "Preview",
     codeFollows: "Follows the destination: change the destination and the code changes too. Or type your own.",
     /** codeFollows, naming the airport the code comes from (A-25). {place}: airport or airportInCity. */
     codeFollowsAirport: "Follows the destination ({place}): change the destination and the code changes too. Or type your own.",
