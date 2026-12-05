@@ -22,8 +22,8 @@ export const account = {
 
   /** The section and row sub for /account/claude (SUC-29). The row's title is claudeConnection.settings.title. */
   claude: {
-    title: "Claude",
-    sub: "ดูหรือยกเลิก Claude ที่เชื่อมไว้",
+    title: "แอป AI",
+    sub: "ดูหรือยกเลิกแอป AI ที่เชื่อมไว้",
   },
 
   data: {

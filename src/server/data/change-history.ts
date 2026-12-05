@@ -210,21 +210,33 @@ async function memberNameOf(db: MutationContext["db"], memberId: string): Promis
   }
 }
 
-/** Where a change came from, when not the app or the bot (null on the row). SUC-29: a Claude connection. */
-export type ChangeSource = "claude";
+/**
+ * The host a row made through Claude before SUC-90 is shown with. Those rows hold `via: "claude"` and
+ * no host; every one of them came from a client ID on claude.ai (the only client IDs then in use).
+ */
+const CLAUDE_HOST_BEFORE_SUC_90 = "claude.ai";
 
 /**
- * The database as the Claude connection's tools get it (SUC-29): every Change history row it writes
- * carries `via`, inside a transaction too, whatever the data said. Every other table and call passes
- * through untouched, so no mutation needs a `via` argument and none can be given one.
+ * The AI app's host a Change history row was made through, or null (the app or the bot). The one rule
+ * for reading it: `viaHost` (SUC-90), or for an older row made through Claude, claude.ai.
  */
-export function withChangeSource(db: MutationContext["db"], via: ChangeSource): MutationContext["db"] {
+export function changeViaHost(row: { via?: string | null; viaHost?: string | null }): string | null {
+  return row.viaHost || (row.via === "claude" ? CLAUDE_HOST_BEFORE_SUC_90 : null);
+}
+
+/**
+ * The database as an AI connection's tools get it (SUC-29, SUC-90): every Change history row it writes
+ * carries `viaHost`, the host of the connected app's client ID, inside a transaction too, whatever the
+ * data said. Every other table and call passes through untouched, so no mutation needs a `viaHost`
+ * argument and none can be given one.
+ */
+export function withChangeSource(db: MutationContext["db"], viaHost: string): MutationContext["db"] {
   return new Proxy(db, {
     get(target, key) {
       if (key === "createRow") {
         // The object form, the only one the data layer uses (the positional form is deprecated).
         type Params = { databaseId: string; tableId: string; rowId: string; data: Record<string, unknown>; permissions?: string[]; transactionId?: string };
-        return (params: Params) => target.createRow(params.tableId === TABLES.changeHistory ? { ...params, data: { ...params.data, via } } : params);
+        return (params: Params) => target.createRow(params.tableId === TABLES.changeHistory ? { ...params, data: { ...params.data, viaHost } } : params);
       }
       const value: unknown = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;

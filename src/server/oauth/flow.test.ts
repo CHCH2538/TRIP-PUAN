@@ -104,7 +104,9 @@ describe("Allow", () => {
   it("needs a signed-in person, and the grant is theirs", async () => {
     await expect(allow(null)).rejects.toThrow("Not allowed");
     await allow();
-    expect(fake.tables("claude_grants")).toEqual([expect.objectContaining({ userId: ME, clientId: CLIENT, clientName: "Claude", resource: RESOURCE })]);
+    expect(fake.tables("claude_grants")).toEqual([expect.objectContaining({ userId: ME, clientId: CLIENT, resource: RESOURCE })]);
+    // The document's own client_name is never stored (SUC-90): a known app is named from KNOWN_CLIENTS.
+    expect(fake.tables("claude_grants")[0]).not.toHaveProperty("clientName");
   });
 
   it("checks every parameter again: a changed redirect URI, resource or client never gets a code", async () => {
@@ -398,7 +400,7 @@ describe("resolveBearer", () => {
     const grantOf = async (accessToken: string) =>
       resolveBearerGrant(new Request(RESOURCE, { headers: { authorization: `Bearer ${accessToken}` } }), deps());
     const read = await grantOf((await connect()).access_token);
-    expect(read).toEqual({ actor: me, grantId: fake.tables("claude_grants")[0]!.$id, scopes: ["trips:read"] });
+    expect(read).toEqual({ actor: me, grantId: fake.tables("claude_grants")[0]!.$id, scopes: ["trips:read"], clientHost: "claude.ai" });
     const exchanged = await exchange(await codeFor(me, { scope: "trips:read trips:write" }, true));
     if (!exchanged.ok) throw new Error(exchanged.error);
     const write = await grantOf(exchanged.body.access_token);

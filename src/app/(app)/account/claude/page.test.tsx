@@ -26,10 +26,11 @@ describe("/account/claude (SUC-29)", () => {
   it("lists each connection by name and host, its access, and a Disconnect for it", async () => {
     list.mockResolvedValueOnce([
       { id: "a".repeat(32), name: "Claude", host: "claude.ai", canWrite: false, connectedAt: "2026-12-01T03:00:00.000Z", lastUsedAt: "2026-12-04T03:00:00.000Z" },
-      { id: "b".repeat(32), name: null, host: "claude.ai", canWrite: true, connectedAt: "2026-12-02T03:00:00.000Z", lastUsedAt: "2026-12-02T03:00:00.000Z" },
+      { id: "b".repeat(32), name: "ChatGPT", host: "chatgpt.com", canWrite: true, connectedAt: "2026-12-02T03:00:00.000Z", lastUsedAt: "2026-12-02T03:00:00.000Z" },
     ]);
     render(await ClaudeConnectionsPage());
     expect(screen.getByText("Claude · claude.ai")).toBeTruthy();
+    expect(screen.getByText("ChatGPT · chatgpt.com")).toBeTruthy();
     expect(screen.getByText(/ดูอย่างเดียว/)).toBeTruthy();
     expect(screen.getByText(/ดูและแก้ไข/)).toBeTruthy();
     expect(screen.getAllByRole("button", { name: new RegExp(t.disconnect) })).toHaveLength(2);

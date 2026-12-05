@@ -9,8 +9,9 @@ import { ClaudeConnections } from "./_components/claude-connections";
 
 const dateOf = (iso: string) => formatThaiDate(bangkokDay(iso));
 
-// SUC-29: the signed-in person's Claude connections (name and host, read or read-and-write, when
-// connected, when last used), each with Disconnect. Only their own; nobody else's is ever listed.
+// SUC-29, SUC-90: the signed-in person's connected AI apps (our name for the app and its host, read or
+// read-and-write, when connected, when last used), each with Disconnect. Only their own; nobody else's
+// is ever listed. The path keeps its first name, so old links still open it.
 export default async function ClaudeConnectionsPage() {
   await requireActor("/account/claude");
   const connections = await listClaudeConnectionsFor(await getDataContext());

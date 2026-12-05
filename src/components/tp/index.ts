@@ -62,4 +62,4 @@ export { Toast, type ToastProps } from "./toast";
 export { TopBar, type TopBarProps } from "./top-bar";
 export { AddTripTile, TripTile, TripTiles, type TripTileProps } from "./trip-tile";
 export { tripStyle, type TripThemeProp } from "./trip-style";
-export { ViaClaudeLabel, type ViaClaudeLabelProps } from "./via-claude-label";
+export { ViaAppLabel, type ViaAppLabelProps } from "./via-app-label";
