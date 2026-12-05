@@ -17,6 +17,7 @@ import {
   proposeMoneyHolder,
 } from "./pool-wallets";
 import { RECEIVING_ACCOUNT_DELAY_MS } from "./receiving-account-delay";
+import { archiveTrip, unarchiveTrip } from "./trip-lifecycle";
 import { createTrip } from "./trips";
 
 /**
@@ -309,6 +310,44 @@ describe("a waiting account is dropped", () => {
     expect(wallet()).toMatchObject({ pendingPromptPayId: null, pendingPromptPayEffectiveAt: null, pendingPromptPayRequestedBy: null });
     at(DUE);
     expect(await effective(tripId)).toBe("0822222222");
+  });
+
+  it("when the Trip is archived before it takes effect: bringing it back keeps the old account (SUC-72)", async () => {
+    const { tripId } = await trip();
+    someSlip(tripId);
+    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
+    await archiveTrip.execute(ton(), { tripId });
+    expect(wallet()).toMatchObject({ promptPayId: OLD, pendingPromptPayId: null, pendingPromptPayEffectiveAt: null, pendingPromptPayRequestedBy: null });
+    at(DUE);
+    await unarchiveTrip.execute(ton(), { tripId });
+    expect(await effective(tripId)).toBe(OLD);
+    expect(wallet()).toMatchObject({ pendingPromptPayId: null, pendingPromptPayEffectiveAt: null, pendingPromptPayRequestedBy: null });
+    expect(history("promptpay_changed")).toHaveLength(0);
+    expect(fake.openTransactions()).toBe(0);
+  });
+
+  it("but archiving after its time keeps it: it had already taken effect, read or not (SUC-72)", async () => {
+    const { tripId } = await trip();
+    someSlip(tripId);
+    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
+    at(DUE);
+    await archiveTrip.execute(ton(), { tripId });
+    await unarchiveTrip.execute(ton(), { tripId });
+    expect(await effective(tripId)).toBe(NEW);
+    expect(history("promptpay_changed")).toHaveLength(1);
+    expect(fake.openTransactions()).toBe(0);
+  });
+
+  it("when a Trip archived before SUC-72 still holds one, bringing it back drops it", async () => {
+    const { tripId } = await trip();
+    someSlip(tripId);
+    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
+    fake.tables("trips")[0]!.archivedAt = later(60_000); // archived by the code before this fix
+    at(DUE);
+    await unarchiveTrip.execute(ton(), { tripId });
+    expect(await effective(tripId)).toBe(OLD);
+    expect(wallet()).toMatchObject({ pendingPromptPayId: null, pendingPromptPayEffectiveAt: null, pendingPromptPayRequestedBy: null });
+    expect(history("promptpay_changed")).toHaveLength(0);
   });
 
   it("when the Money holder changed some other way, it never takes effect for the new one", async () => {
