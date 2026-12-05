@@ -55,7 +55,7 @@ export const settlement = {
   /** A record changed after the Settlement was made: what is done stays, the rest was worked out again. */
   recalculated: {
     title: "Transfers changed {date}",
-    body: "Someone edited a money record after the Settlement started. Received transfers stay. The rest were worked out again so every Balance comes to ฿0.",
+    body: "Someone edited a money record after the Settlement started. Transfers already confirmed still count, so don't send them again. The app worked out the rest again. Check your transfers below.",
   },
 
   // Every transfer, for everyone (S06c progress).
@@ -121,9 +121,9 @@ export const settlement = {
 
   // Errors from the sheets.
   changed: {
-    title: "This transfer just changed",
-    body: "Someone edited a money record, so the app worked out the transfers again. Nothing was saved. Check the latest transfers first.",
-    action: "See latest transfers",
+    title: "The transfers changed before you saved",
+    body: "Someone edited a money record, so the app worked out the transfers again. What you just did wasn't saved. Load the latest transfers, then do it again.",
+    action: "Load latest transfers",
   },
   /** C7 progress, shared to the group as text: counts only, never an amount or a name. */
   share: {
@@ -132,7 +132,11 @@ export const settlement = {
     textDone: "Trip “{trip}” is fully settled ({total} {total|transfer|transfers}). See them: {url}",
   },
   /** The reads disagreed twice (a record was changing): nothing was saved. */
-  tryAgain: "The data is changing right now. Close this page and open it again.",
+  tryAgain: {
+    title: "Can't show the transfers yet",
+    body: "Someone is editing a money record right now. Nothing of yours changed. Wait a moment, then load again.",
+    action: "Load again",
+  },
   forbidden: "This transfer isn't yours.",
   closed: "This Trip is Closed. Nothing can be changed.",
   failed: "Couldn't save. Try again.",

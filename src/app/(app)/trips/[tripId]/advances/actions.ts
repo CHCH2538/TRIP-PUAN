@@ -16,7 +16,7 @@ import type { AdvanceActionResult } from "./types";
 // with a one-time toast the page reads from the records.
 // `version` is getAdvanceFor's (or listPendingAdvancesFor's) `version`, bound by the page: the action
 // is refused (`version` / `changed`) if the Advance changed since the screen was read. That refusal is
-// returned as it is: the screens show "รายการนี้เพิ่งเปลี่ยน".
+// returned as it is: the screens show "มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ".
 
 const tripPath = (tripId: string) => `/trips/${encodeURIComponent(tripId)}`;
 const advancePath = (tripId: string, expenseId: string) => `${tripPath(tripId)}/advances/${encodeURIComponent(expenseId)}`;

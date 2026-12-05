@@ -593,7 +593,8 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
     settling();
     getSettlementFor.mockResolvedValueOnce({ tryAgain: true });
     render(await TripPage(props()));
-    expect(screen.getByText(strings.settlement.tryAgain)).toBeTruthy();
+    expect(screen.getByText(strings.settlement.tryAgain.title)).toBeTruthy();
+    expect(screen.getByRole("button", { name: strings.settlement.tryAgain.action })).toBeTruthy();
   });
 
   it("SUC-28: the Trip creator gets \"ปิดทริป\" under it; anyone else no link", async () => {

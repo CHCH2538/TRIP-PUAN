@@ -3,7 +3,7 @@
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { Link as LinkIcon, Plus, Users } from "lucide-react";
-import { Banner, Button, Field, Icon, Sheet, Toast } from "@/components/tp";
+import { Banner, Button, ChangedNotice, Field, Icon, Sheet, Toast, type ChangedNoticeProps } from "@/components/tp";
 import { format } from "@/strings/format";
 import { addNameOnlyMemberAction } from "../actions";
 import { useStrings } from "@/strings/client";
@@ -16,7 +16,7 @@ export function AddMemberSheet({ tripId }: { tripId: string }) {
   const [name, setName] = useState("");
   /** A wrong name shows under the field; a save that failed or isn't allowed shows at the top. */
   const [nameError, setNameError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ChangedNoticeProps | null>(null);
   const [toast, setToast] = useState("");
   const [pending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
@@ -70,7 +70,11 @@ export function AddMemberSheet({ tripId }: { tripId: string }) {
           </Button>
         }
       >
-        {error ? <Banner live="alert" title={error} className="mt-3" /> : null}
+        {typeof error === "string" ? (
+          <Banner live="alert" title={error} className="mt-3" />
+        ) : error ? (
+          <ChangedNotice {...error} className="mt-3" />
+        ) : null}
         <form ref={formRef} id={formId} onSubmit={submit} noValidate>
           <Field
             label={t.add.name}

@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { Banner, TopBar } from "@/components/tp";
+import { ChangedNotice, TopBar } from "@/components/tp";
 import { settlementProgressCard } from "@/domain/share-cards";
 import { bangkokToday } from "@/domain/trip-phase";
 import { resolveTripColors } from "@/domain/trip-theme";
@@ -42,7 +42,7 @@ export default async function SettlementPage({ params, searchParams }: PageProps
     return (
       <main className="flex flex-1 flex-col pb-8">
         {top}
-        <Banner live="alert" title={t.tryAgain} className="mt-3" />
+        <ChangedNotice {...t.tryAgain} className="mt-3" />
       </main>
     );
   }

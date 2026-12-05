@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { Banner } from "@/components/tp";
+import { ChangedNotice } from "@/components/tp";
 import { bangkokToday } from "@/domain/trip-phase";
 import { resolveTripColors } from "@/domain/trip-theme";
 import { appUrl } from "@/server/app-url";
@@ -171,7 +171,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   }
   // TripHome shows settlementSlot in the Settling phase only; Closed gets the row into it (closedSettlement).
   if (settlement && isTryAgain(settlement)) {
-    settlementSlot = <Banner live="alert" title={getRequestStrings().settlement.tryAgain} />;
+    settlementSlot = <ChangedNotice {...getRequestStrings().settlement.tryAgain} className="mt-0" />;
   } else if (settlement?.started) {
     const transfers = settlement.transfers.map((x) => uiTransferOf(tripId, x));
     // Money still to come to the viewer's own account (not the Pool wallet's): the way in to add a PromptPay.
