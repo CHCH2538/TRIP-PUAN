@@ -10,6 +10,7 @@ import {
   cancelReceivingAccountChange,
   changeReceivingAccount,
   getEffectiveReceivingAccount,
+  getPoolWalletRow,
   getReceivingAccountFor,
   getReceivingAccountStatusFor,
   getWaitingReceivingAccountFor,
@@ -19,6 +20,7 @@ import {
 import { RECEIVING_ACCOUNT_DELAY_MS } from "./receiving-account-delay";
 import { archiveTrip, unarchiveTrip } from "./trip-lifecycle";
 import { createTrip } from "./trips";
+import { dedupeReads } from "./dedupe-reads";
 
 /**
  * SUC-62 PR B: a replaced receiving account waits 12 hours once anything was paid (receiving-account-delay.ts).
@@ -199,6 +201,25 @@ describe("changing it once something was paid: a 12-hour wait", () => {
     expect(JSON.parse(changed[0]!.fields as string)).toEqual([{ field: "promptPayId", before: "xxx-xxx-5678", after: "xxx-xxx-5432" }]);
     expect(wallet()).toMatchObject({ promptPayId: NEW, pendingPromptPayId: null, pendingPromptPayEffectiveAt: null, pendingPromptPayRequestedBy: null });
     expect(fake.openTransactions()).toBe(0);
+  });
+
+  it("on a page's deduped reads, the reader that switched it gets the new account, even if a parallel read landed mid-commit (SUC-65)", async () => {
+    const { tripId } = await trip();
+    someSlip(tripId);
+    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
+    at(DUE);
+    const page = dedupeReads(fake.db);
+    // Another read on the same page, sent after the commit was asked for but before it landed: it sees the old row.
+    const commit = fake.db.updateTransaction.bind(fake.db);
+    const spy = vi.spyOn(fake.db, "updateTransaction").mockImplementation(async (args) => {
+      if ((args as { commit?: boolean }).commit) await getPoolWalletRow(page, tripId);
+      return commit(args);
+    });
+    try {
+      expect((await getEffectiveReceivingAccount(page, tripId))?.account?.value).toBe(NEW);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("has no early way in: not for the Trip creator, a Member, or by asking again", async () => {

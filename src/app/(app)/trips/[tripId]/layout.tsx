@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getDataContext } from "@/server/data";
+import { getReadContext } from "@/server/data";
 import { getLeftViewerFor } from "@/server/data/balance";
 import { wasTripDeletedFor } from "@/server/data/trip-lifecycle";
 import { getTripFor, tripNameFor } from "@/server/data/trips";
@@ -14,7 +14,7 @@ import { getLocale } from "@/server/locale";
 // Member gets the name; anyone else keeps the app name, so a shared link never leaks it.
 export async function generateMetadata({ params }: LayoutProps<"/trips/[tripId]">): Promise<Metadata> {
   const { tripId } = await params;
-  const name = await tripNameFor(await getDataContext(), tripId);
+  const name = await tripNameFor(await getReadContext(), tripId);
   return name ? { title: name } : {};
 }
 
@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: LayoutProps<"/trips/[tripId]"
 export default async function TripLayout({ children, params }: LayoutProps<"/trips/[tripId]">) {
   await getLocale();
   const { tripId } = await params;
-  const ctx = await getDataContext();
+  const ctx = await getReadContext();
   const [trip, left] = await Promise.all([getTripFor(ctx, tripId), getLeftViewerFor(ctx, tripId)]);
   if (!trip) return (await wasTripDeletedFor(ctx, tripId)) ? <TripDeletedScreen /> : children;
   if (!trip.archived && !left) return children;
