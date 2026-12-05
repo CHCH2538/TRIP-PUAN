@@ -5,9 +5,9 @@ import type { MutationContext } from "../data/mutation";
 import { recordPayment } from "../data/payments";
 import { recordPoolExpense } from "../data/pool-expenses";
 import { startSettlement } from "../data/settlement";
-import { KNOWN_APP_READS_PER_MINUTE, UNKNOWN_APP_READS_PER_MINUTE } from "../oauth/client-limits";
+import { KNOWN_APP_READS_PER_MINUTE, UNKNOWN_APP_READS_PER_MINUTE, ALL_UNKNOWN_APPS_READS_PER_MINUTE } from "../oauth/client-limits";
 import type { Scope } from "../oauth/scopes";
-import { callTool, toolOpenTo, type CallerApp, type ToolOutcome } from "./registry";
+import { callTool, toolOpenTo, type Caller, type CallerApp, type ToolOutcome } from "./registry";
 import { TOOLS } from "./tools";
 import { settlementWithoutAccounts, UNVERIFIED_APP_TOOLS } from "./unverified-app";
 
@@ -62,11 +62,16 @@ describe("the list of tools", () => {
     expect(toolOpenTo(unverified, "get_trip", write)).toBe(false);
     expect(toolOpenTo(unverified, "get_trip", TOOLS.get("get_trip")!)).toBe(true);
     expect(toolOpenTo(unverified, "get_change_history", TOOLS.get("get_change_history")!)).toBe(false);
-    // A known app, and a caller with no app named (tests of the tools themselves): every tool.
-    for (const [name, tool] of TOOLS) {
-      expect(toolOpenTo(known, name, tool)).toBe(true);
-      expect(toolOpenTo(undefined, name, tool)).toBe(true);
-    }
+    // A known app: every tool.
+    for (const [name, tool] of TOOLS) expect(toolOpenTo(known, name, tool)).toBe(true);
+  });
+
+  it("a call always names its app: one without it does not compile, so nothing can skip the gate by leaving it out", () => {
+    // @ts-expect-error `app` is required
+    const caller: Caller = { ctx: ton(), grantId: "g", scopes: ["trips:read"] };
+    // @ts-expect-error and so is the gate's
+    expect(() => toolOpenTo(undefined, "get_trip", TOOLS.get("get_trip")!)).toThrow();
+    expect(caller).not.toHaveProperty("app");
   });
 });
 
@@ -171,6 +176,27 @@ describe("limits per app (ADR 0007 section 5)", () => {
     // The next minute it reads again.
     at("2026-12-03T03:01:00.000Z");
     expect((await run(ton(), "list_trips", {}, unverified)).kind).toBe("ok");
+  });
+
+  it(`all unverified apps together get ${ALL_UNKNOWN_APPS_READS_PER_MINUTE} reads a minute: a new host for every connection still reaches it`, async () => {
+    await setup();
+    at("2026-12-03T03:00:00.000Z");
+    const host = (i: number): CallerApp => ({ unverified: true, limitKey: `tripbot${i}.example` });
+    const read = (app: CallerApp) => run(ton(), "list_trips", {}, app);
+    const refused = { kind: "tool_error", code: "rate_limited" };
+    // One host uses its own count and goes on calling: refused there, and none of that is taken from everyone's.
+    for (let i = 0; i < UNKNOWN_APP_READS_PER_MINUTE; i++) expect((await read(host(0))).kind).toBe("ok");
+    for (let i = 0; i < 100; i++) expect(await read(host(0))).toEqual(refused);
+    // The rest of everyone's count is still there, for hosts that each stay far under their own.
+    const rest = ALL_UNKNOWN_APPS_READS_PER_MINUTE - UNKNOWN_APP_READS_PER_MINUTE;
+    for (let i = 0; i < rest; i++) expect((await read(host(1 + (i % 24)))).kind).toBe("ok");
+    // Now it is used up: a host never seen is refused, and so is one with most of its own count left.
+    expect(await read(host(999))).toEqual(refused);
+    expect(await read(host(1))).toEqual(refused);
+    // A known app is not held by it, and the next minute unverified apps read again.
+    expect((await read(known)).kind).toBe("ok");
+    at("2026-12-03T03:01:00.000Z");
+    expect((await read(host(999))).kind).toBe("ok");
   });
 
   it(`a known app gets ${KNOWN_APP_READS_PER_MINUTE} reads a minute across every connection of it`, async () => {

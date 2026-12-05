@@ -42,7 +42,7 @@ export const storeAuthorizationRequest = defineMutation({
   input: z.object({ params: paramsSchema }),
   authorize: (ctx) => ctx.actor !== null,
   async run({ actor, db }, { params }): Promise<string> {
-    const checked = await checkAuthorizationRequest(params as RawParams);
+    const checked = await checkAuthorizationRequest(params as RawParams, actor!.userId);
     if (!checked.ok) throw new InvalidInputError("storeAuthorizationRequest", [{ path: "request", code: checked.error }]);
     if (checked.request.client.tier !== "unknown") throw new InvalidInputError("storeAuthorizationRequest", [{ path: "request", code: "not_needed" }]);
 

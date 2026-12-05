@@ -6,7 +6,14 @@ import { resolveBearer, resolveBearerGrant } from "./bearer";
 import { clearClientMetadataCache } from "./client-metadata";
 import { allowClaude, deleteClaudeGrantsOf, deleteExpiredOAuthRows, denyRedirect, disconnectClaude, listClaudeConnectionsFor, unknownConnectionsFull, ALLOWS_PER_MINUTE, MAX_LIVE_GRANTS } from "../data/claude-grants";
 import { getStoredAuthorizationRequest, storeAuthorizationRequest } from "../data/oauth-requests";
-import { MAX_UNKNOWN_CONNECTIONS, STORED_REQUESTS_PER_MINUTE, UNKNOWN_APP_NEW_GRANTS_PER_DAY } from "./client-limits";
+import {
+  MAX_UNKNOWN_CONNECTIONS,
+  STORED_REQUESTS_PER_MINUTE,
+  UNKNOWN_APP_NEW_GRANTS_PER_DAY,
+  ALL_UNKNOWN_APPS_NEW_GRANTS_PER_DAY,
+  UNKNOWN_HOST_FETCHES_PER_PERSON_PER_MINUTE,
+  UNKNOWN_NEW_GRANTS_PER_PERSON_PER_DAY,
+} from "./client-limits";
 import { revoke, token, TOKEN_CALLS_PER_MINUTE, type OAuthDeps } from "./token-endpoint";
 
 // The metadata document is fetched by safeFetch (real DNS, a pinned socket: safe-fetch.test.ts). Here it
@@ -199,12 +206,12 @@ describe("Allow", () => {
 
 describe("Deny", () => {
   it("redirects with access_denied, the state and iss, only to a validated redirect URI", async () => {
-    const url = new URL((await denyRedirect(params()))!);
+    const url = new URL((await denyRedirect(params(), ME))!);
     expect(url.searchParams.get("error")).toBe("access_denied");
     expect(url.searchParams.get("state")).toBe("st-1");
     expect(url.searchParams.get("iss")).toBe(ISSUER);
-    await expect(denyRedirect(params({ redirect_uri: "https://evil.example/cb" }))).resolves.toBeNull();
-    await expect(denyRedirect(params({ client_id: "https://evil.example/c" }))).resolves.toBeNull();
+    await expect(denyRedirect(params({ redirect_uri: "https://evil.example/cb" }), ME)).resolves.toBeNull();
+    await expect(denyRedirect(params({ client_id: "https://evil.example/c" }), ME)).resolves.toBeNull();
   });
 });
 
@@ -722,16 +729,107 @@ describe("an unknown app (SUC-90, ADR 0007 sections 3 to 5)", () => {
     await expect(allowApp(fresh(), { n: 9 })).resolves.toContain("code=");
   });
 
+  /** Midday in Bangkok, so the minutes a test moves on all stay inside one day. */
+  const MIDDAY = new Date("2026-12-10T05:00:00.000Z");
+  const person = (i: number): Actor => fresh({ userId: `U${String(i).padStart(32, "0")}`, name: "x" });
+  const limited = { issues: [{ path: "limit", code: "rate_limited" }] };
+
   it(`one unknown host gets at most ${UNKNOWN_APP_NEW_GRANTS_PER_DAY} new connections a day across everyone, whatever its client ID path`, async () => {
     freezeClock();
-    const person = (i: number): Actor => fresh({ userId: `U${String(i).padStart(32, "0")}`, name: "x" });
     for (let i = 0; i < UNKNOWN_APP_NEW_GRANTS_PER_DAY; i++) await expect(allowApp(person(i))).resolves.toContain("code=");
     const grants = fake.tables("claude_grants").length;
-    await expect(allowApp(person(99))).rejects.toMatchObject({ issues: [{ path: "limit", code: "rate_limited" }] });
+    await expect(allowApp(person(99))).rejects.toMatchObject(limited);
     expect(fake.tables("claude_grants")).toHaveLength(grants);
     // Another host has its own count; a known app has none.
     await expect(allowApp(person(99), { n: 2 })).resolves.toContain("code=");
     await expect(allow(person(98))).resolves.toContain("code=");
+  });
+
+  it("one person allowing the same host again and again in a day is counted once toward that host's day", async () => {
+    freezeClock();
+    vi.setSystemTime(MIDDAY);
+    // Allow, let the code run out, Allow again: more times than the host's whole day.
+    for (let i = 0; i < UNKNOWN_APP_NEW_GRANTS_PER_DAY + 5; i++) {
+      await expect(allowApp(person(0))).resolves.toContain("code=");
+      vi.setSystemTime(later(2 * MINUTE));
+    }
+    // The host's day still has every other place: 19 more people connect it, and the one after is refused.
+    for (let i = 1; i < UNKNOWN_APP_NEW_GRANTS_PER_DAY; i++) await expect(allowApp(person(i))).resolves.toContain("code=");
+    await expect(allowApp(person(99))).rejects.toMatchObject(limited);
+    // Someone already counted today is not counted, or refused, again.
+    vi.setSystemTime(later(2 * MINUTE));
+    await expect(allowApp(person(0))).resolves.toContain("code=");
+    // The next day the host has its places again.
+    vi.setSystemTime(later(DAY));
+    await expect(allowApp(person(99))).resolves.toContain("code=");
+  });
+
+  it(`all unknown apps together get at most ${ALL_UNKNOWN_APPS_NEW_GRANTS_PER_DAY} new connections a day: a new host for every person still reaches it`, async () => {
+    freezeClock();
+    vi.setSystemTime(MIDDAY);
+    for (let i = 0; i < ALL_UNKNOWN_APPS_NEW_GRANTS_PER_DAY; i++) {
+      // Every new host is a metadata fetch, and those are capped per minute: move on before that is in the way.
+      if (i % 20 === 0) nextMinute();
+      await expect(allowApp(person(i), { n: i + 1 })).resolves.toContain("code=");
+    }
+    nextMinute();
+    const grants = fake.tables("claude_grants").length;
+    // A person and a host never seen are refused. So is a new person on a host that has places left.
+    await expect(allowApp(person(500), { n: 500 })).rejects.toMatchObject(limited);
+    await expect(allowApp(person(501), { n: 1 })).rejects.toMatchObject(limited);
+    expect(fake.tables("claude_grants")).toHaveLength(grants);
+    // Someone counted today allows their app again; a known app is never counted.
+    await expect(allowApp(person(0), { n: 1 })).resolves.toContain("code=");
+    await expect(allow(person(502))).resolves.toContain("code=");
+    // The next day there is room again.
+    vi.setSystemTime(later(DAY));
+    await expect(allowApp(person(500), { n: 500 })).resolves.toContain("code=");
+  });
+
+  it(`one person gets at most ${UNKNOWN_NEW_GRANTS_PER_PERSON_PER_DAY} new unknown hosts a day, and past that takes nothing from everyone's count`, async () => {
+    freezeClock();
+    vi.setSystemTime(MIDDAY);
+    for (let n = 1; n <= UNKNOWN_NEW_GRANTS_PER_PERSON_PER_DAY; n++) {
+      await expect(allowApp(person(0), { n })).resolves.toContain("code=");
+      vi.setSystemTime(later(2 * MINUTE));
+    }
+    const everyones = () => fake.tables("rate_limits").find((row) => row.scope === "oauth-unknown-grant-all")!.count;
+    expect(everyones()).toBe(UNKNOWN_NEW_GRANTS_PER_PERSON_PER_DAY);
+    for (let n = 50; n < 55; n++) {
+      await expect(allowApp(person(0), { n })).rejects.toMatchObject(limited);
+      vi.setSystemTime(later(2 * MINUTE));
+    }
+    expect(everyones()).toBe(UNKNOWN_NEW_GRANTS_PER_PERSON_PER_DAY);
+    // A host they already allowed today, and anyone else, are not held back.
+    await expect(allowApp(person(0), { n: 1 })).resolves.toContain("code=");
+    await expect(allowApp(person(1), { n: 50 })).resolves.toContain("code=");
+  });
+
+  it("the daily counts fail closed: when the counter can't count, no unknown app is connected, and a known app still is", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await allowApp();
+    const broken = fakeTablesDb({ failOnCreate: (tableId) => tableId === "rate_limits" });
+    fake = broken;
+    // The app's document is kept from the Allow above, so nothing here is a fetch: only the counts are in the way.
+    await expect(allowApp(person(1))).rejects.toMatchObject(limited);
+    expect(broken.tables("claude_grants")).toEqual([]);
+    await expect(allow(person(2))).resolves.toContain("code=");
+    error.mockRestore();
+  });
+
+  it(`one person trying made-up hosts is refused past their own ${UNKNOWN_HOST_FETCHES_PER_PERSON_PER_MINUTE} fetches a minute; another person's unknown app still gets through`, async () => {
+    freezeClock();
+    vi.setSystemTime(MIDDAY);
+    const madeUp = (i: number) => params({ client_id: `https://made-up-${i}.example/c`, redirect_uri: `https://made-up-${i}.example/cb` });
+    const tryHost = (i: number) => storeAuthorizationRequest.execute({ actor: person(0), db: fake.db }, { params: madeUp(i) });
+    // Far more tries than the whole site's count for the minute.
+    for (let i = 0; i < 40; i++) await expect(tryHost(i)).rejects.toMatchObject({ issues: [{ path: "request", code: "client" }] });
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(UNKNOWN_HOST_FETCHES_PER_PERSON_PER_MINUTE);
+    // The same minute, someone else's real unknown app is fetched and allowed.
+    await expect(allowApp(person(1))).resolves.toContain("code=");
+    // The first person still gets an app whose document is already kept (no fetch), and is refused one that needs a fetch.
+    await expect(allowApp(person(0))).resolves.toContain("code=");
+    await expect(allowApp(person(0), { n: 2 })).rejects.toMatchObject({ issues: [{ path: "request", code: "client" }] });
   });
 
   it("the person's list shows it by its host alone, read only, marked unverified, with the day it ends", async () => {
@@ -809,6 +907,8 @@ describe("an unknown app (SUC-90, ADR 0007 sections 3 to 5)", () => {
 
     it(`the same request again renews the same row; ${STORED_REQUESTS_PER_MINUTE} a minute per person`, async () => {
       freezeClock();
+      // A fixed time: the 10 seconds below must not cross into the next minute, which has its own count.
+      vi.setSystemTime(MIDDAY);
       const id = await store();
       const firstEnd = fake.tables("oauth_requests")[0]!.expiresAt;
       vi.setSystemTime(later(10_000));

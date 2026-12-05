@@ -14,12 +14,12 @@ import { confirmSlipTool, TOOLS, type SlipProof } from "./tools";
 const BOX_SCOPE = { itinerary: "trips:itinerary", money: "trips:money", members: "trips:members" } as const;
 type Box = keyof typeof BOX_SCOPE;
 const BOTH: Scope[] = ["trips:read", "trips:itinerary", "trips:money", "trips:members"];
-/** A known app (Claude), as /api/mcp passes it. */
-const KNOWN_APP: CallerApp = { unverified: false, limitKey: "https://claude.ai/oauth/mcp-client-metadata" };
+/** The app behind the calls here: a known one, as /api/mcp names it from the stored grant. */
+const CLAUDE: CallerApp = { unverified: false, limitKey: "https://claude.ai/oauth/mcp-client-metadata" };
 
 /** As /api/mcp calls it: the Change history marked, a fresh grant per call so the write limit stays out of the way. */
 const run = (ctx: MutationContext, name: string, args: Record<string, unknown>, scopes: Scope[] = BOTH, tools: ReadonlyMap<string, Tool> = TOOLS) =>
-  callTool(tools, name, args, { ctx: { ...ctx, db: withChangeSource(ctx.db, "claude.ai") }, grantId: randomUUID(), scopes, app: KNOWN_APP });
+  callTool(tools, name, args, { ctx: { ...ctx, db: withChangeSource(ctx.db, "claude.ai") }, grantId: randomUUID(), scopes, app: CLAUDE });
 
 const dataOf = (outcome: ToolOutcome) => {
   if (outcome.kind !== "ok") throw new Error(`expected ok, got ${JSON.stringify(outcome)}`);
@@ -305,7 +305,7 @@ describe("each write tool reaches its mutation", () => {
     expect(dataOf(await run(ton(), "start_settlement", { tripId }))).toEqual({ alreadyStarted: false });
     expect(row("settlements", tripId)).toBeDefined();
 
-    const view = dataOf(await callTool(TOOLS, "get_settlement", { tripId }, { ctx: guy(), grantId: randomUUID(), scopes: BOTH, app: KNOWN_APP }));
+    const view = dataOf(await callTool(TOOLS, "get_settlement", { tripId }, { ctx: guy(), grantId: randomUUID(), scopes: BOTH, app: CLAUDE }));
     const mine = (view.transfers as Array<{ transferId: string; status: string; from: { kind: string; isMe?: boolean } }>).find((t) => t.from.isMe && t.status === "todo")!;
     dataOf(await run(guy(), "mark_transfer_sent", { tripId, transferId: mine.transferId, version: view.version }));
     expect(fake.tables("settlement_sent")).toHaveLength(1);
@@ -418,7 +418,7 @@ describe("SUC-61's six history actions, written through Claude (security conditi
     await run(prae(), "record_pool_expense", { tripId, title: "ที่พัก", amountSatang: 1_000_000, spentOn: "2026-12-03", categoryId: "stay", chargedTo: "all" });
     at("2027-04-10T03:00:00.000Z");
     dataOf(await run(ton(), "start_settlement", { tripId }));
-    const view = dataOf(await callTool(TOOLS, "get_settlement", { tripId }, { ctx: guy(), grantId: randomUUID(), scopes: BOTH, app: KNOWN_APP }));
+    const view = dataOf(await callTool(TOOLS, "get_settlement", { tripId }, { ctx: guy(), grantId: randomUUID(), scopes: BOTH, app: CLAUDE }));
     const mine = (view.transfers as Array<{ transferId: string; status: string; from: { isMe?: boolean } }>).find((t) => t.from.isMe && t.status === "todo")!;
     expect(await written(guy(), "mark_transfer_sent", { tripId, transferId: mine.transferId, version: view.version })).toEqual(
       one("settlement_transfer_sent"),
@@ -431,7 +431,7 @@ describe("SUC-61's six history actions, written through Claude (security conditi
     expect(await written(prae(), "reject_slip", { tripId, slipId: slipRow().$id, reason: "ยอดไม่ตรง" })).toEqual(one("slip_rejected"));
 
     const read = async (ctx: MutationContext) =>
-      JSON.stringify(dataOf(await callTool(TOOLS, "get_change_history", { tripId }, { ctx, grantId: randomUUID(), scopes: ["trips:read"], app: KNOWN_APP })));
+      JSON.stringify(dataOf(await callTool(TOOLS, "get_change_history", { tripId }, { ctx, grantId: randomUUID(), scopes: ["trips:read"], app: CLAUDE })));
     expect(await read(guy())).toContain('"kind":"slip"');
     expect(await read(prae())).toContain('"kind":"slip"');
     expect(await read(ton())).not.toContain('"kind":"slip"');

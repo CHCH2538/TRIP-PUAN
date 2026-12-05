@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { callTool } from "@/server/mcp/registry";
+import { callTool, type CallerApp } from "@/server/mcp/registry";
 import { TOOLS } from "@/server/mcp/tools";
 import { signInLineProfile, type AccountUsersApi, type AppwriteAccount } from "@/server/auth/account";
 import { fakeLabels, labelsOf } from "@/test/account-labels";
@@ -22,6 +22,9 @@ import { rejectSlip } from "./slip-review";
 // Member with an account stamps their rows with a random reference kept as an account label; deleting the
 // account finds the rows by it. ต้น created the Trip, แพร holds the money, กาย and มิ้นท์ joined, น้อง is
 // name-only (the shared Slip-trip set-up).
+
+/** The app behind the calls here: a known one, as /api/mcp names it from the stored grant. */
+const CLAUDE: CallerApp = { unverified: false, limitKey: "https://claude.ai/oauth/mcp-client-metadata" };
 
 const LABEL = "อดีตสมาชิก";
 const CONFIRM = { confirm: "ลบบัญชี" };
@@ -106,7 +109,7 @@ describe("a Member removed from the Trip, then deleting their account", () => {
     const { tripId } = await setup();
     const mintId = memberIdOf("มิ้นท์");
     const ctx = { ...ton(), db: withChangeSource(fake.db, "claude.ai") };
-    const outcome = await callTool(TOOLS, "remove_member", { tripId, memberId: mintId }, { ctx, grantId: randomUUID(), scopes: ["trips:read", "trips:members"] });
+    const outcome = await callTool(TOOLS, "remove_member", { tripId, memberId: mintId }, { ctx, grantId: randomUUID(), scopes: ["trips:read", "trips:members"], app: CLAUDE });
     expect(outcome.kind).toBe("ok");
     const ref = refOf(MINT);
     expect(history().find((r) => r.action === "member_removed")).toEqual(expect.objectContaining({ viaHost: "claude.ai", accountRef: ref }));
@@ -299,7 +302,7 @@ describe("the account reference (an account label only the server can set)", () 
 
     for (const ctx of [prae(), ton(), guy()]) {
       const page = JSON.stringify(await read(ctx, tripId));
-      const outcome = await callTool(TOOLS, "get_change_history", { tripId }, { ctx, grantId: randomUUID(), scopes: ["trips:read"] });
+      const outcome = await callTool(TOOLS, "get_change_history", { tripId }, { ctx, grantId: randomUUID(), scopes: ["trips:read"], app: CLAUDE });
       if (outcome.kind !== "ok") throw new Error(outcome.kind);
       const claude = JSON.stringify(outcome.data);
       for (const text of [page, claude]) {

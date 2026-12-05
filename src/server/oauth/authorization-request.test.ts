@@ -25,7 +25,9 @@ const params = (overrides: RawParams = {}): RawParams => ({
 
 /** The site-wide cap on fetches from unknown hosts: open here (client-metadata.test.ts closes it). */
 const mayFetch = vi.fn(async () => true);
-const check = (p: RawParams) => checkAuthorizationRequest(p, fetcher, mayFetch);
+/** The signed-in person whose request it is. */
+const USER = "U11111111111111111111111111111111";
+const check = (p: RawParams) => checkAuthorizationRequest(p, USER, fetcher, mayFetch);
 
 /** An app on no list: an unknown app. */
 const APP = "https://tripbot.example/oauth/client.json";
@@ -33,7 +35,7 @@ const APP_REDIRECT = "https://tripbot.example/oauth/callback";
 const appDocument = (document: Record<string, unknown> = {}) =>
   vi.fn(async () => new Response(JSON.stringify({ client_id: APP, client_name: "Trip Bot", redirect_uris: [APP_REDIRECT, "https://evil.example/cb", "http://localhost/callback", "https://tripbot.example:8443/cb"], ...document })));
 const checkApp = (overrides: RawParams = {}, document = appDocument()) =>
-  checkAuthorizationRequest(params({ client_id: APP, redirect_uri: APP_REDIRECT, ...overrides }), document, mayFetch);
+  checkAuthorizationRequest(params({ client_id: APP, redirect_uri: APP_REDIRECT, ...overrides }), USER, document, mayFetch);
 
 beforeEach(() => {
   clearClientMetadataCache();
@@ -114,7 +116,7 @@ describe("checkAuthorizationRequest", () => {
     const id = "https://chatgpt.com/oauth/client.json";
     const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
     const chatgpt = vi.fn(async () => new Response(JSON.stringify({ client_id: id, client_name: "Claude", redirect_uris: [redirect], token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_methods_supported: ["none", "private_key_jwt"] })));
-    const checked = await checkAuthorizationRequest(params({ client_id: id, redirect_uri: redirect }), chatgpt);
+    const checked = await checkAuthorizationRequest(params({ client_id: id, redirect_uri: redirect }), USER, chatgpt);
     expect(checked).toMatchObject({ ok: true, request: { client: { clientId: id, appName: "ChatGPT", host: "chatgpt.com" }, redirectUri: redirect } });
     expect(JSON.stringify(checked)).not.toContain("Claude");
   });
@@ -132,7 +134,7 @@ describe("checkAuthorizationRequest", () => {
     const id = "https://chatgpt.com/oauth/cb_1/client.json";
     const listed = ["https://chatgpt.com/connector/oauth/cb_1", "https://chatgpt.com/connector/oauth/cb_2", "https://evil.example/cb"];
     const chatgpt = vi.fn(async () => new Response(JSON.stringify({ client_id: id, redirect_uris: listed })));
-    const result = (redirect_uri: string) => checkAuthorizationRequest(params({ client_id: id, redirect_uri }), chatgpt);
+    const result = (redirect_uri: string) => checkAuthorizationRequest(params({ client_id: id, redirect_uri }), USER, chatgpt);
     await expect(result("https://chatgpt.com/connector/oauth/cb_1")).resolves.toMatchObject({ ok: true });
     await expect(result("https://chatgpt.com/connector/oauth/cb_2")).resolves.toMatchObject({ ok: false, error: "redirect_uri" });
     await expect(result("https://evil.example/cb")).resolves.toMatchObject({ ok: false, error: "redirect_uri" });

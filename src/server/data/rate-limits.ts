@@ -34,6 +34,17 @@ export async function countRateLimitHit(db: TablesDB, scope: string, rowId: stri
   }
 }
 
+/** The count on the window row `rowId` without counting a hit: 0 when nothing was counted on it yet. */
+export async function readRateLimitCount(db: TablesDB, rowId: string): Promise<number> {
+  try {
+    const row = await db.getRow({ databaseId: DATABASE_ID, tableId: TABLES.rateLimits, rowId });
+    return (row as unknown as { count: number }).count;
+  } catch (error) {
+    if (code(error) !== 404) throw error;
+    return 0;
+  }
+}
+
 /** For the daily cron: deletes window rows created before `cutoff` (an ISO time). Returns how many went. */
 export async function deleteRateLimitRowsBefore(db: TablesDB, cutoff: string): Promise<number> {
   const { total } = await db.deleteRows({

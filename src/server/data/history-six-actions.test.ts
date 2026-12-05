@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { callTool } from "@/server/mcp/registry";
+import { callTool, type CallerApp } from "@/server/mcp/registry";
 import { TOOLS } from "@/server/mcp/tools";
 import { as, at, fake, guy, memberIdOf, mint, prae, resetSlipTrip, send, setup, slipImage, slipRow, stranger, ton } from "@/test/slip-trip";
 import { createInviteLink, turnOffInviteLink } from "./invites";
@@ -21,6 +21,9 @@ beforeEach(() => {
   resetSlipTrip();
   vi.restoreAllMocks();
 });
+
+/** The app behind the calls here: a known one, as /api/mcp names it from the stored grant. */
+const CLAUDE: CallerApp = { unverified: false, limitKey: "https://claude.ai/oauth/mcp-client-metadata" };
 
 const PROMPTPAY_IDS = ["0812345678", "0898765432"];
 
@@ -208,7 +211,7 @@ describe("who sees a rejected Slip in the Change history (PM, option b)", () => 
   it("Claude's get_change_history read gets the same filter", async () => {
     const { tripId } = await rejected();
     const read = async (ctx: MutationContext) => {
-      const outcome = await callTool(TOOLS, "get_change_history", { tripId }, { ctx, grantId: randomUUID(), scopes: ["trips:read"] });
+      const outcome = await callTool(TOOLS, "get_change_history", { tripId }, { ctx, grantId: randomUUID(), scopes: ["trips:read"], app: CLAUDE });
       if (outcome.kind !== "ok") throw new Error(outcome.kind);
       return JSON.stringify(outcome.data);
     };

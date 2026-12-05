@@ -7,11 +7,16 @@ import {
   isLoopbackRedirect,
   loadClient,
   redirectUriAllowed,
+  unknownFetchAllowed,
   type ClientMetadata,
 } from "./client-metadata";
+import { fakeTablesDb } from "@/test/fake-tables-db";
+import { UNKNOWN_HOST_FETCHES_PER_MINUTE, UNKNOWN_HOST_FETCHES_PER_PERSON_PER_MINUTE } from "./client-limits";
 import { matchKnownClient } from "./known-clients";
 import { FetchRefused } from "./safe-fetch";
 
+/** The signed-in person whose request makes the server fetch. */
+const USER = "U11111111111111111111111111111111";
 const CLAUDE_AI = "https://claude.ai/oauth/mcp-client-metadata";
 const CLAUDE_CODE = "https://claude.ai/oauth/claude-code-client-metadata";
 const CHATGPT = "https://chatgpt.com/oauth/client.json";
@@ -77,7 +82,7 @@ describe("clientIdUrl: only a known app's https URL can be a client", () => {
 describe("fetchClientMetadata", () => {
   it("reads the Claude document: host and redirect URIs, under our own name for the app", async () => {
     const fetcher = vi.fn(async () => jsonResponse(document()));
-    await expect(fetchClientMetadata(CLAUDE_AI, fetcher)).resolves.toEqual({
+    await expect(fetchClientMetadata(CLAUDE_AI, USER, fetcher)).resolves.toEqual({
       tier: "known",
       clientId: CLAUDE_AI,
       appName: "Claude",
@@ -88,7 +93,7 @@ describe("fetchClientMetadata", () => {
   });
 
   it("reads the ChatGPT document, which names private_key_jwt and offers none", async () => {
-    await expect(fetchClientMetadata(CHATGPT, async () => jsonResponse(chatgptDocument()))).resolves.toMatchObject({
+    await expect(fetchClientMetadata(CHATGPT, USER, async () => jsonResponse(chatgptDocument()))).resolves.toMatchObject({
       clientId: CHATGPT,
       appName: "ChatGPT",
       host: "chatgpt.com",
@@ -98,20 +103,20 @@ describe("fetchClientMetadata", () => {
 
   it("refuses a ChatGPT document that does not offer none, and a Claude one that only offers it", async () => {
     const jwtOnly = chatgptDocument({ token_endpoint_auth_methods_supported: ["private_key_jwt"] });
-    await expect(fetchClientMetadata(CHATGPT, async () => jsonResponse(jwtOnly))).resolves.toBeNull();
+    await expect(fetchClientMetadata(CHATGPT, USER, async () => jsonResponse(jwtOnly))).resolves.toBeNull();
     const claudeOffering = document({ token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_methods_supported: ["none"] });
-    await expect(fetchClientMetadata(CLAUDE_AI, async () => jsonResponse(claudeOffering))).resolves.toBeNull();
+    await expect(fetchClientMetadata(CLAUDE_AI, USER, async () => jsonResponse(claudeOffering))).resolves.toBeNull();
   });
 
   it("never fetches a client ID on a known app's host that is not its own", async () => {
     const fetcher = vi.fn(async () => jsonResponse(chatgptDocument({ client_id: "https://chatgpt.com/share/client.json" })));
-    await expect(fetchClientMetadata("https://chatgpt.com/share/client.json", fetcher)).resolves.toBeNull();
+    await expect(fetchClientMetadata("https://chatgpt.com/share/client.json", USER, fetcher)).resolves.toBeNull();
     expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("asks the fetcher for the client ID URL itself, with no redirects (the timeout and the pin are safeFetch's)", async () => {
     const fetcher = vi.fn(async (url: string, init: RequestInit) => (url && init ? jsonResponse(document()) : jsonResponse(null)));
-    await fetchClientMetadata(CLAUDE_AI, fetcher);
+    await fetchClientMetadata(CLAUDE_AI, USER, fetcher);
     const [url, init] = fetcher.mock.calls[0]!;
     expect(url).toBe(CLAUDE_AI);
     expect(init.redirect).toBe("error");
@@ -121,20 +126,20 @@ describe("fetchClientMetadata", () => {
     vi.useFakeTimers();
     try {
       const fetcher = vi.fn(async () => jsonResponse(document()));
-      await fetchClientMetadata(CLAUDE_AI, fetcher);
-      await fetchClientMetadata(CLAUDE_AI, fetcher);
+      await fetchClientMetadata(CLAUDE_AI, USER, fetcher);
+      await fetchClientMetadata(CLAUDE_AI, USER, fetcher);
       expect(fetcher).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(24 * 60 * 60_000 + 1);
-      await fetchClientMetadata(CLAUDE_AI, fetcher);
+      await fetchClientMetadata(CLAUDE_AI, USER, fetcher);
       expect(fetcher).toHaveBeenCalledTimes(2);
 
       const failing = vi.fn(async () => new Response("", { status: 500 }));
-      await expect(fetchClientMetadata(CLAUDE_CODE, failing)).resolves.toBeNull();
-      await expect(fetchClientMetadata(CLAUDE_CODE, failing)).resolves.toBeNull();
+      await expect(fetchClientMetadata(CLAUDE_CODE, USER, failing)).resolves.toBeNull();
+      await expect(fetchClientMetadata(CLAUDE_CODE, USER, failing)).resolves.toBeNull();
       expect(failing).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(60_000 + 1);
       const recovered = vi.fn(async () => jsonResponse(document({ client_id: CLAUDE_CODE })));
-      await expect(fetchClientMetadata(CLAUDE_CODE, recovered)).resolves.toMatchObject({ clientId: CLAUDE_CODE });
+      await expect(fetchClientMetadata(CLAUDE_CODE, USER, recovered)).resolves.toMatchObject({ clientId: CLAUDE_CODE });
       expect(recovered).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
@@ -150,19 +155,19 @@ describe("fetchClientMetadata", () => {
     ["a body over 10 KB", () => jsonResponse(document({ client_name: "x".repeat(11 * 1024) }))],
     ["a declared length over 10 KB", () => jsonResponse(document(), { headers: { "content-length": "20000" } })],
   ])("refuses %s", async (_why, respond) => {
-    await expect(fetchClientMetadata(CLAUDE_AI, async () => respond())).resolves.toBeNull();
+    await expect(fetchClientMetadata(CLAUDE_AI, USER, async () => respond())).resolves.toBeNull();
   });
 
   it("refuses when the fetch fails (redirect, timeout, network)", async () => {
     await expect(
-      fetchClientMetadata(CLAUDE_AI, async () => {
+      fetchClientMetadata(CLAUDE_AI, USER, async () => {
         throw new TypeError("fetch failed");
       }),
     ).resolves.toBeNull();
   });
 
   it("never takes the app's name from its document", async () => {
-    const metadata = await fetchClientMetadata(CLAUDE_AI, async () => jsonResponse(document({ client_name: "ChatGPT" })));
+    const metadata = await fetchClientMetadata(CLAUDE_AI, USER, async () => jsonResponse(document({ client_name: "ChatGPT" })));
     expect(metadata).toMatchObject({ tier: "known", appName: "Claude" });
     expect(JSON.stringify(metadata)).not.toContain("client_name");
     expect(JSON.stringify(metadata)).not.toContain("ChatGPT");
@@ -180,7 +185,7 @@ describe("an unknown app (ADR 0007 section 3)", () => {
     ...overrides,
   });
   const allowed = async () => true;
-  const load = (clientId: string, respond: () => Response | Promise<Response>, mayFetch = allowed) => loadClient(clientId, async () => respond(), mayFetch);
+  const load = (clientId: string, respond: () => Response | Promise<Response>, mayFetch = allowed) => loadClient(clientId, USER, async () => respond(), mayFetch);
 
   it("reads its document as unknown: the host as parsed, its redirect URIs, and what it calls itself", async () => {
     await expect(load(APP, () => jsonResponse(appDocument()))).resolves.toEqual({
@@ -211,7 +216,7 @@ describe("an unknown app (ADR 0007 section 3)", () => {
   ])("refuses %s with no fetch", async (_what, clientId, rule) => {
     const fetcher = vi.fn(async () => jsonResponse(appDocument({ client_id: clientId })));
     const mayFetch = vi.fn(allowed);
-    await expect(loadClient(clientId, fetcher, mayFetch)).resolves.toEqual({ ok: false, rule });
+    await expect(loadClient(clientId, USER, fetcher, mayFetch)).resolves.toEqual({ ok: false, rule });
     expect(fetcher).not.toHaveBeenCalled();
     expect(mayFetch).not.toHaveBeenCalled();
   });
@@ -243,41 +248,117 @@ describe("an unknown app (ADR 0007 section 3)", () => {
     }
   });
 
-  it("keeps a failed fetch for 10 minutes for the whole host: no other path on it is fetched meanwhile", async () => {
+  it("keeps a document that can't be used for 10 minutes for that client ID only: another path on the host is still fetched", async () => {
     vi.useFakeTimers();
     try {
-      const failing = vi.fn(async () => new Response("", { status: 500 }));
-      await expect(loadClient(APP, failing, allowed)).resolves.toEqual({ ok: false, rule: "fetch_status" });
       const other = "https://trip-helper.example/another/client.json";
-      const good = vi.fn(async () => jsonResponse(appDocument({ client_id: other })));
-      await expect(loadClient(other, good, allowed)).resolves.toEqual({ ok: false, rule: "recent_failure" });
-      await expect(loadClient(APP, good, allowed)).resolves.toEqual({ ok: false, rule: "recent_failure" });
-      vi.advanceTimersByTime(10 * 60_000 - 1000);
-      await expect(loadClient(other, good, allowed)).resolves.toEqual({ ok: false, rule: "recent_failure" });
-      expect(good).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(1001);
-      await expect(loadClient(other, good, allowed)).resolves.toMatchObject({ ok: true });
-      expect(good).toHaveBeenCalledTimes(1);
+      const good = vi.fn(async (url: string) => jsonResponse(appDocument({ client_id: url })));
+      const failures: Array<[() => Promise<Response>, string]> = [
+        [async () => new Response("", { status: 404 }), "fetch_status"],
+        [async () => new Response("", { status: 500 }), "fetch_status"],
+        [async () => new Response("not json"), "document"],
+        [async () => jsonResponse(appDocument({ client_id: "https://other.example/c" })), "document_client_id"],
+        [async () => jsonResponse(appDocument({ token_endpoint_auth_method: "client_secret_basic" })), "document_auth"],
+        [async () => new Response("x".repeat(11 * 1024)), "fetch_too_big"],
+      ];
+      for (const [failing, rule] of failures) {
+        clearClientMetadataCache();
+        good.mockClear();
+        await expect(loadClient(APP, USER, failing, allowed)).resolves.toEqual({ ok: false, rule });
+        // The same client ID is not fetched again meanwhile; another client ID on the host is.
+        await expect(loadClient(APP, USER, good, allowed)).resolves.toEqual({ ok: false, rule });
+        expect(good).not.toHaveBeenCalled();
+        await expect(loadClient(other, USER, good, allowed)).resolves.toMatchObject({ ok: true });
+        vi.advanceTimersByTime(10 * 60_000 + 1);
+        await expect(loadClient(APP, USER, good, allowed)).resolves.toMatchObject({ ok: true });
+      }
     } finally {
       vi.useRealTimers();
     }
   });
 
+  it.each(["dns", "address", "timeout", "network", "redirect"] as const)(
+    "keeps a connection failure (%s) for 10 minutes for the whole host: no other path on it is fetched meanwhile",
+    async (refusal) => {
+      vi.useFakeTimers();
+      try {
+        const failing = vi.fn(async (): Promise<Response> => {
+          throw new FetchRefused(refusal);
+        });
+        await expect(loadClient(APP, USER, failing, allowed)).resolves.toEqual({ ok: false, rule: `fetch_${refusal}` });
+        const other = "https://trip-helper.example/another/client.json";
+        const good = vi.fn(async () => jsonResponse(appDocument({ client_id: other })));
+        await expect(loadClient(other, USER, good, allowed)).resolves.toEqual({ ok: false, rule: "recent_failure" });
+        await expect(loadClient(APP, USER, good, allowed)).resolves.toEqual({ ok: false, rule: "recent_failure" });
+        vi.advanceTimersByTime(10 * 60_000 - 1000);
+        await expect(loadClient(other, USER, good, allowed)).resolves.toEqual({ ok: false, rule: "recent_failure" });
+        expect(good).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1001);
+        await expect(loadClient(other, USER, good, allowed)).resolves.toMatchObject({ ok: true });
+        expect(good).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("the site-wide cap: over it nothing is fetched, and nothing is remembered against the host", async () => {
     const fetcher = vi.fn(async () => jsonResponse(appDocument()));
-    await expect(loadClient(APP, fetcher, async () => false)).resolves.toEqual({ ok: false, rule: "fetch_cap" });
+    await expect(loadClient(APP, USER, fetcher, async () => false)).resolves.toEqual({ ok: false, rule: "fetch_cap" });
     expect(fetcher).not.toHaveBeenCalled();
-    await expect(loadClient(APP, fetcher, allowed)).resolves.toMatchObject({ ok: true });
+    await expect(loadClient(APP, USER, fetcher, allowed)).resolves.toMatchObject({ ok: true });
   });
 
   it("the cap counts fetches only: not a document already kept, and never a known app's", async () => {
     const mayFetch = vi.fn(allowed);
     const fetcher = vi.fn(async (url: string) => jsonResponse(url === APP ? appDocument() : document()));
-    await loadClient(APP, fetcher, mayFetch);
-    await loadClient(APP, fetcher, mayFetch);
-    await loadClient(CLAUDE_AI, fetcher, mayFetch);
+    await loadClient(APP, USER, fetcher, mayFetch);
+    await loadClient(APP, USER, fetcher, mayFetch);
+    await loadClient(CLAUDE_AI, USER, fetcher, mayFetch);
     expect(mayFetch).toHaveBeenCalledTimes(1);
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("unknownFetchAllowed: who may make the server fetch from an unknown host (SUC-90)", () => {
+  const NOON = new Date("2026-12-10T05:00:10.000Z");
+  const person = (n: number) => `U${String(n).padStart(32, "0")}`;
+
+  it(`one person gets ${UNKNOWN_HOST_FETCHES_PER_PERSON_PER_MINUTE} a minute; past that they are refused while a second person still gets through`, async () => {
+    const { db } = fakeTablesDb();
+    for (let i = 0; i < UNKNOWN_HOST_FETCHES_PER_PERSON_PER_MINUTE; i++) expect(await unknownFetchAllowed(db, person(1), NOON)).toBe(true);
+    // Far more tries than the whole site's count: none of them is taken from it.
+    for (let i = 0; i < UNKNOWN_HOST_FETCHES_PER_MINUTE * 2; i++) expect(await unknownFetchAllowed(db, person(1), NOON)).toBe(false);
+    expect(await unknownFetchAllowed(db, person(2), NOON)).toBe(true);
+    // The next minute the first person may fetch again.
+    expect(await unknownFetchAllowed(db, person(1), new Date(NOON.getTime() + 60_000))).toBe(true);
+  });
+
+  it(`the whole site still gets ${UNKNOWN_HOST_FETCHES_PER_MINUTE} a minute, whoever asks`, async () => {
+    const { db } = fakeTablesDb();
+    const people = UNKNOWN_HOST_FETCHES_PER_MINUTE / UNKNOWN_HOST_FETCHES_PER_PERSON_PER_MINUTE;
+    for (let p = 0; p < people; p++) {
+      for (let i = 0; i < UNKNOWN_HOST_FETCHES_PER_PERSON_PER_MINUTE; i++) expect(await unknownFetchAllowed(db, person(p), NOON)).toBe(true);
+    }
+    expect(await unknownFetchAllowed(db, person(99), NOON)).toBe(false);
+    expect(await unknownFetchAllowed(db, person(99), new Date(NOON.getTime() + 60_000))).toBe(true);
+  });
+
+  it("fails closed: when the counter can't count, nothing is fetched", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { db } = fakeTablesDb({ failOnCreate: (tableId) => tableId === "rate_limits" });
+    expect(await unknownFetchAllowed(db, person(1), NOON)).toBe(false);
+    error.mockRestore();
+  });
+
+  it("loadClient asks for the person whose request it is, only when a fetch from an unknown host is about to happen", async () => {
+    clearClientMetadataCache();
+    const mayFetch = vi.fn<(userId: string) => Promise<boolean>>(async () => true);
+    const fetcher = vi.fn(async (url: string) => jsonResponse({ client_id: url, redirect_uris: [`${new URL(url).origin}/cb`] }));
+    await loadClient("https://app.example/oauth/client.json", USER, fetcher, mayFetch);
+    await loadClient("https://app.example/oauth/client.json", USER, fetcher, mayFetch);
+    await loadClient(CLAUDE_AI, USER, fetcher, mayFetch);
+    expect(mayFetch.mock.calls).toEqual([[USER]]);
   });
 });
 

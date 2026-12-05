@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }))
 const runAction = vi.fn();
 vi.mock("@/server/data", () => ({ runAction: (...args: unknown[]) => runAction(...args) }));
 const denyRedirect = vi.fn();
-vi.mock("@/server/data/claude-grants", () => ({ allowClaude: { name: "allowClaude" }, denyRedirect: (p: unknown) => denyRedirect(p) }));
+vi.mock("@/server/data/claude-grants", () => ({ allowClaude: { name: "allowClaude" }, denyRedirect: (p: unknown, userId: string) => denyRedirect(p, userId) }));
 vi.mock("@/server/data/oauth-requests", () => ({ storeAuthorizationRequest: { name: "storeAuthorizationRequest" } }));
 const getActor = vi.fn<() => Promise<{ userId: string; name: string } | null>>(async () => ({ userId: "U1", name: "Guy" }));
 vi.mock("@/server/auth/session", () => ({ getActor: () => getActor() }));
@@ -79,6 +79,8 @@ describe("denyAction (SUC-29)", () => {
   it("redirects to the checked access_denied URL", async () => {
     denyRedirect.mockResolvedValueOnce("https://claude.ai/api/mcp/auth_callback?error=access_denied");
     await expect(denyAction({ state: "s" })).rejects.toThrow("redirect https://claude.ai/api/mcp/auth_callback?error=access_denied");
+    // The server fetch behind it is counted against the person who is signed in.
+    expect(denyRedirect).toHaveBeenCalledWith({ state: "s" }, "U1");
   });
 
   it("never redirects for a request that fails the check, or for garbage", async () => {

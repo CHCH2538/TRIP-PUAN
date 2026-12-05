@@ -61,7 +61,7 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
 
   const query = requestId ? await getStoredAuthorizationRequest(ctx, requestId) : raw;
   if (!query) return <Invalid />;
-  const checked = await checkAuthorizationRequest(query);
+  const checked = await checkAuthorizationRequest(query, actor.userId);
 
   if (!checked.ok) {
     if (checked.error === "invalid_request") return <Invalid />;
