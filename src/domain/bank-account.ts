@@ -57,13 +57,16 @@ export const BANK_ACCOUNT_NAME_MAX_LENGTH = 100;
  */
 const ACCOUNT_NAME = /^[A-Za-z0-9ก-ฺเ-๎ .,'&()/-]+$/;
 
+/** A Thai consonant or a Latin letter: a name has at least one (digits and signs alone name nobody). */
+const LETTER = /[A-Za-zก-ฮ]/;
+
 /**
  * The account name as kept: NFC, outer spaces dropped and runs of spaces made one. Null when it is
- * empty, too long, or holds a character outside the allowlist.
+ * empty, too long, holds a character outside the allowlist, or has no letter in it.
  */
 export function parseBankAccountName(input: string): string | null {
   const name = input.normalize("NFC").trim().replace(/ {2,}/g, " ");
-  if (name.length === 0 || name.length > BANK_ACCOUNT_NAME_MAX_LENGTH || !ACCOUNT_NAME.test(name)) return null;
+  if (name.length === 0 || name.length > BANK_ACCOUNT_NAME_MAX_LENGTH || !ACCOUNT_NAME.test(name) || !LETTER.test(name)) return null;
   return name;
 }
 
@@ -87,13 +90,16 @@ export function maskBankAccount(account: BankAccount): MaskedBankAccount {
 /** A letter a short name can end on: not a Thai leading vowel or a sign, which never stand alone. */
 const INITIAL = /[A-Za-z0-9ก-ฮ]/;
 
+const initialOf = (word: string) => [...word].find((char) => INITIAL.test(char));
+
 /**
- * An account name with its last word cut to one letter ("บุญมา สมใจ" → "บุญมา ส."), so a payer can
- * recognise it without the page carrying the full name. A name of one word keeps only its first letter.
+ * An account name as its first word and one initial (ADR 0008 §7.1: "บุญมา สมใจ" → "บุญมา ส."), so a
+ * payer can recognise it without the page carrying the full name. The initial is the last word's, or
+ * the nearest word before it that has a letter or digit; no word in between is kept, however many the
+ * name has. A name of one word, or with nothing to end on after the first, keeps only its first letter.
  */
 function shortAccountName(name: string): string {
-  const words = name.split(" ");
-  const last = words.pop() ?? "";
-  const initial = [...last].find((char) => INITIAL.test(char)) ?? "";
-  return [...words, `${initial}.`].join(" ");
+  const [first = "", ...rest] = name.split(" ");
+  const initial = rest.reverse().map(initialOf).find((char) => char !== undefined);
+  return initial ? `${first} ${initial}.` : `${initialOf(first) ?? ""}.`;
 }

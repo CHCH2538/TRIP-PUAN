@@ -51,6 +51,12 @@ describe("parseBankAccountName", () => {
     }
   });
 
+  it("refuses a name with no letter in it: digits and signs alone name nobody", () => {
+    for (const bad of ["12345", "(1)", ". , -", "& / '", "ๆ", "เ า"]) expect(parseBankAccountName(bad)).toBeNull();
+    expect(parseBankAccountName("ก")).toBe("ก");
+    expect(parseBankAccountName("7 A")).toBe("7 A");
+  });
+
   it("a kept name is never more than 3 bytes a character, so its sealed size is bounded", () => {
     const longest = parseBankAccountName("ก".repeat(BANK_ACCOUNT_NAME_MAX_LENGTH))!;
     expect(Buffer.byteLength(longest, "utf8")).toBe(3 * BANK_ACCOUNT_NAME_MAX_LENGTH);
@@ -70,15 +76,26 @@ describe("maskBankAccount: the only form that leaves the server by default", () 
 
   it.each([
     ["บุญมา สมใจ", "บุญมา ส."],
-    ["น.ส. บุญมา สมใจ", "น.ส. บุญมา ส."],
     // A Thai word that starts with a leading vowel is shortened to its first consonant.
     ["บุญมา ใจดี", "บุญมา จ."],
     ["Boonma Somjai", "Boonma S."],
+    // ADR 0008 §7.1: the first word and one initial, however many words the name has. Never a middle word.
+    ["Boonma Somjai Jr", "Boonma J."],
+    ["น.ส. บุญมา สมใจ", "น.ส. ส."],
+    ["บจก. ทดสอบ (ไทย) & Co.", "บจก. C."],
     // One word: only its first letter, never the whole name.
     ["บุญมาสมใจ", "บ."],
     ["(ทดสอบ)", "ท."],
+    // No later word has a letter to end on: as one word.
+    ["Boonma &", "B."],
   ])("shortens %j to %j", (name, short) => {
     expect(maskBankAccount({ bankCode: "004", number: FAKE_NUMBER, name }).shortName).toBe(short);
+  });
+
+  it("a short name always has a letter or digit before its full stop", () => {
+    for (const name of ["บุญมา สมใจ", "Boonma Somjai Jr", "ก", "A & (1)", "1 ก"]) {
+      expect(maskBankAccount({ bankCode: "004", number: FAKE_NUMBER, name }).shortName).toMatch(/[A-Za-z0-9ก-ฮ]\.$/);
+    }
   });
 });
 
