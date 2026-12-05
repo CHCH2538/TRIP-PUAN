@@ -3,6 +3,7 @@ import { getRedirectUrl, getRewrittenUrl, isRewrite } from "next/experimental/te
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { proxy } from "./proxy";
 import { liffEndpointResponse } from "./server/liff-endpoint";
+import { POLICY_HEADER } from "./server/security/csp";
 
 const LIFF_ID = "1234567890-AbCdEfGh";
 const IN_LINE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari Line/15.2.0 LIFF";
@@ -41,7 +42,7 @@ describe("proxy: the LIFF endpoint, / with liff.state (SUC-42, ADR 0003)", () =>
     ["outside LINE (the redirect)", BROWSER],
   ])("%s: the response carries the Content-Security-Policy, with the nonce the page gets", (_case, userAgent) => {
     const response = proxy(request(endpoint("/trips/t1/invite"), userAgent));
-    const policy = response.headers.get("content-security-policy-report-only");
+    const policy = response.headers.get(POLICY_HEADER);
     expect(policy).toMatch(/script-src [^;]*'nonce-[^']+'/);
     if (userAgent === IN_LINE) expect(response.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
   });
