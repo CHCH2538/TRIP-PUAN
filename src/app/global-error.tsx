@@ -22,7 +22,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
       <body className="min-h-dvh font-sans antialiased">
         <title>{strings.app.name}</title>
         <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-          <ErrorScreen retry={retry} />
+          <ErrorScreen error={error} retry={retry} />
         </div>
       </body>
     </html>
