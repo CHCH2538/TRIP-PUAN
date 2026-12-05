@@ -131,6 +131,13 @@ export const poolLog = {
       soloClose: "{actor} paid {receiver} and cleared it, as nobody else could confirm",
       subject: "Transfer to {member}",
     },
+    // SUC-79: the Trip creator changed the Trip's name, destination or dates. The title says old and new.
+    tripDetails: {
+      name: "{actor} renamed the trip from “{old}” to “{new}”",
+      destination: "{actor} changed the destination from {old} to {new}",
+      dates: "{actor} changed the trip dates from {old} to {new}",
+      subject: "Trip details",
+    },
     fields: {
       amount: "Amount",
       amountPerMember: "Amount per person",

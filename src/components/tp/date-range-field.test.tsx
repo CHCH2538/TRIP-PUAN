@@ -29,7 +29,7 @@ const t = getStrings().tp.dateRange;
 const TODAY = "2026-12-06";
 const LABEL = "วันที่เดินทาง";
 
-function Harness({ initial = { start: "", end: "" }, onChange, error }: { initial?: DateRange; onChange?: (range: DateRange) => void; error?: string }) {
+function Harness({ initial = { start: "", end: "" }, onChange, error, locked }: { initial?: DateRange; onChange?: (range: DateRange) => void; error?: string; locked?: boolean }) {
   const [range, setRange] = useState(initial);
   return (
     <DateRangeField
@@ -39,6 +39,7 @@ function Harness({ initial = { start: "", end: "" }, onChange, error }: { initia
       today={TODAY}
       help="เลือกได้ทั้งอดีตและอนาคต"
       error={error}
+      locked={locked}
       onChange={(next) => {
         setRange(next);
         onChange?.(next);
@@ -56,6 +57,22 @@ const open = async () => {
 const day = (name: string) => screen.getByRole("button", { name });
 const tap = (name: string) => fireEvent.click(day(name));
 const cellOf = (name: string) => day(name).closest('[role="gridcell"]')!;
+
+describe("DateRangeField, locked (SUC-79)", () => {
+  it("still says its range and why, can be reached, and never opens the sheet", () => {
+    render(<Harness initial={{ start: "2026-12-28", end: "2027-01-02" }} locked />);
+    expect(field().getAttribute("aria-disabled")).toBe("true");
+    expect(field().getAttribute("aria-haspopup")).toBeNull();
+    // Not `disabled`: a screen reader can still land on it and hear the reason in the help line.
+    expect((field() as HTMLButtonElement).disabled).toBe(false);
+    expect(field().textContent).toContain("28 ธ.ค. 2569 – 2 ม.ค. 2570 · 6 วัน");
+    expect(document.getElementById(field().getAttribute("aria-describedby")!)?.textContent).toBe("เลือกได้ทั้งอดีตและอนาคต");
+    expect(field().className).toContain("border-line");
+    expect(field().className).toContain("text-ink-muted");
+    fireEvent.click(field());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
 
 describe("DateRangeField (SUC-88)", () => {
   it("is one button that says what it is for, and opens the sheet", async () => {

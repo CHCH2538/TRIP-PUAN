@@ -129,6 +129,13 @@ export const poolLog = {
       soloClose: "{actor}โอนให้{receiver}แล้ว เคลียร์เอง เพราะไม่มีใครยืนยันแทนได้",
       subject: "โอนให้{member}",
     },
+    // SUC-79: the Trip creator changed the Trip's name, destination or dates. The title says old and new.
+    tripDetails: {
+      name: "{actor} เปลี่ยนชื่อทริปจาก “{old}” เป็น “{new}”",
+      destination: "{actor} เปลี่ยนที่หมายจาก {old} เป็น {new}",
+      dates: "{actor} เปลี่ยนวันที่ทริปจาก {old} เป็น {new}",
+      subject: "รายละเอียดทริป",
+    },
     fields: {
       amount: "จำนวนเงิน",
       amountPerMember: "เงินต่อคน",

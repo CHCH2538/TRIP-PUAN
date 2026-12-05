@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { DateRange } from "@/domain/date-range";
 import { useLocale, useStrings } from "@/strings/use-strings";
@@ -19,6 +19,11 @@ export type DateRangeFieldProps = {
   onChange: (range: DateRange) => void;
   help?: ReactNode;
   error?: ReactNode;
+  /**
+   * The range can't change now (SUC-79): a lock in place of the calendar, muted on the page colour, and
+   * the sheet never opens. Say why in `help`. It keeps its place in the tab order, so the reason is heard.
+   */
+  locked?: boolean;
   /** Bangkok's calendar day, YYYY-MM-DD. Defaults to now. */
   today?: string;
   id?: string;
@@ -30,7 +35,7 @@ export type DateRangeFieldProps = {
  * words. It is a button that opens the DateRangeSheet, where the person taps the start, then the end
  * (SUC-88). Single dates (a Collection's due date) stay a Field with type="date".
  */
-export function DateRangeField({ label, start, end, onChange, help, error, today, id, className }: DateRangeFieldProps) {
+export function DateRangeField({ label, start, end, onChange, help, error, locked, today, id, className }: DateRangeFieldProps) {
   const t = useStrings().tp.dateRange;
   const locale = useLocale();
   const ids = useFieldIds(id);
@@ -48,19 +53,25 @@ export function DateRangeField({ label, start, end, onChange, help, error, today
       <button
         id={ids.input}
         type="button"
-        aria-haspopup="dialog"
+        aria-haspopup={locked ? undefined : "dialog"}
+        aria-disabled={locked || undefined}
         // The label, then the range: a button's own label would hide what is picked.
         aria-labelledby={`${labelId} ${valueId}`}
         // A button can't carry aria-invalid: the error is its description, and data-invalid lets a form find it.
         data-invalid={error ? true : undefined}
         aria-describedby={error ? ids.error : help ? ids.help : undefined}
         onClick={() => {
+          if (locked) return;
           setDraft({ start, end });
           setOpen(true);
         }}
-        className={cn(boxClass(Boolean(error)), "w-full cursor-pointer gap-3 text-left font-[inherit]")}
+        className={cn(
+          boxClass(Boolean(error)),
+          "w-full cursor-pointer gap-3 text-left font-[inherit]",
+          locked && "cursor-not-allowed border-line bg-surface text-ink-muted",
+        )}
       >
-        <Icon icon={CalendarDays} />
+        <Icon icon={locked ? Lock : CalendarDays} />
         <span id={valueId} className={cn("min-w-0 flex-1", !picked && "text-ink-muted")}>
           {picked ? rangeWithDays(t.value, { start, end }, locale) : t.placeholder}
         </span>

@@ -65,6 +65,32 @@ describe("Trip settings (S17)", () => {
     await expect(open()).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
+  it("starts with the Trip's details, which open the edit screen (SUC-79)", async () => {
+    getTrip.mockResolvedValueOnce(trip);
+    render(await open());
+    const d = strings.trip.details;
+    expect(screen.getAllByRole("heading", { level: 2 })[0]?.textContent).toBe(d.section);
+    const row = screen.getByRole("link", { name: /ญี่ปุ่นหน้าหนาว/ });
+    expect(row.getAttribute("href")).toBe("/trips/t1/details");
+    expect(row.textContent).toContain("Tokyo · 3–7 เม.ย.");
+    expect(screen.getByText(d.creatorOnly)).toBeTruthy();
+    cleanup();
+
+    // A Closed or archived Trip still shows them: the edit screen says why nothing can change.
+    for (const state of [{ closed: true, group: "closed" as const }, { archived: true }]) {
+      getTrip.mockResolvedValueOnce({ ...trip, ...state });
+      render(await open());
+      expect(screen.getByRole("link", { name: /ญี่ปุ่นหน้าหนาว/ }).getAttribute("href")).toBe("/trips/t1/details");
+      cleanup();
+    }
+  });
+
+  it("says the Trip's details were saved (SUC-79)", async () => {
+    getTrip.mockResolvedValueOnce(trip);
+    render(await open({ detailsSaved: "1" }));
+    expect(await screen.findByText(strings.trip.details.saved)).toBeTruthy();
+  });
+
   it("opens for a Closed or archived Trip with archive and delete and no look (SUC-46)", async () => {
     for (const state of [{ closed: true, group: "closed" as const }, { archived: true }]) {
       getTrip.mockResolvedValueOnce({ ...trip, ...state });
