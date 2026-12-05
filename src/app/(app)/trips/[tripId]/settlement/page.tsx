@@ -18,7 +18,8 @@ import { SettlementList } from "./_components/settlement-list";
 import { settlementProgressShareText } from "./_components/share-text";
 import { TransferSheet } from "./_components/transfer-sheet";
 import { roleOf } from "./_components/types";
-import { payDetailsOf, qrOf, settlementPath, uiTransferOf } from "./view-data";
+import { payDetailsOf } from "./pay-details";
+import { qrOf, settlementPath, uiTransferOf } from "./view-data";
 import { getLocale, getRequestStrings } from "@/server/locale";
 
 // SUC-27 S06c progress: every transfer, for every Member of the Trip (anyone else gets "not found").

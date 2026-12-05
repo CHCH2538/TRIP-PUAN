@@ -55,8 +55,21 @@ vi.mock("@/server/data/settlement", () => ({
 }));
 type MyAccount = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").getMyPersonalAccountFor>>;
 const getMyPersonalAccountFor = vi.fn(async (): Promise<MyAccount> => ({ method: null, waiting: null }));
-vi.mock("@/server/data/account-promptpay", () => ({ getMyPersonalAccountFor: () => getMyPersonalAccountFor() }));
-vi.mock("./settlement/actions", () => ({ startSettlementAction: vi.fn() }));
+type PayeeMethod = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").payeeReceivingMethodOf>>;
+const payeeMethod = vi.fn<(tripId: string, payeeMemberId: string) => Promise<PayeeMethod>>(async () => null);
+vi.mock("@/server/data/account-promptpay", () => ({
+  getMyPersonalAccountFor: () => getMyPersonalAccountFor(),
+  payeeReceivingMethodOf: (_ctx: unknown, tripId: string, payeeMemberId: string) => payeeMethod(tripId, payeeMemberId),
+}));
+const isClosedTripFor = vi.fn(async () => false);
+vi.mock("@/server/data/pool-expenses", () => ({ isClosedTripFor: () => isClosedTripFor() }));
+vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => `<svg xmlns="http://www.w3.org/2000/svg" data-made-from="${payload.length}"/>` }));
+const revealAction = vi.fn();
+vi.mock("./settlement/actions", () => ({
+  startSettlementAction: vi.fn(),
+  markTransferSentAction: vi.fn(),
+  revealPayeeAccountAction: (...args: unknown[]) => revealAction(...args),
+}));
 vi.mock("./settlement/close-actions", () => ({ closeTripAction: vi.fn() }));
 
 const page = await import("./page");
@@ -578,13 +591,86 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
     expect(hrefs).toContain("/account/promptpay?from=t1");
   });
 
-  it("SUC-87: a receiver with a bank account on file is not asked to add an account", async () => {
+  it("SUC-87: a receiver with a bank account on file is not asked to add one: they see what payers see, and the way to change it", async () => {
     settling();
     getSettlementFor.mockResolvedValueOnce(settlementView());
     // Example values only.
     getMyPersonalAccountFor.mockResolvedValueOnce({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount }, waiting: null });
     render(await TripPage(props()));
-    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).not.toContain("/account/promptpay?from=t1");
+    expect(screen.queryByText(strings.settlement.section.addAccount)).toBeNull();
+    expect(screen.getByText("คนที่โอนให้คุณเห็น กสิกรไทย ···· 7890")).toBeTruthy();
+    expect(screen.getByRole("link", { name: strings.settlement.section.change }).getAttribute("href")).toBe("/account/promptpay?from=t1");
+    // A receiver pays nobody: no account of anyone else's is read.
+    expect(payeeMethod).not.toHaveBeenCalled();
+  });
+
+  describe("SUC-87: the payer's cards", () => {
+    // ต้น (the viewer) pays แพร ฿250 (a bank account) and กาย ฿100 (PromptPay). Example values only.
+    const paying = () =>
+      settlementView({
+        transfers: [
+          { transferId: "aaaaaaaaaaaaaaaaaaaaaaaa", from: { kind: "member", memberId: "m1", displayName: "ต้น", isMe: true }, to: { kind: "member", memberId: "m2", displayName: "แพร", isMe: false }, satang: 25_000 as never, status: "todo", receiverHasPromptPay: false },
+          {
+            transferId: "bbbbbbbbbbbbbbbbbbbbbbbb",
+            from: { kind: "member", memberId: "m1", displayName: "ต้น", isMe: true },
+            to: { kind: "member", memberId: "m3", displayName: "กาย", isMe: false },
+            satang: 10_000 as never,
+            status: "todo",
+            receiverHasPromptPay: true,
+            qr: { masked: "xxx-xxx-0001" as never, payload: "PAYLOAD-WITH-0800000001" },
+          },
+        ],
+      });
+    const methods = (tripId: string, memberId: string): Promise<PayeeMethod> =>
+      Promise.resolve(
+        (memberId === "m2"
+          ? { payee: { memberId, displayName: "แพร" }, method: { kind: "bank", account: { bankCode: "004", last4: "0000", shortName: "ชื่อ ท." } }, payload: null }
+          : { payee: { memberId, displayName: "กาย" }, method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-0001", last4: "0001" }, payload: "PAYLOAD-WITH-0800000001" }) as PayeeMethod,
+      );
+
+    it("each receiver's account is read through the gate and shown masked, with the total and one button each", async () => {
+      settling();
+      getSettlementFor.mockResolvedValueOnce(paying());
+      payeeMethod.mockImplementation(methods);
+      render(await TripPage(props()));
+      expect(payeeMethod.mock.calls).toEqual([
+        ["t1", "m2"],
+        ["t1", "m3"],
+      ]);
+      expect(screen.getByText("2 คน · ฿350")).toBeTruthy();
+      expect(screen.getByText("กสิกรไทย")).toBeTruthy();
+      expect(screen.getByText("···· 0000")).toBeTruthy();
+      expect(screen.getByText("···· 0001")).toBeTruthy();
+      expect(screen.getByRole("link", { name: "ดู QR พร้อมเพย์ ฿100" }).getAttribute("href")).toBe("/trips/t1/settlement?transfer=bbbbbbbbbbbbbbbbbbbbbbbb");
+      expect(screen.getByRole("button", { name: "โอนให้แพรแล้ว" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "โอนให้กายแล้ว" })).toBeTruthy();
+      expect(document.querySelector<HTMLInputElement>('input[name="version"]')?.value).toBe("0123456789abcdef");
+      payeeMethod.mockReset();
+      payeeMethod.mockResolvedValue(null);
+    });
+
+    it("§10.2: the page holds no payload and asks nothing of the show / copy action", async () => {
+      settling();
+      getSettlementFor.mockResolvedValueOnce(paying());
+      payeeMethod.mockImplementation(methods);
+      const { container } = render(await TripPage(props()));
+      expect(container.ownerDocument.body.innerHTML).not.toContain("PAYLOAD");
+      expect(container.ownerDocument.body.innerHTML).not.toContain("0800000001");
+      expect(revealAction).not.toHaveBeenCalled();
+      payeeMethod.mockReset();
+      payeeMethod.mockResolvedValue(null);
+    });
+
+    it("on a Trip that takes no marks the cards show no account and no button, and nothing is read", async () => {
+      settling();
+      getSettlementFor.mockResolvedValueOnce(paying());
+      isClosedTripFor.mockResolvedValueOnce(true);
+      render(await TripPage(props()));
+      expect(payeeMethod).not.toHaveBeenCalled();
+      expect(screen.getByRole("heading", { name: "โอนให้ แพร" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "โอนให้แพรแล้ว" })).toBeNull();
+      expect(screen.queryByText("···· 0000")).toBeNull();
+    });
   });
 
   it("says when the transfers were worked out again, only when the data layer gives a day", async () => {

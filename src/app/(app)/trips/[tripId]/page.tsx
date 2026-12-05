@@ -27,7 +27,8 @@ import { markTransferSentAction, startSettlementAction } from "./settlement/acti
 import { closeTripAction } from "./settlement/close-actions";
 import { SettlementSection } from "./settlement/_components/settlement-section";
 import { partyLabel } from "./settlement/_components/settlement-parts";
-import { payDetailsFor, settlementPath, settlementShareFor, uiTransferOf } from "./settlement/view-data";
+import { payDetailsFor } from "./settlement/pay-details";
+import { settlementPath, settlementShareFor, uiTransferOf } from "./settlement/view-data";
 import { ShareToGroupButton } from "./_components/share-to-group-button";
 import { PoolLogList } from "./pool-log/_components/pool-log-list";
 import { itineraryDayAnchor, nextItinerary } from "./itinerary/_components/itinerary-order";
