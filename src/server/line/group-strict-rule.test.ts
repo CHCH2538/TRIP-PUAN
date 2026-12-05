@@ -67,10 +67,24 @@ const pay = (tripId: string, collectionId: string, name: string, amount = "10,00
 /** Every text a person reads in the group's messages so far. */
 const words = () => JSON.stringify(toGroup.map((m) => m.message));
 
-/** The rule itself: no message so far carries a Member's name or a ฿ figure. */
+/**
+ * Every amount this file records, as a person would read it, with or without its comma. `groupLeaks`
+ * can't know a bare "300" is money; here the fixture's own figures are known, so none may show.
+ */
+const FIXTURE_AMOUNTS = /(?<![\d,])(?:10,?000|2,?500|7,?500|1,?800|3,?000|50,?000|300|450)(?![\d,])/;
+/** The strings a person reads in a message: its texts, alt text and button labels (not links, sizes or colours). */
+function readableWords(value: unknown, key = "message"): string[] {
+  if (typeof value === "string") return ["text", "altText", "label"].includes(key) ? [value] : [];
+  if (Array.isArray(value)) return value.flatMap((item) => readableWords(item, key));
+  if (value && typeof value === "object") return Object.entries(value).flatMap(([k, v]) => readableWords(v, k));
+  return [];
+}
+
+/** The rule itself: no message so far carries a Member's name, a ฿ figure, or one of the fixture's amounts bare. */
 function expectStrictRule(atLeast: number) {
   expect(toGroup.length).toBeGreaterThanOrEqual(atLeast);
   expect(toGroup.flatMap(({ from, message }) => groupLeaks(message, MEMBER_NAMES).map((leak) => `${from}: ${leak}`))).toEqual([]);
+  expect(toGroup.flatMap(({ from, message }) => readableWords(message).filter((w) => FIXTURE_AMOUNTS.test(w)).map((w) => `${from}: ${w}`))).toEqual([]);
 }
 
 /** The Slip trip, linked to the group by ต้น's link command there. */
@@ -186,7 +200,13 @@ describe("the strict rule: no Member name and no ฿ figure in anything a LINE g
     const url = "https://liff.line.me/1234567890-AbCdEfGh/t/abc";
     shared("share: invite", tripInviteCard({ ...trip, destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07", joinUrl: url }));
     shared("share: Collection started", collectionStartedCard({ ...trip, collectionNumber: 1, collectionName: "ค่าที่พัก", memberCount: 5, dueDate: "2027-01-15", payUrl: url }));
-    shared("share: Collection text", { type: "text", text: collectionShareText({ name: "ค่าที่พัก", dueDate: "2027-01-15", payUrl: url }) });
+    shared("share: Collection text", { type: "text", text: collectionShareText({ name: "ค่าที่พัก", number: 1, owingCount: 5, dueDate: "2027-01-15", payUrl: url }) });
+    // One Member owes: the typed name would tell the group who, so the card, its alt and the text show the default name.
+    const single = { collectionNumber: 2, dueDate: "2027-02-01", payUrl: url };
+    shared("share: Collection started, one Member", collectionStartedCard({ ...trip, ...single, collectionName: "ค่าห้องเดี่ยว", memberCount: 1 }));
+    shared("share: Collection text, one Member", { type: "text", text: collectionShareText({ name: "ค่าห้องเดี่ยว", number: 2, owingCount: 1, dueDate: single.dueDate, payUrl: url }) });
+    expect(words()).not.toContain("ค่าห้องเดี่ยว");
+    expect(words()).toContain("เก็บเงินรอบที่ 2");
     const settlement = { tripName: "ญี่ปุ่น", colors: resolveTripColors("tomato"), urls: { settlement: url, trip: url } };
     for (const share of [
       settlementShareFor({ ...settlement, phase: "settling", statuses: ["todo", "todo", "todo"] }),

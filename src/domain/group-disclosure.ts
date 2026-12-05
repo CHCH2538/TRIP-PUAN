@@ -36,8 +36,11 @@ export function groupCollectionName(name: string | null, owingCount: number): st
   return groupMayAnnounce(owingCount) ? name : null;
 }
 
-/** A ฿ figure in words a group reads: the sign itself, or a number with บาท, baht or THB. */
-const BAHT_FIGURE = /฿|\d[\d,.]*\s*(?:บาท|baht|thb)/i;
+/**
+ * A ฿ figure in words a group reads: the sign itself, a number with บาท, baht or THB, or a bare number
+ * with thousands commas ("10,000"): counts, dates and years carry no comma, so that is an amount.
+ */
+const BAHT_FIGURE = /฿|\d[\d,.]*\s*(?:บาท|baht|thb)|\d{1,3}(?:,\d{3})+/i;
 /** Message fields that are addresses or button data, not words: never read for a name. */
 const NOT_WORDS = new Set(["uri", "url", "data"]);
 

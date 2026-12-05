@@ -45,6 +45,13 @@ describe("groupLeaks (the strict rule, SUC-77)", () => {
     expect(groupLeaks({ action: { type: "uri", label: "จ่าย ฿500", uri: "https://example.test" } }, [])).toHaveLength(1);
   });
 
+  it("catches a bare amount with thousands commas, with no ฿ or บาท beside it", () => {
+    expect(groupLeaks({ type: "text", text: "เก็บ 10,000 ภายใน 15 ม.ค." }, [])).toEqual(["฿ figure in text: เก็บ 10,000 ภายใน 15 ม.ค."]);
+    expect(groupLeaks({ type: "text", text: "รวม 1,250,000" }, [])).toHaveLength(1);
+    // A count, a year and a date are not amounts.
+    expect(groupLeaks({ type: "text", text: "จ่ายแล้ว 12 จาก 13 คน · 15 ม.ค. 2570" }, [])).toEqual([]);
+  });
+
   it("catches a Member's name in the alt text, the body, a label or a quick reply", () => {
     expect(groupLeaks(card("ยังไม่จ่าย กาย"), ["กาย", "นุ่น"])).toHaveLength(2);
     expect(groupLeaks({ quickReply: { items: [{ action: { label: "รอนุ่นตรวจ" } }] } }, ["กาย", "นุ่น"])).toEqual([

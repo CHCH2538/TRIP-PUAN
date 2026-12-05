@@ -67,6 +67,14 @@ describe("collectionStartedCard (C2)", () => {
     expect(plain.filter((t) => t === "เก็บเงินรอบที่ 1")).toEqual([]);
   });
 
+  it("with one Member owing, shows the default name only, never the typed one, in the card and its alt text (SUC-64 rule)", () => {
+    const card = collectionStartedCard({ ...c2, collectionName: "ค่าห้องเดี่ยวของกาย", memberCount: 1 });
+    expect(JSON.stringify(card)).not.toContain("ค่าห้องเดี่ยว");
+    expect(card.altText).toBe("โตเกียว 5 วัน: เริ่มเก็บเงินรอบที่ 1 · 1 คน · ภายใน 15 ม.ค.");
+    // Two owe: the typed name may show.
+    expect(readable(collectionStartedCard({ ...c2, collectionName: "ค่าห้องเดี่ยวของกาย", memberCount: 2 }).contents)).toContain("ค่าห้องเดี่ยวของกาย");
+  });
+
   it("paints the head in the Trip's colours, and unknown keys in tomato", () => {
     const head = (key: string) => (collectionStartedCard({ ...c2, themeKey: key }).contents as { header: { backgroundColor: string } }).header;
     expect(head("cobalt").backgroundColor).toBe("#1F4BFF");

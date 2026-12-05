@@ -73,17 +73,18 @@ export default async function CollectionPage({ params, searchParams }: PageProps
   let shareSlot;
   if (view.canManage) {
     const payUrl = appUrl(`${path}/pay`);
-    const owedSatang = view.members.map((m) => m.owedSatang);
+    // Both take the typed name and how many owe, and apply the group rule themselves (one Member owing: default name).
+    const owingCount = view.members.filter((m) => m.owedSatang > 0).length;
     const card = collectionStartedCard({
       tripName: trip.name,
       themeKey: themeKey(trip.look.theme),
       collectionNumber: view.number,
       collectionName: view.name ?? undefined,
-      memberCount: owedSatang.filter((satang) => satang > 0).length,
+      memberCount: owingCount,
       dueDate: view.dueDate,
       payUrl,
     });
-    const text = collectionShareText({ name, dueDate: view.dueDate, payUrl });
+    const text = collectionShareText({ name: view.name, number: view.number, owingCount, dueDate: view.dueDate, payUrl });
     shareSlot = (
       <ShareToGroupButton
         messages={[card]}

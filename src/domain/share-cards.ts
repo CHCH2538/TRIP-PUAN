@@ -7,6 +7,7 @@
  * react, next or server imports.
  */
 import { format, getStrings } from "@/strings";
+import { groupCollectionName } from "./group-disclosure";
 import { formatThaiDate, formatThaiDateRange } from "./thai-date";
 import { contrastRatio, MIN_UI_CONTRAST, resolveTripColors, type TripColors } from "./trip-theme";
 
@@ -85,7 +86,7 @@ export type CollectionStartedCardInput = {
   /** The Trip's stored colour key ("mint", "mix-200-sod"); unknown keys draw tomato. */
   themeKey: string;
   collectionNumber: number;
-  /** Shown under the news when it is a custom name, not "เก็บเงินรอบที่ 1". */
+  /** The typed name. Shown under the news when it is a custom name, not "เก็บเงินรอบที่ 1", and two or more Members owe (SUC-64). */
   collectionName?: string;
   /** Members who owe on it (exempt Members left out). */
   memberCount: number;
@@ -100,14 +101,14 @@ export function collectionStartedCard(input: CollectionStartedCardInput): FlexSh
   const t = getStrings().share.collectionStarted;
   const title = format(t.title, { number: input.collectionNumber });
   const date = formatThaiDate(input.dueDate);
-  const isCustomName =
-    input.collectionName !== undefined &&
-    input.collectionName !== format(getStrings().collections.defaultName, { number: input.collectionNumber });
+  // The group rule decides here, not at the call site: with one Member owing, the typed name never shows.
+  const typedName = groupCollectionName(input.collectionName ?? null, input.memberCount);
+  const isCustomName = typedName !== null && typedName !== format(getStrings().collections.defaultName, { number: input.collectionNumber });
 
   return card(format(t.alt, { trip: input.tripName, title, count: input.memberCount, date }), {
     header: head(input.tripName, title, resolveTripColors(input.themeKey)),
     body: [
-      ...(isCustomName ? [text(input.collectionName!, { size: "15px", weight: "bold" })] : []),
+      ...(isCustomName ? [text(typedName, { size: "15px", weight: "bold" })] : []),
       ...kvList(
         [
           [t.due, date],
