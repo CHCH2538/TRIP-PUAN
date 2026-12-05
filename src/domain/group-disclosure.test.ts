@@ -59,6 +59,27 @@ describe("groupLeaks (the strict rule, SUC-77)", () => {
     ]);
   });
 
+  it("catches a Member's name whose space became a no-break space, either way round (SUC-91)", () => {
+    // The card code keeps a name on one line by swapping its spaces for U+00A0.
+    expect(groupLeaks({ type: "text", text: "ส่งให้พี่\u00A0กายแล้ว" }, ["พี่ กาย"])).toEqual(["Member name “พี่ กาย” in text: ส่งให้พี่\u00A0กายแล้ว"]);
+    expect(groupLeaks({ type: "text", text: "ส่งให้พี่ กายแล้ว" }, ["พี่\u00A0กาย"])).toHaveLength(1);
+    expect(groupLeaks({ type: "text", text: "ทริป\u00A0ญี่ปุ่น · 4 จาก 6 คน" }, ["พี่ กาย"])).toEqual([]);
+  });
+
+  it("catches a Member's name cut short with “…”, as the card code clips a long label (SUC-91)", () => {
+    expect(groupLeaks({ action: { label: "ส่งให้สมชาย ใจ…" } }, ["สมชาย ใจดีมาก"])).toEqual(["Member name “สมชาย ใจดีมาก” cut short in label: ส่งให้สมชาย ใจ…"]);
+    // The cut drops a trailing space before the “…”, and may fall inside a no-break-space name.
+    expect(groupLeaks({ type: "text", text: "รอสมชาย…ตรวจ" }, ["สมชาย ใจดีมาก"])).toHaveLength(1);
+    expect(groupLeaks({ type: "text", text: "รอสมชาย\u00A0ใจ…" }, ["สมชาย ใจดีมาก"])).toHaveLength(1);
+    expect(groupLeaks({ type: "text", text: "กา…" }, ["กาย"])).toHaveLength(1);
+  });
+
+  it("takes no “…” for a cut name without at least 2 characters of the name before it", () => {
+    // One character is no name: "ก…" could end any word.
+    expect(groupLeaks({ type: "text", text: "ยังไม่มาก…" }, ["กาย"])).toEqual([]);
+    expect(groupLeaks({ type: "text", text: "กำลังส่ง… รอแป๊บ" }, ["กาย", "นุ่น"])).toEqual([]);
+  });
+
   it("reads a list of messages, and never takes a link or button data for a name", () => {
     expect(groupLeaks([{ type: "text", text: "ok" }, { type: "text", text: "ของกาย" }], ["กาย"])).toHaveLength(1);
     expect(groupLeaks({ action: { type: "uri", label: "เปิดในแอป", uri: "https://liff.line.me/1-a/t/abc" } }, ["a", "abc"])).toEqual([]);
