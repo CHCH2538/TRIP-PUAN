@@ -70,7 +70,8 @@ export function LookPicker({ value, onChange, destination, preview, codeError }:
   return (
     <div>
       {/* The tile as it will show in ทริปของฉัน. Decorative: everything it shows is picked below. */}
-      <TripTiles inert aria-hidden="true" className="pointer-events-none mt-3.5">
+      <p className="m-0 mt-3.5 text-label">{t.previewCaption}</p>
+      <TripTiles inert aria-hidden="true" className="pointer-events-none mt-1.5">
         <TripTile
           wide
           href="#"

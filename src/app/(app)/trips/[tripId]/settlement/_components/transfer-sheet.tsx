@@ -138,7 +138,7 @@ export function TransferSheet(props: TransferSheetProps) {
               </p>
             </div>
           ) : (
-            <section className="mt-3.5 w-full border-2 border-dashed border-ink px-4 py-3.5 text-left">
+            <section className="mt-3.5 w-full border-l-4 border-ink px-4 py-3.5 text-left">
               <h3 className="m-0 flex items-center gap-2 text-[15px] leading-[1.35] font-bold">
                 <Icon icon={MessageCircleQuestion} size={18} />
                 {format(t.pay.noQrTitle, { name: receiver })}

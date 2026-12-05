@@ -46,7 +46,7 @@ export function ListRow({ lead, title, sub, end, href, chevron, id, className }:
   return (
     <li>
       {href ? (
-        <Link id={id} href={href} className={cn("group/row", rowClass)}>
+        <Link id={id} href={href} className={cn("group/row active:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)]", rowClass)}>
           {inner}
         </Link>
       ) : (

@@ -25,6 +25,8 @@ export const createTrip = {
   look: {
     previewName: "ชื่อทริป",
     previewMembers: "1 คน",
+    /** The word over the preview tile: it shows the look, it is not a Trip to open (SUC-74). */
+    previewCaption: "ตัวอย่าง",
     code: "ตัวย่อ 3 ตัว",
     codeFollows: "ตามปลายทาง เปลี่ยนปลายทางแล้วตัวย่อเปลี่ยนตาม หรือพิมพ์เองได้",
     /** codeFollows, naming the airport the code comes from (A-25). {place}: airport or airportInCity. */

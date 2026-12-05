@@ -134,11 +134,12 @@ describe("CollectionDues", () => {
     expect(toDetail).toHaveLength(1);
   });
 
-  it("makes an exempt Collection's dashed box the link too, with its chevron", () => {
+  it("makes an exempt Collection's ruled box the link too, with its chevron", () => {
     renderDues({ collections: [collection(1, { status: "exempt", owedSatang: 0, remainingSatang: 0 })] });
     const box = screen.getByRole("link", { name: "เก็บเงินรอบที่ 1 · ภายใน 15 ม.ค. ไม่ต้องจ่ายรอบนี้· จ่ายแล้ว 4 จาก 6 คน" });
     expect(box.getAttribute("href")).toBe("/trips/t1/collections/c1");
-    expect(box.className).toContain("border-dashed");
+    expect(box.className).toContain("border-l-4");
+    expect(box.className).not.toMatch(/border-2|border-dashed/);
     expect(box.className).toContain("active:shadow-none");
     expect(box.querySelector("svg[aria-hidden='true']")).not.toBeNull();
   });
