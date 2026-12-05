@@ -7,6 +7,7 @@ import { balance } from "./balance";
 import { bot } from "./bot";
 import { botCelebration } from "./bot-celebration";
 import { botMoney } from "./bot-money";
+import { botReceivingAccount } from "./bot-receiving-account";
 import { botReminder } from "./bot-reminder";
 import { botSlip } from "./bot-slip";
 import { claudeConnection } from "./claude-connection";
@@ -78,6 +79,7 @@ export const en = {
   balance,
   bot,
   botMoney,
+  botReceivingAccount,
   botSlip,
   botReminder,
   botCelebration,

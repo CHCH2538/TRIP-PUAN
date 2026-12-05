@@ -25,6 +25,8 @@ export type AppLinks = {
   poolLog(tripId: string): string;
   /** S14 Approvals, the Money holder's queue. */
   approvals(tripId: string): string;
+  /** SUC-38 My PromptPay (SUC-62's notice when it changes). */
+  myPromptPay(): string;
 };
 
 export function appLinks(options: { liffId: string | undefined; origin: string }): AppLinks {
@@ -42,5 +44,6 @@ export function appLinks(options: { liffId: string | undefined; origin: string }
     slip: (tripId, collectionId) => `${collection(tripId, collectionId)}/slip`,
     poolLog: (tripId) => `${trip(tripId)}/pool-log`,
     approvals: (tripId) => `${trip(tripId)}/approvals`,
+    myPromptPay: () => `${base}/account/promptpay`,
   };
 }

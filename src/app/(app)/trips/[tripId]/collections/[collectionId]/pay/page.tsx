@@ -3,7 +3,8 @@ import { Banner, TopBar } from "@/components/tp";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getPayFor } from "@/server/data/payments";
-import { getAccountChangedNotice } from "@/server/data/pool-wallets";
+import { formatDayTime } from "@/domain/dates";
+import { getAccountChangedNotice, getWaitingReceivingAccountFor } from "@/server/data/pool-wallets";
 import { qrSvg } from "@/server/qr-svg";
 import { format } from "@/strings";
 import { PaySheet } from "./_components/pay-sheet";
@@ -15,7 +16,7 @@ import { getLocale, getRequestStrings } from "@/server/locale";
 // While a new Money holder is asked, there is no QR: nobody knows yet whose account to pay. While a
 // Slip waits for the Money holder, the Member is not asked to pay again: S10 shows the Slip instead.
 export default async function PayPage({ params }: PageProps<"/trips/[tripId]/collections/[collectionId]/pay">) {
-  await getLocale();
+  const locale = await getLocale();
   const { tripId, collectionId } = await params;
   const collectionPath = `/trips/${encodeURIComponent(tripId)}/collections/${encodeURIComponent(collectionId)}`;
   await requireActor(`${collectionPath}/pay`);
@@ -37,9 +38,13 @@ export default async function PayPage({ params }: PageProps<"/trips/[tripId]/col
   }
 
   // A Member only (getPayFor checked): the receiving account changed lately, so an old saved QR is stale.
-  const accountChanged = await getAccountChangedNotice(ctx.db, tripId);
+  // SUC-62 §4c: a new account waiting its 12 hours. The QR stays the old account's; one line says when it changes.
+  const [accountChanged, waiting] = await Promise.all([getAccountChangedNotice(ctx.db, tripId), getWaitingReceivingAccountFor(ctx, tripId)]);
   // The sheet's scrim covers this Collection's TopBar, not an empty page (B-25, from a LINE card link).
   const t = getRequestStrings();
+  const accountChanging = waiting
+    ? format(t.receivingAccount.pending.payLine, { last4: waiting.last4, when: formatDayTime(waiting.effectiveAt, locale) })
+    : undefined;
   const title = view.collection.name?.trim() || format(t.pay.collection, { number: view.collection.number });
   return (
     <main className="flex flex-1 flex-col">
@@ -55,6 +60,7 @@ export default async function PayPage({ params }: PageProps<"/trips/[tripId]/col
         slipHref={`${collectionPath}/slip?new=1`}
         closeHref={collectionPath}
         accountChanged={accountChanged ?? undefined}
+        accountChanging={accountChanging}
       />
     </main>
   );

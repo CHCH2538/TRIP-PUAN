@@ -11,6 +11,7 @@ import {
   changeReceivingAccount,
   getEffectiveReceivingAccount,
   getReceivingAccountFor,
+  getReceivingAccountStatusFor,
   getWaitingReceivingAccountFor,
   receivingAccountChangeWaitsFor,
   proposeMoneyHolder,
@@ -261,7 +262,7 @@ describe("getWaitingReceivingAccountFor: what the banners show (last 4 digits on
     wallet().moneyHolderMemberId = "m-prae";
     someSlip(tripId);
     await changeReceivingAccount.execute(prae(), { tripId, promptPayId: NEW });
-    const seen = { last4: "5432", oldLast4: "5678", effectiveAt: DUE, requestedAt: NOW, requestedByName: "แพร", creatorName: "ต้น" };
+    const seen = { last4: "5432", oldLast4: "5678", effectiveAt: DUE, requestedAt: NOW, requestedByName: "แพร", holderName: "แพร", creatorName: "ต้น", holderIsCreator: false };
     expect(await getWaitingReceivingAccountFor(guy(), tripId)).toEqual({ ...seen, canCancel: false });
     expect(await getWaitingReceivingAccountFor(prae(), tripId)).toEqual({ ...seen, canCancel: true });
     expect(await getWaitingReceivingAccountFor(ton(), tripId)).toEqual({ ...seen, canCancel: true });
@@ -317,5 +318,33 @@ describe("a waiting account is dropped", () => {
     wallet().moneyHolderMemberId = "m-prae";
     at(DUE);
     expect(await effective(tripId)).toBe(OLD);
+  });
+});
+
+describe("getReceivingAccountStatusFor: the banner on the Trip's money screens (SUC-62 PR C §4)", () => {
+  it("a change with no wait: every Member sees who changed it, the last 4 and when, for 24 hours", async () => {
+    const { tripId } = await trip();
+    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
+    expect(await getReceivingAccountStatusFor(guy(), tripId)).toEqual({ waiting: null, recent: { name: "ต้น", last4: "5432", changedAt: NOW } });
+    at(later(24 * 60 * 60_000 - 1));
+    expect((await getReceivingAccountStatusFor(guy(), tripId)).recent).not.toBeNull();
+    at(later(24 * 60 * 60_000));
+    expect(await getReceivingAccountStatusFor(guy(), tripId)).toEqual({ waiting: null, recent: null });
+  });
+
+  it("while a new account waits, only the wait: never both", async () => {
+    const { tripId } = await trip();
+    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: "0822222222" });
+    someSlip(tripId);
+    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
+    const status = await getReceivingAccountStatusFor(guy(), tripId);
+    expect(status.waiting).toMatchObject({ last4: "5432", oldLast4: "2222" });
+    expect(status.recent).toBeNull();
+  });
+
+  it("nothing for someone outside the Trip", async () => {
+    const { tripId } = await trip();
+    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
+    expect(await getReceivingAccountStatusFor(as({ userId: "U99999999999999999999999999999999", name: "x" }), tripId)).toEqual({ waiting: null, recent: null });
   });
 });

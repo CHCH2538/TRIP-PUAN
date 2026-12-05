@@ -8,6 +8,10 @@ vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }))
 const runAction = vi.fn();
 vi.mock("@/server/data", () => ({ runAction: (...args: unknown[]) => runAction(...args) }));
 vi.mock("@/server/data/pool-wallets", () => ({ changeReceivingAccount: { name: "changeReceivingAccount" } }));
+const later: Array<() => unknown> = [];
+vi.mock("next/server", () => ({ after: (fn: () => unknown) => later.push(fn) }));
+const afterReceivingAccountChange = vi.fn();
+vi.mock("@/server/line/receiving-account-notices", () => ({ afterReceivingAccountChange: (id: string) => afterReceivingAccountChange(id) }));
 
 const { changeReceivingAccountAction } = await import("./actions");
 
@@ -17,7 +21,11 @@ const form = (entries: Record<string, string>) => {
   return data;
 };
 
-beforeEach(() => runAction.mockReset());
+beforeEach(() => {
+  runAction.mockReset();
+  afterReceivingAccountChange.mockReset();
+  later.length = 0;
+});
 
 describe("changeReceivingAccountAction (SUC-48)", () => {
   it("sends the typed ID or the QR text, leaving out blanks, then goes back with the toast", async () => {
@@ -53,5 +61,18 @@ describe("changeReceivingAccountAction (SUC-48)", () => {
     await expect(changeReceivingAccountAction("t1", "settings", null, form({ promptPayId: "0898765432" }))).rejects.toThrow(
       "redirect /trips/t1/promptpay?from=settings",
     );
+  });
+
+  it("has the bot tell people after the change is saved (SUC-62), and only then", async () => {
+    runAction.mockResolvedValueOnce({ ok: true, data: { effectiveAt: "2027-01-01T15:00:00.000Z" } });
+    await expect(changeReceivingAccountAction("t1", undefined, null, form({ promptPayId: "0898765432" }))).rejects.toThrow("redirect");
+    expect(later).toHaveLength(1);
+    later[0]!();
+    expect(afterReceivingAccountChange).toHaveBeenCalledWith("t1");
+
+    later.length = 0;
+    runAction.mockResolvedValueOnce({ ok: false, error: "forbidden" });
+    await changeReceivingAccountAction("t1", undefined, null, form({ promptPayId: "0898765432" }));
+    expect(later).toHaveLength(0);
   });
 });

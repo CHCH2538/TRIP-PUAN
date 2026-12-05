@@ -13,8 +13,8 @@ describe("the toast after changing the receiving account (SUC-62)", () => {
     const en = getStrings("en");
     expect(await accountChangedToast(ctx, "t1", "1", th, "th")).toBe(th.receivingAccount.change.toast);
     waiting.mockResolvedValue({ effectiveAt: "2026-12-06T07:30:00.000Z" });
-    expect(await accountChangedToast(ctx, "t1", "waiting", th, "th")).toBe("บันทึกแล้ว บัญชีใหม่เริ่มใช้ 6 ธ.ค. 14:30 น.");
-    expect(await accountChangedToast(ctx, "t1", "waiting", en, "en")).toBe("Saved. The new account starts 6 Dec, 14:30.");
+    expect(await accountChangedToast(ctx, "t1", "waiting", th, "th")).toBe("บันทึกแล้ว บัญชีใหม่เริ่มใช้ 6 ธ.ค. 14:30 น. แจ้งสมาชิกทุกคนแล้ว");
+    expect(await accountChangedToast(ctx, "t1", "waiting", en, "en")).toBe("Saved. The new account starts 6 Dec, 14:30. Every Member has been told.");
   });
 
   it("says nothing for anything else, or when nothing waits any more", async () => {

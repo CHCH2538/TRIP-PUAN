@@ -1,12 +1,14 @@
 import { notFound } from "next/navigation";
 import { List, ListRow, Section, TopBar } from "@/components/tp";
-import { formatDateRange } from "@/domain/dates";
+import { formatDateRange, formatDayTime } from "@/domain/dates";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
-import { getReceivingAccountFor } from "@/server/data/pool-wallets";
+import { getReceivingAccountFor, getReceivingAccountStatusFor } from "@/server/data/pool-wallets";
 import { getDeleteTripFactsFor } from "@/server/data/trip-lifecycle";
 import { getTripFor } from "@/server/data/trips";
 import { ReceivingAccountRow } from "../../_components/receiving-account";
+import { ReceivingAccountStatus } from "../../_components/receiving-account-status";
+import { format } from "@/strings";
 import { accountChangedToast } from "../promptpay/account-changed-toast";
 import { SavedToast } from "../collections/[collectionId]/_components/saved-toast";
 import { ArchiveTripSheet } from "./_components/archive-trip-sheet";
@@ -27,13 +29,22 @@ export default async function TripSettingsPage({ params, searchParams }: PagePro
   await requireActor(`/trips/${encodeURIComponent(tripId)}/settings`);
   const ctx = await getDataContext();
   // The receiving account row only for a creator who also holds the money, while the Trip accepts changes (SUC-48).
-  const [trip, account] = await Promise.all([getTripFor(ctx, tripId), getReceivingAccountFor(ctx, tripId)]);
+  // SUC-62 §4: the Trip creator can cancel a new account that waits, so they see it here too.
+  const [trip, account, accountStatus] = await Promise.all([
+    getTripFor(ctx, tripId),
+    getReceivingAccountFor(ctx, tripId),
+    getReceivingAccountStatusFor(ctx, tripId),
+  ]);
   if (!trip || !trip.isCreator) notFound();
 
   const strings = getRequestStrings();
   const here = `/trips/${trip.id}/settings`;
   const sheetHref = (sheet: "archive" | "delete") => `${here}?${sheet}=1`;
   const editable = !trip.closed && !trip.archived;
+  const { waiting } = accountStatus;
+  const accountSub = waiting
+    ? format(strings.receivingAccount.pending.settingsSub, { oldLast4: waiting.oldLast4, last4: waiting.last4, when: formatDayTime(waiting.effectiveAt, locale) })
+    : undefined;
   const sheet = query.archive === "1" && !trip.archived ? "archive" : query.delete === "1" ? "delete" : null;
   const facts = sheet === "delete" ? await getDeleteTripFactsFor(ctx, trip.id) : null;
   const toast =
@@ -46,6 +57,7 @@ export default async function TripSettingsPage({ params, searchParams }: PagePro
   return (
     <main className="flex flex-1 flex-col">
       <TopBar title={strings.trip.settings.title} backHref={`/trips/${trip.id}`} />
+      <ReceivingAccountStatus tripId={trip.id} waiting={waiting} recent={accountStatus.recent} className="mt-2 mb-4" />
       {editable ? (
         <>
           <LookEditor
@@ -56,7 +68,7 @@ export default async function TripSettingsPage({ params, searchParams }: PagePro
           />
           {account ? (
             <div className="mb-6">
-              <ReceivingAccountRow kind={account.kind} masked={account.masked} href={`/trips/${trip.id}/promptpay?from=settings`} />
+              <ReceivingAccountRow kind={account.kind} masked={account.masked} href={`/trips/${trip.id}/promptpay?from=settings`} sub={accountSub} />
             </div>
           ) : null}
         </>

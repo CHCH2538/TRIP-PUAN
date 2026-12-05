@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import type { ActionResult } from "@/lib/action-result";
 import { needsFreshSignIn } from "@/server/auth/fresh-sign-in";
 import { runAction } from "@/server/data";
 import { changeReceivingAccount } from "@/server/data/pool-wallets";
+import { afterReceivingAccountChange } from "@/server/line/receiving-account-notices";
 import { backHrefOf, changeHrefOf } from "./back-href";
 
 const field = (formData: FormData, name: string) => {
@@ -33,6 +35,9 @@ export async function changeReceivingAccountAction(
   if (needsFreshSignIn(result)) redirect(changeHrefOf(tripId, from));
   if (!result.ok) return result;
   revalidatePath("/trips/[tripId]", "layout");
+  // SUC-62: the bot tells the Money holder, the Trip creator and the group once the change is saved and
+  // the page has gone back. A notice that can't go out never undoes or fails the change.
+  after(() => afterReceivingAccountChange(tripId));
   // SUC-62: `waiting` when the new account waits 12 hours; the page reads when from the Trip itself.
   redirect(`${backHrefOf(tripId, from)}?accountChanged=${result.data.effectiveAt ? "waiting" : "1"}`);
 }

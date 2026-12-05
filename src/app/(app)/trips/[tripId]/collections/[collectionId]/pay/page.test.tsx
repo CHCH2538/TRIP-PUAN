@@ -21,7 +21,8 @@ vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 const getPayFor = vi.fn(async (): Promise<PayView | null> => null);
 vi.mock("@/server/data/payments", () => ({ getPayFor: () => getPayFor() }));
 const accountChanged = vi.fn(async (): Promise<{ holderName: string; changedOn: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getAccountChangedNotice: () => accountChanged() }));
+vi.mock("@/server/data/pool-wallets", () => ({ getAccountChangedNotice: () => accountChanged(), getWaitingReceivingAccountFor: () => waitingFor() }));
+const waitingFor = vi.fn(async (): Promise<object | null> => null);
 const qrSvg = vi.fn((payload: string) => `<svg xmlns="http://www.w3.org/2000/svg" data-payload-length="${payload.length}"/>`);
 vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => qrSvg(payload) }));
 
@@ -103,5 +104,34 @@ describe("Pay page (S09)", () => {
     render(await PayPage(props));
     expect(screen.getByRole("dialog").textContent).toContain("แพรเปลี่ยนบัญชีรับเงินเมื่อ");
     expect(document.body.innerHTML).not.toContain(RAW_ID);
+  });
+
+  it("while a new account waits (SUC-62 §4c): the old account's QR as today, and one line saying when it changes", async () => {
+    const id = { kind: "phone", value: "0812345678" } as const;
+    getPayFor.mockResolvedValueOnce({
+      state: "owes",
+      satang: 750000,
+      payload: promptPayPayload(id, 750000),
+      holder: { displayName: "แพร", maskedPromptPayId: maskPromptPayId(id) },
+      collection: { number: 1, name: null, dueDate: "2027-01-15" },
+      isEarly: false,
+    });
+    waitingFor.mockResolvedValueOnce({
+      last4: "5432",
+      oldLast4: "5678",
+      effectiveAt: "2027-01-10T19:30:00.000Z",
+      requestedAt: "2027-01-10T07:30:00.000Z",
+      requestedByName: "แพร",
+      holderName: "แพร",
+      creatorName: "ต้น",
+      holderIsCreator: false,
+      canCancel: true,
+    });
+    render(await PayPage(props));
+    const sheet = screen.getByRole("dialog").textContent ?? "";
+    expect(qrSvg).toHaveBeenCalledWith(promptPayPayload(id, 750000));
+    expect(sheet).toContain("xxx-xxx-5678");
+    expect(sheet).toContain("โอนเข้าบัญชีนี้ได้ตามปกติ จะเปลี่ยนเป็นบัญชีลงท้าย 5432 11 ม.ค. 02:30 น.");
+    expect(sheet).not.toMatch(/\d{5,}/);
   });
 });

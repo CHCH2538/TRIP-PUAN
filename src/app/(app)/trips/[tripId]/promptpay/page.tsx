@@ -6,6 +6,7 @@ import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getReceivingAccountFor, getWaitingReceivingAccountFor, receivingAccountChangeWaitsFor } from "@/server/data/pool-wallets";
 import { getStrings } from "@/strings";
+import { ReceivingAccountStatus } from "../../_components/receiving-account-status";
 import { ChangePromptPay } from "./_components/change-promptpay";
 import { changeReceivingAccountAction } from "./actions";
 import { backHrefOf, changeHrefOf } from "./back-href";
@@ -32,6 +33,8 @@ export default async function ChangePromptPayPage({ params, searchParams }: Page
   return (
     <main className="flex flex-1 flex-col">
       <TopBar title={getStrings().receivingAccount.change.title} backHref={back} />
+      {/* SUC-62 §4a: the change already waiting, which the Money holder can cancel here too. */}
+      <ReceivingAccountStatus tripId={tripId} waiting={waiting} className="mt-2 mb-4" />
       {isFreshSignIn(actor) ? (
         <ChangePromptPay
           tripId={tripId}

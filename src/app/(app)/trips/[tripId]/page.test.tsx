@@ -19,7 +19,8 @@ vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 const getTripHomeFor = vi.fn(async (): Promise<TripHomeView | null> => null);
 vi.mock("@/server/data/trip-home", () => ({ getTripHomeFor: () => getTripHomeFor() }));
 const getMoneyHolderRequestFor = vi.fn(async (): Promise<{ requestedBy: string; currentHolder: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getMoneyHolderRequestFor: () => getMoneyHolderRequestFor() }));
+vi.mock("@/server/data/pool-wallets", () => ({ getMoneyHolderRequestFor: () => getMoneyHolderRequestFor(), getReceivingAccountStatusFor: () => accountStatus(), getWaitingReceivingAccountFor: async () => null }));
+const accountStatus = vi.fn(async (): Promise<{ waiting: object | null; recent: object | null }> => ({ waiting: null, recent: null }));
 type Queue = Awaited<ReturnType<typeof import("@/server/data/slip-review").listSlipsToReviewFor>>;
 const listSlipsToReviewFor = vi.fn(async (): Promise<Queue> => null);
 vi.mock("@/server/data/slip-review", () => ({ listSlipsToReviewFor: () => listSlipsToReviewFor() }));
@@ -206,6 +207,29 @@ describe("Trip home page (S06)", () => {
     );
     render(await TripPage(props()));
     expect(screen.queryByRole("link", { name: strings.tripHome.collections.newRound })).toBeNull();
+  });
+
+  it("tells every Member about a receiving account that waits, with the Money holder's request banner still there (SUC-62 §4b)", async () => {
+    getTripHomeFor.mockResolvedValueOnce(home());
+    getMoneyHolderRequestFor.mockResolvedValueOnce({ requestedBy: "ต้น", currentHolder: "แพร" });
+    accountStatus.mockResolvedValueOnce({
+      waiting: {
+        last4: "5432",
+        oldLast4: "5678",
+        effectiveAt: "2027-01-10T19:30:00.000Z",
+        requestedAt: "2027-01-10T07:30:00.000Z",
+        requestedByName: "แพร",
+        holderName: "แพร",
+        creatorName: "ต้น",
+        holderIsCreator: false,
+        canCancel: false,
+      },
+      recent: null,
+    });
+    render(await TripPage(props()));
+    expect(screen.getByText("บัญชีรับเงินกำลังจะเปลี่ยน")).toBeTruthy();
+    expect(document.body.textContent).toContain("บอกแพรหรือต้นให้กดยกเลิก");
+    expect(screen.getByRole("link", { name: /ต้นขอให้คุณเป็นคนถือเงิน/ })).toBeTruthy();
   });
 
   it("links the Member asked to become Money holder to the request", async () => {

@@ -370,7 +370,7 @@ export const SCHEMA: TableSpec[] = [
       { key: "month", type: "varchar", size: 7, required: true },
       // How many people the push reached: LINE counts a push to a group once per person in it.
       { key: "recipientCount", type: "integer", required: true, min: 1, max: 100000 },
-      { key: "messageType", type: "enum", required: true, elements: ["reminder", "slip-confirmed", "slip-rejected", "celebration"] },
+      { key: "messageType", type: "enum", required: true, elements: ["reminder", "slip-confirmed", "slip-rejected", "celebration", "receiving-account"] },
     ],
     indexes: [{ key: "month", type: "key", columns: ["month"] }],
   },

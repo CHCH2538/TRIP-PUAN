@@ -1,15 +1,12 @@
 import "server-only";
-import { formatTime } from "@/domain/dates";
+import { formatDayTime } from "@/domain/dates";
 import type { MutationContext } from "@/server/data/mutation";
 import { getWaitingReceivingAccountFor } from "@/server/data/pool-wallets";
 import { format, type Strings } from "@/strings";
 import type { Locale } from "@/strings/locale";
 
-/**
- * A moment as the SUC-62 copy writes it: always with the day, in Bangkok time ("6 ธ.ค. 14:30 น.",
- * "6 Dec, 14:30"). formatTime leaves the day out only on `today`, so none is given.
- */
-export const whenOf = (iso: string, locale: Locale) => formatTime(iso, "", locale);
+/** A moment as the SUC-62 copy writes it: always with the day, in Bangkok time. */
+export const whenOf = formatDayTime;
 
 /**
  * The toast after changing the receiving account (`accountChanged` in the query, from actions.ts): "1"

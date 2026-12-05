@@ -73,9 +73,22 @@ describe("Change receiving account page (SUC-48)", () => {
     render(await ChangePromptPayPage(props()));
     expect(screen.queryByText(line)).toBeNull();
     cleanup();
-    waiting = { last4: "5432", oldLast4: "5678" };
+    waiting = {
+      last4: "5432",
+      oldLast4: "5678",
+      effectiveAt: "2026-12-06T19:30:00.000Z",
+      requestedAt: "2026-12-06T07:30:00.000Z",
+      requestedByName: "ต้น",
+      holderName: "แพร",
+      creatorName: "ต้น",
+      holderIsCreator: false,
+      canCancel: true,
+    };
     render(await ChangePromptPayPage(props()));
     expect(screen.getByText(line)).toBeTruthy();
+    // §4a: the banner, with the Money holder's way to cancel.
+    expect(screen.getByText(getStrings().receivingAccount.pending.title)).toBeTruthy();
+    expect(screen.getByRole("button", { name: getStrings().receivingAccount.pending.cancel })).toBeTruthy();
     account.mockReset();
     account.mockResolvedValue(null);
   });
