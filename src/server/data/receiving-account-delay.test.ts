@@ -3,7 +3,6 @@ import { fakeTablesDb } from "@/test/fake-tables-db";
 import {
   NO_DELAY_WHILE_NOTHING_PAID,
   PERSONAL_ACCOUNT_DELAY_MS,
-  personalAccountDelay,
   personalAccountDelayRule,
   TRIP_ACCOUNT_DELAY_MS,
   receivingAccountDelay,
@@ -90,26 +89,15 @@ describe("the Personal account's delay rule (ADR 0008 §6)", () => {
     expect(TRIP_ACCOUNT_DELAY_MS).toBe(TWELVE_HOURS);
   });
 
-  it.each([
-    // replacing, someone owes them now → delay
-    [false, false, 0],
-    [false, true, 0],
-    [true, false, 0],
-    [true, true, HOUR],
-  ])("replacing %s, owed now %s: %i ms", (replacing, owedNow, delayMs) => {
-    expect(personalAccountDelayRule({ replacing, owedNow })).toEqual({ delayMs });
+  it("a first set never waits; every replace waits the hour", () => {
+    expect(personalAccountDelayRule({ replacing: false })).toEqual({ delayMs: 0 });
+    expect(personalAccountDelayRule({ replacing: true })).toEqual({ delayMs: HOUR });
   });
 
-  it("a first-time set reads nothing, and a person in no Trip is owed nothing", async () => {
-    const reads: string[] = [];
-    const db = new Proxy(fake.db, {
-      get(target, prop, receiver) {
-        if (prop === "listRows" || prop === "getRow") reads.push(String(prop));
-        return Reflect.get(target, prop, receiver);
-      },
-    });
-    expect(await personalAccountDelay(db, "U-someone", { replacing: false })).toEqual({ delayMs: 0 });
-    expect(reads).toEqual([]);
-    expect(await personalAccountDelay(db, "U-someone", { replacing: true })).toEqual({ delayMs: 0 });
+  it("takes one fact and no database: it has nothing to read a Trip with", () => {
+    expect(personalAccountDelayRule.length).toBe(1);
+    // A fact from the first version of the rule ("someone owes them now") changes nothing.
+    const facts = (owedNow: boolean) => ({ replacing: true, owedNow }) as { replacing: boolean };
+    expect(personalAccountDelayRule(facts(false))).toEqual(personalAccountDelayRule(facts(true)));
   });
 });

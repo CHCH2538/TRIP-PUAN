@@ -184,7 +184,7 @@ describe("My PromptPay page (SUC-38)", () => {
       render(await MyPromptPayPage(props()));
       expect(screen.getByText("บัญชีใหม่จะเริ่มใช้ใน 1 ชั่วโมง")).toBeTruthy();
       expect(screen.getByText(/บัญชีใหม่ กสิกรไทย ···· 7890 จะเริ่มใช้ .*17:40.* ระหว่างนี้คนที่โอนให้คุณยังเห็นบัญชีเดิม ···· 5432/)).toBeTruthy();
-      expect(screen.getByText("รอ 1 ชั่วโมงเพราะยังมีคนต้องโอนให้คุณ ถ้าคุณไม่ได้ขอเปลี่ยน กดยกเลิก")).toBeTruthy();
+      expect(screen.getByText("ทุกครั้งที่เปลี่ยนบัญชีต้องรอ 1 ชั่วโมง ถ้าคุณไม่ได้ขอเปลี่ยน กดยกเลิก")).toBeTruthy();
       // Below it, the account payers still see.
       expect(screen.getByText(/xxx-xxx-5432/)).toBeTruthy();
     });

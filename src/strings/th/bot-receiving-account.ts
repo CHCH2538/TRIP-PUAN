@@ -44,7 +44,7 @@ export const botReceivingAccount = {
     /** How a notice names an account: never more than this. */
     promptPay: "พร้อมเพย์ลงท้าย {last4}",
     bank: "{bank} ลงท้าย {last4}",
-    /** The new one waits, because someone still has to pay them. */
+    /** The new one waits: every replace does (ADR 0008 §6). */
     waiting: {
       title: "คุณขอเปลี่ยนบัญชีส่วนตัว",
       body: "บัญชีใหม่ {account} จะเริ่มใช้ {when} ระหว่างนี้คนที่โอนให้คุณยังไม่เห็นบัญชีใหม่",

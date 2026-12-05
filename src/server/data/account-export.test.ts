@@ -46,20 +46,28 @@ describe("getMyDataFor", () => {
   it("ADR 0008 §9: holds their own bank account in full, and one still waiting; nobody else's export has any of it", async () => {
     await someMoney();
     // Obviously fake values only: the repo is public.
-    await setMyPersonalAccount.execute(signedInJustNow(guy()), { receivingMethod: "bank", bankCode: "004", bankAccountNumber: "1234567890", bankAccountName: "บุญมา สมใจ" });
+    // กาย has a PromptPay ID on file (someMoney), so the bank account is a replace: it waits (ADR 0008 §6).
+    const bank = { bankCode: "004", accountNumber: "1234567890", accountName: "บุญมา สมใจ" };
+    expect(await setMyPersonalAccount.execute(signedInJustNow(guy()), { receivingMethod: "bank", bankCode: "004", bankAccountNumber: "1234567890", bankAccountName: "บุญมา สมใจ" })).toBe("waiting");
     const row = fake.tables("account_promptpay").find((r) => r.userId === GUY)!;
-    const effectiveAt = new Date(Date.now() + 30 * 60_000).toISOString();
-    Object.assign(row, { pendingReceivingMethod: "promptpay", pendingPromptPayId: "0822222222", pendingEffectiveAt: effectiveAt });
+    const effectiveAt = row.pendingEffectiveAt as string;
 
     expect((await getMyDataFor(guy()))!.profile).toEqual({
       lineUserId: GUY,
       name: "กาย",
-      promptPayId: null,
-      bankAccount: { bankCode: "004", accountNumber: "1234567890", accountName: "บุญมา สมใจ" },
-      waitingAccount: { promptPayId: "0822222222", bankAccount: null, effectiveAt },
+      promptPayId: "0811111111",
+      bankAccount: null,
+      waitingAccount: { promptPayId: null, bankAccount: bank, effectiveAt },
     });
     for (const other of [mint(), prae(), ton()]) {
-      expect(JSON.stringify(await getMyDataFor(other))).not.toMatch(/1234567890|บุญมา|สมใจ|0822222222/);
+      expect(JSON.stringify(await getMyDataFor(other))).not.toMatch(/1234567890|บุญมา|สมใจ/);
+    }
+
+    // Its time has come: the bank account is the one in use, in full, and nothing waits.
+    row.pendingEffectiveAt = new Date(Date.now() - 1000).toISOString();
+    expect((await getMyDataFor(guy()))!.profile).toMatchObject({ promptPayId: null, bankAccount: bank, waitingAccount: null });
+    for (const other of [mint(), prae(), ton()]) {
+      expect(JSON.stringify(await getMyDataFor(other))).not.toMatch(/1234567890|บุญมา|สมใจ/);
     }
   });
 

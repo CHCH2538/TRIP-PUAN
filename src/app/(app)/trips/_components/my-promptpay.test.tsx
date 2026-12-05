@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { MaskedBankAccount } from "@/domain/bank-account";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
@@ -92,7 +92,7 @@ describe("MyPromptPayForm", () => {
     expect(screen.getByText("บันทึกพร้อมเพย์ไม่ได้ตอนนี้ ลองใหม่ภายหลัง")).toBeTruthy();
   });
 
-  it("changes through เปลี่ยน, then a sheet that says payers see the new QR", async () => {
+  it("changes through เปลี่ยน, then a sheet that says the new account waits, and what payers see until then and after", async () => {
     const save = ok();
     render(<MyPromptPayForm {...base} current={MINE} saveAction={save} removeAction={ok()} />);
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -101,9 +101,13 @@ describe("MyPromptPayForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "เปลี่ยนบัญชี" }));
     expect(screen.getByRole("heading", { name: "เปลี่ยนเป็นบัญชีนี้?" })).toBeTruthy();
     expect(screen.getByText("เป็น xxx-xxx-5432")).toBeTruthy();
-    expect(screen.getByText("คนที่ยังไม่ได้โอนให้คุณจะเห็น QR ของบัญชีใหม่")).toBeTruthy();
-    // It may not be at once: the wait's own number of hours (ADR 0008 §6).
-    expect(screen.getByText("ถ้ายังมีคนต้องโอนให้คุณ บัญชีใหม่จะเริ่มใช้ใน 1 ชั่วโมง")).toBeTruthy();
+    // Designer 12350, in this order: every replace waits, by the wait's own number of hours (ADR 0008 §6).
+    expect(within(screen.getByRole("dialog")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "บัญชีใหม่จะเริ่มใช้ใน 1 ชั่วโมง ระหว่างนี้คนที่โอนให้คุณยังเห็นบัญชีเดิม",
+      "หลังจากนั้น คนที่ยังไม่ได้โอนให้คุณจะเห็น QR ของบัญชีใหม่",
+      "เงินที่คุณกดรับแล้วไม่เปลี่ยน",
+      "ถ้าบัญชีเดิมผิด กดยกเลิก ลบบัญชีเดิมก่อน แล้วค่อยใส่บัญชีใหม่ ระหว่างรอคนโอนจะไม่เห็นบัญชีไหนเลย",
+    ]);
 
     await act(async () => {
       fireEvent.click(screen.getAllByRole("button", { name: "เปลี่ยนบัญชี" }).at(-1)!);
@@ -128,6 +132,9 @@ describe("MyPromptPayForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "ลบพร้อมเพย์" }));
     expect(screen.getByRole("heading", { name: "ลบพร้อมเพย์รับเงิน?" })).toBeTruthy();
     expect(screen.getByText("คนที่ต้องโอนให้คุณจะไม่เห็น QR ต้องโอนให้คุณเอง")).toBeTruthy();
+    // Adding one again is a replace: it waits, by the wait's own number of hours.
+    expect(screen.getByText("ใส่ใหม่ได้ แต่ต้องรอ 1 ชั่วโมงกว่าจะเริ่มใช้")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("{hours}");
     const confirm = screen.getAllByRole("button", { name: "ลบพร้อมเพย์" }).at(-1)!;
     expect(confirm.className).not.toContain("tomato");
     await act(async () => {

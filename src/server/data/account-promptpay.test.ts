@@ -88,23 +88,22 @@ describe("setMyPersonalAccount (SUC-38)", () => {
     await setMyPersonalAccount.execute(prae(), { promptPayId: "089-876-5432" });
     expect(stored()).toEqual([expect.objectContaining({ userId: PRAE, promptPayId: PRAE_PHONE })]);
 
-    // Reusing the SUC-48 QR parse: the QR's text is read on the server; only the ID is kept.
+    // Reusing the SUC-48 QR parse: the QR's text is read on the server; only the ID is kept. A replace
+    // waits (ADR 0008 §6): the number in use stays, and the new one sits in the waiting columns.
     await setMyPersonalAccount.execute(prae(), { promptPayQr: qrOf(PRAE_NATIONAL_ID) });
     expect(stored()).toHaveLength(1);
-    expect(stored()[0]).toMatchObject({ userId: PRAE, promptPayId: PRAE_NATIONAL_ID });
-    // A change keeps when it changed (SUC-48's notice), and which Receiving method it is (ADR 0008): no
-    // bank account, nothing waiting, and no column the schema doesn't have.
-    expect(stored()[0]).toMatchObject({ receivingMethod: "promptpay", changedAt: expect.any(String), bankCode: null, bankAccountNumber: null, bankAccountName: null });
-    expect(Object.entries(stored()[0]!).filter(([k, v]) => k.startsWith("pending") && v !== null)).toEqual([]);
+    expect(stored()[0]).toMatchObject({ userId: PRAE, promptPayId: PRAE_PHONE, pendingReceivingMethod: "promptpay", pendingPromptPayId: PRAE_NATIONAL_ID, pendingEffectiveAt: expect.any(String) });
+    // Which Receiving method it is (ADR 0008): no bank account, in use or waiting, and no column the schema doesn't have.
+    expect(stored()[0]).toMatchObject({ receivingMethod: "promptpay", bankCode: null, bankAccountNumber: null, bankAccountName: null });
+    expect(Object.entries(stored()[0]!).filter(([k, v]) => k.startsWith("pendingBank") && v !== null)).toEqual([]);
     const columns = SCHEMA.find((t) => t.id === "account_promptpay")!.columns.map((c) => c.key);
     expect(Object.keys(stored()[0]!).filter((k) => !k.startsWith("$") && !columns.includes(k))).toEqual([]);
 
     await setMyPersonalAccount.execute(guy(), { promptPayId: "0811111111" });
-    const { changedAt } = stored()[0]!;
     await removeMyPersonalAccount.execute(prae(), {});
-    // The number goes; the row stays with only who and when it last changed, so a number added later is a change.
+    // The number goes, and the one that waited; the row stays, so a number added later is a replace.
     expect(stored()).toEqual([
-      expect.objectContaining({ userId: PRAE, promptPayId: null, changedAt }),
+      expect.objectContaining({ userId: PRAE, promptPayId: null, pendingPromptPayId: null, pendingEffectiveAt: null }),
       expect.objectContaining({ userId: GUY, promptPayId: "0811111111" }),
     ]);
     // Removing twice, or when there was never one, is fine.
@@ -113,19 +112,19 @@ describe("setMyPersonalAccount (SUC-38)", () => {
     await removeMyPersonalAccount.execute(as({ userId: OUTSIDER, name: "คนนอก" }), {});
     await expect(removeMyPersonalAccount.execute(as(null), {})).rejects.toBeInstanceOf(ForbiddenError);
     expect(stored()).toHaveLength(2);
-    expect(stored()[0]).toMatchObject({ userId: PRAE, promptPayId: null, changedAt });
+    expect(stored()[0]).toMatchObject({ userId: PRAE, promptPayId: null });
   });
 
-  it("a first save is `saved`; after a removal any save is `changed`, the same number too", async () => {
+  it("a first save is `saved`; after a removal any save is a replace that waits, the same number too", async () => {
     expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE })).toBe("saved");
     await removeMyPersonalAccount.execute(prae(), {});
-    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE })).toBe("changed");
-    expect(stored()).toEqual([expect.objectContaining({ userId: PRAE, promptPayId: PRAE_PHONE, changedAt: expect.any(String) })]);
-    // The number back on file is `same` again.
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE })).toBe("waiting");
+    expect(stored()).toEqual([expect.objectContaining({ userId: PRAE, promptPayId: null, pendingPromptPayId: PRAE_PHONE, pendingEffectiveAt: expect.any(String) })]);
+    // The number that waits is `same` again.
     expect(await codesOf(setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE }))).toEqual(["same"]);
   });
 
-  it("a second tab that saved first, or one whose number was removed, is changed through the unique index", async () => {
+  it("a second tab that saved first, or one whose number was removed, is replaced through the unique index, and waits", async () => {
     // Both tabs read no row; the other tab's create lands first, so this one's create is refused (409).
     const otherTab = (promptPayId: string | null): MutationContext["db"] => {
       let first = true;
@@ -141,19 +140,19 @@ describe("setMyPersonalAccount (SUC-38)", () => {
         },
       });
     };
-    expect(await setMyPersonalAccount.execute({ actor: prae().actor, db: otherTab(PRAE_PHONE) }, { promptPayId: PRAE_NATIONAL_ID })).toBe("changed");
-    expect(stored()).toEqual([expect.objectContaining({ $id: "other-tab", promptPayId: PRAE_NATIONAL_ID, changedAt: expect.any(String) })]);
+    expect(await setMyPersonalAccount.execute({ actor: prae().actor, db: otherTab(PRAE_PHONE) }, { promptPayId: PRAE_NATIONAL_ID })).toBe("waiting");
+    expect(stored()).toEqual([expect.objectContaining({ $id: "other-tab", promptPayId: PRAE_PHONE, pendingPromptPayId: PRAE_NATIONAL_ID })]);
 
     fake = fakeTablesDb();
-    expect(await setMyPersonalAccount.execute({ actor: prae().actor, db: otherTab(null) }, { promptPayId: PRAE_PHONE })).toBe("changed");
-    expect(stored()).toEqual([expect.objectContaining({ $id: "other-tab", promptPayId: PRAE_PHONE, changedAt: expect.any(String) })]);
+    expect(await setMyPersonalAccount.execute({ actor: prae().actor, db: otherTab(null) }, { promptPayId: PRAE_PHONE })).toBe("waiting");
+    expect(stored()).toEqual([expect.objectContaining({ $id: "other-tab", promptPayId: null, pendingPromptPayId: PRAE_PHONE })]);
   });
 
-  it("says whether it was a first save or a change, and refuses the same number again as `same`", async () => {
+  it("says whether it was a first save or a replace that waits, and refuses the same number again as `same`", async () => {
     expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE })).toBe("saved");
     expect(await codesOf(setMyPersonalAccount.execute(prae(), { promptPayId: "089-876-5432" }))).toEqual(["same"]);
     expect(await codesOf(setMyPersonalAccount.execute(prae(), { promptPayQr: qrOf(PRAE_PHONE) }))).toEqual(["same"]);
-    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_NATIONAL_ID })).toBe("changed");
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_NATIONAL_ID })).toBe("waiting");
     // Another person's number being the same is no concern of this one's.
     expect(await setMyPersonalAccount.execute(guy(), { promptPayId: PRAE_NATIONAL_ID })).toBe("saved");
   });
@@ -170,7 +169,7 @@ describe("setMyPersonalAccount (SUC-38)", () => {
       // Before `same`, too: an old session can't test guesses against the number on file.
       expect(await codesOf(setMyPersonalAccount.execute(prae(signedInAgo(11)), { promptPayId: PRAE_PHONE }))).toEqual(REAUTH);
       expect(stored()).toEqual([expect.objectContaining({ promptPayId: PRAE_PHONE })]);
-      expect(await setMyPersonalAccount.execute(prae(signedInAgo(9)), { promptPayId: PRAE_NATIONAL_ID })).toBe("changed");
+      expect(await setMyPersonalAccount.execute(prae(signedInAgo(9)), { promptPayId: PRAE_NATIONAL_ID })).toBe("waiting");
     });
 
     it("a number added after a removal is a change, so it needs one too; removing doesn't", async () => {

@@ -13,7 +13,7 @@ import { actorMemberRow, listMemberRows } from "./collections";
 import { forgetReads } from "./dedupe-reads";
 import { defineMutation, InvalidInputError, type MutationContext } from "./mutation";
 import { ACCOUNT_CHANGED_NOTICE_MS } from "./pool-wallets";
-import { personalAccountDelay } from "./receiving-account-delay";
+import { personalAccountDelayRule } from "./receiving-account-delay";
 import {
   noReceivingMethod,
   openReceivingMethod,
@@ -131,10 +131,12 @@ async function rowNow(db: Ctx["db"], userId: string): Promise<PersonalAccountRow
  * already waiting, is refused as `same`, comparing opened values.
  *
  * A first save (no row on file) is in use at once: `saved`. Anything else is a replace, a set after a
- * removal and a switch of method too, and receiving-account-delay.ts alone decides whether it waits:
- * - no wait: in use at once, with when it changed (`changedAt`, for payers' notice): `changed`;
+ * removal and a switch of method too, and receiving-account-delay.ts alone decides how long it waits
+ * (ADR 0008 §6: every replace waits 1 hour, whoever owes the person or nobody):
  * - a wait: the method in use stays; the new one is kept in the waiting columns with when it takes
- *   effect, replacing any that waited before and restarting the time: `waiting`.
+ *   effect, replacing any that waited before and restarting the time: `waiting`;
+ * - no wait, should the rule ever say so: in use at once, with when it changed (`changedAt`, for payers'
+ *   notice): `changed`.
  * Returns which toast and 1:1 notice fit.
  */
 export const setMyPersonalAccount = defineMutation({
@@ -154,7 +156,8 @@ export const setMyPersonalAccount = defineMutation({
       if ((inUse && sameReceivingMethod(inUse, method)) || (waiting && sameReceivingMethod(waiting.method, method))) {
         throw new InvalidInputError("setMyPersonalAccount", [{ path: receivingMethodPath(method), code: "same" }]);
       }
-      const { delayMs } = await personalAccountDelay(db, userId, { replacing: true });
+      const { delayMs } = personalAccountDelayRule({ replacing: true });
+      // Not under today's rule (every replace waits); the rule module alone decides, so both are handled.
       if (delayMs === 0) {
         await writeRow(db, row, { ...sealedReceivingMethod("setMyPersonalAccount", PERSONAL_ACCOUNT_COLUMNS, method), ...NO_WAITING, changedAt: new Date().toISOString() });
         return "changed" as const;
@@ -279,17 +282,6 @@ async function owing(db: Ctx["db"], tripId: string, fromMemberId: string, toMemb
  */
 export async function owesInSettlement(db: Ctx["db"], tripId: string, fromMemberId: string, toMemberId: string): Promise<boolean> {
   return (await owing(db, tripId, fromMemberId, toMemberId)) !== null;
-}
-
-/**
- * For the Personal account's wait (receiving-account-delay.ts): true when anyone at all still has a
- * transfer to make to `toMemberId`. Unlike the gate, reads that disagree count as owed: a wait too
- * many, never one missed.
- */
-export async function isOwedInSettlement(db: Ctx["db"], tripId: string, toMemberId: string): Promise<boolean> {
-  const state = await readSettlement(db, tripId);
-  if (!state) return false;
-  return isTryAgain(state) || state.remaining.some((t) => t.toMemberId === toMemberId);
 }
 
 export type PayeePromptPayView = {

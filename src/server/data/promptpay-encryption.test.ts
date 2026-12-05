@@ -86,8 +86,10 @@ describe("PromptPay IDs encrypted at rest (SUC-53)", () => {
     // An older plain row compares the same way.
     row.promptPayId = "0898765432";
     expect(await codesOf(setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0898765432" }))).toEqual(["same"]);
-    expect(await setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0811111111" })).toBe("changed");
-    expect(row.promptPayId).toMatch(SEALED);
+    // A replace waits (ADR 0008 §6): the new number is kept encrypted, under its own column.
+    expect(await setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0811111111" })).toBe("waiting");
+    expect(fake.tables("account_promptpay")[0]!.pendingPromptPayId).toMatch(SEALED);
+    expect(JSON.stringify(fake.tables("account_promptpay"))).not.toContain("0811111111");
   });
 
   describe("a Personal account's bank account (ADR 0008 §2, §10.1)", () => {

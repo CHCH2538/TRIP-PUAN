@@ -72,9 +72,10 @@ export const myPromptPay = {
     from: "From {masked}",
     to: "To {masked}",
     points: [
-      "Anyone who hasn't paid you yet sees the new account's QR.",
-      "If someone still has to pay you, the new account starts in {hours} {hours|hour|hours}.",
+      "The new account starts in {hours} {hours|hour|hours}. Until then, people paying you still see the old one.",
+      "After that, anyone who hasn't paid you yet sees the new account's QR.",
       "Money you've already marked received doesn't change.",
+      "If the old account is wrong, cancel, remove it first, then add the new one. Payers then see no account while you wait.",
     ],
     confirm: "Change account",
     pending: "Changing…",
@@ -83,7 +84,7 @@ export const myPromptPay = {
   /** Not a delete of money: the normal button style, and it can be added again. */
   removeSheet: {
     title: "Remove your PromptPay?",
-    points: ["People who owe you won't see a QR and will have to pay you another way.", "You can add it again any time."],
+    points: ["People who owe you won't see a QR and will have to pay you another way.", "You can add one again, but it starts {hours} {hours|hour|hours} later."],
     confirm: "Remove PromptPay",
     pending: "Removing…",
   },
@@ -92,7 +93,7 @@ export const myPromptPay = {
     title: "Your new account starts in {hours} {hours|hour|hours}.",
     starts: "Your new account {newMasked} starts {when}. Until then, people paying you still see {oldMasked}.",
     startsNoOld: "Your new account {newMasked} starts {when}.",
-    why: "It waits {hours} {hours|hour|hours} because someone still has to pay you. If you didn't ask for this change, cancel it.",
+    why: "Every account change waits {hours} {hours|hour|hours}. If you didn't ask for this change, cancel it.",
     cancel: "Cancel the change",
   },
 
