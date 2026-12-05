@@ -159,9 +159,11 @@ describe("TransferSheet", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "ได้รับแล้ว" }));
     });
-    expect(screen.getByText("รายการโอนนี้เพิ่งเปลี่ยน")).toBeTruthy();
+    expect(screen.getByText("รายการโอนเปลี่ยนก่อนคุณบันทึก")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "ได้รับแล้ว" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "ดูรายการล่าสุด" }));
+    const reload = screen.getByRole("button", { name: "โหลดรายการโอนล่าสุด" });
+    expect(document.activeElement).toBe(reload);
+    fireEvent.click(reload);
     expect(replace).toHaveBeenCalledWith("#s", { scroll: false });
   });
 
@@ -242,7 +244,7 @@ describe("a transfer to a Name-only Member (SUC-82)", () => {
     await tap("ยกเลิก “โอนแล้ว”");
     expect(screen.getByText("ยกเลิกไม่ได้ ต้นยืนยันแทนน้องแล้ว")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "ยกเลิก “โอนแล้ว”" })).toBeNull();
-    expect(screen.getByRole("button", { name: "ดูรายการล่าสุด" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "โหลดรายการโอนล่าสุด" })).toBeTruthy();
   });
 
   it("after an undo the payer is told once that it is back to not sent", async () => {
@@ -289,7 +291,7 @@ describe("a transfer to a Name-only Member (SUC-82)", () => {
     render(<TransferSheet transfer={toNong("กาย", { by: "member", mayConfirm: true })} today={TODAY} receiveAction={receive} closeHref="#s" />);
     await tap("ยืนยันแทนว่าได้รับแล้ว");
     await tap("ยืนยันแทน");
-    expect(screen.getByText("รายการโอนนี้เพิ่งเปลี่ยน")).toBeTruthy();
+    expect(screen.getByText("รายการโอนเปลี่ยนก่อนคุณบันทึก")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "ยืนยันแทน" })).toBeNull();
     expect(screen.queryByRole("button", { name: "ยืนยันแทนว่าได้รับแล้ว" })).toBeNull();
   });

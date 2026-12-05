@@ -153,17 +153,20 @@ export function TripHomeHero({
       className="tp-on-trip relative isolate -mx-4 overflow-hidden bg-trip text-on-trip"
       style={tripStyle(trip.look.theme)}
     >
+      {/* SUC-73: the row starts 20px down (pt-5), clear of LINE's back, close and menu buttons above
+          it. The disc and the sticker moved down the same 12px, so the row, the disc, the sticker and the
+          code band sit as they did. */}
       <span
         aria-hidden="true"
-        className="absolute -top-[52px] -right-11 -z-10 size-[168px] rounded-full bg-trip-accent"
+        className="absolute -top-10 -right-11 -z-10 size-[168px] rounded-full bg-trip-accent"
       />
       <Sticker
         id={trip.look.sticker}
         size={60}
         priority
-        className="absolute top-[52px] right-[18px] z-[1] rotate-8"
+        className="absolute top-16 right-[18px] z-[1] rotate-8"
       />
-      <div className="relative z-[2] flex items-center gap-1.5 px-4 pt-2">
+      <div className="relative z-[2] flex items-center gap-1.5 px-4 pt-5">
         {/* The accent disc reaches 124px in from the right edge at this height. Ending the switcher 120px
             short of the row (plus its 16px padding) keeps the name, the chevron and the focus ring on the
             plain field; a long name ends in an ellipsis and its full text is the link's name. */}
@@ -186,13 +189,14 @@ export function TripHomeHero({
         </h1>
         {isCreator && (archived || phaseInfo.phase !== "closed") ? (
           // A plate of the field under the gear: fg on bg is ≥ 4.5:1 in every theme, where fg on the accent
-          // disc is not (forest 1.21). The focus ring is drawn inside the plate, also fg on bg.
+          // disc is not (forest 1.21). The focus ring is drawn inside the plate, also fg on bg. SUC-73: a 2px
+          // fg ring round the plate, so it reads as a button and not a bare icon on the disc.
           <IconButton
             href={settingsHref}
             icon={Settings}
             pendingTurn="notch"
             label={strings.trip.settings.title}
-            className="ml-auto bg-trip hover:bg-trip focus-visible:outline-offset-[-3px]"
+            className="ml-auto border-2 border-current bg-trip hover:bg-trip focus-visible:outline-offset-[-5px]"
           />
         ) : null}
       </div>

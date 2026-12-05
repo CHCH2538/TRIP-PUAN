@@ -123,6 +123,17 @@ describe("TripHomeHero", () => {
     expect(gear.querySelector("svg")!.parentElement!.getAttribute("class")).toContain("data-[pending]:rotate-60");
   });
 
+  it("keeps the switcher and the gear clear of LINE's header, and rings the gear so it reads as a button (SUC-73)", () => {
+    renderHero({ isCreator: true });
+    const row = screen.getByRole("heading", { level: 1 }).parentElement!;
+    expect(row.className).toContain("pt-5");
+    const gear = screen.getByRole("link", { name: "ตั้งค่าทริป" });
+    expect(row.contains(gear)).toBe(true);
+    expect(gear.className).toContain("border-2");
+    expect(gear.className).toContain("border-current");
+    expect(gear.className).not.toContain("border-0");
+  });
+
   it("shows the gear to the Trip creator and the badge to the Money holder", () => {
     renderHero({ isCreator: true, isMoneyHolder: true });
     expect(screen.getByRole("link", { name: "ตั้งค่าทริป" }).getAttribute("href")).toBe("/trips/t1/settings");

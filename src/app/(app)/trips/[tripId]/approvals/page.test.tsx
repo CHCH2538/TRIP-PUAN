@@ -272,7 +272,7 @@ describe("Approvals page (S14)", () => {
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "อนุมัติ" }));
       });
-      expect(screen.getByText("รายการนี้เพิ่งเปลี่ยน")).toBeTruthy();
+      expect(screen.getByText("มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ")).toBeTruthy();
     });
 
     it("says what approving needs when there is neither a Receipt nor a waiver", async () => {

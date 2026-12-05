@@ -95,7 +95,8 @@ describe("Settlement page (S06c progress, S15)", () => {
   it("asks to try again when the reads disagreed, and shows no transfer", async () => {
     getSettlementFor.mockResolvedValueOnce({ tryAgain: true });
     render(await SettlementPage(props()));
-    expect(screen.getByText(t.tryAgain)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain(t.tryAgain.body);
+    expect(screen.getByRole("button", { name: t.tryAgain.action })).toBeTruthy();
     expect(screen.queryByText("฿200")).toBeNull();
   });
 

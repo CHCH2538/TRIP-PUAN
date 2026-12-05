@@ -3,7 +3,7 @@
 import { useActionState, useCallback, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Clock, MessageCircleQuestion, RotateCw, Send } from "lucide-react";
-import { Amount, Banner, Button, Celebration, Icon, Pill, PromptPayQR, Sheet, Toast } from "@/components/tp";
+import { Amount, Banner, Button, Celebration, ChangedNotice, Icon, Pill, PromptPayQR, Sheet, Toast } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { formatTime } from "@/domain/dates";
 import { format } from "@/strings/format";
@@ -95,18 +95,18 @@ export function TransferSheet(props: TransferSheetProps) {
     </>
   );
 
+  // The same button ChangedNotice draws, for the one notice here that has no body line.
   const latest = (
-    <Button variant="secondary" icon={RotateCw} onClick={close} className="mt-3">
+    <Button variant="secondary" size="sm" icon={RotateCw} onClick={close} className="mt-2">
       {t.changed.action}
     </Button>
   );
   const changed =
     error === "changed" ? (
-      <div className="mt-2">
-        <Banner live="alert" title={t.changed.title} body={t.changed.body} />
-        {latest}
-      </div>
+      // The transfers were worked out again, so this one may be gone: close onto the latest list.
+      <ChangedNotice {...t.changed} closeHref={closeHref} onReload={() => setOpen(false)} />
     ) : error === "received" ? (
+      // Too late to undo: the receiver confirmed it. One line, and the same way on to the latest list.
       <div className="mt-2">
         <Banner
           live="alert"

@@ -10,14 +10,8 @@ export function MyTripsSkeleton() {
   const t = useStrings().home;
   return (
     <>
-      <TopBar
-        title={t.heading}
-        trailing={
-          <span className="grid size-11 shrink-0 place-items-center">
-            <Skeleton shape="round" className="size-8" />
-          </span>
-        }
-      />
+      {/* No avatar in the corner: Account sits at the foot of My Trips (SUC-73). */}
+      <TopBar title={t.heading} />
       <SkeletonStatus label={t.loading}>
         <Skeleton className="mt-6 mb-2.5 h-3 w-[70px]" />
         <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0">

@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Clock, Lock, LogOut, Send, Undo2, Wallet, X, type LucideIcon } from "lucide-react";
-import { Avatar, Banner, Button, Icon, List, ListRow, RowIcon, Sheet, Toast } from "@/components/tp";
+import { Avatar, Banner, Button, ChangedNotice, Icon, List, ListRow, RowIcon, Sheet, Toast, type ChangedNoticeProps } from "@/components/tp";
 import type { ActionResult } from "@/lib/action-result";
 import type { MemberView } from "@/server/data/members";
 import { format } from "@/strings/format";
@@ -130,7 +130,7 @@ export function MemberSheet({
   const leaveFormId = useId();
   const backFormId = useId();
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ChangedNoticeProps | null>(null);
   const [toast, setToast] = useState("");
   const [pending, startTransition] = useTransition();
   /** The open Member and the rows around theirs, so focus has somewhere to go if theirs is removed. */
@@ -291,7 +291,11 @@ export function MemberSheet({
           ) : undefined
         }
       >
-        {error ? <Banner live="alert" title={error} className="mt-3" /> : null}
+        {typeof error === "string" ? (
+          <Banner live="alert" title={error} className="mt-3" />
+        ) : error ? (
+          <ChangedNotice {...error} className="mt-3" />
+        ) : null}
         {member && current === "actions" ? (
           <>
             <div className="mt-2 flex items-center gap-3">

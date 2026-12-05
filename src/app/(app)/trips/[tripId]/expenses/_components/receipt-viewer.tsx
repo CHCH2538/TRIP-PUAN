@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { ImageOff, Maximize2, X } from "lucide-react";
-import { Icon } from "@/components/tp";
+import { ChangedNotice, Icon } from "@/components/tp";
 import { cn } from "@/lib/utils";
 import { safeReceiptSrc } from "./receipt-src";
 import { useStrings } from "@/strings/client";
@@ -18,6 +18,8 @@ export type ReceiptViewerProps = {
   /** Controlled open state, for a viewer opened without a trigger. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** SUC-75: the viewer's own words for a picture that is not a Receipt (a Slip). */
+  labels?: { title: string; close: string; failed: string; failedBody: string };
 };
 
 const fade = "data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none";
@@ -28,8 +30,8 @@ const fade = "data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-re
  * plain <img> (the route is private and no-store; next/image would cache it on our server), so pinch
  * zoom and the browser's own long-press save still work in LINE.
  */
-export function ReceiptViewer({ src, alt, trigger, open, onOpenChange }: ReceiptViewerProps) {
-  const t = useStrings().receipts.viewer;
+export function ReceiptViewer({ src, alt, trigger, open, onOpenChange, labels }: ReceiptViewerProps) {
+  const t = { ...useStrings().receipts.viewer, ...labels };
   const safeSrc = safeReceiptSrc(src);
   // Keyed by src, so a new src (a fresh signed URL) tries again.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -53,11 +55,14 @@ export function ReceiptViewer({ src, alt, trigger, open, onOpenChange }: Receipt
           </div>
           <div className="grid min-h-0 flex-1 place-items-center px-3 pt-2 pb-[max(16px,env(safe-area-inset-bottom))]">
             {isFailed ? (
-              <p role="status" className="m-0 grid justify-items-center gap-2 px-6 text-center">
-                <Icon icon={ImageOff} size={32} />
-                <span className="text-[16px] leading-[1.4] font-bold">{t.failed}</span>
-                <span className="text-[14px] leading-[1.45] font-medium">{t.failedBody}</span>
-              </p>
+              // SUC-76: the button loads the same photo again in place (a src it doesn't trust gets none).
+              <ChangedNotice
+                title={t.failed}
+                body={t.failedBody}
+                action={safeSrc ? t.failedAction : undefined}
+                onRetry={() => setFailedSrc(null)}
+                className="mt-0 w-full max-w-sm"
+              />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element -- private, no-store image (dev-lead)
               <img

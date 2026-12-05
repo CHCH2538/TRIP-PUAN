@@ -38,7 +38,9 @@ export const receipts = {
     alt: "Receipt photo for {title}",
     close: "Close Receipt photo",
     failed: "Couldn't load the photo",
-    failedBody: "Close it and open it again.",
+    failedBody: "Maybe the connection. The Receipt photo is still saved.",
+    /** The button under it: loads the same photo again, in place. */
+    failedAction: "Load photo again",
   },
 
   /** No Receipt and no waiver on a Pool expense: incomplete, said in words. */

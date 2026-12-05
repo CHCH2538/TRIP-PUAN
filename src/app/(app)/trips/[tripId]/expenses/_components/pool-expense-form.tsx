@@ -4,7 +4,7 @@ import { useActionState, useCallback, useEffect, useId, useRef, useState, type R
 import { useRouter } from "next/navigation";
 import { RadioGroup } from "radix-ui";
 import { Check, History, Plus, TriangleAlert, Wallet, X } from "lucide-react";
-import { AmountField, Banner, Button, CheckChoices, Field, Icon, RadioChoices, Sheet, TextAreaField } from "@/components/tp";
+import { AmountField, Banner, Button, ChangedNotice, CheckChoices, Field, Icon, RadioChoices, Sheet, TextAreaField } from "@/components/tp";
 import { formatBaht, parseBaht, type Satang } from "@/domain/money";
 import { splitEqually } from "@/domain/split";
 import type { ActionResult } from "@/lib/action-result";
@@ -104,8 +104,6 @@ export type ExpenseSheetFormProps = Omit<PoolExpenseFormProps, "poolSatang" | "m
 /** Field messages by path; `closed` (and, when given, `forbidden`) get their own line instead of the generic one. */
 function expenseErrors(state: ExpenseActionResult | null, t: Strings, tryLater: string, forbidden?: string): FormErrors {
   if (state && !state.ok && state.error === "closed") return { fields: new Map(), form: t.closed };
-  // SUC-57 L5: someone saved this Pool expense after the sheet opened (`version` / `changed`).
-  if (state && !state.ok && state.error === "invalid" && state.issues.some((i) => i.path === "version")) return { fields: new Map(), form: t.changed };
   if (forbidden && state && !state.ok && state.error === "forbidden") return { fields: new Map(), form: forbidden };
   return formErrors(state as ActionResult | null, t.form.issues, t.failed, undefined, tryLater);
 }
@@ -213,7 +211,9 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
     categoryGroupRef.current?.querySelector<HTMLElement>('[role="radio"][data-state="checked"]')?.focus();
   }, [focusChosen]);
 
-  const changedSlot = props.kind === "advance" ? props.changedSlot : undefined;
+  // SUC-57 L5, SUC-76: someone saved this record after the sheet opened (`version` / `changed`). The
+  // notice reloads in place; the page keys the form by version, so it fills again with the latest.
+  const changedSlot = props.kind === "advance" ? props.changedSlot : <ChangedNotice {...t.changed} />;
   const changed = Boolean(changedSlot) && state?.ok === false && state.error === "invalid" && state.issues.some((i) => i.path === "version");
   const errors = changed ? { fields: new Map<string, string>() } : expenseErrors(state, t, strings.limits.tryLater, copy?.forbidden);
   // A state as well as a ref: the sheet mounts the form after this component's first effects run.

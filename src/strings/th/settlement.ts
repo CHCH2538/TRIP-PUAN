@@ -57,7 +57,7 @@ export const settlement = {
   /** A record changed after the Settlement was made: what is done stays, the rest was worked out again. */
   recalculated: {
     title: "รายการโอนเปลี่ยนเมื่อ {date}",
-    body: "มีคนแก้รายการเงินหลังเริ่มเคลียร์เงิน รายการที่ได้รับแล้วยังอยู่ ที่เหลือคิดใหม่ให้ยอดของทุกคนเป็น ฿0",
+    body: "มีคนแก้รายการเงินหลังเริ่มเคลียร์เงิน โอนที่ยืนยันแล้วยังนับอยู่ ไม่ต้องโอนซ้ำ ที่เหลือแอปคิดใหม่แล้ว ดูรายการโอนของคุณด้านล่าง",
   },
 
   // Every transfer, for everyone (S06c progress).
@@ -167,9 +167,9 @@ export const settlement = {
 
   // Errors from the sheets.
   changed: {
-    title: "รายการโอนนี้เพิ่งเปลี่ยน",
-    body: "มีคนแก้รายการเงิน แอปคิดรายการโอนใหม่แล้ว ยังไม่ได้บันทึกอะไร ดูรายการล่าสุดก่อน",
-    action: "ดูรายการล่าสุด",
+    title: "รายการโอนเปลี่ยนก่อนคุณบันทึก",
+    body: "มีคนแก้รายการเงิน แอปเลยคิดรายการโอนใหม่ ที่คุณเพิ่งกดยังไม่ได้บันทึก โหลดรายการโอนล่าสุด แล้วทำอีกครั้ง",
+    action: "โหลดรายการโอนล่าสุด",
   },
   /** C7 progress, shared to the group as text: counts only, never an amount or a name. */
   share: {
@@ -178,7 +178,11 @@ export const settlement = {
     textDone: "ทริป “{trip}” เคลียร์เงินครบ {total} รายการแล้ว ดูรายการ: {url}",
   },
   /** The reads disagreed twice (a record was changing): nothing was saved. */
-  tryAgain: "ข้อมูลกำลังเปลี่ยนอยู่ ปิดแล้วเปิดหน้านี้ใหม่อีกครั้ง",
+  tryAgain: {
+    title: "ยังแสดงรายการโอนไม่ได้",
+    body: "มีคนกำลังแก้รายการเงินอยู่ ไม่มีอะไรของคุณเปลี่ยน รอสักครู่แล้วกดโหลดใหม่",
+    action: "โหลดใหม่",
+  },
   forbidden: "รายการนี้ไม่ใช่ของคุณ",
   closed: "ทริปนี้ปิดแล้ว แก้ไขไม่ได้",
   failed: "บันทึกไม่สำเร็จ ลองอีกครั้ง",
