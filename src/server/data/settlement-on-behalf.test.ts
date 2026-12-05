@@ -8,6 +8,7 @@ import { recordPayment } from "./payments";
 import { recordPoolExpense } from "./pool-expenses";
 import { getChangeHistoryFor } from "./pool-log";
 import { acceptMoneyHolder, proposeMoneyHolder } from "./pool-wallets";
+import { recordSideExpense } from "./side-expenses";
 import { getSettlementFor, markTransferReceived, markTransferSent, startSettlement, undoTransferSent, type SettlementView } from "./settlement";
 import { createTrip } from "./trips";
 
@@ -257,6 +258,26 @@ describe("undoTransferSent: the payer takes back โอนแล้ว", () => {
     await expect(undoTransferSent.execute(prae(), { ...input, version })).rejects.toMatchObject(isReceived);
     expect(rowsOf("settlement_sent", tripId)).toHaveLength(1);
     expect(rowsOf("settlement_transfers", tripId)).toHaveLength(1);
+    expect(historyOf(tripId, "settlement_transfer_sent_undone")).toEqual([]);
+  });
+
+  it("a stale undo is `changed`, not `received`, when the pair was received before and is open again", async () => {
+    const { tripId, version } = await nameOnlyTrip({ others: ["แพร", "Guy"], holder: "แพร" });
+    const toGuyOf = (view: SettlementView) => view.transfers.filter((t) => t.to.kind === "member" && t.to.displayName === "Guy");
+    const first = toGuyOf(await viewOf(guy(), tripId))[0]!;
+    const input = { tripId, transferId: first.transferId, version };
+    await markTransferSent.execute(prae(), input);
+    await markTransferReceived.execute(guy(), input);
+    // Guy then records a ฿100 coffee he paid for แพร: the same two Members have a transfer to make again.
+    await recordSideExpense.execute(guy(), { tripId, title: "กาแฟ", amount: "100", spentOn: "2027-01-12", categoryId: "food", note: "", chargedTo: "some", member: [memberIdOf("แพร")] });
+    const view = await viewOf(prae(), tripId);
+    const open = toGuyOf(view).find((t) => t.status === "todo")!;
+    expect(open.transferId).toBe(first.transferId);
+    // The old page's undo: the transfer it names is still to make, so the truth is `changed`.
+    await expect(undoTransferSent.execute(prae(), input)).rejects.toMatchObject(isChanged);
+    // With the current version there is no heads-up for the new amount: nothing to undo, nothing removed.
+    await undoTransferSent.execute(prae(), { ...input, version: view.version });
+    expect(rowsOf("settlement_sent", tripId)).toHaveLength(1);
     expect(historyOf(tripId, "settlement_transfer_sent_undone")).toEqual([]);
   });
 

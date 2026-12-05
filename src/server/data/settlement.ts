@@ -602,10 +602,15 @@ export const undoTransferSent = defineMutation({
   },
 });
 
-/** Whether the actor's heads-up for this transfer now sits on a received transfer (they share a row ID). */
+/**
+ * Whether the actor's heads-up for this transfer now sits on a received transfer (they share a row ID).
+ * Never while a transfer with that ID is still to make: the pair was received before and is open again,
+ * so a stale undo is `changed`, not `received`.
+ */
 async function sentWasReceived(ctx: Ctx, input: z.output<typeof receiveInput>): Promise<boolean> {
   const [me, state] = await Promise.all([actorMemberRow(ctx, input.tripId), readSettlement(ctx.db, input.tripId)]);
   if (!me || !state || isTryAgain(state)) return false;
+  if (state.remaining.some((t) => transferIdOf(input.tripId, t) === input.transferId)) return false;
   return state.completed.some((c) => c.fromMemberId === me.$id && c.$id.startsWith(`${input.transferId}-`) && state.sent.some((s) => s.$id === c.$id));
 }
 
