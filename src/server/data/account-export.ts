@@ -1,5 +1,7 @@
 import "server-only";
 import { Query, type Models } from "node-appwrite";
+import type { ReceivingMethod } from "@/domain/receiving-method";
+import { personalAccountForExport } from "./account-promptpay";
 import { listEvery, membershipRowsOf, type MembershipRow } from "./account-rows";
 import type { MutationContext } from "./mutation";
 import { isAdvanceRow, listAllExpenseRows, type ExpenseRow } from "./pool-expenses";
@@ -78,9 +80,21 @@ export type MyTripData = {
 
 type ExpenseData = { id: string; title: string | null; amountSatang: number; spentOn: string; categoryId: string; note: string | null; createdAt: string };
 
+/** A Receiving method in full, for its owner's export: a PromptPay ID or a bank account, never both. */
+type AccountData = { promptPayId: string | null; bankAccount: { bankCode: string; accountNumber: string; accountName: string } | null };
+
+const accountData = (method: ReceivingMethod | null): AccountData => ({
+  promptPayId: method?.kind === "promptpay" ? method.id.value : null,
+  bankAccount: method?.kind === "bank" ? { bankCode: method.account.bankCode, accountNumber: method.account.number, accountName: method.account.name } : null,
+});
+
 export type MyData = {
   exportedAt: string;
-  profile: { lineUserId: string; name: string; promptPayId: string | null };
+  /**
+   * `promptPayId` and `bankAccount`: their Personal account's Receiving method in use, in full (ADR 0008
+   * §9: in their own export only). `waitingAccount`: a replaced one still waiting to take effect.
+   */
+  profile: { lineUserId: string; name: string } & AccountData & { waitingAccount: (AccountData & { effectiveAt: string }) | null };
   trips: MyTripData[];
 };
 
@@ -163,10 +177,8 @@ async function tripData(ctx: Ctx, me: MembershipRow): Promise<MyTripData | null>
 export async function getMyDataFor(ctx: Ctx): Promise<MyData | null> {
   if (!ctx.actor) return null;
   const { db, actor } = ctx;
-  const [memberships, [promptPay]] = await Promise.all([
-    membershipRowsOf(db, actor.userId),
-    listEvery<Models.Row & { promptPayId: string | null }>(db, TABLES.accountPromptPay, [Query.equal("userId", actor.userId)]),
-  ]);
+  // Their own Personal account, read where every read of it is (account-promptpay.ts), by the session's ID.
+  const [memberships, account] = await Promise.all([membershipRowsOf(db, actor.userId), personalAccountForExport(db, actor.userId)]);
   const trips: MyTripData[] = [];
   // One Trip at a time: a person in many Trips must not fan out hundreds of reads at once.
   for (const me of memberships) {
@@ -175,7 +187,12 @@ export async function getMyDataFor(ctx: Ctx): Promise<MyData | null> {
   }
   return {
     exportedAt: new Date().toISOString(),
-    profile: { lineUserId: actor.userId, name: actor.name, promptPayId: promptPay?.promptPayId ?? null },
+    profile: {
+      lineUserId: actor.userId,
+      name: actor.name,
+      ...accountData(account?.inUse ?? null),
+      waitingAccount: account?.waiting ? { ...accountData(account.waiting.method), effectiveAt: account.waiting.effectiveAt } : null,
+    },
     trips,
   };
 }

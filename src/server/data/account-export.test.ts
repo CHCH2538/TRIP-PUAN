@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { signedInJustNow } from "@/test/fresh-sign-in";
 import { as, fake, GUY, guy, memberIdOf, MINT, mint, PRAE, prae, resetSlipTrip, setup, TON, ton } from "@/test/slip-trip";
 import { getMyDataFor } from "./account-export";
-import { setMyPromptPay } from "./account-promptpay";
+import { setMyPersonalAccount } from "./account-promptpay";
 import { recordAdvance } from "./advances";
 import { recordPayment } from "./payments";
 import { recordPoolExpense } from "./pool-expenses";
@@ -17,8 +18,8 @@ async function someMoney() {
   const ids = await setup();
   await recordPayment.execute(prae(), { ...ids, memberId: memberIdOf("กาย"), amount: "4,000", receivedDate: "2026-12-02", method: "cash" });
   await recordPayment.execute(prae(), { ...ids, memberId: memberIdOf("มิ้นท์"), amount: "6,000", receivedDate: "2026-12-02", method: "transfer", note: "ของมิ้นท์" });
-  await setMyPromptPay.execute(mint(), { promptPayId: "0833333333" });
-  await setMyPromptPay.execute(guy(), { promptPayId: "0811111111" });
+  await setMyPersonalAccount.execute(signedInJustNow(mint()), { promptPayId: "0833333333" });
+  await setMyPersonalAccount.execute(signedInJustNow(guy()), { promptPayId: "0811111111" });
   return ids;
 }
 
@@ -31,7 +32,7 @@ describe("getMyDataFor", () => {
     const { tripId } = await someMoney();
     const data = (await getMyDataFor(guy()))!;
 
-    expect(data.profile).toEqual({ lineUserId: GUY, name: "กาย", promptPayId: "0811111111" });
+    expect(data.profile).toEqual({ lineUserId: GUY, name: "กาย", promptPayId: "0811111111", bankAccount: null, waitingAccount: null });
     expect(data.trips).toEqual([
       expect.objectContaining({
         id: tripId,
@@ -40,6 +41,26 @@ describe("getMyDataFor", () => {
         payments: [expect.objectContaining({ amountSatang: 400_000, status: "confirmed", paidByMe: true, recordedByMe: false })],
       }),
     ]);
+  });
+
+  it("ADR 0008 §9: holds their own bank account in full, and one still waiting; nobody else's export has any of it", async () => {
+    await someMoney();
+    // Obviously fake values only: the repo is public.
+    await setMyPersonalAccount.execute(signedInJustNow(guy()), { receivingMethod: "bank", bankCode: "004", bankAccountNumber: "1234567890", bankAccountName: "บุญมา สมใจ" });
+    const row = fake.tables("account_promptpay").find((r) => r.userId === GUY)!;
+    const effectiveAt = new Date(Date.now() + 30 * 60_000).toISOString();
+    Object.assign(row, { pendingReceivingMethod: "promptpay", pendingPromptPayId: "0822222222", pendingEffectiveAt: effectiveAt });
+
+    expect((await getMyDataFor(guy()))!.profile).toEqual({
+      lineUserId: GUY,
+      name: "กาย",
+      promptPayId: null,
+      bankAccount: { bankCode: "004", accountNumber: "1234567890", accountName: "บุญมา สมใจ" },
+      waitingAccount: { promptPayId: "0822222222", bankAccount: null, effectiveAt },
+    });
+    for (const other of [mint(), prae(), ton()]) {
+      expect(JSON.stringify(await getMyDataFor(other))).not.toMatch(/1234567890|บุญมา|สมใจ|0822222222/);
+    }
   });
 
   it("holds the records they made: payments they recorded, Pool expenses, Advances, Side expenses", async () => {

@@ -736,7 +736,7 @@ export const SCHEMA: TableSpec[] = [
       // Normalized digits only, as pool_wallets.promptPayId: a Thai mobile number, a national ID, or a
       // 15-digit e-Wallet ID read from the person's own QR. No QR image, bank or account name.
       // Never queried, never logged, masked in the UI. Encrypted in the app as pool_wallets.promptPayId
-      // (SUC-53), with this column's own name bound in. Null once removed (removeMyPromptPay).
+      // (SUC-53), with this column's own name bound in. Null once removed (removeMyPersonalAccount).
       { key: "promptPayId", type: "varchar", size: 128, required: false },
       // SUC-48: when the person last changed the number (not a first save; a number added after a removed
       // one is a change), so whoever owes them sees it for 7 days. Read only through

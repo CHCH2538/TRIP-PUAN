@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import {
   NO_DELAY_WHILE_NOTHING_PAID,
-  RECEIVING_ACCOUNT_DELAY_MS,
+  PERSONAL_ACCOUNT_DELAY_MS,
+  personalAccountDelay,
+  personalAccountDelayRule,
+  TRIP_ACCOUNT_DELAY_MS,
   receivingAccountDelay,
   receivingAccountDelayRule,
 } from "./receiving-account-delay";
@@ -17,7 +20,7 @@ beforeEach(() => {
 
 describe("the receiving-account delay rule (SUC-62, security 12188 and 12191)", () => {
   it("is 12 hours", () => {
-    expect(RECEIVING_ACCOUNT_DELAY_MS).toBe(TWELVE_HOURS);
+    expect(TRIP_ACCOUNT_DELAY_MS).toBe(TWELVE_HOURS);
   });
 
   it("security accepted PM's point (12191): no delay while nothing has been paid yet", () => {
@@ -76,5 +79,37 @@ describe("receivingAccountDelay reads 'nothing paid yet' wider than the Money ho
     fake.tables("slips").push({ $id: "s-other", tripId: "trip2", status: "waiting", memberId: "m1" });
     fake.tables("payments").push({ $id: "p-other", tripId: "trip2", status: "confirmed", memberId: "m1", amountSatang: 1 });
     expect(await delay()).toEqual({ delayMs: 0 });
+  });
+});
+
+describe("the Personal account's delay rule (ADR 0008 §6)", () => {
+  const HOUR = 60 * 60 * 1000;
+
+  it("is 1 hour, its own constant beside the Trip account's 12", () => {
+    expect(PERSONAL_ACCOUNT_DELAY_MS).toBe(HOUR);
+    expect(TRIP_ACCOUNT_DELAY_MS).toBe(TWELVE_HOURS);
+  });
+
+  it.each([
+    // replacing, someone owes them now → delay
+    [false, false, 0],
+    [false, true, 0],
+    [true, false, 0],
+    [true, true, HOUR],
+  ])("replacing %s, owed now %s: %i ms", (replacing, owedNow, delayMs) => {
+    expect(personalAccountDelayRule({ replacing, owedNow })).toEqual({ delayMs });
+  });
+
+  it("a first-time set reads nothing, and a person in no Trip is owed nothing", async () => {
+    const reads: string[] = [];
+    const db = new Proxy(fake.db, {
+      get(target, prop, receiver) {
+        if (prop === "listRows" || prop === "getRow") reads.push(String(prop));
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    expect(await personalAccountDelay(db, "U-someone", { replacing: false })).toEqual({ delayMs: 0 });
+    expect(reads).toEqual([]);
+    expect(await personalAccountDelay(db, "U-someone", { replacing: true })).toEqual({ delayMs: 0 });
   });
 });

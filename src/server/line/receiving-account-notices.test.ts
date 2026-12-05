@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
-import { setMyPromptPay } from "../data/account-promptpay";
+import { setMyPersonalAccount } from "../data/account-promptpay";
 import type { MutationContext } from "../data/mutation";
 import { acceptMoneyHolder, changeReceivingAccount, proposeMoneyHolder } from "../data/pool-wallets";
 import { createTrip } from "../data/trips";
@@ -10,7 +10,7 @@ import { appLinks } from "./links";
 import {
   afterReceivingAccountChange,
   noticeMoneyHolderAccepted,
-  noticeOwnPromptPayChanged,
+  noticeOwnAccountChanged,
   noticeReceivingAccountChange,
   type NoticeDeps,
 } from "./receiving-account-notices";
@@ -169,13 +169,76 @@ describe("a new Money holder accepting: the same notice, no wait", () => {
 
 describe("changing one's own PromptPay (security 12172)", () => {
   it("tells only that person, with the last 4 digits", async () => {
-    await setMyPromptPay.execute(prae(), { promptPayId: OLD });
-    await setMyPromptPay.execute(prae(), { promptPayId: NEW });
-    await noticeOwnPromptPayChanged(deps(), PRAE);
+    await setMyPersonalAccount.execute(prae(), { promptPayId: OLD });
+    await setMyPersonalAccount.execute(prae(), { promptPayId: NEW });
+    await noticeOwnAccountChanged(deps(), PRAE);
     expect(pushed.map((p) => p.to)).toEqual([PRAE]);
     expect(read(PRAE)).toContain("เปลี่ยนพร้อมเพย์ของคุณแล้ว");
     expect(read(PRAE)).toContain("ตอนนี้ใช้พร้อมเพย์ลงท้าย 5432");
     expectContentRules();
+  });
+});
+
+describe("replacing one's own Personal account (ADR 0008 §6 and §8)", () => {
+  // Obviously fake values only: the repo is public.
+  const BANK = { receivingMethod: "bank", bankCode: "004", bankAccountNumber: "1234567890", bankAccountName: "บุญมา สมใจ" } as const;
+  /** กาย owes แพร ฿500 in a Trip that is in its Settling phase: a replace of hers waits. */
+  async function owedInSettling() {
+    const tripId = await trip();
+    fake.tables("side_expenses").push({ $id: "se-1", $createdAt: "2027-04-05T03:00:00.000Z", tripId, title: "ค่านวด", amountSatang: 50_000, spentOn: "2027-04-05", categoryId: "other", note: null, paidByMemberId: "m-prae" });
+    fake.tables("side_expense_shares").push({ $id: "se-1-s", tripId, sideExpenseId: "se-1", memberId: "m-guy", amountSatang: 50_000 });
+    vi.setSystemTime(new Date("2027-04-10T03:00:00.000Z"));
+  }
+  const noAccountDetail = () => {
+    const everything = JSON.stringify(pushed);
+    expect(everything).not.toContain("1234567890");
+    expect(everything).not.toContain("บุญมา");
+    expect(everything).not.toContain("สมใจ");
+  };
+
+  it("a bank account in use at once: tells only that person, by the bank's short name and the last 4 digits", async () => {
+    await setMyPersonalAccount.execute(prae(), { promptPayId: OLD });
+    expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("changed");
+    await noticeOwnAccountChanged(deps(), PRAE);
+    expect(pushed.map((p) => p.to)).toEqual([PRAE]);
+    expect(read(PRAE)).toContain("เปลี่ยนบัญชีส่วนตัวของคุณแล้ว");
+    expect(read(PRAE)).toContain("ตอนนี้ใช้กสิกรไทย ลงท้าย 7890");
+    noAccountDetail();
+    expectContentRules();
+  });
+
+  it("a replace that waits: tells only that person what waits and until when, and that they can cancel", async () => {
+    await owedInSettling();
+    await setMyPersonalAccount.execute(prae(), { promptPayId: OLD });
+    expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("waiting");
+    await noticeOwnAccountChanged(deps(), PRAE);
+    expect(pushed.map((p) => p.to)).toEqual([PRAE]);
+    expect(read(PRAE)).toContain("คุณขอเปลี่ยนบัญชีส่วนตัว");
+    // 03:00 UTC + 1 hour is 11:00 in Bangkok.
+    expect(read(PRAE)).toMatch(/บัญชีใหม่ กสิกรไทย ลงท้าย 7890 จะเริ่มใช้ .*11:00/);
+    expect(read(PRAE)).toMatch(/ถ้าไม่ใช่คุณ เปิดแอปแล้วกดยกเลิกก่อน .*11:00/);
+    // Not the account still in use, and nothing of the new one beyond the bank and 4 digits.
+    expect(read(PRAE)).not.toContain("5678");
+    noAccountDetail();
+    expectContentRules();
+  });
+
+  it("a waiting PromptPay ID is named by its last 4 digits, in the person's own language", async () => {
+    await owedInSettling();
+    locales[PRAE] = "en";
+    await setMyPersonalAccount.execute(prae(), BANK);
+    expect(await setMyPersonalAccount.execute(prae(), { receivingMethod: "promptpay", promptPayId: NEW })).toBe("waiting");
+    await noticeOwnAccountChanged(deps(), PRAE);
+    expect(read(PRAE)).toContain("You asked to change your Personal account");
+    expect(read(PRAE)).toContain("PromptPay ending 5432");
+    expect(read(PRAE)).not.toContain("KBank");
+    noAccountDetail();
+    expectContentRules();
+  });
+
+  it("says nothing when there is no account to name", async () => {
+    expect(await noticeOwnAccountChanged(deps(), PRAE)).toEqual([]);
+    expect(pushed).toEqual([]);
   });
 });
 
