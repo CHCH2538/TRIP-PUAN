@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { getStrings } from "@/strings";
 import AppError from "@/app/(app)/error";
 import { ErrorScreen } from "./error-screen";
+
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
 
 const t = getStrings();
 
@@ -15,6 +21,7 @@ afterEach(() => {
   cleanup();
   setOnline(true);
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("ErrorScreen (S20)", () => {
@@ -61,5 +68,28 @@ describe("ErrorScreen (S20)", () => {
     expect(log).toHaveBeenCalledWith(error);
     expect(screen.getByRole("main")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1, name: t.errors.failed.title })).toBeTruthy();
+  });
+
+  // SUC-78: a deploy went live while a form was open, so the open page's Server Action is gone.
+  it("a submit lost to a new deploy: says the app was updated, and the button loads the page again in full", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    const retry = vi.fn();
+    render(<AppError error={new UnrecognizedActionError("Failed to find Server Action")} retry={retry} />);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain(t.errors.updated.title);
+    expect(alert.textContent).toContain(t.errors.updated.body);
+    expect(screen.queryByText(t.errors.failed.title)).toBeNull();
+    // Next's retry() keeps the old JavaScript, so the same submit would fail again.
+    fireEvent.click(screen.getByRole("button", { name: t.errors.updated.action }));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(retry).not.toHaveBeenCalled();
+  });
+
+  it("any other thrown error keeps the plain S20 screen", () => {
+    render(<ErrorScreen error={new Error("Failed to find Server Action")} retry={() => {}} />);
+    expect(screen.getByRole("heading", { level: 1, name: t.errors.failed.title })).toBeTruthy();
+    expect(screen.queryByText(t.errors.updated.title)).toBeNull();
   });
 });

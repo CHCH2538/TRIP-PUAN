@@ -19,4 +19,10 @@ export const errors = {
     title: "มีบางอย่างผิดพลาด",
     body: "หน้านี้โหลดไม่สำเร็จ ลองอีกครั้งได้เลย",
   },
+  // S20 after a new version went live while this page was open: the tap reached nothing (SUC-78).
+  updated: {
+    title: "แอปเพิ่งอัปเดตเป็นเวอร์ชันใหม่",
+    body: "ที่คุณเพิ่งกดยังไม่ได้บันทึก โหลดหน้านี้ใหม่ แล้วทำอีกครั้ง",
+    action: "โหลดหน้านี้ใหม่",
+  },
 };
