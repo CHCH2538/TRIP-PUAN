@@ -14,10 +14,17 @@ import { SignInScene } from "./_components/sign-in-scene";
 
 // SUC-80: LINE's crawler is signed out, so every shared link's preview is read here. The tab title
 // stays; the og: tags come from the shape of returnTo (link-preview.ts), never from its text.
+// SUC-94: a sign-in page with a return address is never listed by a search engine (noindex, nofollow):
+// its URL can carry an Invite link's token, and an Invite link posted in public would otherwise put
+// the token in search results. Plain /sign-in, and anything safeReturnTo turns into "/", stays listable.
 export async function generateMetadata({ searchParams }: PageProps<"/sign-in">): Promise<Metadata> {
   const locale = await getLocale();
-  const { returnTo } = await searchParams;
-  return { title: stringsFor(locale).signIn.heading, ...linkPreviewMetadata(locale, safeReturnTo(returnTo)) };
+  const returnTo = safeReturnTo((await searchParams).returnTo);
+  return {
+    title: stringsFor(locale).signIn.heading,
+    ...linkPreviewMetadata(locale, returnTo),
+    ...(returnTo === "/" ? {} : { robots: { index: false, follow: false } }),
+  };
 }
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {

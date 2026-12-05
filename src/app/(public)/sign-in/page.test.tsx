@@ -150,3 +150,37 @@ describe("sign-in page link preview (SUC-80): LINE's crawler is signed out and l
     expect((await metadata("/trips/t1/settlement")).openGraph).toMatchObject({ title: "Trip settle-up", locale: "en_US" });
   });
 });
+
+describe("sign-in page and search engines (SUC-94): a sign-in page that carries a return address is never listed", () => {
+  const metadata = (returnTo: unknown) => generateMetadata({ params: Promise.resolve({}), searchParams: Promise.resolve({ returnTo }) } as never);
+  const NO_INDEX = { index: false, follow: false };
+  beforeEach(() => vi.stubEnv("APP_ORIGIN", "https://trippuan.example"));
+
+  it.each([
+    ["no returnTo", undefined],
+    ['returnTo "/"', "/"],
+    ["another site's link, which counts as “/”", "https://evil.example/join/k7q2"],
+    ["a repeated returnTo, which counts as “/”", ["/join/k7q2", "/trips/t1"]],
+    ["a return to the sign-in page itself, which counts as “/”", "/sign-in?returnTo=%2Fjoin%2Fk7q2"],
+  ])("plain sign-in stays listable: %s", async (_case, returnTo) => {
+    expect((await metadata(returnTo)).robots).toBeUndefined();
+  });
+
+  it.each([
+    ["a Trip", "/trips/t1"],
+    ["a Collection", "/trips/t1/collections/c1/pay"],
+    ["the home page with a query", "/?from=line"],
+    ["Create trip", "/trips/new"],
+  ])("noindex, nofollow with a return address: %s", async (_case, returnTo) => {
+    expect((await metadata(returnTo)).robots).toEqual(NO_INDEX);
+  });
+
+  it("an Invite link's sign-in page is noindex, and its token is in no tag", async () => {
+    const token = "Zk3vN8qLw2Xy7BfRt5HsJc9PdUa4MgE_";
+    const tags = await metadata(`/join/${token}`);
+    expect(tags.robots).toEqual(NO_INDEX);
+    expect(tags.openGraph).toMatchObject({ title: "มีคนชวนคุณเข้าทริป", url: "https://trippuan.example/" });
+    expect(JSON.stringify(tags)).not.toContain(token);
+    expect(JSON.stringify(tags)).not.toContain("/join/");
+  });
+});
