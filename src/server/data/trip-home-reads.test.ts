@@ -107,7 +107,7 @@ async function loadTripHome(ctx: MutationContext, tripId: string, today: string)
  * The most database calls one Trip home load may make, with the Money holder viewing (the most reads).
  * Before SUC-65: 81 before the Trip and 107 while Settling.
  */
-const MOST_CALLS = { "pre-trip": 26, settling: 30 };
+const MOST_CALLS = { "pre-trip": 23, settling: 27 };
 
 beforeEach(() => {
   fake = fakeTablesDb();
@@ -129,6 +129,28 @@ describe("Trip home: database calls per load (SUC-65)", () => {
       expect(calls.length).toBeLessThanOrEqual(MOST_CALLS[phase]);
       expect(calls.every((c) => c === "getRow" || c === "listRows")).toBe(true);
     }
+  });
+
+  it("makes no more calls for more Collections and more waiting Advances (no read per row)", async () => {
+    const { tripId } = await typicalTrip();
+    at("2027-01-10T03:00:00Z");
+    const callsNow = async () => {
+      const counts = [];
+      for (const viewer of [PRAE, GUY]) {
+        const { db, calls } = counting(fake.db);
+        await loadTripHome(as({ userId: viewer, name: "x" }, dedupeReads(db)), tripId, "2027-01-10");
+        counts.push(calls.length);
+      }
+      return counts;
+    };
+    const before = await callsNow();
+    for (const dueDate of ["2027-03-10", "2027-03-20", "2027-03-30"]) {
+      await createCollection.execute(prae(), { tripId, name: "เพิ่ม", amount: "1,000", dueDate, amounts: { [memberIdOf("น้อง")]: "0" } });
+    }
+    const spend = { spentOn: "2027-01-10", note: "", chargedTo: "all" };
+    await recordAdvance.execute(ton(), { tripId, title: "ค่าตั๋วรถ", amount: "300", categoryId: "transport", ...spend });
+    await recordAdvance.execute(guy(), { tripId, title: "ค่าน้ำ", amount: "90", categoryId: "food", ...spend });
+    expect(await callsNow()).toEqual(before);
   });
 
   it("shows exactly what it showed before, to the Money holder and to a plain Member, before the Trip and while Settling", async () => {
