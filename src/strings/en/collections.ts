@@ -32,7 +32,7 @@ export const collections = {
     dueLabel: "Due date",
     dueHelp: "The bot reminds anyone who hasn't paid before this day.",
     nameLabel: "Collection name (optional)",
-    nameHelp: "Leave blank to use {name}",
+    nameHelp: "Leave blank to use {name}. This name shows in the LINE group too, so don't put a person's name in it.",
     submit: "Start a Collection",
     saving: "Saving…",
     errorSummary: "Fix {count} {count|field|fields} to start the Collection",
@@ -127,7 +127,7 @@ export const collections = {
   edit: {
     title: "Edit Collection {number}",
     nameLabel: "Collection name (optional)",
-    nameHelp: "Leave blank to use {name}",
+    nameHelp: "Leave blank to use {name}. This name shows in the LINE group too, so don't put a person's name in it.",
     dueLabel: "Due date",
     dueHelp: "The bot reminds anyone who hasn't paid before this day.",
     amountsFixed: "Amounts can't change once the Collection has started.",

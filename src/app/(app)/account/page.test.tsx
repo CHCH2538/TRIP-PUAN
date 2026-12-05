@@ -46,16 +46,15 @@ describe("Account page: deleting needs a fresh sign-in (SUC-54, SUC-59)", () => 
     expect(start.searchParams.get("returnTo")).toBe("/account?delete=1");
   });
 
-  it("after an unproven forced login inside LINE, offers the delete sheet in the phone's browser instead", async () => {
+  it("after an unproven one-tap try, the fallback panel: the password route back to the delete sheet (SUC-62)", async () => {
     notProvenCookie = "1";
     userAgent = IN_LINE;
     render(await AccountPage(props({ delete: "1" })));
-    expect(screen.getByText(s.notProven.inLine)).toBeTruthy();
-    const open = new URL(screen.getByRole("link", { name: s.notProven.openInBrowser }).getAttribute("href")!);
-    expect(open.origin).toBe("https://trippuan.example");
-    expect(open.pathname).toBe("/account");
-    expect(open.searchParams.get("delete")).toBe("1");
-    expect(open.searchParams.get("openExternalBrowser")).toBe("1");
+    expect(screen.getByText(s.fallback.title)).toBeTruthy();
+    const start = new URL(screen.getByRole("link", { name: s.fallback.button }).getAttribute("href")!, "https://trippuan.example");
+    expect(start.pathname).toBe("/auth/line/start");
+    expect(start.searchParams.get("fresh")).toBe("password");
+    expect(start.searchParams.get("returnTo")).toBe("/account?delete=1");
     expect(screen.queryByRole("link", { name: s.button })).toBeNull();
   });
 });

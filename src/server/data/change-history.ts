@@ -73,7 +73,14 @@ export type ChangeAction =
    * SUC-61: someone joined by the Invite link, as a new Member or by claiming a Name-only Member (at once,
    * or when the Trip creator approves). targetId and memberId: that Member. No fields, never the token.
    */
-  | "member_joined";
+  | "member_joined"
+  /**
+   * SUC-62: a replaced receiving account waits before it takes effect. Requested (fields: `promptPayId`
+   * masked before/after, `effectiveAt`) or cancelled (memberId: who cancelled; field `pendingPromptPayId`
+   * masked before). targetId: the Trip. When it takes effect, promptpay_changed as before.
+   */
+  | "promptpay_change_requested"
+  | "promptpay_change_cancelled";
 
 /**
  * One field's change. Money is integer satang, dates YYYY-MM-DD; memberId when it is one Member's value.

@@ -28,6 +28,8 @@ export type PaySheetProps = {
   closeHref: string;
   /** The Money holder changed the receiving account in the last 7 days (SUC-48): who and the day. */
   accountChanged?: AccountChangedNoticeProps;
+  /** SUC-62 §4c: a new account waits its 12 hours. One line above the QR, which stays this account's. */
+  accountChanging?: string;
 };
 
 type Notice = { ok: boolean; message: string };
@@ -43,6 +45,7 @@ export function PaySheet({
   slipHref,
   closeHref,
   accountChanged,
+  accountChanging,
 }: PaySheetProps) {
   const locale = useLocale();
   const t = useStrings().pay;
@@ -108,6 +111,7 @@ export function PaySheet({
         ) : null}
         <Amount satang={satang} size="lg" className="mt-2" />
         {/* No drag here, so a long press reaches the <img> and the browser offers to save it (LINE without share or download). */}
+        {accountChanging ? <p className="m-0 mt-3 text-small text-pretty">{accountChanging}</p> : null}
         <div data-vaul-no-drag="" className="mt-3.5 grid justify-items-center">
           <PromptPayQR svg={qrSvg} label={format(t.qrLabel, { amount: formatBaht(satang), name: holder.displayName })} />
           <p className="m-0 mt-2 text-small text-ink-muted">{t.longPressSave}</p>

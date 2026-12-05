@@ -11,7 +11,7 @@ import { addNameOnlyMember, joinTrip } from "./members";
 import type { MutationContext } from "./mutation";
 import { recordPayment } from "./payments";
 import { recordPoolExpense } from "./pool-expenses";
-import { acceptMoneyHolder, getMoneyHolderRequestFor, proposeMoneyHolder } from "./pool-wallets";
+import { acceptMoneyHolder, getMoneyHolderRequestFor, getReceivingAccountStatusFor, proposeMoneyHolder } from "./pool-wallets";
 import { getSettlementFor } from "./settlement";
 import { listSideExpensesFor, recordSideExpense } from "./side-expenses";
 import { listSlipsToReviewFor } from "./slip-review";
@@ -96,6 +96,7 @@ async function loadTripHome(ctx: MutationContext, tripId: string, today: string)
     listMyAdvancesFor(ctx, tripId),
     canRecordAdvanceFor(ctx, tripId),
     getItineraryFor(ctx, tripId, today),
+    getReceivingAccountStatusFor(ctx, tripId),
   ]);
   const phase = page[0]?.phaseInfo.phase;
   const settling = phase === "settling" || phase === "closed" ? await Promise.all([getSettlementFor(ctx, tripId, { today }), getMyPromptPayFor(ctx)]) : null;
@@ -104,9 +105,9 @@ async function loadTripHome(ctx: MutationContext, tripId: string, today: string)
 
 /**
  * The most database calls one Trip home load may make, with the Money holder viewing (the most reads).
- * Before SUC-65: 76 before the Trip and 102 while Settling.
+ * Before SUC-65: 81 before the Trip and 107 while Settling.
  */
-const MOST_CALLS = { "pre-trip": 22, settling: 26 };
+const MOST_CALLS = { "pre-trip": 23, settling: 27 };
 
 beforeEach(() => {
   fake = fakeTablesDb();

@@ -18,7 +18,13 @@ vi.mock("@/server/auth/session", () => ({
 }));
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 const account = vi.fn(async (): Promise<{ kind: "phone"; masked: MaskedPromptPayId; last4: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getReceivingAccountFor: () => account() }));
+let waits = false;
+let waiting: object | null = null;
+vi.mock("@/server/data/pool-wallets", () => ({
+  getReceivingAccountFor: () => account(),
+  receivingAccountChangeWaitsFor: async () => waits,
+  getWaitingReceivingAccountFor: async () => waiting,
+}));
 vi.mock("./actions", () => ({ changeReceivingAccountAction: vi.fn() }));
 vi.mock("../../_components/read-qr", () => ({ readQrInBrowser: vi.fn() }));
 
@@ -44,6 +50,8 @@ afterEach(() => {
   signedInMinutesAgo = 0;
   notProvenCookie = undefined;
   userAgent = "";
+  waits = false;
+  waiting = null;
 });
 
 describe("Change receiving account page (SUC-48)", () => {
@@ -57,6 +65,32 @@ describe("Change receiving account page (SUC-48)", () => {
     expect(screen.getByText(getStrings().receivingAccount.change.title)).toBeTruthy();
     expect(screen.getByText("xxx-xxx-5678")).toBeTruthy();
     expect(document.querySelector('a[href="/trips/t1/settings"]')).not.toBeNull();
+  });
+
+  it("says a change already waits, and that saving restarts the 12 hours (SUC-62)", async () => {
+    const line = getStrings().receivingAccount.change.pendingLine;
+    account.mockResolvedValue({ kind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" });
+    render(await ChangePromptPayPage(props()));
+    expect(screen.queryByText(line)).toBeNull();
+    cleanup();
+    waiting = {
+      last4: "5432",
+      oldLast4: "5678",
+      effectiveAt: "2026-12-06T19:30:00.000Z",
+      requestedAt: "2026-12-06T07:30:00.000Z",
+      requestedByName: "ต้น",
+      holderName: "แพร",
+      creatorName: "ต้น",
+      holderIsCreator: false,
+      canCancel: true,
+    };
+    render(await ChangePromptPayPage(props()));
+    expect(screen.getByText(line)).toBeTruthy();
+    // §4a: the banner, with the Money holder's way to cancel.
+    expect(screen.getByText(getStrings().receivingAccount.pending.title)).toBeTruthy();
+    expect(screen.getByRole("button", { name: getStrings().receivingAccount.pending.cancel })).toBeTruthy();
+    account.mockReset();
+    account.mockResolvedValue(null);
   });
 
   describe("with a sign-in over 10 minutes old (SUC-48)", () => {
@@ -85,20 +119,20 @@ describe("Change receiving account page (SUC-48)", () => {
       expect(screen.getByText("xxx-xxx-5678")).toBeTruthy();
     });
 
-    describe("back from a forced LINE login that didn't ask for a password or QR (SUC-59)", () => {
+    describe("back from a one-tap try that came back unproven (SUC-59, SUC-62)", () => {
       const holder = () => account.mockResolvedValueOnce({ kind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" });
 
-      it("inside LINE: says why and opens this same screen in the phone's browser, never LINE's button again", async () => {
+      it("on a phone: the fallback panel, its password route back to this same screen, never the one-tap button", async () => {
         signedInMinutesAgo = 11; // an unproven session is never fresh
         notProvenCookie = "1";
         userAgent = IN_LINE;
         holder();
         render(await ChangePromptPayPage(props({ from: "settings" })));
-        expect(screen.getByText(s.notProven.inLine)).toBeTruthy();
-        const open = new URL(screen.getByRole("link", { name: s.notProven.openInBrowser }).getAttribute("href")!);
-        expect(open.origin).toBe("https://trippuan.example");
-        expect(`${open.pathname}?from=${open.searchParams.get("from")}`).toBe("/trips/t1/promptpay?from=settings");
-        expect(open.searchParams.get("openExternalBrowser")).toBe("1");
+        expect(screen.getByText(s.fallback.title)).toBeTruthy();
+        const start = new URL(screen.getByRole("link", { name: s.fallback.button }).getAttribute("href")!, "https://trippuan.example");
+        expect(start.pathname).toBe("/auth/line/start");
+        expect(start.searchParams.get("fresh")).toBe("password");
+        expect(start.searchParams.get("returnTo")).toBe("/trips/t1/promptpay?from=settings");
         expect(screen.queryByRole("link", { name: s.button })).toBeNull();
         expect(screen.queryByText(getStrings().receivingAccount.change.submit)).toBeNull();
       });
@@ -106,20 +140,19 @@ describe("Change receiving account page (SUC-48)", () => {
       it("the flag grants nothing: with it set, a session that isn't fresh still gets no form", async () => {
         signedInMinutesAgo = 11;
         notProvenCookie = "1";
-        userAgent = "Mozilla/5.0 Safari/604.1";
+        userAgent = IN_LINE;
         holder();
         render(await ChangePromptPayPage(props()));
-        expect(screen.getByText(s.notProven.outside)).toBeTruthy();
-        expect(screen.getByRole("link", { name: s.button })).toBeTruthy();
+        expect(screen.getByRole("link", { name: s.fallback.button })).toBeTruthy();
         expect(screen.queryByText(getStrings().receivingAccount.change.submit)).toBeNull();
       });
 
-      it("a query can't switch the message on: without the callback's cookie it is the usual screen", async () => {
+      it("a query can't switch the panel: without the callback's cookie it is the one-tap panel", async () => {
         signedInMinutesAgo = 11;
         userAgent = IN_LINE;
         holder();
         render(await ChangePromptPayPage(props({ from: "settings", openExternalBrowser: "1", freshNotProven: "1", tp_fresh_not_proven: "1" })));
-        expect(screen.queryByText(s.notProven.title)).toBeNull();
+        expect(screen.queryByText(s.fallback.title)).toBeNull();
         expect(screen.getByRole("link", { name: s.button })).toBeTruthy();
       });
     });

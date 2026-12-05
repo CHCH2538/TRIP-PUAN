@@ -36,6 +36,15 @@ export function groupPayerName(displayName: string, owingCount: number): GroupPa
 }
 
 /**
+ * SUC-64 (H1): the typed name a group card may show for a Collection that `owingCount` Members owe
+ * (exempt Members left out), or null, and the card shows the default name ("เก็บเงินรอบที่ N"). With one
+ * Member owing, a name like "ค่าห้องเดี่ยวของกาย" next to "0 of 1 paid" would tell the group who owes.
+ */
+export function groupCollectionName(name: string | null, owingCount: number): string | null {
+  return groupMayShowPerPersonAmount(owingCount) ? name : null;
+}
+
+/**
  * M6: Pool amounts built from payments (the Pool wallet, collected, a celebration total) show in a
  * group only when at least this many different Members have a confirmed Payment. With 2 payers, each
  * one can take their own payment off the total and learn the other's.

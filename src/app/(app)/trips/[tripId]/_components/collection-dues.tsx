@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Check, ChevronRight, Clock, Plus, Wallet, X } from "lucide-react";
-import { Avatar, DueBlock, Icon, Pill, Reason, Section, Sticker, buttonVariants } from "@/components/tp";
+import { Avatar, DueBlock, Icon, Pill, Reason, Section, Sticker, buttonVariants, liftOnPress } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";
@@ -127,28 +127,38 @@ function Due({ c, primary, viewOnly, holder, t }: { c: HomeCollection; primary: 
       break;
   }
 
+  // The box is the one link to the Collection (SUC-70); this line is plain text. Its words ride on the box
+  // link as sr-only text, so screen readers hear them once, on the link.
+  const paidCount = format(s.paidCount, { paid: c.paidCount, count: c.memberCount });
+  const paidCountOnLink = <span className="sr-only"> · {paidCount}</span>;
   const count = (
-    <Link
-      href={c.detailHref}
-      className="group/count mt-1 flex min-h-11 items-center justify-between gap-2 text-[14px] leading-[1.4] font-medium text-inherit no-underline"
-    >
-      <span className="group-hover/count:underline group-hover/count:underline-offset-3">
-        {format(s.paidCount, { paid: c.paidCount, count: c.memberCount })}
-        <span className="sr-only"> · {c.name}</span>
-      </span>
-      <Icon icon={ChevronRight} size={18} className="text-ink-muted" />
-    </Link>
+    <p aria-hidden="true" className="m-0 mt-1 flex min-h-11 items-center text-[14px] leading-[1.4] font-medium">
+      {paidCount}
+    </p>
   );
 
   if (v.status === "exempt") {
     return (
       <li>
-        <div className="mt-3 flex min-h-[60px] flex-wrap items-center justify-between gap-x-3 gap-y-1 border-2 border-dashed border-ink px-4 py-3">
-          <span className="text-small text-ink-muted">
-            {c.name} · {due}
+        <Link
+          href={c.detailHref}
+          className={cn(
+            "mt-3 flex min-h-[60px] items-center gap-2 border-2 border-dashed border-ink px-4 py-3 text-ink no-underline",
+            liftOnPress,
+          )}
+        >
+          <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <span className="text-small text-ink-muted">
+              {c.name} · {due}
+            </span>
+            {/* A space for the link's accessible name; flex ignores it in the layout. */}{" "}
+            <span className="text-[14px] leading-[1.3] font-semibold">
+              {s.exempt}
+              {paidCountOnLink}
+            </span>
           </span>
-          <span className="text-[14px] leading-[1.3] font-semibold">{s.exempt}</span>
-        </div>
+          <Icon icon={ChevronRight} size={18} className="text-ink-muted" />
+        </Link>
         {count}
       </li>
     );
@@ -157,13 +167,17 @@ function Due({ c, primary, viewOnly, holder, t }: { c: HomeCollection; primary: 
   return (
     <li>
       <DueBlock
+        href={c.detailHref}
         collection={c.name}
         due={<span className="whitespace-nowrap">{due}</span>}
         satang={v.owedSatang}
-        status={status}
+        status={
+          <>
+            {status}
+            {paidCountOnLink}
+          </>
+        }
         note={note}
-        aria-label={`${c.name} · ${s.mine}`}
-        role="group"
       />
       {after}
       {viewOnly && hasAction(c) && payNote ? (
