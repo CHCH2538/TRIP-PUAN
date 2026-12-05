@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
+import { PERSONAL_ACCOUNT_DELAY_MS } from "../data/receiving-account-delay";
 import { setMyPersonalAccount } from "../data/account-promptpay";
 import type { MutationContext } from "../data/mutation";
 import { acceptMoneyHolder, changeReceivingAccount, proposeMoneyHolder } from "../data/pool-wallets";
@@ -168,9 +169,22 @@ describe("a new Money holder accepting: the same notice, no wait", () => {
 });
 
 describe("changing one's own PromptPay (security 12172)", () => {
-  it("tells only that person, with the last 4 digits", async () => {
+  it("tells only that person, with the last 4 digits: what waits, with nobody owing them too", async () => {
+    await setMyPersonalAccount.execute(prae(), { promptPayId: OLD });
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NEW })).toBe("waiting");
+    await noticeOwnAccountChanged(deps(), PRAE);
+    expect(pushed.map((p) => p.to)).toEqual([PRAE]);
+    expect(read(PRAE)).toContain("คุณขอเปลี่ยนบัญชีส่วนตัว");
+    expect(read(PRAE)).toContain("พร้อมเพย์ลงท้าย 5432");
+    expect(read(PRAE)).toContain("ถ้าไม่ใช่คุณ เปิดแอปแล้วกดยกเลิกก่อน");
+    expect(read(PRAE)).not.toContain("5678");
+    expectContentRules();
+  });
+
+  it("a notice that goes out once nothing waits any more names the account in use", async () => {
     await setMyPersonalAccount.execute(prae(), { promptPayId: OLD });
     await setMyPersonalAccount.execute(prae(), { promptPayId: NEW });
+    vi.setSystemTime(new Date(Date.now() + PERSONAL_ACCOUNT_DELAY_MS));
     await noticeOwnAccountChanged(deps(), PRAE);
     expect(pushed.map((p) => p.to)).toEqual([PRAE]);
     expect(read(PRAE)).toContain("เปลี่ยนพร้อมเพย์ของคุณแล้ว");
@@ -182,7 +196,7 @@ describe("changing one's own PromptPay (security 12172)", () => {
 describe("replacing one's own Personal account (ADR 0008 §6 and §8)", () => {
   // Obviously fake values only: the repo is public.
   const BANK = { receivingMethod: "bank", bankCode: "004", bankAccountNumber: "1234567890", bankAccountName: "บุญมา สมใจ" } as const;
-  /** กาย owes แพร ฿500 in a Trip that is in its Settling phase: a replace of hers waits. */
+  /** กาย owes แพร ฿500 in a Trip that is in its Settling phase. (A replace waits either way.) */
   async function owedInSettling() {
     const tripId = await trip();
     fake.tables("side_expenses").push({ $id: "se-1", $createdAt: "2027-04-05T03:00:00.000Z", tripId, title: "ค่านวด", amountSatang: 50_000, spentOn: "2027-04-05", categoryId: "other", note: null, paidByMemberId: "m-prae" });
@@ -196,9 +210,10 @@ describe("replacing one's own Personal account (ADR 0008 §6 and §8)", () => {
     expect(everything).not.toContain("สมใจ");
   };
 
-  it("a bank account in use at once: tells only that person, by the bank's short name and the last 4 digits", async () => {
+  it("a bank account once it is in use: tells only that person, by the bank's short name and the last 4 digits", async () => {
     await setMyPersonalAccount.execute(prae(), { promptPayId: OLD });
-    expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("changed");
+    expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("waiting");
+    vi.setSystemTime(new Date(Date.now() + PERSONAL_ACCOUNT_DELAY_MS));
     await noticeOwnAccountChanged(deps(), PRAE);
     expect(pushed.map((p) => p.to)).toEqual([PRAE]);
     expect(read(PRAE)).toContain("เปลี่ยนบัญชีส่วนตัวของคุณแล้ว");

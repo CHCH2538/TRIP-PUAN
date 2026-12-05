@@ -1,6 +1,6 @@
 # Receiving accounts: the Trip account, the Personal account, and bank details
 
-Date: 2026-12-06. Status: **final** (security lead; PM accepted the open points on 6 Dec, Jira SUC-86 12296). Covers SUC-86 and SUC-87. It builds on SUC-48, SUC-53, SUC-54 and SUC-62, and on ADR 0006 (fresh sign-in). File it as `docs/adr/0008`, together with the GLOSSARY terms in Jira 12296.
+Date: 2026-12-06. Status: **final** (security lead; PM accepted the open points on 6 Dec, Jira SUC-86 12296). **Revised 6 Dec:** the Personal account wait (section 6) now applies to every replace, by the owner's choice after the security review of PR #275. Covers SUC-86 and SUC-87. It builds on SUC-48, SUC-53, SUC-54 and SUC-62, and on ADR 0006 (fresh sign-in). File it as `docs/adr/0008`, together with the GLOSSARY terms in Jira 12296.
 
 Terms, as in the GLOSSARY: **Trip account**, **Personal account**, **Receiving method** (PromptPay or bank account).
 
@@ -9,10 +9,10 @@ Owner decisions this ADR applies (question dialogs, 6 Dec):
 2. Create Trip asks who holds the money. "Me": choose the Trip account. "Someone else / decide later": no account is asked, and no Collection can start until a Money holder with an account is set.
 3. The Trip account is chosen once, then it is the Trip's: "use my Personal account" (a copy) or "a separate account for this Trip". A later change to the Personal account does not change the Trip.
 4. A receiver may choose PromptPay or bank details. One Receiving method at a time (PM's pick, owner informed). No bank-account QR (dev's research, Jira 12262).
-5. A replaced Trip account waits 12 hours (SUC-62, unchanged). A replaced Personal account waits **1 hour**, only while someone owes that person a Settlement transfer.
+5. A replaced Trip account waits 12 hours (SUC-62, unchanged). A replaced Personal account waits **1 hour**, every time, whether or not anyone owes that person (the owner's answer: "Every replace waits 1 hour"). A first set never waits. This replaces the first version of the rule ("only while someone owes that person").
 
 PM decisions (6 Dec):
-1. A Side expense bill being paid to the person (SUC-85) also triggers the 1-hour wait.
+1. ~~A Side expense bill being paid to the person (SUC-85) also triggers the 1-hour wait.~~ No longer needed: every replace waits (owner decision 5).
 2. For "someone else / decide later", the Trip creator stays Money holder until another Member accepts. The creator approves Advances meanwhile.
 
 The rules were worked out on SUC-87 (Jira 12261, 12263, 12265, 12286). Where an older comment differs, this ADR wins.
@@ -97,9 +97,11 @@ All wait rules live in `receiving-account-delay.ts`. Nothing else decides a wait
 | Account | Waits | When |
 |---|---|---|
 | Trip account | **12 hours** | A replace once anything has been paid on the Trip (SUC-62, unchanged). No wait for a first set, or while nothing has been paid. |
-| Personal account | **1 hour** (owner) | A replace while someone owes the person money right now: a Settlement transfer still to make, or a Side expense bill being paid to them (SUC-85). No wait for a first set, or while nobody owes them. |
+| Personal account | **1 hour** (owner) | Every replace, whether or not anyone owes the person. No wait for a first set. |
 
 - **A replace** is any set when a value is already on file, including a removed one, and any switch of Receiving method. So remove-then-set can't skip a wait.
+- **A first set** is a set by a person with no Personal account row at all. Nobody was being sent to an older account, so there is nothing to redirect.
+- **The Personal account wait reads no Trip data.** It depends only on whether the person has a row. No Settlement, Side expense, Trip date or Trip phase can turn it on or off, so nothing the person (or someone signed in as them) can record or delete changes it.
 - **During a wait** payers keep the old account everywhere: the masked line, the QR and the copy action. The new value is sealed in its own waiting column and is never opened as the account in use.
 - **Notice and cancel:**
   - Trip account: as SUC-62. The Money holder or the Trip creator can cancel.
@@ -151,7 +153,7 @@ All wait rules live in `receiving-account-delay.ts`. Nothing else decides a wait
 3. The show / copy action refuses each case in section 7, point 3.
 4. Each wait:
    - Trip account: 12 hours on a replace after money moved; none on a first set or while nothing is paid;
-   - Personal account: 1 hour on a replace while owed a Settlement transfer or a Side expense bill; none on a first set or with nobody owing;
+   - Personal account: 1 hour on every replace, with someone owing and with nobody owing; none on a first set; the wait is the same after the person deletes their own Side expenses or a Trip's dates change;
    - remove-then-set waits, on both;
    - during a wait, payers get the old account only.
 5. Create Trip with no account: a Collection can't start, and no surface shows a number.
@@ -169,7 +171,7 @@ Security checks the live column sizes for the sealed values on the schema PR.
 - A Trip can exist with no account. Every screen and bot reply that assumed one needs a "not set" state.
 - The creator may hold the Money holder role for a Trip where someone else will hold the money. If the creator records a Pool expense before handing over, the role is locked to them.
 - The Personal account wait is 1 hour, shorter than the Trip account's 12. A person who misses the notice for an hour can have a Settlement transfer or a Side expense bill sent to a replaced account. The fresh sign-in and the payers' "account changed" notice lower that risk; they don't remove it.
-- A change made while nobody owes the person has no wait. If a Settlement starts soon after, payers see the new account at once, with the "account changed" notice.
+- Every replace waits, also when nobody owes the person. Someone who fixes a mistyped account waits 1 hour, and payers are shown the old account meanwhile. They can remove the account at once (payers are then shown none); the new one still starts after the hour. The confirm step before a first save is the guard against the typo.
 - More code to own:
   - two Receiving methods and their sealed columns;
   - two markers on the Trip account;
@@ -188,3 +190,4 @@ Security checks the live column sizes for the sealed values on the schema PR.
 - **Removing a Trip account once set.** It would let remove-then-set skip the 12-hour wait.
 - **Both Receiving methods kept at once.** More data held, and the payer would have to pick.
 - **No wait on a Personal account change** (today's behaviour), and **12 hours** (security's first proposal). The owner chose 1 hour.
+- **A wait only while someone owes the person** (this ADR's first version, built in PR #275). The person's own records decided "owed": deleting their own Side expense on a normal session, or a change to a Trip's dates, turned the wait off, and the replace then took effect at once. A wait that the signed-in person can switch off does not protect against someone signed in as them. The owner chose a wait on every replace.
