@@ -86,6 +86,22 @@ const expenseDeleted: ChangeEntry = {
   fields: [{ field: "amount", before: 594_000 }],
 };
 
+const tripDetails = (changeId: string, change: Extract<ChangeEntry["subject"], { kind: "tripDetails" }>["change"], actor: ChangeEntry["actor"] = TON): ChangeEntry => ({
+  changeId,
+  at: "2027-01-08T05:00:00Z",
+  actor,
+  action: "edit",
+  subject: { kind: "tripDetails", recordId: "t1", change },
+  fields: [],
+});
+const renamed = tripDetails("d1", { detail: "name", before: "ญี่ปุ่น", after: "เที่ยวโตเกียว" }, PRAE);
+const destinationChanged = tripDetails("d2", { detail: "destination", before: "Tokyo", after: "โอซาก้า" });
+const datesChanged = tripDetails("d3", {
+  detail: "dates",
+  before: { startDate: "2027-04-03", endDate: "2027-04-07" },
+  after: { startDate: "2027-04-02", endDate: "2027-04-02" },
+});
+
 const items = () => screen.getAllByRole("listitem").filter((li) => li.querySelector("p"));
 
 describe("ChangeHistory", () => {
@@ -167,6 +183,40 @@ describe("ChangeHistory", () => {
     expect(screen.getByText("จำนวนเงิน ที่ยกเลิก ฿5,000").classList.contains("sr-only")).toBe(true);
     expect(items()[0]!.querySelectorAll("del")).toHaveLength(1);
     expect(screen.getByText("“กดบันทึกซ้ำ”")).toBeTruthy();
+  });
+
+  it("the Trip's details (SUC-79): who changed the name, destination or dates, from what to what, in the title alone", () => {
+    render(<ChangeHistory changes={[renamed, destinationChanged, datesChanged]} />);
+    expect(items().map((li) => li.querySelector("p")?.textContent)).toEqual([
+      "แพร เปลี่ยนชื่อทริปจาก “ญี่ปุ่น” เป็น “เที่ยวโตเกียว”",
+      "ต้น (ฉัน) เปลี่ยนที่หมายจาก Tokyo เป็น โอซาก้า",
+      "ต้น (ฉัน) เปลี่ยนวันที่ทริปจาก 3–7 เม.ย. เป็น 2 เม.ย.",
+    ]);
+    // No field lines and no "deleted" pill: the title says it all.
+    expect(document.querySelectorAll("del, ins")).toHaveLength(0);
+    expect(screen.queryByText("ลบแล้ว")).toBeNull();
+  });
+
+  it("shows years on both sides once a date change touches another year", () => {
+    const moved = tripDetails("d4", {
+      detail: "dates",
+      before: { startDate: "2026-12-28", endDate: "2026-12-30" },
+      after: { startDate: "2027-12-28", endDate: "2027-12-28" },
+    });
+    render(<ChangeHistory changes={[moved]} />);
+    expect(items()[0]?.querySelector("p")?.textContent).toBe("ต้น (ฉัน) เปลี่ยนวันที่ทริปจาก 28 ธ.ค. 2569 – 30 ธ.ค. 2569 เป็น 28 ธ.ค. 2570");
+    cleanup();
+
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <ChangeHistory changes={[renamed, datesChanged]} recordFilter={{ subject: renamed.subject, clearHref: "/trips/t1/pool-log/history" }} />
+      </StringsProvider>,
+    );
+    expect(items().map((li) => li.querySelector("p")?.textContent)).toEqual([
+      "แพร renamed the trip from “ญี่ปุ่น” to “เที่ยวโตเกียว”",
+      "ต้น (you) changed the trip dates from 3–7 Apr to 2 Apr",
+    ]);
+    expect(screen.getByText("Only: Trip details")).toBeTruthy();
   });
 
   it("one record's history names it and links back to everything", () => {

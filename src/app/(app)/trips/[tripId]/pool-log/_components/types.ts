@@ -165,7 +165,16 @@ export type ChangeSubject =
   /** SUC-61: a Slip the Money holder rejected (edit), by whose it was. Never the reason. */
   | { kind: "slip"; recordId: string; member: PoolLogMemberRef }
   /** SUC-61: a Settlement transfer the payer marked sent (create), by who gets it; its amount is a field. */
-  | { kind: "settlementTransfer"; recordId: string; member: PoolLogMemberRef };
+  | { kind: "settlementTransfer"; recordId: string; member: PoolLogMemberRef }
+  /** SUC-79: the Trip's name, destination or dates changed (edit). The title says old and new; no fields. */
+  | { kind: "tripDetails"; recordId: string; change: TripDetailsChange };
+
+type TripDates = { startDate: string; endDate: string };
+
+/** One changed detail of the Trip, from what to what. Dates are YYYY-MM-DD. */
+export type TripDetailsChange =
+  | { detail: "name" | "destination"; before: string; after: string }
+  | { detail: "dates"; before: TripDates; after: TripDates };
 
 /**
  * One changed field. create: `after` only. delete: `before` only. edit: changed fields only, both

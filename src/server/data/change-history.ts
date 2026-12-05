@@ -80,7 +80,14 @@ export type ChangeAction =
    * masked before). targetId: the Trip. When it takes effect, promptpay_changed as before.
    */
   | "promptpay_change_requested"
-  | "promptpay_change_cancelled";
+  | "promptpay_change_cancelled"
+  /**
+   * SUC-79: the Trip creator changed the Trip's name, destination or dates. targetId: the Trip. Fields:
+   * `name`, `destination`, or `startDate` and `endDate`, each before and after.
+   */
+  | "trip_renamed"
+  | "trip_destination_changed"
+  | "trip_dates_changed";
 
 /**
  * One field's change. Money is integer satang, dates YYYY-MM-DD; memberId when it is one Member's value.

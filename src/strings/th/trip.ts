@@ -12,4 +12,37 @@ export const trip = {
     failed: "บันทึกไม่สำเร็จ",
     failedBody: "ลองอีกครั้ง ที่เลือกไว้ยังอยู่ครบ",
   },
+  // SUC-79: the Trip creator edits the Trip's name, destination and dates. The field labels and the
+  // messages under the fields are Create trip's (createTrip.details, createTrip.errors).
+  details: {
+    /** The first section of Trip settings. Its one row: the Trip's name over "{destination} · {dates}". */
+    section: "รายละเอียดทริป",
+    rowSub: "{destination} · {dates}",
+    creatorOnly: "เฉพาะคนสร้างทริปแก้ได้",
+    title: "แก้รายละเอียดทริป",
+    nameHelp: "ชื่อนี้ขึ้นในกลุ่ม LINE อย่าใส่ชื่อคน",
+    datesHelp: "เปลี่ยนวันที่แล้ว กำหนดการและสรุปรายวันจะตามวันใหม่",
+    lookHint: "ตัวย่อ 3 ตัวและสีทริปแก้ได้ที่ “หน้าตาทริป” ในตั้งค่า",
+    saved: "บันทึกรายละเอียดทริปแล้ว",
+    /** Under the dates in place of the help line, when they can't change. */
+    datesLocked: {
+      settlement: "เริ่มเคลียร์เงินแล้ว แก้วันที่ไม่ได้",
+      closed: "ทริปปิดแล้ว แก้วันที่ไม่ได้",
+      archived: "ทริปเก็บเข้าคลังแล้ว แก้วันที่ไม่ได้",
+    },
+    /**
+     * The new dates leave Itinerary items out. {items}: at most three by name, "ดอยสุเทพ (3 ม.ค.) และ
+     * ตลาดวโรรส (4 ม.ค.)", or "หนึ่ง (3 ม.ค.), สอง (4 ม.ค.), สาม (5 ม.ค.) และอีก 2 รายการ".
+     */
+    itineraryOutside: {
+      title: "วันที่ใหม่ไม่ครอบกำหนดการ {count} รายการ",
+      body: "{items} ย้ายหรือลบ {count} รายการนี้ในกำหนดการก่อน แล้วค่อยเปลี่ยนวันที่",
+      item: "{title} ({date})",
+      separator: ", ",
+      and: " และ ",
+      more: " และอีก {count} รายการ",
+    },
+    /** Someone who is not the Trip creator sent a save. */
+    notCreator: "เฉพาะคนสร้างทริปแก้รายละเอียดได้",
+  },
 };

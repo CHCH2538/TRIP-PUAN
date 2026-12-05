@@ -320,6 +320,11 @@ export const SCHEMA: TableSpec[] = [
           // targetId: the Trip. Masked values only. promptpay_changed is written when it takes effect.
           "promptpay_change_requested",
           "promptpay_change_cancelled",
+          // SUC-79. The Trip creator changed the Trip's name, destination or dates. targetId: the Trip.
+          // Fields: name, destination, or startDate and endDate, before and after.
+          "trip_renamed",
+          "trip_destination_changed",
+          "trip_dates_changed",
         ],
       },
       // The Collection, payment, Pool expense or Side expense that changed; the Trip itself for trip_archived/unarchived.
