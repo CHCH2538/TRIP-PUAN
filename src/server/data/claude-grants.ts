@@ -9,6 +9,7 @@ import { AUTHORIZATION_PARAMS, checkAuthorizationRequest, type RawParams } from 
 import { MAX_UNKNOWN_CONNECTIONS, UNKNOWN_APP_NEW_GRANTS_PER_DAY, UNKNOWN_GRANT_MAX_AGE_MS, UNKNOWN_REFRESH_TTL_MS } from "../oauth/client-limits";
 import { CODE_TTL_MS, REFRESH_TTL_MS } from "../oauth/config";
 import { knownAppOf } from "../oauth/known-clients";
+import { boxesOf, READ_SCOPE, RETIRED_WRITE_SCOPE, scopesIn, WRITE_BOXES, WRITE_SCOPE, type WriteBox } from "../oauth/scopes";
 import { deleteExpiredOAuthRequests, deleteOAuthRequestsOf } from "./oauth-requests";
 import { authorizationRedirect, deleteRows, getGrant, grantEndsAt, isUnknownAppGrant, revokeGrant, type GrantRow } from "./oauth-tokens";
 import { newSecret, tokenRowId } from "../oauth/tokens";
@@ -79,8 +80,8 @@ export async function unknownConnectionsFull({ actor, db }: MutationContext, now
 const allowInput = z.object({
   // Only the authorization request's own names, each one value: checked again in run, never trusted.
   params: z.partialRecord(z.enum(AUTHORIZATION_PARAMS), z.string().max(2048)),
-  // The "let the app make changes" tick box. Counts only when trips:write was asked for, by a known app.
-  write: z.boolean(),
+  // The write boxes the person ticked (SUC-89). A box counts only when its scope was asked for, by a known app.
+  boxes: z.array(z.enum(WRITE_BOXES)).max(WRITE_BOXES.length).default([]),
   // The "I know and trust {host}" tick box of an unknown app's consent page. Required for one, on the server.
   trust: z.boolean().default(false),
 });
@@ -93,7 +94,7 @@ const allowInput = z.object({
  *
  * An unknown app (ADR 0007 sections 3 to 5) also needs, all checked here: a LINE sign-in in the last
  * 10 minutes (the one fresh-sign-in rule), the trust tick, fewer than 3 unknown apps already connected,
- * and its host under its new-connections-per-day limit. It gets trips:read whatever it asked for.
+ * and its host under its new-connections-per-day limit. It gets read only whatever it asked for.
  *
  * Issue codes: request/client, request/redirect_uri, request/invalid_request, signIn/reauth,
  * trust/required, limit/too_many_unverified, limit/too_many_connections, limit/rate_limited.
@@ -132,9 +133,10 @@ export const allowClaude = defineMutation({
       throw new InvalidInputError("allowClaude", [{ path: "limit", code: "rate_limited" }]);
     }
 
-    // Read always; write only when a known app asked for it AND the box is ticked. An unknown app's
-    // request for more is cut down to read. The token response says what was granted.
-    const scope = !unknown && input.write && scopes.includes("trips:write") ? "trips:read trips:write" : "trips:read";
+    // Read always; a write scope only when a known app asked for it AND the person ticked its box. An
+    // unknown app's request for more is cut down to read. The token response says what was granted.
+    const ticked = unknown ? [] : WRITE_BOXES.filter((box) => input.boxes.includes(box) && scopes.includes(WRITE_SCOPE[box]));
+    const scope = [READ_SCOPE, ...ticked.map((box) => WRITE_SCOPE[box])].join(" ");
     const grantId = randomBytes(16).toString("hex");
     await db.createRow({
       databaseId: DATABASE_ID,
@@ -165,7 +167,13 @@ export type ClaudeConnection = {
   /** Our own name for a known app (KNOWN_CLIENTS), never the client's `client_name`. Null: the host stands alone. */
   name: string | null;
   host: string;
-  canWrite: boolean;
+  /** The write boxes ticked for it, in the consent page's order. Empty: it only reads. */
+  boxes: WriteBox[];
+  /**
+   * It ticked the single write box of before SUC-89, which no longer counts: it reads only until the
+   * person connects again and ticks the new boxes. The AI apps page shows its notice while one is listed.
+   */
+  lostWrite: boolean;
   connectedAt: string;
   lastUsedAt: string;
   /** An unknown app's connection: shown by its host alone, marked "unverified". */
@@ -198,7 +206,8 @@ export async function listClaudeConnectionsFor(ctx: MutationContext, now: Date =
         // An unverified app has no name of ours, and its own `client_name` is never stored or shown here.
         name: unverified ? null : (knownAppOf(row.clientId)?.name ?? null),
         host: new URL(row.clientId).hostname,
-        canWrite: !unverified && row.scope.split(" ").includes("trips:write"),
+        boxes: unverified ? [] : boxesOf(scopesIn(row.scope)),
+        lostWrite: !unverified && row.scope.split(" ").includes(RETIRED_WRITE_SCOPE),
         connectedAt: row.$createdAt,
         lastUsedAt: row.lastUsedAt!,
         unverified,

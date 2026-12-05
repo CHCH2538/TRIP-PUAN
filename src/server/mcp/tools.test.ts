@@ -6,7 +6,7 @@ import type { MutationContext } from "../data/mutation";
 import { recordPayment } from "../data/payments";
 import { recordPoolExpense } from "../data/pool-expenses";
 import { startSettlement } from "../data/settlement";
-import type { Scope } from "../oauth/config";
+import type { Scope } from "../oauth/scopes";
 import { callTool, defineTool, type Tool, type ToolOutcome } from "./registry";
 import { TOOLS } from "./tools";
 import { z } from "zod";
@@ -60,15 +60,18 @@ describe("the registry", () => {
     for (const [, tool] of reads) expect(tool.scope).toBe("trips:read");
   });
 
-  it("scope gate: a tool needing trips:write is refused for a read-only grant before anything runs", async () => {
+  it("scope gate: a tool needing a write scope is refused for a grant without that scope before anything runs", async () => {
     let ran = false;
     const tools = new Map([
-      ["write_thing", defineTool({ title: "w", description: "w", scope: "trips:write", hints: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }, args: z.object({}).strict(), handler: async () => ((ran = true), {}) })],
+      ["write_thing", defineTool({ title: "w", description: "w", scope: "trips:money", hints: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }, args: z.object({}).strict(), handler: async () => ((ran = true), {}) })],
     ]);
     const outcome = await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read"] });
     expect(outcome).toEqual({ kind: "insufficient_scope" });
+    // Another box's scope is not this tool's, and the single write scope of before SUC-89 is nobody's.
+    expect(await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read", "trips:itinerary", "trips:members"] })).toEqual({ kind: "insufficient_scope" });
+    expect(await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read", "trips:write"] as unknown as Scope[] })).toEqual({ kind: "insufficient_scope" });
     expect(ran).toBe(false);
-    expect(await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read", "trips:write"] })).toEqual({ kind: "ok", data: {} });
+    expect(await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read", "trips:money"] })).toEqual({ kind: "ok", data: {} });
   });
 
   it("fails closed: when the limiter can't count, the call is refused as rate_limited and nothing is read", async () => {
@@ -90,11 +93,11 @@ describe("the registry", () => {
       });
     const countersFor = async (t: Tool) => {
       const { db, tables } = fakeTablesDb();
-      await callTool(new Map([["t", t]]), "t", {}, { ctx: { actor: ton().actor, db }, grantId: "g", scopes: ["trips:read", "trips:write"] });
+      await callTool(new Map([["t", t]]), "t", {}, { ctx: { actor: ton().actor, db }, grantId: "g", scopes: ["trips:read", "trips:money"] });
       return tables("rate_limits").length;
     };
     // A write tool mislabelled read-only still gets the minute and the day counter; a read tool, one.
-    expect(await countersFor(tool("trips:write", true))).toBe(2);
+    expect(await countersFor(tool("trips:money", true))).toBe(2);
     expect(await countersFor(tool("trips:read", false))).toBe(1);
   });
 

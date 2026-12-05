@@ -106,7 +106,7 @@ describe("a Member removed from the Trip, then deleting their account", () => {
     const { tripId } = await setup();
     const mintId = memberIdOf("มิ้นท์");
     const ctx = { ...ton(), db: withChangeSource(fake.db, "claude.ai") };
-    const outcome = await callTool(TOOLS, "remove_member", { tripId, memberId: mintId }, { ctx, grantId: randomUUID(), scopes: ["trips:read", "trips:write"] });
+    const outcome = await callTool(TOOLS, "remove_member", { tripId, memberId: mintId }, { ctx, grantId: randomUUID(), scopes: ["trips:read", "trips:members"] });
     expect(outcome.kind).toBe("ok");
     const ref = refOf(MINT);
     expect(history().find((r) => r.action === "member_removed")).toEqual(expect.objectContaining({ viaHost: "claude.ai", accountRef: ref }));

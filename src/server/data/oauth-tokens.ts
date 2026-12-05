@@ -3,8 +3,9 @@ import { Query, Users, type Models, type TablesDB } from "node-appwrite";
 import { createAdminClient } from "../appwrite";
 import { findLineActor, type AppwriteAccount } from "../auth/account";
 import { UNKNOWN_ACCESS_TTL_MS, UNKNOWN_GRANT_MAX_AGE_MS, UNKNOWN_REFRESH_TTL_MS } from "../oauth/client-limits";
-import { ACCESS_TTL_MS, issuer, REFRESH_TTL_MS, SCOPES, type Scope } from "../oauth/config";
+import { ACCESS_TTL_MS, issuer, REFRESH_TTL_MS } from "../oauth/config";
 import { knownAppOf } from "../oauth/known-clients";
+import { READ_SCOPE, scopesIn, type Scope } from "../oauth/scopes";
 import { newSecret, tokenRowId, usedMarkerId } from "../oauth/tokens";
 import { tablesDb } from "./db";
 import type { Actor } from "./mutation";
@@ -60,16 +61,15 @@ export type TokenRow = Models.Row & {
   scope?: string | null;
 };
 
-const listed = (scope: string): Scope[] => SCOPES.filter((s) => scope.split(" ").includes(s));
-
 /**
  * The scopes a token may use: the one rule for every check (the bearer check, a refresh). Its own
  * scope, never more than its grant's. A token with no scope stored (never narrowed, or issued before
- * SUC-60) has its grant's. An unknown app's connection is read only whatever its row says.
+ * SUC-60) has its grant's. An unknown app's connection is read only whatever its row says. Only names
+ * in SCOPES count (scopesIn), so a connection that ticked the single write box before SUC-89 reads only.
  */
 export function tokenScopes(token: Pick<TokenRow, "scope">, grant: Pick<Grant, "scope" | "clientId" | "tier">): Scope[] {
-  const granted = listed(grant.scope).filter((s) => s === "trips:read" || !isUnknownAppGrant(grant));
-  return token.scope ? listed(token.scope).filter((s) => granted.includes(s)) : granted;
+  const granted = scopesIn(grant.scope).filter((s) => s === READ_SCOPE || !isUnknownAppGrant(grant));
+  return token.scope ? scopesIn(token.scope).filter((s) => granted.includes(s)) : granted;
 }
 
 /** The slice of Appwrite's Users service the connection needs: is this person still allowed in? */

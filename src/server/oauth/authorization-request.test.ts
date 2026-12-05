@@ -55,9 +55,16 @@ describe("checkAuthorizationRequest", () => {
     });
   });
 
-  it("reads trips:read when no scope is asked for, and both scopes when both are", async () => {
+  it("reads trips:read when no scope is asked for, and each write box's scope when it is asked for, in a fixed order", async () => {
     await expect(check(params({ scope: undefined }))).resolves.toMatchObject({ request: { scopes: ["trips:read"] } });
-    await expect(check(params({ scope: "trips:write trips:read" }))).resolves.toMatchObject({ request: { scopes: ["trips:read", "trips:write"] } });
+    await expect(check(params({ scope: "trips:members trips:money trips:read trips:itinerary" }))).resolves.toMatchObject({ request: { scopes: ["trips:read", "trips:itinerary", "trips:money", "trips:members"] } });
+    await expect(check(params({ scope: "trips:read trips:money" }))).resolves.toMatchObject({ request: { scopes: ["trips:read", "trips:money"] } });
+  });
+
+  it("takes the single write scope of before SUC-89 and gives nothing for it; a scope we never had refuses the request", async () => {
+    await expect(check(params({ scope: "trips:write trips:read" }))).resolves.toMatchObject({ ok: true, request: { scopes: ["trips:read"] } });
+    await expect(check(params({ scope: "trips:read trips:write trips:money" }))).resolves.toMatchObject({ ok: true, request: { scopes: ["trips:read", "trips:money"] } });
+    await expect(check(params({ scope: "trips:read trips:admin" }))).resolves.toEqual({ ok: false, error: "invalid_request" });
   });
 
   it("is a client error, checked first and with no fetch, for a missing client ID or one that is not a host name's https URL", async () => {
@@ -69,7 +76,7 @@ describe("checkAuthorizationRequest", () => {
   });
 
   it("accepts an unknown app as the unknown tier, by its host, with what it calls itself kept apart", async () => {
-    await expect(checkApp({ scope: "trips:read trips:write" })).resolves.toEqual({
+    await expect(checkApp({ scope: "trips:read trips:itinerary trips:money trips:members" })).resolves.toEqual({
       ok: true,
       request: {
         client: { tier: "unknown", clientId: APP, host: "tripbot.example", redirectUris: expect.any(Array), claimedName: "Trip Bot" },
@@ -77,7 +84,7 @@ describe("checkAuthorizationRequest", () => {
         state: "st-1",
         codeChallenge: CHALLENGE,
         // What it asked for. Allow cuts it to read (flow.test.ts).
-        scopes: ["trips:read", "trips:write"],
+        scopes: ["trips:read", "trips:itinerary", "trips:money", "trips:members"],
         resource: RESOURCE,
       },
     });

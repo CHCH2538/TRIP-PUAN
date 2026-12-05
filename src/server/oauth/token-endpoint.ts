@@ -14,6 +14,7 @@ import {
 } from "../data/oauth-tokens";
 import { checkLimit } from "../limits";
 import { mcpResource } from "./config";
+import { RETIRED_WRITE_SCOPE } from "./scopes";
 import { pkceMatches } from "./tokens";
 
 export type { OAuthDeps } from "../data/oauth-tokens";
@@ -100,8 +101,10 @@ async function refresh({ db, users, now = new Date() }: OAuthDeps, form: URLSear
   if (grant.clientId !== clientId || grant.resource !== mcpResource()) return fail("invalid_grant");
   // RFC 6749 §6: a refresh may ask for less than this refresh token has, never more, and the new
   // tokens carry only what it asked for (SUC-60). No scope asked for: the refresh token's own.
+  // The retired write scope, which a connection made before SUC-89 may still ask for, is left out: it
+  // gets nothing, and the connection keeps reading rather than failing its refresh.
   const current = tokenScopes(row, grant);
-  const asked = field(form, "scope")?.split(" ");
+  const asked = field(form, "scope")?.split(" ").filter((s) => s !== RETIRED_WRITE_SCOPE);
   if (asked?.some((s) => !(current as string[]).includes(s))) return fail("invalid_scope");
   const scopes = asked ? current.filter((s) => asked.includes(s)) : current;
   if (!(await findActiveActor(users, grant.userId))) return fail("invalid_grant");

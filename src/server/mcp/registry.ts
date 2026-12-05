@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "../data/mutation";
 import { checkLimit, type Limit } from "../limits";
 import { KNOWN_APP_READS_PER_MINUTE, UNKNOWN_APP_READS_PER_MINUTE } from "../oauth/client-limits";
-import type { Scope } from "../oauth/config";
+import { READ_SCOPE, type Scope } from "../oauth/scopes";
 import { UNVERIFIED_APP_TOOLS } from "./unverified-app";
 
 /**
@@ -59,11 +59,11 @@ export type CallerApp = { unverified: boolean; limitKey: string };
 export type Caller = { ctx: MutationContext; grantId: string; scopes: readonly Scope[]; app?: CallerApp };
 
 /**
- * THE gate for what an unverified app may call: a name on UNVERIFIED_APP_TOOLS that is a trips:read
+ * THE gate for what an unverified app may call: a name on UNVERIFIED_APP_TOOLS that is a read
  * tool. Both, so a write tool could never get through by a mistake in the list. A known app: every tool.
  */
 export function toolOpenTo(app: CallerApp | undefined, name: string, tool: Tool): boolean {
-  return !app?.unverified || (UNVERIFIED_APP_TOOLS.has(name) && tool.scope === "trips:read");
+  return !app?.unverified || (UNVERIFIED_APP_TOOLS.has(name) && tool.scope === READ_SCOPE);
 }
 
 const issuesOf = (error: z.ZodError): Issue[] => error.issues.map((issue) => ({ path: issue.path.join("."), code: issue.code }));
@@ -80,9 +80,9 @@ export async function callTool(tools: ReadonlyMap<string, Tool>, name: string, r
   if (!tool || !toolOpenTo(caller.app, name, tool)) return { kind: "unknown_tool" };
   if (!caller.scopes.includes(tool.scope)) return { kind: "insufficient_scope" };
 
-  // By scope, not hints: anything but a trips:read tool gets the write limits.
+  // By scope, not hints: anything but a read tool gets the write limits.
   const limits: Array<[string, Limit]> =
-    tool.scope === "trips:read"
+    tool.scope === READ_SCOPE
       ? [["mcp-read", { perMinute: READS_PER_MINUTE }]]
     : [
         ["mcp-write", { perMinute: WRITES_PER_MINUTE }],
@@ -94,7 +94,7 @@ export async function callTool(tools: ReadonlyMap<string, Tool>, name: string, r
   }
   // Per app, across everyone who connected it (ADR 0007 section 5), for reads. After the grant's own
   // limit, so one connection over its limit can't use up the app's.
-  if (caller.app && tool.scope === "trips:read") {
+  if (caller.app && tool.scope === READ_SCOPE) {
     const [scope, perMinute] = caller.app.unverified ? ["mcp-unknown-app-read", UNKNOWN_APP_READS_PER_MINUTE] : ["mcp-known-app-read", KNOWN_APP_READS_PER_MINUTE];
     if (!(await checkLimit(caller.ctx.db, scope, caller.app.limitKey, { perMinute, failClosed: true }))) return { kind: "tool_error", code: "rate_limited" };
   }

@@ -21,6 +21,7 @@ export const claudeConnection = {
       trips: "Trips you're in",
       members: "Members",
       collections: "Collections",
+      slipsToReview: "Slips waiting for review",
       balances: "Everyone's Balance",
       poolLog: "Pool log",
       changeHistory: "Change history",
@@ -29,19 +30,39 @@ export const claudeConnection = {
     },
     /** What read access never gets, even though the screens show it. */
     hiddenTitle: "Can't see",
-    hidden: "Full PromptPay and e-Wallet numbers, and Slip images",
+    hidden: "Full account and PromptPay numbers, Slip images, and Invite links",
 
     /** PDPA minimum (security review): other Members' data leaves the app. */
     privacy: "Trip data you can see, including other Members' names and amounts, will be sent to {name}.",
 
-    /** The write tick box, only when write is asked for. Off until the person ticks it. */
-    writeLabel: "Let it make changes for you too",
-    writeSub:
-      "Add, edit and delete Collections, Pool expenses and Side expenses, add or remove Members and mark who left, turn invite links on or off, start the Settlement, mark transfers sent, and reject Slips. Leave it unticked and {name} can only look.",
+    /** The three write boxes of a known app (SUC-89). The box text is the designer's draft (comment 12303). */
+    write: {
+      title: "It can also do these for you",
+      optional: "Optional",
+      none: "Tick none and {name} can only look.",
+      boxes: {
+        itinerary: { label: "Write the Itinerary", sub: "Add, edit and delete items in the Trip's Itinerary." },
+        money: {
+          label: "Record money",
+          sub: "Add Collections, Pool expenses, Side expenses and Advances, including costs the Money holder pays with their own money, which count at once with no approval. {name} can edit only what it added, and can't delete.",
+        },
+        members: {
+          label: "Manage Members and Invite links",
+          sub: "Add or remove Members, record who left or came back, make a new Invite link in place of the old one (the old one stops at once), and turn the Invite link off. {name} never sees the link; you share it from the app.",
+        },
+      },
+      moneyAlso: "With this ticked, {name} can also do these 3 things for you",
+      moneyAlsoList: {
+        slips: "Confirm or reject Slips",
+        settlement: "Start the Settlement",
+        transferSent: "Mark a transfer sent",
+      },
+    },
 
     /** What the app can't do even with write, one row each. */
     cannotTitle: "Can't do through {name}",
     cannotReadOnly: "Add, change or delete anything in a Trip",
+    cannotEvenWithWrite: "Delete a Collection or an expense, or edit a record made in the app",
     cannot: {
       payments: "Record payments or mark money received",
       confirmSlip: "Confirm a Slip the check can't prove (who got the money and how much)",
@@ -103,9 +124,18 @@ export const claudeConnection = {
   settings: {
     title: "Connected AI apps",
     lead: "Connected AI apps can see your Trips. Disconnect one and it stops at once.",
-    /** The scope pill on each row. */
+    /** The access pills on each row: "View only", or "View" and one pill per write box ticked (SUC-89). */
     readOnly: "View only",
-    readWrite: "View and edit",
+    read: "View",
+    boxes: {
+      itinerary: "Write Itinerary",
+      money: "Record money",
+      members: "Manage Members",
+    },
+    lostWrite: {
+      title: "Edit access for your connected apps was turned off",
+      body: "Edit access is now 3 separate boxes, so an app that could edit can only view. To let it edit again, connect again from that app and tick the boxes you want.",
+    },
     unverified: "Unverified",
     expires: "Expires {date}",
     connectedOn: "Connected {date}",

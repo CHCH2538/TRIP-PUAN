@@ -833,7 +833,7 @@ export const SCHEMA: TableSpec[] = [
       // The document's own client_name, on rows written before SUC-90. No longer written or shown:
       // a known app is named from KNOWN_CLIENTS.
       { key: "clientName", type: "varchar", size: 100, required: false },
-      // Space-separated: "trips:read" or "trips:read trips:write".
+      // Space-separated: "trips:read", then one name per write box ticked (src/server/oauth/scopes.ts). A row from before SUC-89 may hold "trips:write", which grants nothing.
       { key: "scope", type: "varchar", size: 64, required: true },
       // The MCP resource (audience) every token of this grant is for.
       { key: "resource", type: "varchar", size: 256, required: true },
