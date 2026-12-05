@@ -22,21 +22,27 @@ export function ReceiptMissingPill({ className }: { className?: string }) {
 }
 
 /**
- * A row title with the "ขาดใบเสร็จ" pill after it, for the Pool log row and any expense list. The
- * pill wraps under a long title instead of squeezing the amount. Pass `missing` straight from the
- * data; when false this is just the title.
+ * A row title with the "ขาดใบเสร็จ" pill after it, for the Pool log row and any expense list. Pass
+ * `missing` straight from the data; when false this is just the title.
+ *
+ * The title is plain inline text and the pill is one inline box after it (SUC-83). The pill follows
+ * the last word, and goes to the next line whole when it doesn't fit. Nothing here is a flex item, so
+ * the title can never be squeezed to one letter per line beside the pill ("tes / t", SUC-63); a long
+ * unbroken name still breaks at the row edge, as ListRow's title does.
+ *
+ * The row's amount never shrinks, so on a narrow screen or with large text the title column can be
+ * narrower than the pill. Side padding is 8px here (99px wide), so it fits the 103px column of a 320px
+ * screen. In anything narrower the pill takes the column's width and its words wrap inside it, so it
+ * never sticks out over the amount.
  */
 export function ReceiptMarkedTitle({ children, missing }: { children: ReactNode; missing: boolean }) {
   if (!missing) return <>{children}</>;
   return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      {/* ListRow's title breaks anywhere, which lets a flex item shrink to one letter ("tes / t" beside the
-          pill, SUC-63). break-word keeps a word whole, so the pill wraps under instead; a long unbroken
-          name still breaks at the row edge. */}
-      <span data-receipt-title className="[overflow-wrap:break-word]">{children}</span>
-      {/* A space so a screen reader says the title and the pill as two phrases; flex hides it. */}{" "}
-      <ReceiptMissingPill />
-    </span>
+    <>
+      <span data-receipt-title>{children}</span>
+      {/* A real space: where the line may break before the pill, and a pause for a screen reader. */}{" "}
+      <ReceiptMissingPill className="h-auto min-h-7 max-w-full px-2 py-1 text-left align-middle leading-[1.2] whitespace-normal [overflow-wrap:anywhere]" />
+    </>
   );
 }
 
