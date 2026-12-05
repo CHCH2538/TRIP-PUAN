@@ -447,7 +447,22 @@ export type ChangeSubject =
   /** SUC-61: a Slip rejected (edit), by its sender. recordId: the sender; no Slip ID, no reason. */
   | { kind: "slip"; recordId: string; member: PoolLogMemberRef }
   /** SUC-61: a Settlement transfer the payer marked sent (create), by its receiver. */
-  | { kind: "settlementTransfer"; recordId: string; member: PoolLogMemberRef };
+  | { kind: "settlementTransfer"; recordId: string; member: PoolLogMemberRef }
+  /**
+   * SUC-82: a Settlement transfer to a Name-only Member (`member`), marked received on their behalf by the
+   * row's actor (create). `sole`: its payer closed it, as nobody else could confirm. The title names the
+   * payer and the amount, so the row has no fields.
+   */
+  | { kind: "settlementReceivedOnBehalf"; recordId: string; member: PoolLogMemberRef; payer: PoolLogMemberRef; satang: Satang; sole: boolean }
+  /** SUC-79: the Trip's name, destination or dates changed (edit). recordId: the Trip. The title says it all. */
+  | { kind: "tripDetails"; recordId: string; change: TripDetailsChange };
+
+type TripDates = { startDate: string; endDate: string };
+
+/** One changed detail of the Trip, from what to what. */
+export type TripDetailsChange =
+  | { detail: "name" | "destination"; before: string; after: string }
+  | { detail: "dates"; before: TripDates; after: TripDates };
 
 export type ChangeField =
   | { field: "amount"; before?: Satang; after?: Satang }
@@ -499,7 +514,14 @@ const ACTIONS: Partial<Record<StoredAction, ChangeEntry["action"]>> = {
   invite_link_turned_off: "edit",
   slip_rejected: "edit",
   settlement_transfer_sent: "create",
+  // SUC-82: "sent" taken back reads as its own line (edit, no fields); a confirm on behalf as a create.
+  settlement_transfer_sent_undone: "edit",
+  settlement_transfer_received_on_behalf: "create",
   member_joined: "create",
+  // SUC-79: the Trip's own details, so every Member sees who changed them.
+  trip_renamed: "edit",
+  trip_destination_changed: "edit",
+  trip_dates_changed: "edit",
 };
 
 const value = z.union([z.string(), z.number(), z.array(z.string()), z.null()]).optional();
@@ -532,6 +554,8 @@ type ExpenseNames = { memberIds: readonly string[]; categoryName: ReadonlyMap<st
 
 /** The stored per-field JSON as the screen shows it. A Collection's `number` is named by the subject. */
 function toChangeFields(json: string | null, subject: ChangeSubject, refs: Refs, names: ExpenseNames): ChangeField[] {
+  // The subject carries the before and after: the title reads them out, so no field lines.
+  if (subject.kind === "tripDetails") return [];
   const formerMember = getStrings().account.formerMember;
   // "all" while the stored list is exactly the Members now (the S13 rule); otherwise names.
   const charged = (ids: string[]): string[] | "all" =>
@@ -575,6 +599,23 @@ function toChangeFields(json: string | null, subject: ChangeSubject, refs: Refs,
         return [];
     }
   });
+}
+
+/** What a SUC-79 row changed, from its stored fields. Null when they can't be read: the row is left out. */
+function tripDetailsChangeOf(action: StoredAction, json: string | null): TripDetailsChange | null {
+  const fields = parseFields(json);
+  const sidesOf = (field: string) => {
+    const { before, after } = fields.find((f) => f.field === field) ?? {};
+    return isText(before) && isText(after) ? { before, after } : null;
+  };
+  if (action === "trip_dates_changed") {
+    const [start, end] = [sidesOf("startDate"), sidesOf("endDate")];
+    if (!start || !end) return null;
+    return { detail: "dates", before: { startDate: start.before, endDate: end.before }, after: { startDate: start.after, endDate: end.after } };
+  }
+  const detail = action === "trip_renamed" ? "name" : "destination";
+  const changed = sidesOf(detail);
+  return changed && { detail, ...changed };
 }
 
 /**
@@ -657,10 +698,27 @@ export async function getChangeHistoryFor(
       subject = { kind: "inviteLink", recordId: row.targetId };
     } else if (row.action === "slip_rejected") {
       subject = { kind: "slip", recordId: row.targetId, member: memberRef(row.targetId) };
-    } else if (row.action === "settlement_transfer_sent") {
+    } else if (row.action === "trip_renamed" || row.action === "trip_destination_changed" || row.action === "trip_dates_changed") {
+      const change = tripDetailsChangeOf(row.action, row.fields);
+      if (!change) return [];
+      subject = { kind: "tripDetails", recordId: row.targetId, change };
+    } else if (row.action === "settlement_transfer_sent" || row.action === "settlement_transfer_sent_undone") {
       const to = counterpartOf(row);
       if (!to) return [];
       subject = { kind: "settlementTransfer", recordId: row.targetId, member: memberRef(to) };
+    } else if (row.action === "settlement_transfer_received_on_behalf") {
+      const fields = parseFields(row.fields);
+      const amount = fields.find((f) => f.field === "amountSatang");
+      const payer = fields.find((f) => f.field === "payer")?.memberId;
+      if (!amount?.memberId || !isNumber(amount.after) || !payer) return [];
+      subject = {
+        kind: "settlementReceivedOnBehalf",
+        recordId: row.targetId,
+        member: memberRef(amount.memberId),
+        payer: memberRef(payer),
+        satang: amount.after,
+        sole: fields.some((f) => f.field === "soleConfirmer"),
+      };
     } else if (row.action.startsWith("collection_")) {
       const collection = collections.get(row.targetId);
       if (!collection) return [];
@@ -690,7 +748,8 @@ export async function getChangeHistoryFor(
         actor,
         action,
         subject,
-        fields: toChangeFields(row.fields, subject, refs, names),
+        // SUC-82: these two say everything in their title.
+        fields: row.action === "settlement_transfer_sent_undone" || row.action === "settlement_transfer_received_on_behalf" ? [] : toChangeFields(row.fields, subject, refs, names),
         ...(row.reason ? { reason: row.reason } : {}),
         ...(row.via === "claude" && { via: row.via }),
       },

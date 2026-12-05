@@ -123,7 +123,18 @@ export const poolLog = {
     },
     transfer: {
       sent: "{actor} แจ้งว่าโอนให้{member} แล้ว",
+      // SUC-82. {receiver}: the Name-only Member; {payer}: who paid them.
+      sentUndone: "{actor}ยกเลิก “โอนแล้ว” ที่แจ้ง{receiver}",
+      receivedOnBehalf: "{actor}ยืนยันแทน{receiver}ว่าได้รับเงินจาก{payer} {amount}",
+      soloClose: "{actor}โอนให้{receiver}แล้ว เคลียร์เอง เพราะไม่มีใครยืนยันแทนได้",
       subject: "โอนให้{member}",
+    },
+    // SUC-79: the Trip creator changed the Trip's name, destination or dates. The title says old and new.
+    tripDetails: {
+      name: "{actor} เปลี่ยนชื่อทริปจาก “{old}” เป็น “{new}”",
+      destination: "{actor} เปลี่ยนที่หมายจาก {old} เป็น {new}",
+      dates: "{actor} เปลี่ยนวันที่ทริปจาก {old} เป็น {new}",
+      subject: "รายละเอียดทริป",
     },
     fields: {
       amount: "จำนวนเงิน",

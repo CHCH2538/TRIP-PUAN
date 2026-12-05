@@ -46,8 +46,6 @@ function CreateTripDemo({ step, collections }: { step: 0 | 1 | 2; collections?: 
     const inputs = root.querySelectorAll<HTMLInputElement>("input");
     fill(inputs[0], "โตเกียว 5 วัน");
     fill(inputs[1], "Tokyo");
-    fill(inputs[2], "2027-04-03");
-    fill(inputs[3], "2027-04-07");
     const next = () =>
       Array.from(root.querySelectorAll<HTMLButtonElement>("button[type=submit]"))
         .find((b) => b.textContent === t.next)
@@ -87,7 +85,8 @@ function CreateTripDemo({ step, collections }: { step: 0 | 1 | 2; collections?: 
   }, [step, collections]);
   return (
     <div ref={ref} className="border-2 border-dashed border-line px-3">
-      <CreateTripForm creatorName="ต้น" maxOpenTrips={20} readQr={exampleReadQr} />
+      {/* The dates are picked in a sheet (SUC-88): later steps start with them set. */}
+      <CreateTripForm creatorName="ต้น" maxOpenTrips={20} readQr={exampleReadQr} initialDates={step === 0 ? undefined : { start: "2027-04-03", end: "2027-04-07" }} />
     </div>
   );
 }

@@ -31,6 +31,27 @@ function transfersAs(me: string): SettlementTransfer[] {
   ];
 }
 
+/**
+ * SUC-82: ป้าแดง is a Name-only Member, so somebody confirms for her. `by` creator: ต้น does.
+ * `by` payer: nobody else in the Trip has an account, so the payer's own tap closes it.
+ */
+function behalfAs(me: string, by: "creator" | "payer" = "creator"): SettlementTransfer[] {
+  const p = (name: string) => m(name, name === me);
+  const onBehalf = by === "creator" ? { by, mayConfirm: me === "ต้น", confirmerName: "ต้น" } : { by, mayConfirm: me === "นุ่น" };
+  return [
+    { transferId: "b1", from: p("นุ่น"), to: p("ป้าแดง"), satang: 45_000 as Satang, status: "todo", onBehalf, receiverHasPromptPay: false, href: "#settlement-sheets" },
+    { transferId: "b2", from: p("กาย"), to: p("ป้าแดง"), satang: 18_000 as Satang, status: "sent", sentAt: "2027-04-10T13:12:00Z", onBehalf, receiverHasPromptPay: false, href: "#settlement-sheets" },
+  ];
+}
+const behalfDone = (sole: boolean): SettlementTransfer => ({
+  ...behalfAs("นุ่น")[0]!,
+  status: "received",
+  sentAt: "2027-04-10T09:00:00Z",
+  receivedAt: "2027-04-10T09:30:00Z",
+  onBehalf: undefined,
+  receivedOnBehalf: { by: sole ? "นุ่น" : "ต้น", sole },
+});
+
 const okAction: SettlementAction = async () => {
   await wait(1200);
   return { ok: true, data: undefined };
@@ -38,6 +59,10 @@ const okAction: SettlementAction = async () => {
 const changedAction: SettlementAction = async () => {
   await wait(800);
   return { ok: false, error: "changed" };
+};
+const receivedFirstAction: SettlementAction = async () => {
+  await wait(800);
+  return { ok: false, error: "received" };
 };
 const startAction: FormAction = async () => {
   await wait(1500);
@@ -100,6 +125,17 @@ const SHEETS: SheetDemo[] = [
   { key: "done", label: "done · first view (celebration)", props: { transfer: transfersAs("ฟ้า")[2]!, celebrate: true, shareSlot } },
   { key: "done-still", label: "done · revisit (end frame)", props: { transfer: transfersAs("ฟ้า")[2]!, shareSlot } },
   { key: "viewer", label: "someone else's (มิ้นท์ looking at กาย → ต้น)", props: { transfer: transfersAs("มิ้นท์")[1]! } },
+  // SUC-82
+  { key: "behalf-pay", label: "82 · payer · Name-only receiver (นุ่น → ป้าแดง)", props: { transfer: behalfAs("นุ่น")[0]!, markSentAction: okAction } },
+  { key: "behalf-sent", label: "82 · payer · told, can undo (กาย → ป้าแดง)", props: { transfer: behalfAs("กาย")[1]!, undoSentAction: okAction } },
+  { key: "behalf-undone", label: "82 · payer · straight after undo (toast)", props: { transfer: { ...behalfAs("กาย")[1]!, status: "todo", sentAt: undefined }, markSentAction: okAction, undone: true } },
+  { key: "behalf-undo-late", label: "82 · payer · undo too late (press ยกเลิก)", props: { transfer: behalfAs("กาย")[1]!, undoSentAction: receivedFirstAction } },
+  { key: "behalf-confirm", label: "82 · ต้น confirms for ป้าแดง · payer told (press for the confirm step)", props: { transfer: behalfAs("ต้น")[1]!, receiveAction: okAction } },
+  { key: "behalf-confirm-todo", label: "82 · ต้น confirms for ป้าแดง · payer not told yet", props: { transfer: behalfAs("ต้น")[0]!, receiveAction: okAction } },
+  { key: "behalf-solo", label: "82 · payer · nobody else can confirm (press for the confirm step)", props: { transfer: behalfAs("นุ่น", "payer")[0]!, receiveAction: okAction } },
+  { key: "behalf-viewer", label: "82 · someone else's (มิ้นท์ looking at กาย → ป้าแดง)", props: { transfer: behalfAs("มิ้นท์")[1]! } },
+  { key: "behalf-done", label: "82 · done · ต้น confirmed for ป้าแดง", props: { transfer: behalfDone(false), shareSlot } },
+  { key: "behalf-done-solo", label: "82 · done · closed by its payer", props: { transfer: behalfDone(true), shareSlot } },
 ];
 
 export function SettlementDemos() {
@@ -128,6 +164,12 @@ export function SettlementDemos() {
       </State>
       <State label="บอม pays มิ้นท์, who has no PromptPay">
         <SettlementSection started transfers={transfersAs("บอม")} listHref="#settlement-list" />
+      </State>
+      <State id="settlement-behalf" label="SUC-82 · นุ่น pays ป้าแดง (Name-only) · ต้น confirms for her">
+        <SettlementSection started transfers={[...behalfAs("นุ่น"), ...transfersAs("นุ่น").slice(1)]} listHref="#settlement-list" />
+      </State>
+      <State id="settlement-behalf-confirmer" label="SUC-82 · ต้น · two wait for him to confirm for ป้าแดง">
+        <SettlementSection started transfers={[...transfersAs("ต้น"), ...behalfAs("ต้น")]} listHref="#settlement-list" />
       </State>
       <State label="วรรณ · nothing to pay or receive">
         <SettlementSection started transfers={transfersAs("วรรณ")} listHref="#settlement-list" />

@@ -15,6 +15,7 @@ const sdk = {
   isLoggedIn: vi.fn(),
   isApiAvailable: vi.fn(),
   shareTargetPicker: vi.fn(),
+  openWindow: vi.fn(),
   login: vi.fn(),
   getAccessToken: vi.fn(),
   getIDToken: vi.fn(),
@@ -498,5 +499,47 @@ describe("LIFF share", () => {
     });
     const liff = await load();
     expect(await liff.canShareToLine()).toBe(false);
+  });
+});
+
+describe("openInPhoneBrowser: out of LINE's browser, which saves no file (SUC-81)", () => {
+  const urlToOpen = () => `${window.location.origin}/account?openExternalBrowser=1`;
+
+  it("with LIFF running: LIFF opens the page in the phone's own browser, and this page stays", async () => {
+    const go = vi.fn();
+    await (await load()).openInPhoneBrowser(urlToOpen(), go);
+    expect(sdk.openWindow).toHaveBeenCalledWith({ url: urlToOpen(), external: true });
+    expect(go).not.toHaveBeenCalled();
+    neverTouchesTokens();
+  });
+
+  it.each([
+    ["another site", "https://evil.example/account?openExternalBrowser=1"],
+    ["this host on another scheme", () => `${window.location.origin.replace(/^https?/, "ftp")}/account`],
+    ["this host on another port", () => `${window.location.protocol}//${window.location.hostname}:8443/account`],
+    ["a look-alike host", () => `${window.location.origin}.evil.example/account`],
+    ["a protocol-relative address", "//evil.example/account"],
+    ["a relative address", "/account?openExternalBrowser=1"],
+    ["a javascript: address", "javascript:alert(1)"],
+    ["nothing", ""],
+  ])("refuses %s: opens nothing, and LIFF is never started for it", async (_case, url) => {
+    const go = vi.fn();
+    await (await load()).openInPhoneBrowser(typeof url === "function" ? url() : url, go);
+    expect(sdk.openWindow).not.toHaveBeenCalled();
+    expect(go).not.toHaveBeenCalled();
+    expect(sdk.init).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["LIFF may not start in this tab (opened by the normal URL)", () => window.history.replaceState(null, "", "/account")],
+    ["there is no LIFF ID", () => vi.stubEnv("NEXT_PUBLIC_LIFF_ID", "")],
+    ["init fails", () => sdk.init.mockRejectedValue(new Error("x"))],
+    ["LIFF's own way out throws", () => sdk.openWindow.mockImplementation(() => { throw new Error("x"); })],
+  ])("when %s: a plain visit to the link, which LINE reads the mark on", async (_case, arrange) => {
+    arrange();
+    const go = vi.fn();
+    await (await load()).openInPhoneBrowser(urlToOpen(), go);
+    expect(go).toHaveBeenCalledWith(urlToOpen());
+    expect(sdk.login).not.toHaveBeenCalled();
   });
 });

@@ -14,7 +14,7 @@ function Cell({ label, satang, tone }: { label: string; satang: Satang; tone?: "
   return (
     <div
       className={cn(
-        "min-w-0 border-2 px-2 pt-2 pb-2.5",
+        "min-w-0 border-l-4 px-2 pt-2 pb-2.5",
         tone === "pool" ? "border-sun bg-sun text-on-sun" : tone === "shortfall" ? "border-tomato bg-tomato text-on-tomato" : "border-ink",
       )}
     >
