@@ -384,3 +384,107 @@ describe("CreateTripForm", () => {
     expect(screen.getByText(t.errors.promptPayQr)).toBeTruthy();
   });
 });
+
+describe("CreateTripForm destination search (SUC-68)", () => {
+  /** Focus loads the airport list; typing then searches it. */
+  async function search(text: string) {
+    const input = screen.getByRole("combobox", { name: t.details.destination }) as HTMLInputElement;
+    await act(async () => {
+      fireEvent.focus(input);
+    });
+    fireEvent.change(input, { target: { value: text } });
+    return input;
+  }
+
+  function fillTheRest() {
+    type(t.details.name, "ญี่ปุ่นปีใหม่");
+    type(t.details.startDate, "2027-04-03");
+    type(t.details.endDate, "2027-04-07");
+  }
+
+  it("shows up to 5 airports for Thai text, and a picked one fills the field and the Trip code", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
+    const input = await search("โอซาก้า");
+    const options = await screen.findAllByRole("option");
+    expect(options.length).toBeLessThanOrEqual(5);
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+    expect(options[0]!.textContent).toContain("โอซาก้า, ญี่ปุ่น");
+    expect(options[0]!.textContent).toContain("สนามบินคันไซ");
+    expect(options[0]!.textContent).toContain("KIX");
+    expect(screen.getByText(`พบ ${options.length} ที่`)).toBeTruthy();
+
+    // Osaka's second airport: the field reads the same, the code is ITM.
+    fireEvent.click(options[1]!);
+    expect(input.value).toBe("โอซาก้า, ญี่ปุ่น");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByText("ตัวย่อทริป ITM (สนามบินอิตามิ) · แก้ได้ในขั้นต่อไป")).toBeTruthy();
+
+    fillTheRest();
+    press(t.next);
+    expect(field(t.look.code).value).toBe("ITM");
+    expect(screen.getByText(/ตามปลายทาง \(สนามบินอิตามิ\)/)).toBeTruthy();
+  });
+
+  it("finds an airport by its code, and the keyboard picks it without submitting", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
+    const input = await search("kix");
+    const [kansai] = await screen.findAllByRole("option");
+    expect(kansai!.textContent).toContain("Osaka, Japan");
+    expect(kansai!.textContent).toContain("Kansai International Airport");
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(kansai!.getAttribute("aria-selected")).toBe("true");
+    expect(input.getAttribute("aria-activedescendant")).toBe(kansai!.id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input.value).toBe("Osaka, Japan");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("ตัวย่อทริป KIX (Kansai International Airport) · แก้ได้ในขั้นต่อไป")).toBeTruthy();
+  });
+
+  it("Esc closes the list and keeps the text", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
+    const input = await search("osaka");
+    await screen.findAllByRole("option");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(input.value).toBe("osaka");
+  });
+
+  it("a place not on the list says so, and Next still works with the typed name", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
+    const input = await search("บ้านยายที่ชัยภูมิ");
+    expect(await screen.findByText("ไม่เจอ “บ้านยายที่ชัยภูมิ” ในรายการสนามบิน")).toBeTruthy();
+    expect(screen.getByText(t.details.placeNotFoundBody)).toBeTruthy();
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+
+    fillTheRest();
+    press(t.next);
+    expect(field(t.look.code).value).toBe("");
+    expect(screen.getByText(t.look.codeNoSuggestion)).toBeTruthy();
+  });
+
+  it("doesn't search while a Thai keyboard is still composing", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
+    const input = await search("");
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: "โอ" } });
+    expect(input.value).toBe("โอ");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.compositionEnd(input);
+    expect(await screen.findAllByRole("option")).toHaveLength(5);
+  });
+
+  it("typing after a pick lets the code follow the text again", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
+    const input = await search("osaka");
+    fireEvent.click((await screen.findAllByRole("option"))[1]!);
+    fireEvent.change(input, { target: { value: "Tokyo" } });
+    expect(screen.queryByText(/ตัวย่อทริป ITM/)).toBeNull();
+    fireEvent.keyDown(input, { key: "Escape" });
+    fillTheRest();
+    press(t.next);
+    expect(field(t.look.code).value).toBe("HND");
+  });
+});
