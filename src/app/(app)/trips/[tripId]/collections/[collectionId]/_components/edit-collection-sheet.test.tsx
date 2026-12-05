@@ -61,7 +61,8 @@ describe("EditCollectionSheet", () => {
     renderSheet();
     expect(nameInput().value).toBe("");
     expect(nameInput().placeholder).toBe("เก็บเงินรอบที่ 2");
-    expect(screen.getByText("ไม่ใส่ จะใช้ชื่อ เก็บเงินรอบที่ 2")).toBeTruthy();
+    // SUC-64: and warns that the name shows in the LINE group.
+    expect(screen.getByText("ไม่ใส่ จะใช้ชื่อ เก็บเงินรอบที่ 2 · ชื่อนี้ขึ้นในกลุ่ม LINE ด้วย อย่าใส่ชื่อคน")).toBeTruthy();
   });
 
   it("says amounts can't change and that the edit goes into Change history", () => {
