@@ -24,6 +24,15 @@ describe("strings", () => {
     }
   });
 
+  it("no message asks the person to close and open again: a button reloads instead (SUC-76)", () => {
+    for (const [path, value] of leaves(locales.th)) {
+      expect(value as string, `th.${path}`).not.toMatch(/ปิด.*เปิด.*ใหม่/);
+    }
+    for (const [path, value] of leaves(locales.en)) {
+      expect(value as string, `en.${path}`).not.toMatch(/close.*open.*again/i);
+    }
+  });
+
   it("S14 and S10 say ยอด only for a Member's Balance; a plain amount is จำนวน or เงิน (PM)", () => {
     for (const [path, value] of leaves({ approvals: locales.th.approvals, slip: locales.th.slip })) {
       expect((value as string).replaceAll("ยอดของ", ""), path).not.toContain("ยอด");

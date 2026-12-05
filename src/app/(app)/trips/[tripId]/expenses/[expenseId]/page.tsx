@@ -67,6 +67,8 @@ export default async function ExpensePage({ params, searchParams }: PageProps<"/
       />
       {isEditing ? (
         <PoolExpenseForm
+          // A new version (after the changed notice reloads) mounts a fresh form with the latest values.
+          key={view.version}
           members={form.members}
           categories={form.categories}
           defaultCategoryId={form.defaultCategoryId}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SlipToReview } from "@/server/data/slip-review";
 import { SlipCard } from "./slip-card";
@@ -77,5 +77,29 @@ describe("SlipCard blocked Slips (SUC-56)", () => {
     show(slip({ memberName: "", isFromRemovedMember: true, collection: null, owedSatang: 0 }));
     expect(screen.getByRole("img", { name: "สลิปของคนที่ไม่ได้อยู่ในทริปแล้ว" })).toBeTruthy();
     expect(text()).toContain("คนที่ไม่ได้อยู่ในทริปแล้ว · ไม่ได้ระบุรอบเก็บเงิน");
+  });
+});
+
+// SUC-75 item 4: the Money holder opens the Slip full screen to check it. The full-size picture is the
+// same access-checked image route as the thumbnail (who may load it: the route's own test), never another URL.
+describe("SlipCard: the Slip opens full screen (SUC-75)", () => {
+  it("opens the Slip from the access-checked image route, and closes it again", async () => {
+    show(slip());
+    fireEvent.click(screen.getByRole("button", { name: "ดูสลิปเต็มจอ" }));
+    const dialog = await screen.findByRole("dialog", { name: "รูปสลิป" });
+    const image = dialog.querySelector("img");
+    expect(image?.getAttribute("src")).toBe("/api/trips/t1/slips/s1/image");
+    expect(image?.getAttribute("alt")).toBe("สลิปของนุ่น");
+    fireEvent.click(screen.getByRole("button", { name: "ปิดรูปสลิป" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("offers no full screen, and no image, for a src outside the app (a signed or other-host URL)", () => {
+    for (const imageSrc of ["https://cloud.example/v1/storage/buckets/slips/files/s1/view", "//evil.example/s1", "javascript:alert(1)"]) {
+      const { unmount } = show(slip({ imageSrc }));
+      expect(screen.queryByRole("button", { name: "ดูสลิปเต็มจอ" })).toBeNull();
+      expect(document.querySelector("img")).toBeNull();
+      unmount();
+    }
   });
 });

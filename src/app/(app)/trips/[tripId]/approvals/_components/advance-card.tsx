@@ -62,7 +62,7 @@ export function AdvanceCard({ tripId, advance, today, href, approveAction, rejec
             <b>{name}</b> · {advance.categoryName}
           </p>
           <p className="m-0 mt-0.5 font-semibold [overflow-wrap:anywhere]">
-            <Link href={href} className="underline decoration-2 underline-offset-4">
+            <Link href={href} className="inline-flex min-h-11 items-center underline decoration-2 underline-offset-4">
               {advance.title}
             </Link>
           </p>

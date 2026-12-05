@@ -10,6 +10,7 @@ import {
   cancelReceivingAccountChange,
   changeReceivingAccount,
   getEffectiveReceivingAccount,
+  getPoolWalletRow,
   getReceivingAccountFor,
   getReceivingAccountStatusFor,
   getWaitingReceivingAccountFor,
@@ -17,7 +18,9 @@ import {
   proposeMoneyHolder,
 } from "./pool-wallets";
 import { RECEIVING_ACCOUNT_DELAY_MS } from "./receiving-account-delay";
+import { archiveTrip, unarchiveTrip } from "./trip-lifecycle";
 import { createTrip } from "./trips";
+import { dedupeReads } from "./dedupe-reads";
 
 /**
  * SUC-62 PR B: a replaced receiving account waits 12 hours once anything was paid (receiving-account-delay.ts).
@@ -200,6 +203,25 @@ describe("changing it once something was paid: a 12-hour wait", () => {
     expect(fake.openTransactions()).toBe(0);
   });
 
+  it("on a page's deduped reads, the reader that switched it gets the new account, even if a parallel read landed mid-commit (SUC-65)", async () => {
+    const { tripId } = await trip();
+    someSlip(tripId);
+    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
+    at(DUE);
+    const page = dedupeReads(fake.db);
+    // Another read on the same page, sent after the commit was asked for but before it landed: it sees the old row.
+    const commit = fake.db.updateTransaction.bind(fake.db);
+    const spy = vi.spyOn(fake.db, "updateTransaction").mockImplementation(async (args) => {
+      if ((args as { commit?: boolean }).commit) await getPoolWalletRow(page, tripId);
+      return commit(args);
+    });
+    try {
+      expect((await getEffectiveReceivingAccount(page, tripId))?.account?.value).toBe(NEW);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("has no early way in: not for the Trip creator, a Member, or by asking again", async () => {
     const { tripId } = await trip();
     wallet().moneyHolderMemberId = "m-prae";
@@ -309,6 +331,44 @@ describe("a waiting account is dropped", () => {
     expect(wallet()).toMatchObject({ pendingPromptPayId: null, pendingPromptPayEffectiveAt: null, pendingPromptPayRequestedBy: null });
     at(DUE);
     expect(await effective(tripId)).toBe("0822222222");
+  });
+
+  it("when the Trip is archived before it takes effect: bringing it back keeps the old account (SUC-72)", async () => {
+    const { tripId } = await trip();
+    someSlip(tripId);
+    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
+    await archiveTrip.execute(ton(), { tripId });
+    expect(wallet()).toMatchObject({ promptPayId: OLD, pendingPromptPayId: null, pendingPromptPayEffectiveAt: null, pendingPromptPayRequestedBy: null });
+    at(DUE);
+    await unarchiveTrip.execute(ton(), { tripId });
+    expect(await effective(tripId)).toBe(OLD);
+    expect(wallet()).toMatchObject({ pendingPromptPayId: null, pendingPromptPayEffectiveAt: null, pendingPromptPayRequestedBy: null });
+    expect(history("promptpay_changed")).toHaveLength(0);
+    expect(fake.openTransactions()).toBe(0);
+  });
+
+  it("but archiving after its time keeps it: it had already taken effect, read or not (SUC-72)", async () => {
+    const { tripId } = await trip();
+    someSlip(tripId);
+    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
+    at(DUE);
+    await archiveTrip.execute(ton(), { tripId });
+    await unarchiveTrip.execute(ton(), { tripId });
+    expect(await effective(tripId)).toBe(NEW);
+    expect(history("promptpay_changed")).toHaveLength(1);
+    expect(fake.openTransactions()).toBe(0);
+  });
+
+  it("when a Trip archived before SUC-72 still holds one, bringing it back drops it", async () => {
+    const { tripId } = await trip();
+    someSlip(tripId);
+    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
+    fake.tables("trips")[0]!.archivedAt = later(60_000); // archived by the code before this fix
+    at(DUE);
+    await unarchiveTrip.execute(ton(), { tripId });
+    expect(await effective(tripId)).toBe(OLD);
+    expect(wallet()).toMatchObject({ pendingPromptPayId: null, pendingPromptPayEffectiveAt: null, pendingPromptPayRequestedBy: null });
+    expect(history("promptpay_changed")).toHaveLength(0);
   });
 
   it("when the Money holder changed some other way, it never takes effect for the new one", async () => {

@@ -23,6 +23,7 @@ import {
   isAdvanceRow,
   isChargedToAll,
   listAllExpenseRows,
+  listAllShareRowsOfTrip,
   listCategories,
   listShareRows,
   mustFitOneTransaction,
@@ -640,7 +641,9 @@ export async function listPendingAdvancesFor(ctx: Ctx, tripId: string): Promise<
     .filter((a): a is AdvanceRow => a?.advanceStatus === "pending" && (now.isManager || decides(a)))
     .toSorted((a, b) => a.$createdAt.localeCompare(b.$createdAt));
   const members = inTripOrder(memberRows);
-  const [shares, repayments] = await Promise.all([Promise.all(pending.map((a) => listShareRows(db, a.$id))), listRepaymentRows(db, tripId)]);
+  // One read of the Trip's shares, not one per Advance (SUC-65).
+  const [tripShares, repayments] = await Promise.all([listAllShareRowsOfTrip(db, tripId), listRepaymentRows(db, tripId)]);
+  const shares = pending.map((a) => tripShares.filter((s) => s.expenseId === a.$id));
   return pending.map((a, i) => ({
     expenseId: a.$id,
     title: a.title,
@@ -685,7 +688,7 @@ export async function listMyAdvancesFor(ctx: Ctx, tripId: string): Promise<MyAdv
   const me = await actorMemberRow(ctx, tripId);
   if (!me) return null;
   const { db } = ctx;
-  const [{ rows }, categories, repayments] = await Promise.all([
+  const [{ rows }, categories, repayments, tripShares] = await Promise.all([
     db.listRows<ExpenseRow>({
       databaseId: DATABASE_ID,
       tableId: TABLES.poolExpenses,
@@ -694,13 +697,15 @@ export async function listMyAdvancesFor(ctx: Ctx, tripId: string): Promise<MyAdv
     }),
     listCategories(db, tripId),
     listRepaymentRows(db, tripId),
+    // One read of the Trip's shares, not one per Advance (SUC-65).
+    listAllShareRowsOfTrip(db, tripId),
   ]);
   // Checked again here, so nothing but the viewer's own Advances can reach the page.
   const mine = rows
     .map(asAdvance)
     .filter((a): a is AdvanceRow => a?.paidByMemberId === me.$id)
     .toSorted((a, b) => b.$createdAt.localeCompare(a.$createdAt));
-  const shares = await Promise.all(mine.map((a) => listShareRows(db, a.$id)));
+  const shares = mine.map((a) => tripShares.filter((s) => s.expenseId === a.$id));
   return mine.map((a, i) => ({
     expenseId: a.$id,
     title: a.title,

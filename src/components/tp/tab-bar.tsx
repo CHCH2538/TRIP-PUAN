@@ -29,7 +29,7 @@ export type TabBarProps = {
 export function TabBar({ items, label, className }: TabBarProps) {
   const t = useStrings().tp;
   return (
-    <Glass as="nav" dense aria-label={label ?? t.tripMenu} className={cn("flex max-w-full gap-1 p-1.5", className)}>
+    <Glass as="nav" dense aria-label={label ?? t.tripMenu} className={cn("flex max-w-full gap-2 p-1.5", className)}>
       {items.map((item) => (
         <Link
           key={item.href}

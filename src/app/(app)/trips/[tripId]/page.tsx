@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
-import { Banner } from "@/components/tp";
+import { ChangedNotice } from "@/components/tp";
 import { bangkokToday } from "@/domain/trip-phase";
 import { resolveTripColors } from "@/domain/trip-theme";
 import { appUrl } from "@/server/app-url";
 import { requireActor } from "@/server/auth/session";
-import { getDataContext } from "@/server/data";
+import { getReadContext } from "@/server/data";
 import { getMyPromptPayFor } from "@/server/data/account-promptpay";
 import { canRecordAdvanceFor, listMyAdvancesFor, listPendingAdvancesFor } from "@/server/data/advances";
 import { getItineraryFor } from "@/server/data/itinerary";
@@ -59,7 +59,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const { deleted, deletedAdvance, close, closed } = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
   await requireActor(tripPath);
-  const ctx = await getDataContext();
+  const ctx = await getReadContext();
   const today = bangkokToday();
   // The queue is the Money holder's only (null for anyone else); rejections are the viewer's own only.
   const [home, holderRequest, queue, rejections, side, pendingAdvances, myAdvances, canRecordAdvance, plan, accountStatus] = await Promise.all([
@@ -171,7 +171,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   }
   // TripHome shows settlementSlot in the Settling phase only; Closed gets the row into it (closedSettlement).
   if (settlement && isTryAgain(settlement)) {
-    settlementSlot = <Banner live="alert" title={getRequestStrings().settlement.tryAgain} />;
+    settlementSlot = <ChangedNotice {...getRequestStrings().settlement.tryAgain} autoFocus={false} className="mt-0" />;
   } else if (settlement?.started) {
     const transfers = settlement.transfers.map((x) => uiTransferOf(tripId, x));
     // Money still to come to the viewer's own account (not the Pool wallet's): the way in to add a PromptPay.

@@ -139,7 +139,11 @@ export const members = {
   },
   errors: {
     failed: "Couldn't save. Try again.",
-    // LINE's in-app browser has no reload button, so don't ask for a refresh.
-    forbidden: "You can't do this anymore. Close this page, open it again, then try again.",
+    // LINE's in-app browser has no reload button: the notice carries its own (SUC-76).
+    forbidden: {
+      title: "You can't do this anymore",
+      body: "Your role in the Trip may have changed, or someone did it first. What you just did wasn't saved. Load the latest to see what you can do now.",
+      action: "Load the latest",
+    },
   },
 } as const satisfies Strings["members"];
