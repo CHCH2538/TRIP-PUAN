@@ -30,8 +30,7 @@ export const createTrip = {
     placeNotFoundBody: "You can keep this name; set the 3-letter code on the next step.",
     /** SUC-68: under the field once a row is picked. {airport}: look.airport, or the airport's English name. */
     codePicked: "Trip code {code} ({airport}) · change it on the next step",
-    startDate: "Start date",
-    endDate: "Return date",
+    dates: "Trip dates",
   },
   look: {
     previewName: "Trip name",
@@ -79,8 +78,7 @@ export const createTrip = {
   errors: {
     name: "Enter a Trip name",
     destination: "Enter where you're going",
-    startDate: "Pick a start date",
-    endDate: "Pick a return date",
+    dates: "Pick the start and end dates",
     beforeStart: "Return date can't be before the start date",
     code: "Enter 3 letters, A–Z",
     promptPayRequired: "Enter the mobile number or national ID number linked to PromptPay",

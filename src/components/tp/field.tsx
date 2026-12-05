@@ -16,7 +16,7 @@ type ShellProps = {
   className?: string;
 };
 
-function useFieldIds(id?: string) {
+export function useFieldIds(id?: string) {
   const auto = useId();
   const base = id ?? auto;
   return { input: base, help: `${base}-help`, error: `${base}-error` };
@@ -40,7 +40,7 @@ export function FieldMessage({ id, error, help, count }: { id: { help: string; e
   );
 }
 
-const boxClass = (error: boolean, code = false) =>
+export const boxClass = (error: boolean, code = false) =>
   cn(
     "flex items-center gap-2 border-ink bg-surface-raised px-3.5 text-body text-ink",
     code ? "min-h-16" : "min-h-[52px]",

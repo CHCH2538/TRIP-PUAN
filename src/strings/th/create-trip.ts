@@ -28,8 +28,8 @@ export const createTrip = {
     placeNotFoundBody: "ใช้ชื่อนี้ได้เลย ตัวย่อ 3 ตัวตั้งเองในขั้นต่อไป",
     /** SUC-68: under the field once a row is picked. {airport}: look.airport, or the airport's English name. */
     codePicked: "ตัวย่อทริป {code} ({airport}) · แก้ได้ในขั้นต่อไป",
-    startDate: "วันเริ่ม",
-    endDate: "วันกลับ",
+    /** One field for the start and the end (SUC-88). Also the date range sheet's title. */
+    dates: "วันที่เดินทาง",
   },
   look: {
     previewName: "ชื่อทริป",
@@ -77,8 +77,7 @@ export const createTrip = {
   errors: {
     name: "ใส่ชื่อทริป",
     destination: "ใส่ว่าไปที่ไหน",
-    startDate: "เลือกวันเริ่ม",
-    endDate: "เลือกวันกลับ",
+    dates: "เลือกวันไปและวันกลับ",
     beforeStart: "วันกลับต้องไม่ก่อนวันเริ่ม",
     code: "ใส่ตัวอักษรอังกฤษ 3 ตัว",
     promptPayRequired: "ใส่เบอร์มือถือหรือเลขบัตรประชาชนที่ผูกพร้อมเพย์",

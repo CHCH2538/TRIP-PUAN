@@ -19,14 +19,11 @@ describe("checkStep", () => {
 
   it("details: name, destination and both dates are required, and the trip can't end before it starts", () => {
     const empty = { ...draft, details: { name: "  ", destination: "", startDate: "", endDate: "" } };
-    expect(checkStep("details", empty)).toEqual({
-      name: "required",
-      destination: "required",
-      startDate: "required",
-      endDate: "required",
-    });
+    // The dates are one field (SUC-88): one error, whichever of the two is missing.
+    expect(checkStep("details", empty)).toEqual({ name: "required", destination: "required", dates: "required" });
+    expect(checkStep("details", { ...draft, details: { ...draft.details, endDate: "" } })).toEqual({ dates: "required" });
     const backwards = { ...draft, details: { ...draft.details, endDate: "2027-04-02" } };
-    expect(checkStep("details", backwards)).toEqual({ endDate: "beforeStart" });
+    expect(checkStep("details", backwards)).toEqual({ dates: "beforeStart" });
     const sameDay = { ...draft, details: { ...draft.details, endDate: "2027-04-03" } };
     expect(checkStep("details", sameDay)).toEqual({});
   });
@@ -85,7 +82,7 @@ describe("errorsFromIssues", () => {
         { path: "details.endDate", code: "custom" },
         { path: "details.name", code: "too_big" },
       ]),
-    ).toEqual({ step: "details", errors: { promptPayId: "invalid", endDate: "beforeStart", name: "required" }, tripRefusal: null });
+    ).toEqual({ step: "details", errors: { promptPayId: "invalid", dates: "beforeStart", name: "required" }, tripRefusal: null });
     expect(errorsFromIssues([{ path: "look.code", code: "custom" }])).toEqual({
       step: "look",
       errors: { code: "invalid" },
