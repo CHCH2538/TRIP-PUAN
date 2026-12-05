@@ -503,14 +503,31 @@ describe("LIFF share", () => {
 });
 
 describe("openInPhoneBrowser: out of LINE's browser, which saves no file (SUC-81)", () => {
-  const URL_TO_OPEN = "https://trippuan.example/account?openExternalBrowser=1";
+  const urlToOpen = () => `${window.location.origin}/account?openExternalBrowser=1`;
 
   it("with LIFF running: LIFF opens the page in the phone's own browser, and this page stays", async () => {
     const go = vi.fn();
-    await (await load()).openInPhoneBrowser(URL_TO_OPEN, go);
-    expect(sdk.openWindow).toHaveBeenCalledWith({ url: URL_TO_OPEN, external: true });
+    await (await load()).openInPhoneBrowser(urlToOpen(), go);
+    expect(sdk.openWindow).toHaveBeenCalledWith({ url: urlToOpen(), external: true });
     expect(go).not.toHaveBeenCalled();
     neverTouchesTokens();
+  });
+
+  it.each([
+    ["another site", "https://evil.example/account?openExternalBrowser=1"],
+    ["this host on another scheme", () => `${window.location.origin.replace(/^https?/, "ftp")}/account`],
+    ["this host on another port", () => `${window.location.protocol}//${window.location.hostname}:8443/account`],
+    ["a look-alike host", () => `${window.location.origin}.evil.example/account`],
+    ["a protocol-relative address", "//evil.example/account"],
+    ["a relative address", "/account?openExternalBrowser=1"],
+    ["a javascript: address", "javascript:alert(1)"],
+    ["nothing", ""],
+  ])("refuses %s: opens nothing, and LIFF is never started for it", async (_case, url) => {
+    const go = vi.fn();
+    await (await load()).openInPhoneBrowser(typeof url === "function" ? url() : url, go);
+    expect(sdk.openWindow).not.toHaveBeenCalled();
+    expect(go).not.toHaveBeenCalled();
+    expect(sdk.init).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -521,8 +538,8 @@ describe("openInPhoneBrowser: out of LINE's browser, which saves no file (SUC-81
   ])("when %s: a plain visit to the link, which LINE reads the mark on", async (_case, arrange) => {
     arrange();
     const go = vi.fn();
-    await (await load()).openInPhoneBrowser(URL_TO_OPEN, go);
-    expect(go).toHaveBeenCalledWith(URL_TO_OPEN);
+    await (await load()).openInPhoneBrowser(urlToOpen(), go);
+    expect(go).toHaveBeenCalledWith(urlToOpen());
     expect(sdk.login).not.toHaveBeenCalled();
   });
 });

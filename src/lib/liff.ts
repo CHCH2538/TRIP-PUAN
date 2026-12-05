@@ -168,9 +168,11 @@ export async function shareToLine(messages: ShareMessage[]): Promise<ShareResult
  * SUC-81: opens a page of this site in the phone's own browser, out of LINE's (which saves no file).
  * With LIFF running here, LIFF's own way out; otherwise (LIFF starts only under mayInit's rules) a
  * plain visit to `url`, which carries LINE's `openExternalBrowser=1` mark. `url` is absolute and holds
- * no data and no token: the person signs in again in that browser. `go` is passed in for tests.
+ * no data and no token: the person signs in again in that browser. Only a page of this site: any other
+ * address (another origin, a relative or broken one) opens nothing. `go` is passed in for tests.
  */
 export async function openInPhoneBrowser(url: string, go: (url: string) => void = (to) => window.location.assign(to)): Promise<void> {
+  if (!isThisSite(url)) return;
   const liff = await loadLiff();
   try {
     if (liff) return liff.openWindow({ url, external: true });
@@ -178,6 +180,15 @@ export async function openInPhoneBrowser(url: string, go: (url: string) => void 
     // LIFF couldn't: the plain visit below.
   }
   go(url);
+}
+
+/** True for an absolute address on this page's own origin. */
+function isThisSite(url: string): boolean {
+  try {
+    return typeof window !== "undefined" && new URL(url).origin === window.location.origin;
+  } catch {
+    return false;
+  }
 }
 
 /**

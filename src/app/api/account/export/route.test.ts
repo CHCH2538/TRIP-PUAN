@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/server/data/mutation";
+import { EXPORTS_PER_MINUTE } from "@/server/limits";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 
 let fake = fakeTablesDb();
@@ -32,6 +33,18 @@ describe("GET my data (SUC-54, SUC-81)", () => {
     expect(response.headers.get("Content-Type")).toBe("application/json; charset=utf-8");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect((await response.json()).profile).toEqual({ lineUserId: ME.userId, name: "กาย", promptPayId: null });
+  });
+
+  it("too many in a minute: a bare 429 that says when to retry, never cached, with no data in it", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-06T03:00:10.000Z"), toFake: ["Date"] });
+    actor = ME;
+    for (let n = 0; n < EXPORTS_PER_MINUTE; n += 1) expect((await GET()).status).toBe(200);
+    const response = await GET();
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Retry-After")).toBe("60");
+    expect(response.headers.get("Content-Disposition")).toBeNull();
+    expect(await response.text()).toBe("");
   });
 
   it("names the file with the date in Thailand, not UTC: 01:30 on 6 Dec in Bangkok is still 5 Dec in UTC", async () => {

@@ -66,6 +66,8 @@ describe("download my data (SUC-81)", () => {
     // The same route, the same session: no token, nothing in the address.
     expect(fetchExport).toHaveBeenCalledWith(HREF, { credentials: "same-origin", cache: "no-store" });
     const file: File = share.mock.calls[0]![0].files[0];
+    // The file and nothing else: no text, no title and no url go to the share sheet.
+    expect(share.mock.calls[0]).toStrictEqual([{ files: [file] }]);
     expect(file.name).toBe("trip-puan-my-data-2026-12-06.json");
     expect(file.type).toBe("application/json");
     expect(await file.text()).toBe(JSON_TEXT);
@@ -110,7 +112,8 @@ describe("download my data (SUC-81)", () => {
     ["the share sheet fails", () => share.mockRejectedValue(named("DataError"))],
     ["the sheet is refused even on a fresh press", () => share.mockRejectedValue(named("NotAllowedError")), 2],
   ])("%s: says why, and opens this page in the phone's browser (no data and no token in that link)", async (_case, arrange, presses = 1) => {
-    window.history.replaceState(null, "", "/account?delete=1");
+    // Whatever this page's address carries (a query, a fragment with a token) is not in the link.
+    window.history.replaceState(null, "", "/account?delete=1#access_token=x");
     arrange();
     render(<DownloadMyData href={HREF} />);
     tap();
@@ -121,7 +124,7 @@ describe("download my data (SUC-81)", () => {
     expect(await screen.findByText(t.lineCantSave)).toBeTruthy();
     const open = screen.getByRole("link", { name: t.openInBrowser });
     expect(fireEvent.click(open)).toBe(false);
-    expect(openInPhoneBrowser).toHaveBeenCalledWith(`${window.location.origin}/account?openExternalBrowser=1`);
+    expect(openInPhoneBrowser.mock.calls).toStrictEqual([[`${window.location.origin}/account?openExternalBrowser=1`]]);
     expect(createObjectURL).not.toHaveBeenCalled();
   });
 
