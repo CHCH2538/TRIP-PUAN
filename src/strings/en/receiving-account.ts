@@ -57,6 +57,10 @@ export const receivingAccount = {
       "For 7 days, Members see a notice on the pay screen that you changed accounts.",
       "Confirmed money doesn't change.",
     ],
+    /** SUC-62: the sheet when the new account waits 12 hours (something was paid). Draft: designer to review. */
+    waitPoints: ["Everyone keeps paying into the current account for 12 hours, then the new one starts.", "Confirmed money doesn't change."],
+    /** SUC-62 (designer 12208 §4e): above the save button while a change waits. */
+    pendingLine: "A change is already pending. Saving a new account replaces it and restarts the 12 hours.",
     confirm: "Change account",
     pending: "Changing…",
     cancel: "Cancel",
@@ -64,6 +68,8 @@ export const receivingAccount = {
     failed: "Couldn't change it. Try again.",
     invalid: "Use a 10-digit mobile number or 13-digit national ID number linked to PromptPay",
     toast: "Receiving PromptPay changed",
+    /** SUC-62 (designer 12208 §4f): saved, and it waits. `{when}`: the day and Bangkok time. */
+    toastWaiting: "Saved. The new account starts {when}.",
   },
   /** The 7-day notice on the pay screen (S09) and the Collection screen. */
   notice: {

@@ -51,9 +51,10 @@ describe("the change_history action list", () => {
   it("has SUC-61's seven actions after every older one (additive only: 31 before)", () => {
     const column = SCHEMA.find((t) => t.id === "change_history")!.columns.find((c) => c.key === "action")!;
     const elements = column.type === "enum" ? column.elements : [];
-    expect(elements).toHaveLength(38);
+    // SUC-62 added two after them.
+    expect(elements).toHaveLength(40);
     expect(elements.slice(0, 2)).toEqual(["collection_created", "collection_updated"]);
-    expect(elements.slice(31)).toEqual([
+    expect(elements.slice(31, 38)).toEqual([
       "member_added",
       "member_removed",
       "invite_link_created",

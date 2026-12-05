@@ -7,6 +7,7 @@ import { getReceivingAccountFor } from "@/server/data/pool-wallets";
 import { getDeleteTripFactsFor } from "@/server/data/trip-lifecycle";
 import { getTripFor } from "@/server/data/trips";
 import { ReceivingAccountRow } from "../../_components/receiving-account";
+import { accountChangedToast } from "../promptpay/account-changed-toast";
 import { SavedToast } from "../collections/[collectionId]/_components/saved-toast";
 import { ArchiveTripSheet } from "./_components/archive-trip-sheet";
 import { DeleteTripSheet } from "./_components/delete-trip-sheet";
@@ -40,9 +41,7 @@ export default async function TripSettingsPage({ params, searchParams }: PagePro
       ? strings.tripLifecycle.toast.archived
       : query.unarchived === "1"
         ? strings.tripLifecycle.toast.unarchived
-        : query.accountChanged === "1"
-          ? strings.receivingAccount.change.toast
-          : null;
+        : await accountChangedToast(ctx, trip.id, query.accountChanged, strings, locale);
 
   return (
     <main className="flex flex-1 flex-col">

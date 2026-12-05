@@ -21,7 +21,7 @@ beforeEach(() => runAction.mockReset());
 
 describe("changeReceivingAccountAction (SUC-48)", () => {
   it("sends the typed ID or the QR text, leaving out blanks, then goes back with the toast", async () => {
-    runAction.mockResolvedValueOnce({ ok: true, data: undefined });
+    runAction.mockResolvedValueOnce({ ok: true, data: { effectiveAt: null } });
     await expect(changeReceivingAccountAction("t1", undefined, null, form({ promptPayId: "", promptPayQr: "000201..." }))).rejects.toThrow(
       "redirect /trips/t1/members?accountChanged=1",
     );
@@ -29,9 +29,16 @@ describe("changeReceivingAccountAction (SUC-48)", () => {
   });
 
   it("goes back to Trip settings when opened from there", async () => {
-    runAction.mockResolvedValueOnce({ ok: true, data: undefined });
+    runAction.mockResolvedValueOnce({ ok: true, data: { effectiveAt: null } });
     await expect(changeReceivingAccountAction("t1", "settings", null, form({ promptPayId: "0898765432" }))).rejects.toThrow(
       "redirect /trips/t1/settings?accountChanged=1",
+    );
+  });
+
+  it("says the new account waits when it does (SUC-62): the page reads when from the Trip, not the link", async () => {
+    runAction.mockResolvedValueOnce({ ok: true, data: { effectiveAt: "2027-01-01T15:00:00.000Z" } });
+    await expect(changeReceivingAccountAction("t1", undefined, null, form({ promptPayId: "0898765432" }))).rejects.toThrow(
+      "redirect /trips/t1/members?accountChanged=waiting",
     );
   });
 

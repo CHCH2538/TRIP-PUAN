@@ -27,6 +27,10 @@ export type ChangePromptPayFormProps = {
   action: FormAction;
   readQr: ReadQr;
   cancelHref: string;
+  /** SUC-62: the new account would wait 12 hours (something was paid): the sheet says so. */
+  waits?: boolean;
+  /** SUC-62: a change already waits; this line goes above the save button. */
+  pendingNote?: string;
 };
 
 const idOf = (entry: PromptPayEntry): PromptPayId | null => (entry.kind === "qr" ? entry.id : parsePromptPayId(entry.text));
@@ -35,7 +39,7 @@ const idOf = (entry: PromptPayEntry): PromptPayId | null => (entry.kind === "qr"
  * The Money holder changes the receiving account, at any time (SUC-48): the account now, then the new
  * one typed or from a QR, then a sheet that says what changes for Members before anything is saved.
  */
-export function ChangePromptPayForm({ tripId, current, currentLast4, action, readQr, cancelHref }: ChangePromptPayFormProps) {
+export function ChangePromptPayForm({ tripId, current, currentLast4, action, readQr, cancelHref, waits = false, pendingNote }: ChangePromptPayFormProps) {
   const strings = useStrings();
   const t = strings.receivingAccount;
   const c = t.change;
@@ -89,6 +93,8 @@ export function ChangePromptPayForm({ tripId, current, currentLast4, action, rea
         className="mt-space-5"
       />
 
+      {pendingNote ? <p className="m-0 mt-space-5 text-body text-ink-muted text-pretty">{pendingNote}</p> : null}
+
       <div className="mt-space-6 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
         <Link href={cancelHref} className={cn(buttonVariants({ variant: "secondary" }), "px-4")}>
           {c.cancel}
@@ -120,7 +126,7 @@ export function ChangePromptPayForm({ tripId, current, currentLast4, action, rea
             <span className="font-display text-[19px] font-bold">{format(c.to, { masked: maskPromptPayId(next) })}</span>
           </p>
           <ul className="m-0 mt-3 grid list-none gap-2.5 p-0 text-body">
-            {c.points.map((point) => (
+            {(waits ? c.waitPoints : c.points).map((point) => (
               <li key={point} className="flex items-start gap-2.5">
                 <Icon icon={Check} size={18} className="mt-1 shrink-0" />
                 <span className="text-pretty">{point}</span>

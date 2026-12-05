@@ -33,5 +33,6 @@ export async function changeReceivingAccountAction(
   if (needsFreshSignIn(result)) redirect(changeHrefOf(tripId, from));
   if (!result.ok) return result;
   revalidatePath("/trips/[tripId]", "layout");
-  redirect(`${backHrefOf(tripId, from)}?accountChanged=1`);
+  // SUC-62: `waiting` when the new account waits 12 hours; the page reads when from the Trip itself.
+  redirect(`${backHrefOf(tripId, from)}?accountChanged=${result.data.effectiveAt ? "waiting" : "1"}`);
 }

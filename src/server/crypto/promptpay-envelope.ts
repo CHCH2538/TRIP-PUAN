@@ -16,10 +16,13 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
  * The columns that hold a PromptPay ID, as `table.column`. Fixed strings, never built from the schema:
  * they are bound into every encrypted value, so renaming one would make every value unreadable.
  */
-export type PromptPayColumn = "pool_wallets.promptPayId" | "account_promptpay.promptPayId";
+export type PromptPayColumn = "pool_wallets.promptPayId" | "pool_wallets.pendingPromptPayId" | "account_promptpay.promptPayId";
 
-export const PROMPTPAY_COLUMNS: readonly { tableId: string; key: "promptPayId"; column: PromptPayColumn }[] = [
+export const PROMPTPAY_COLUMNS: readonly { tableId: string; key: "promptPayId" | "pendingPromptPayId"; column: PromptPayColumn }[] = [
   { tableId: "pool_wallets", key: "promptPayId", column: "pool_wallets.promptPayId" },
+  // SUC-62: a replaced receiving account waiting to take effect. Its own column name, so it never opens
+  // as the account payers pay into: it is opened and sealed again for promptPayId when it takes effect.
+  { tableId: "pool_wallets", key: "pendingPromptPayId", column: "pool_wallets.pendingPromptPayId" },
   { tableId: "account_promptpay", key: "promptPayId", column: "account_promptpay.promptPayId" },
 ];
 

@@ -563,7 +563,8 @@ describe("recalculatedOn: the Bangkok day of the latest money-record change afte
     await bringBackMember.execute(ton(), { tripId, memberId: memberIdOf("มิ้นท์") });
     // Changing it needs a fresh LINE sign-in (SUC-48): signed in just now.
     await changeReceivingAccount.execute(as({ userId: PRAE, name: "แพร", signedInAt: new Date().toISOString() }), { tripId, promptPayId: "0811111111" });
-    expect(actions(tripId)).toEqual(expect.arrayContaining(["settlement_transfer_received", "member_brought_back", "promptpay_changed"]));
+    // SUC-62: money was paid, so the new account waits 12 hours (a request, not yet a change).
+    expect(actions(tripId)).toEqual(expect.arrayContaining(["settlement_transfer_received", "member_brought_back", "promptpay_change_requested"]));
     expect((await viewOf(guy(), tripId)).recalculatedOn).toBeNull();
   });
 });

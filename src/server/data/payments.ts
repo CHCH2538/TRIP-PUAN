@@ -6,7 +6,7 @@ import { isPayingEarly } from "@/domain/collections";
 import { isVoidablePayment, isVoidedPayment } from "@/domain/payments";
 import type { Satang } from "@/domain/money";
 import { maskPromptPayId, type MaskedPromptPayId } from "@/domain/promptpay-id";
-import { tripPromptPayIdOf } from "./receiving-account";
+import { getEffectiveReceivingAccount } from "./pool-wallets";
 import { promptPayPayload } from "@/domain/promptpay-qr";
 import { bangkokToday } from "@/domain/trip-phase";
 import { addChange } from "./change-history";
@@ -46,12 +46,6 @@ type PaymentRow = Models.Row & {
   /** SUC-56 M5: set once the Money holder voided it. */
   voidedAt?: string | null;
 };
-type PoolWalletRow = Models.Row & {
-  tripId: string;
-  moneyHolderMemberId: string;
-  promptPayId: string;
-  pendingHolderMemberId?: string | null;
-};
 
 async function anyPayment(db: Ctx["db"], queries: string[]): Promise<boolean> {
   const { rows } = await db.listRows<PaymentRow>({
@@ -83,6 +77,14 @@ export async function hasMoneyRecorded(db: Ctx["db"], tripId: string, memberId: 
     total: false,
   });
   return rows.length > 0;
+}
+
+/**
+ * True once the Trip has any payment row at all: waiting, confirmed, recorded by hand or voided. The
+ * receiving-account delay rule's "something was paid" (SUC-62, receiving-account-delay.ts).
+ */
+export function hasAnyPayment(db: Ctx["db"], tripId: string): Promise<boolean> {
+  return anyPayment(db, [Query.equal("tripId", tripId)]);
 }
 
 /** True once any payment into the Trip's Pool wallet is confirmed: the Money holder is then fixed. */
@@ -162,13 +164,9 @@ export async function getPayFor(ctx: Ctx, tripId: string, collectionId: string, 
   if (remainingSatang === 0) return { state: "nothing" };
   if (mine.some((p) => p.status === "waiting")) return { state: "slip_waiting" };
 
-  const [{ rows: wallets }, members, { rows: collections }] = await Promise.all([
-    db.listRows<PoolWalletRow>({
-      databaseId: DATABASE_ID,
-      tableId: TABLES.poolWallets,
-      queries: [Query.equal("tripId", tripId), Query.limit(1)],
-      total: false,
-    }),
+  const [wallet, members, { rows: collections }] = await Promise.all([
+    // SUC-62: the account in use, never one still waiting to take effect.
+    getEffectiveReceivingAccount(db, tripId),
     listMemberRows(db, tripId),
     db.listRows<Models.Row & { dueDate: string }>({
       databaseId: DATABASE_ID,
@@ -177,9 +175,8 @@ export async function getPayFor(ctx: Ctx, tripId: string, collectionId: string, 
       total: false,
     }),
   ]);
-  const wallet = wallets[0];
   if (wallet?.pendingHolderMemberId) return { state: "holder_changing" };
-  const promptPayId = wallet ? tripPromptPayIdOf(wallet.promptPayId) : null;
+  const promptPayId = wallet?.account ?? null;
   const holder = wallet ? members.find((m) => m.$id === wallet.moneyHolderMemberId) : undefined;
   if (!promptPayId || !holder) throw new Error("Pool wallet has no usable PromptPay ID");
 

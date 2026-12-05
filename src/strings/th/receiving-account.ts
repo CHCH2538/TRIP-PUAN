@@ -58,6 +58,10 @@ export const receivingAccount = {
       "สมาชิกจะเห็นแจ้งในหน้าจ่ายเงิน 7 วันว่าคุณเปลี่ยนบัญชี",
       "เงินที่ยืนยันแล้วไม่เปลี่ยน",
     ],
+    /** SUC-62: the sheet when the new account waits 12 hours (something was paid). Draft: designer to review. */
+    waitPoints: ["ทุกคนยังโอนเข้าบัญชีเดิมต่ออีก 12 ชั่วโมง แล้วบัญชีใหม่จะเริ่มใช้", "เงินที่ยืนยันแล้วไม่เปลี่ยน"],
+    /** SUC-62 (designer 12208 §4e): above the save button while a change waits. */
+    pendingLine: "มีการเปลี่ยนรออยู่ ถ้าบันทึกบัญชีใหม่ จะแทนที่อันเดิมและเริ่มนับ 12 ชั่วโมงใหม่",
     confirm: "เปลี่ยนบัญชี",
     pending: "กำลังเปลี่ยน…",
     cancel: "ยกเลิก",
@@ -65,6 +69,8 @@ export const receivingAccount = {
     failed: "เปลี่ยนไม่สำเร็จ ลองอีกครั้ง",
     invalid: "ใช้เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก ที่ผูกพร้อมเพย์",
     toast: "เปลี่ยนพร้อมเพย์รับเงินแล้ว",
+    /** SUC-62 (designer 12208 §4f): saved, and it waits. `{when}`: the day and Bangkok time. */
+    toastWaiting: "บันทึกแล้ว บัญชีใหม่เริ่มใช้ {when}",
   },
   /** The 7-day notice on the pay screen (S09) and the Collection screen. */
   notice: {
