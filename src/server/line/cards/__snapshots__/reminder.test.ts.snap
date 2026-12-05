@@ -2,7 +2,7 @@
 
 exports[`collectionReminderCard (C3) > matches the ui-v1 C3 example 1`] = `
 {
-  "altText": "โตเกียว 5 วัน: อีก 3 วันครบกำหนด · เก็บเงินรอบที่ 1 ภายใน 15 ม.ค. · คนละ ฿10,000 · จ่ายแล้ว 4 จาก 6 คน · ยังไม่จ่าย กาย, นุ่น",
+  "altText": "โตเกียว 5 วัน: อีก 3 วันครบกำหนด · เก็บเงินรอบที่ 1 ภายใน 15 ม.ค. · จ่ายแล้ว 4 จาก 6 คน · ยังไม่จ่าย 2 คน",
   "contents": {
     "body": {
       "contents": [
@@ -14,7 +14,15 @@ exports[`collectionReminderCard (C3) > matches the ui-v1 C3 example 1`] = `
           "wrap": true,
         },
         {
-          "backgroundColor": "#E6E1D6",
+          "color": "#0A0F2C",
+          "margin": "10px",
+          "size": "14px",
+          "text": "จ่ายแล้ว 4 จาก 6 คน",
+          "type": "text",
+          "weight": "bold",
+          "wrap": true,
+        },
+        {
           "contents": [
             {
               "backgroundColor": "#0A0F2C",
@@ -24,78 +32,97 @@ exports[`collectionReminderCard (C3) > matches the ui-v1 C3 example 1`] = `
                 },
               ],
               "cornerRadius": "5px",
+              "flex": 1,
               "height": "10px",
               "layout": "vertical",
               "type": "box",
-              "width": "67%",
+            },
+            {
+              "backgroundColor": "#0A0F2C",
+              "contents": [
+                {
+                  "type": "filler",
+                },
+              ],
+              "cornerRadius": "5px",
+              "flex": 1,
+              "height": "10px",
+              "layout": "vertical",
+              "type": "box",
+            },
+            {
+              "backgroundColor": "#0A0F2C",
+              "contents": [
+                {
+                  "type": "filler",
+                },
+              ],
+              "cornerRadius": "5px",
+              "flex": 1,
+              "height": "10px",
+              "layout": "vertical",
+              "type": "box",
+            },
+            {
+              "backgroundColor": "#0A0F2C",
+              "contents": [
+                {
+                  "type": "filler",
+                },
+              ],
+              "cornerRadius": "5px",
+              "flex": 1,
+              "height": "10px",
+              "layout": "vertical",
+              "type": "box",
+            },
+            {
+              "backgroundColor": "#E6E1D6",
+              "contents": [
+                {
+                  "type": "filler",
+                },
+              ],
+              "cornerRadius": "5px",
+              "flex": 1,
+              "height": "10px",
+              "layout": "vertical",
+              "type": "box",
+            },
+            {
+              "backgroundColor": "#E6E1D6",
+              "contents": [
+                {
+                  "type": "filler",
+                },
+              ],
+              "cornerRadius": "5px",
+              "flex": 1,
+              "height": "10px",
+              "layout": "vertical",
+              "type": "box",
             },
           ],
-          "cornerRadius": "5px",
-          "height": "10px",
-          "layout": "vertical",
-          "margin": "12px",
+          "layout": "horizontal",
+          "margin": "6px",
+          "spacing": "4px",
           "type": "box",
         },
         {
           "color": "#0A0F2C",
-          "margin": "6px",
+          "margin": "8px",
           "size": "14px",
-          "text": "จ่ายแล้ว 4 จาก 6 คน",
-          "type": "text",
-          "weight": "bold",
-          "wrap": true,
-        },
-        {
-          "color": "#E6E1D6",
-          "margin": "14px",
-          "type": "separator",
-        },
-        {
-          "color": "#4A4F66",
-          "margin": "12px",
-          "size": "13px",
           "text": "ยังไม่จ่าย · 2 คน",
           "type": "text",
           "wrap": true,
         },
         {
-          "color": "#0A0F2C",
+          "color": "#4A4F66",
           "margin": "4px",
-          "size": "15px",
-          "text": "กาย, นุ่น",
+          "size": "13px",
+          "text": "กดจ่ายเลยเพื่อดูว่าคุณต้องจ่ายเท่าไร",
           "type": "text",
           "wrap": true,
-        },
-        {
-          "color": "#E6E1D6",
-          "margin": "14px",
-          "type": "separator",
-        },
-        {
-          "alignItems": "center",
-          "contents": [
-            {
-              "color": "#4A4F66",
-              "flex": 0,
-              "size": "14px",
-              "text": "คนละ",
-              "type": "text",
-              "wrap": false,
-            },
-            {
-              "align": "end",
-              "color": "#0A0F2C",
-              "size": "17px",
-              "text": "฿10,000",
-              "type": "text",
-              "weight": "bold",
-              "wrap": false,
-            },
-          ],
-          "layout": "horizontal",
-          "margin": "12px",
-          "spacing": "md",
-          "type": "box",
         },
       ],
       "layout": "vertical",

@@ -315,7 +315,7 @@ export function BalanceBreakdown({
       </p>
 
       {pendingSatang && pendingSatang > 0 ? (
-        <div className="mt-4 flex items-start gap-3 border-2 border-ink px-4 py-3">
+        <div className="mt-4 flex items-start gap-3 border-l-4 border-ink px-4 py-3">
           <Icon icon={Clock} className="mt-0.5 shrink-0" />
           <p className="m-0 min-w-0">
             <span className="block text-[15px] leading-[1.35] font-bold">

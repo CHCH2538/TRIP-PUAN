@@ -448,6 +448,12 @@ export type ChangeSubject =
   | { kind: "slip"; recordId: string; member: PoolLogMemberRef }
   /** SUC-61: a Settlement transfer the payer marked sent (create), by its receiver. */
   | { kind: "settlementTransfer"; recordId: string; member: PoolLogMemberRef }
+  /**
+   * SUC-82: a Settlement transfer to a Name-only Member (`member`), marked received on their behalf by the
+   * row's actor (create). `sole`: its payer closed it, as nobody else could confirm. The title names the
+   * payer and the amount, so the row has no fields.
+   */
+  | { kind: "settlementReceivedOnBehalf"; recordId: string; member: PoolLogMemberRef; payer: PoolLogMemberRef; satang: Satang; sole: boolean }
   /** SUC-79: the Trip's name, destination or dates changed (edit). recordId: the Trip. The title says it all. */
   | { kind: "tripDetails"; recordId: string; change: TripDetailsChange };
 
@@ -508,6 +514,9 @@ const ACTIONS: Partial<Record<StoredAction, ChangeEntry["action"]>> = {
   invite_link_turned_off: "edit",
   slip_rejected: "edit",
   settlement_transfer_sent: "create",
+  // SUC-82: "sent" taken back reads as its own line (edit, no fields); a confirm on behalf as a create.
+  settlement_transfer_sent_undone: "edit",
+  settlement_transfer_received_on_behalf: "create",
   member_joined: "create",
   // SUC-79: the Trip's own details, so every Member sees who changed them.
   trip_renamed: "edit",
@@ -693,10 +702,23 @@ export async function getChangeHistoryFor(
       const change = tripDetailsChangeOf(row.action, row.fields);
       if (!change) return [];
       subject = { kind: "tripDetails", recordId: row.targetId, change };
-    } else if (row.action === "settlement_transfer_sent") {
+    } else if (row.action === "settlement_transfer_sent" || row.action === "settlement_transfer_sent_undone") {
       const to = counterpartOf(row);
       if (!to) return [];
       subject = { kind: "settlementTransfer", recordId: row.targetId, member: memberRef(to) };
+    } else if (row.action === "settlement_transfer_received_on_behalf") {
+      const fields = parseFields(row.fields);
+      const amount = fields.find((f) => f.field === "amountSatang");
+      const payer = fields.find((f) => f.field === "payer")?.memberId;
+      if (!amount?.memberId || !isNumber(amount.after) || !payer) return [];
+      subject = {
+        kind: "settlementReceivedOnBehalf",
+        recordId: row.targetId,
+        member: memberRef(amount.memberId),
+        payer: memberRef(payer),
+        satang: amount.after,
+        sole: fields.some((f) => f.field === "soleConfirmer"),
+      };
     } else if (row.action.startsWith("collection_")) {
       const collection = collections.get(row.targetId);
       if (!collection) return [];
@@ -726,7 +748,8 @@ export async function getChangeHistoryFor(
         actor,
         action,
         subject,
-        fields: toChangeFields(row.fields, subject, refs, names),
+        // SUC-82: these two say everything in their title.
+        fields: row.action === "settlement_transfer_sent_undone" || row.action === "settlement_transfer_received_on_behalf" ? [] : toChangeFields(row.fields, subject, refs, names),
         ...(row.reason ? { reason: row.reason } : {}),
         ...(row.via === "claude" && { via: row.via }),
       },

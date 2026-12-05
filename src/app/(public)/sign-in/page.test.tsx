@@ -23,7 +23,7 @@ vi.mock("@/server/auth/session", () => ({ getActor: async () => actor }));
 vi.mock("./_components/liff-sign-in-step", () => ({ LiffSignInStep: () => null }));
 vi.mock("./_components/sign-in-scene", () => ({ SignInScene: () => null }));
 
-const { default: SignInPage } = await import("./page");
+const { default: SignInPage, generateMetadata } = await import("./page");
 
 const LINE_UA = "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Line/14.20.0";
 const SAFARI_UA = "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/18.0 Safari/604.1";
@@ -120,5 +120,33 @@ describe("sign-in page, LIFF_SIGN_IN on", () => {
   it("already signed in: on to returnTo, as today", async () => {
     actor = { userId: "U0123456789abcdef0123456789abcdef", name: "ต้น" };
     expect(await open()).toEqual({ redirectedTo: "/join/k7q2" });
+  });
+});
+
+describe("sign-in page link preview (SUC-80): LINE's crawler is signed out and lands here", () => {
+  const metadata = (returnTo: unknown) => generateMetadata({ params: Promise.resolve({}), searchParams: Promise.resolve({ returnTo }) } as never);
+  beforeEach(() => vi.stubEnv("APP_ORIGIN", "https://trippuan.example"));
+
+  it("the tab title stays; the preview's words come from the kind of link, and no part of the link is repeated", async () => {
+    const tags = await metadata("/join/k7q2");
+    expect(tags.title).toBe("เข้าสู่ระบบ");
+    expect(tags.openGraph).toMatchObject({ title: "มีคนชวนคุณเข้าทริป", url: "https://trippuan.example/" });
+    expect(tags.twitter).toMatchObject({ title: "มีคนชวนคุณเข้าทริป" });
+    expect(JSON.stringify(tags)).not.toContain("k7q2");
+  });
+
+  it.each([
+    ["another site's link", "https://evil.example/join/k7q2"],
+    ["a repeated returnTo", ["/join/k7q2", "/trips/t1/settlement"]],
+    ["no returnTo", undefined],
+  ])("%s gets the home words", async (_case, returnTo) => {
+    const tags = await metadata(returnTo);
+    expect(tags.openGraph).toMatchObject({ title: "ทริปป่วน" });
+    expect(JSON.stringify(tags)).not.toContain("k7q2");
+  });
+
+  it("in the reader's language (SUC-30)", async () => {
+    localeCookie = "en";
+    expect((await metadata("/trips/t1/settlement")).openGraph).toMatchObject({ title: "Trip settle-up", locale: "en_US" });
   });
 });

@@ -34,7 +34,7 @@ export function StickerPicker({ sticker, onChange, category, onCategoryChange }:
       <span id={labelId} className="mt-5 mb-2 block text-label">
         {format(t.createTrip.look.stickers, { count: STICKERS.length })}
       </span>
-      <div role="tablist" aria-label={t.createTrip.look.stickerTabs} className="-mx-4 mb-2.5 flex gap-1.5 overflow-x-auto px-4 pt-0.5 pb-1 [scrollbar-width:none]">
+      <div role="tablist" aria-label={t.createTrip.look.stickerTabs} className="-mx-4 mb-2.5 flex gap-2 overflow-x-auto px-4 pt-0.5 pb-1 [scrollbar-width:none]">
         {STICKER_CATEGORIES.map((c, i) => {
           const selected = c.id === tab.id;
           return (
@@ -63,7 +63,7 @@ export function StickerPicker({ sticker, onChange, category, onCategoryChange }:
         })}
       </div>
       <div id={`${ids}-panel`} role="tabpanel" aria-labelledby={`${ids}-tab-${tab.id}`}>
-        <div role="radiogroup" aria-labelledby={labelId} className="grid grid-cols-7 gap-1.5">
+        <div role="radiogroup" aria-labelledby={labelId} className="grid grid-cols-6 gap-2">
           {stickers.map((id, i) => {
             const chosen = i === chosenIndex;
             return (

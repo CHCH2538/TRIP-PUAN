@@ -21,9 +21,9 @@ export const advances = {
    * screen was opened. Nothing was saved; the person sees the latest before trying again.
    */
   changed: {
-    title: "รายการนี้เพิ่งเปลี่ยน",
-    body: "มีคนแก้ไขหรือคืนเงินหลังจากคุณเปิดหน้านี้ ยังไม่ได้บันทึกอะไร ดูรายการล่าสุดก่อนแล้วค่อยทำอีกครั้ง",
-    action: "ดูรายการล่าสุด",
+    title: "มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ",
+    body: "มีคนแก้ อนุมัติ หรือคืนเงินรายการนี้หลังคุณเปิดหน้านี้ ที่คุณเพิ่งทำยังไม่ได้บันทึก โหลดข้อมูลล่าสุด ดูให้แน่ใจ แล้วค่อยทำอีกครั้ง",
+    action: "โหลดข้อมูลล่าสุด",
   },
 
   /** One word per state, always beside its icon: never colour alone. */

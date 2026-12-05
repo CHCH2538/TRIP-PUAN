@@ -67,7 +67,8 @@ function ButtonBone({ className }: { className?: string }) {
 export function TripHomeSkeleton() {
   return (
     <SkeletonStatus className="pb-28">
-      <Skeleton className="-mx-4 h-[330px]" />
+      {/* The hero: 342px since its top row moved 12px down, clear of LINE's header (SUC-73). */}
+      <Skeleton className="-mx-4 h-[342px]" />
       <SectionBone>
         <DueBone />
         <DueBone />

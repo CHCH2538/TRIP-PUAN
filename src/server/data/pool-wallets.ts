@@ -8,6 +8,7 @@ import { openPromptPayId } from "../crypto/promptpay-cipher";
 import { hashedRowId } from "../limits";
 import { listRepaymentRows } from "./advance-repayments";
 import { addChange } from "./change-history";
+import { forgetReads } from "./dedupe-reads";
 import { isLeftMember } from "./collections";
 import { shownName } from "./member-name";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
@@ -345,6 +346,8 @@ async function walletNow(db: Ctx["db"], tripId: string, trip?: TripRecord | null
     // Another reader put it in place first: read what they wrote.
     if ((error as { code?: number }).code !== 409) throw error;
   }
+  // SUC-65: on a page's deduped reads, a parallel read sent while the commit was landing may hold the old row.
+  forgetReads(db);
   return getPoolWalletRow(db, tripId);
 }
 

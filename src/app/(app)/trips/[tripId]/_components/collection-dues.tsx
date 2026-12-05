@@ -143,7 +143,7 @@ function Due({ c, primary, viewOnly, holder, t }: { c: HomeCollection; primary: 
         <Link
           href={c.detailHref}
           className={cn(
-            "mt-3 flex min-h-[60px] items-center gap-2 border-2 border-dashed border-ink px-4 py-3 text-ink no-underline",
+            "mt-3 flex min-h-[60px] items-center gap-2 border-2 border-ink px-4 py-3 text-ink no-underline",
             liftOnPress,
           )}
         >

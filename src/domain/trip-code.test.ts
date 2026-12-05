@@ -19,6 +19,7 @@ describe("suggestTripCode", () => {
     expect(suggestTripCode("โตเกียว")).toBe("HND");
     expect(suggestTripCode("Chiang Mai")).toBe("CNX");
     expect(suggestTripCode("เชียงใหม่")).toBe("CNX");
+    expect(suggestTripCode("Phnom Penh")).toBe("KTI");
   });
 
   it("finds the place inside a longer destination", () => {

@@ -65,7 +65,15 @@ export function changeTitle(change: ChangeEntry, t: Strings, v: AllStrings["void
     case "slip":
       return format(t.history.slip.reject, { actor, member: memberName(subject.member, t) });
     case "settlementTransfer":
-      return format(t.history.transfer.sent, { actor, member: memberName(subject.member, t) });
+      return action === "create"
+        ? format(t.history.transfer.sent, { actor, member: memberName(subject.member, t) })
+        : format(t.history.transfer.sentUndone, { actor, receiver: memberName(subject.member, t) });
+    case "settlementReceivedOnBehalf": {
+      const receiver = memberName(subject.member, t);
+      return subject.sole
+        ? format(t.history.transfer.soloClose, { actor, receiver })
+        : format(t.history.transfer.receivedOnBehalf, { actor, receiver, payer: memberName(subject.payer, t), amount: formatBaht(subject.satang) });
+    }
     case "tripDetails": {
       const { change: changed } = subject;
       if (changed.detail === "dates") return format(t.history.tripDetails.dates, { actor, ...tripDatesSides(changed, locale) });
@@ -91,6 +99,7 @@ export function subjectLabel(subject: ChangeSubject, t: Strings): string {
     case "slip":
       return format(t.history.slip.subject, { member: memberName(subject.member, t) });
     case "settlementTransfer":
+    case "settlementReceivedOnBehalf":
       return format(t.history.transfer.subject, { member: memberName(subject.member, t) });
     case "tripDetails":
       return t.history.tripDetails.subject;

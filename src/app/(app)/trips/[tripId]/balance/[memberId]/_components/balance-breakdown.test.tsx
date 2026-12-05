@@ -168,6 +168,9 @@ describe("BalanceBreakdown", () => {
     renderBreakdown({ pendingSatang: 500_000 });
     expect(screen.getByText("รอยืนยัน ฿5,000 ยังไม่นับ")).toBeTruthy();
     expect(screen.getByText(/รอแพรเช็กเงินเข้าบัญชี/)).toBeTruthy();
+    // A note carries a left rule, not a boxed outline that reads like a field or a card (SUC-74).
+    expect(screen.getByText("รอยืนยัน ฿5,000 ยังไม่นับ").closest("div")!.className).toContain("border-l-4");
+    expect(screen.getByText("รอยืนยัน ฿5,000 ยังไม่นับ").closest("div")!.className).not.toMatch(/border-2|border-dashed/);
   });
 
   it("no pending note without pending Slips", () => {

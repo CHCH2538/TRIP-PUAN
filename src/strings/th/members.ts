@@ -137,7 +137,11 @@ export const members = {
   },
   errors: {
     failed: "บันทึกไม่สำเร็จ ลองอีกครั้ง",
-    // LINE's in-app browser has no reload button, so don't ask for a refresh.
-    forbidden: "ทำรายการนี้ไม่ได้แล้ว ปิดแล้วเปิดหน้านี้ใหม่ แล้วลองอีกครั้ง",
+    // LINE's in-app browser has no reload button: the notice carries its own (SUC-76).
+    forbidden: {
+      title: "ทำรายการนี้ไม่ได้แล้ว",
+      body: "สิทธิ์ของคุณในทริปอาจเปลี่ยน หรือมีคนทำเรื่องนี้ไปก่อน ที่คุณเพิ่งกดยังไม่ได้บันทึก โหลดข้อมูลล่าสุดเพื่อดูว่าตอนนี้ทำอะไรได้",
+      action: "โหลดข้อมูลล่าสุด",
+    },
   },
 };

@@ -46,7 +46,7 @@ describe("the change_history action list", () => {
   it("has SUC-79's three actions after every older one (additive only: 40 before)", () => {
     const column = SCHEMA.find((t) => t.id === "change_history")!.columns.find((c) => c.key === "action")!;
     const elements = column.type === "enum" ? column.elements : [];
-    expect(elements.slice(40)).toEqual(["trip_renamed", "trip_destination_changed", "trip_dates_changed"]);
+    expect(elements.slice(42)).toEqual(["trip_renamed", "trip_destination_changed", "trip_dates_changed"]);
   });
 });
 

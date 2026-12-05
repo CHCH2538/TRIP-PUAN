@@ -40,8 +40,8 @@ export default async function SideExpensePage({ params, searchParams }: PageProp
         sideExpense={sideExpense}
         manage={canManage ? { editHref: withFrom({ edit: "1" }), deleteHref: withFrom({ delete: "1" }) } : undefined}
         closed={!view.canRecord}
-        // No Side expense history screen yet: the Pool log's Change history leaves Side expenses out.
-        historyHref={tripPath}
+        // No historyHref: no Side expense history screen yet (the Pool log's Change history leaves Side
+        // expenses out), so no link that would only land on the Trip home (SUC-73).
         backHref={fromHome ? tripPath : listPath}
       />
       {form && query.edit === "1" ? (

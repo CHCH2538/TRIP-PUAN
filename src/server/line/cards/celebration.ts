@@ -1,5 +1,4 @@
 import "server-only";
-import { formatBaht, type Satang } from "@/domain/money";
 import { resolveTripColors, type TripColors } from "@/domain/trip-theme";
 import { format } from "@/strings";
 import type { LineMessage } from "../client";
@@ -18,8 +17,9 @@ import { botStrings, inLanguage } from "../reply-language";
  * Built like reminder.ts (C3): fixed hex colours (LINE draws Flex on white in dark mode too), the
  * Trip's colours only where the card is decoration, sizes in px, nothing under 13px.
  *
- * Group rules: the Collection name, "ครบ N คน", the round count and the Pool total. Never a Balance,
- * never one Member's amount, and no Trip name (it may name a place). The inputs carry nothing else.
+ * Group rule (SUC-77, src/domain/group-disclosure.ts): the Collection name, "ครบ N คน" and the round
+ * count. No Member name, no ฿ figure (the Pool total included) and no Trip name (it may name a place).
+ * The inputs carry nothing else.
  */
 
 type Flex = Record<string, unknown>;
@@ -99,18 +99,9 @@ export type CollectionPaidInput = {
   collectionName?: string;
   /** Members who owed more than ฿0 on this Collection, all now paid. The trigger sends nothing under 2. */
   memberCount: number;
-  /**
-   * What the Trip's fully paid Collections asked for (M6): never what came in, which would give away an
-   * overpayment, a part payment or a payment with no Collection by difference. Null leaves the row out
-   * (fewer than 3 payers make it up).
-   */
-  poolTotalSatang: Satang | null;
   /** Opens the Collection in the app (a LIFF URL). */
   appUrl: string;
 };
-
-/** The Pool total's fact row, or none. */
-const poolRow = (label: string, satang: Satang | null): Array<[string, string]> => (satang === null ? [] : [[label, formatBaht(satang)]]);
 
 /** Card A, "รอบเก็บเงินนี้ครบแล้ว": one Collection fully paid. Flex shapes only, no image. */
 // SUC-30: groups are Thai; a per-Trip group language would pass its own `locale`.
@@ -133,7 +124,7 @@ function collectionPaid(input: CollectionPaidInput): LineMessage {
       type: "bubble",
       size: "mega",
       hero: shapesHero(resolveTripColors(input.themeKey)),
-      body: body(t.label, collection, t.body, [[t.paidLabel, paid], ...poolRow(t.poolLabel, input.poolTotalSatang)]),
+      body: body(t.label, collection, t.body, [[t.paidLabel, paid]]),
       footer: footer(input.appUrl),
     },
   };
@@ -144,8 +135,6 @@ export type AllCollectionsPaidInput = {
   collectionCount: number;
   /** Members who owed more than ฿0 on at least one Collection, all now paid. The trigger sends nothing under 2. */
   memberCount: number;
-  /** What every Collection asked for, not what came in (M6). Null leaves the row out. */
-  poolTotalSatang: Satang | null;
   /**
    * Absolute HTTPS URL of the stamped boarding-pass APNG (1:1, plays once, under 300 KB). Its default
    * image is the finished, stamped frame, so a phone that can't animate still shows "done".
@@ -181,7 +170,7 @@ function allCollectionsPaid(input: AllCollectionsPaidInput): LineMessage {
         [{ type: "image", url: input.heroImageUrl, size: "full", aspectRatio: "1:1", aspectMode: "cover", animated: true }],
         { backgroundColor: HERO_FIELD, paddingAll: "0px" },
       ),
-      body: body(t.label, t.title, t.body, [[t.roundsLabel, format(t.roundsValue, values)], ...poolRow(t.poolLabel, input.poolTotalSatang)]),
+      body: body(t.label, t.title, t.body, [[t.roundsLabel, format(t.roundsValue, values)]]),
       footer: footer(input.appUrl),
     },
   };

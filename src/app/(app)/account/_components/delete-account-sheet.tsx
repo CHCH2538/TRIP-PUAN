@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState, useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import { useActionState, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ImageOff, LogOut, Trash2, UserRoundMinus, Wallet, type LucideIcon } from "lucide-react";
-import { Banner, Button, Field, Icon, List, ListRow, Sheet, buttonVariants } from "@/components/tp";
+import { Banner, Button, ChangedNotice, Field, Icon, List, ListRow, Sheet, buttonVariants } from "@/components/tp";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { useStrings } from "@/strings/client";
@@ -50,9 +50,9 @@ export type DeleteAccountSheetProps = {
 };
 
 /** The sheet's one way out, full width, when there is nothing to confirm. */
-function CloseLink({ href, children, ref }: { href: string; children: string; ref?: Ref<HTMLAnchorElement> }) {
+function CloseLink({ href, children }: { href: string; children: string }) {
   return (
-    <Link ref={ref} href={href} replace scroll={false} className={buttonVariants({ variant: "secondary", block: true })}>
+    <Link href={href} replace scroll={false} className={buttonVariants({ variant: "secondary", block: true })}>
       {children}
     </Link>
   );
@@ -87,11 +87,6 @@ export function DeleteAccountSheet({ blockers, action, closeHref, freshSignInSlo
   const failed = state?.ok === false && !lateBlock && !mismatch;
   const matches = matchesDeletePhrase(typed);
 
-  const closeRef = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    if (lateBlock) closeRef.current?.focus();
-  }, [lateBlock]);
-
   let title: string = c.title;
   let body: ReactNode;
   let footer: ReactNode;
@@ -122,7 +117,8 @@ export function DeleteAccountSheet({ blockers, action, closeHref, freshSignInSlo
           if (!matches) e.preventDefault();
         }}
       >
-        {lateBlock ? <Banner live="alert" title={t.blocked.title} body={c.blockedLate} className="mt-2" /> : null}
+        {/* SUC-76: the button loads the latest in place, so the sheet shows the Trips that need them. */}
+        {lateBlock ? <ChangedNotice title={t.blocked.title} body={c.blockedLate} action={c.blockedLateAction} /> : null}
         {failed ? <Banner live="alert" title={c.failed} className="mt-2" /> : null}
         <p className="m-0 mt-2 text-body font-semibold">{c.lead}</p>
         <ul className="m-0 mt-2.5 grid list-none gap-2.5 p-0 text-body">
@@ -151,9 +147,7 @@ export function DeleteAccountSheet({ blockers, action, closeHref, freshSignInSlo
       </form>
     );
     footer = lateBlock ? (
-      <CloseLink ref={closeRef} href={closeHref}>
-        {c.cancel}
-      </CloseLink>
+      <CloseLink href={closeHref}>{c.cancel}</CloseLink>
     ) : (
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
         <Link href={closeHref} replace scroll={false} className={cn(buttonVariants({ variant: "secondary" }), "px-4")}>

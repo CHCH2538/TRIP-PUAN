@@ -4,7 +4,7 @@
 // token only in getLiffIdToken, and never lets liff.init() log in by itself (see mayInit). The SDK is imported on first
 // use, so it stays out of the server bundle and first load; it starts on the LIFF endpoint (see
 // startLiffOnEndpoint) and on pages that share. Any LIFF failure means "unavailable": the caller falls
-// back to LINE's share URL.
+// back to LINE's share URL. openInPhoneBrowser (SUC-81) leaves LINE's browser for the phone's own.
 import type { Liff } from "@line/liff";
 import type { ShareMessage } from "@/domain/share-cards";
 import { isLiffId } from "./liff-id";
@@ -161,6 +161,33 @@ export async function shareToLine(messages: ShareMessage[]): Promise<ShareResult
     return result ? "sent" : "cancelled";
   } catch {
     return "unavailable";
+  }
+}
+
+/**
+ * SUC-81: opens a page of this site in the phone's own browser, out of LINE's (which saves no file).
+ * With LIFF running here, LIFF's own way out; otherwise (LIFF starts only under mayInit's rules) a
+ * plain visit to `url`, which carries LINE's `openExternalBrowser=1` mark. `url` is absolute and holds
+ * no data and no token: the person signs in again in that browser. Only a page of this site: any other
+ * address (another origin, a relative or broken one) opens nothing. `go` is passed in for tests.
+ */
+export async function openInPhoneBrowser(url: string, go: (url: string) => void = (to) => window.location.assign(to)): Promise<void> {
+  if (!isThisSite(url)) return;
+  const liff = await loadLiff();
+  try {
+    if (liff) return liff.openWindow({ url, external: true });
+  } catch {
+    // LIFF couldn't: the plain visit below.
+  }
+  go(url);
+}
+
+/** True for an absolute address on this page's own origin. */
+function isThisSite(url: string): boolean {
+  try {
+    return typeof window !== "undefined" && new URL(url).origin === window.location.origin;
+  } catch {
+    return false;
   }
 }
 

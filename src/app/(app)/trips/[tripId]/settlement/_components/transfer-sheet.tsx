@@ -1,16 +1,16 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useCallback, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Clock, MessageCircleQuestion, RotateCw, Send } from "lucide-react";
-import { Amount, Banner, Button, Celebration, Icon, Pill, PromptPayQR, Sheet } from "@/components/tp";
+import { Amount, Banner, Button, Celebration, ChangedNotice, Icon, Pill, PromptPayQR, Sheet, Toast } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { formatTime } from "@/domain/dates";
 import { format } from "@/strings/format";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import { AccountChangedNotice, type AccountChangedNoticeProps } from "../../../_components/receiving-account";
 import { PartyFace, actorName, partyName } from "./settlement-parts";
-import { roleOf, type SettlementAction, type SettlementActionResult, type SettlementQr, type SettlementTransfer } from "./types";
+import { confirmerName, roleOf, type SettlementAction, type SettlementActionResult, type SettlementQr, type SettlementTransfer } from "./types";
 import { useLocale, useStrings } from "@/strings/client";
 
 export type TransferSheetProps = {
@@ -25,8 +25,16 @@ export type TransferSheetProps = {
   accountChanged?: AccountChangedNoticeProps;
   /** Payer, while the transfer is todo: "โอนแล้ว" (FormData `transferId`, `version`). It does not close the transfer. */
   markSentAction?: SettlementAction;
-  /** Receiver, until received: "ได้รับแล้ว" closes the transfer. On success the page renders it received. */
+  /** Payer, while the transfer is sent (SUC-82): "ยกเลิก โอนแล้ว" takes the heads-up back. Same FormData. */
+  undoSentAction?: SettlementAction;
+  /**
+   * Until received, closes the transfer. On success the page renders it received. For the receiver:
+   * "ได้รับแล้ว". SUC-82, for a Name-only receiver: whoever the server lets confirm on their behalf
+   * (a viewer, or the payer when nobody else can), after a confirm step.
+   */
   receiveAction?: SettlementAction;
+  /** Straight after an undo: the toast shows once. */
+  undone?: boolean;
   /** Received, and this person hasn't seen it yet: the celebration plays once. Otherwise its end frame. */
   celebrate?: boolean;
   /** Received: "แชร์ในกลุ่ม" (C7 progress, no amounts). */
@@ -38,10 +46,14 @@ export type TransferSheetProps = {
 
 /**
  * S15, one Settlement transfer, in a sheet. The payer gets the QR with the exact amount (or, with no
- * PromptPay on file, a plain "pay them directly") and "โอนแล้ว", which only tells the receiver. The
- * receiver checks their bank and taps "ได้รับแล้ว": that alone closes it. Both then see the same done
- * state. Anyone else sees where it stands. If the transfers were worked out again in the meantime,
- * nothing is saved and the only way on is the latest.
+ * PromptPay on file, a plain "pay them directly") and "โอนแล้ว", which only tells the receiver, and
+ * which they can take back until it is received. The receiver checks their bank and taps "ได้รับแล้ว":
+ * that alone closes it. Both then see the same done state. Anyone else sees where it stands. If the
+ * transfers were worked out again in the meantime, nothing is saved and the only way on is the latest.
+ *
+ * SUC-82: a Name-only receiver can't confirm, so the sheet names who does it for them. That person
+ * gets the receive layout and a confirm step, because confirming is final. With nobody else in the
+ * Trip, the payer's own "โอนแล้ว" closes it, through the same confirm step.
  */
 export function TransferSheet(props: TransferSheetProps) {
   const locale = useLocale();
@@ -54,17 +66,27 @@ export function TransferSheet(props: TransferSheetProps) {
     setOpen(false);
     router.replace(closeHref, { scroll: false });
   };
+  const [asking, setAsking] = useState(false);
+  const [undone, setUndone] = useState(Boolean(props.undone));
+  const hideUndone = useCallback(() => setUndone(false), []);
 
   const role = roleOf(x);
   const fallback: SettlementAction = async () => ({ ok: false, error: "failed" });
   const [sentState, markSent, sending] = useActionState(props.markSentAction ?? fallback, null);
+  const [undoState, undoSent, undoing] = useActionState(props.undoSentAction ?? fallback, null);
   const [receiveState, receive, receiving] = useActionState(props.receiveAction ?? fallback, null);
-  const answer: SettlementActionResult | null = (role === "payer" ? sentState : receiveState) ?? null;
+  const answer: SettlementActionResult | null = receiveState ?? undoState ?? sentState ?? null;
   const error = answer && !answer.ok ? answer.error : null;
+  // The transfer is no longer what this sheet shows: nothing more can be done from here.
+  const stale = error === "changed" || error === "received";
 
   const fromName = partyName(x.from, t);
   const toName = partyName(x.to, t);
   const done = x.status === "received";
+  const behalf = x.onBehalf;
+  const confirmer = confirmerName(x, t);
+  // Confirming for a Name-only receiver: someone else, or the payer when nobody else can (solo).
+  const confirmsFor = Boolean(props.receiveAction) && role !== "receiver";
 
   const hidden = (
     <>
@@ -73,17 +95,34 @@ export function TransferSheet(props: TransferSheetProps) {
     </>
   );
 
+  // The same button ChangedNotice draws, for the one notice here that has no body line.
+  const latest = (
+    <Button variant="secondary" size="sm" icon={RotateCw} onClick={close} className="mt-2">
+      {t.changed.action}
+    </Button>
+  );
   const changed =
     error === "changed" ? (
+      // The transfers were worked out again, so this one may be gone: close onto the latest list.
+      <ChangedNotice {...t.changed} closeHref={closeHref} onReload={() => setOpen(false)} />
+    ) : error === "received" ? (
+      // Too late to undo: the receiver confirmed it. One line, and the same way on to the latest list.
       <div className="mt-2">
-        <Banner live="alert" title={t.changed.title} body={t.changed.body} />
-        <Button variant="secondary" icon={RotateCw} onClick={close} className="mt-3">
-          {t.changed.action}
-        </Button>
+        <Banner
+          live="alert"
+          title={behalf ? format(t.undo.tooLateOnBehalf, { confirmer, name: actorName(x.to) }) : format(t.undo.tooLate, { name: actorName(x.to) })}
+        />
+        {latest}
       </div>
     ) : error ? (
       <Banner live="alert" title={error === "closed" ? t.closed : error === "forbidden" ? t.forbidden : t.failed} className="mt-2" />
     ) : null;
+
+  const closeButton = (
+    <Button variant="secondary" block onClick={close}>
+      {t.pay.close}
+    </Button>
+  );
 
   let title: string;
   let body: ReactNode;
@@ -91,6 +130,7 @@ export function TransferSheet(props: TransferSheetProps) {
 
   if (done) {
     title = role === "receiver" ? t.receive.title : role === "payer" ? t.pay.title : t.view.title;
+    const when = x.receivedAt ? formatTime(x.receivedAt, today, locale) : "";
     body = (
       <div className="grid justify-items-center pt-1 text-center">
         <Celebration stamp={t.done.stamp} still={!props.celebrate} confetti={Boolean(props.celebrate)} />
@@ -99,7 +139,13 @@ export function TransferSheet(props: TransferSheetProps) {
           {format(t.done.line, { from: fromName, to: toName, amount: formatBaht(x.satang) })}
         </p>
         {x.receivedAt ? (
-          <p className="m-0 text-small text-ink-muted">{format(t.done.confirmedBy, { name: actorName(x.to), when: formatTime(x.receivedAt, today, locale) })}</p>
+          <p className="m-0 text-small text-ink-muted">
+            {x.receivedOnBehalf
+              ? x.receivedOnBehalf.sole
+                ? format(t.done.clearedSolo, { when })
+                : format(t.done.confirmedOnBehalf, { confirmer: x.receivedOnBehalf.by, name: actorName(x.to), when })
+              : format(t.done.confirmedBy, { name: actorName(x.to), when })}
+          </p>
         ) : null}
       </div>
     );
@@ -115,9 +161,34 @@ export function TransferSheet(props: TransferSheetProps) {
         {t.done.finish}
       </Button>
     );
+  } else if (asking && confirmsFor && !stale) {
+    // The confirm step (SUC-82): final, so it is asked once more, with what the history will say.
+    title = role === "payer" ? t.onBehalf.confirmTitleSolo : format(t.onBehalf.confirmTitle, { name: toName });
+    body = (
+      <>
+        {changed}
+        <p className="m-0 pt-1 text-body text-pretty">
+          {format(role === "payer" ? t.onBehalf.confirmBodySolo : t.onBehalf.confirmBody, { payer: fromName, name: toName, amount: formatBaht(x.satang) })}
+        </p>
+      </>
+    );
+    footer = (
+      <div className="grid gap-3">
+        <form action={receive}>
+          {hidden}
+          <Button type="submit" block icon={Check} busy={receiving} busyLabel={t.receive.confirming}>
+            {role === "payer" ? t.onBehalf.confirmSolo : t.onBehalf.confirm}
+          </Button>
+        </form>
+        <Button variant="secondary" block onClick={() => setAsking(false)}>
+          {t.onBehalf.notYet}
+        </Button>
+      </div>
+    );
   } else if (role === "payer") {
     const sent = x.status === "sent";
     const receiver = actorName(x.to);
+    const solo = confirmsFor;
     title = t.pay.title;
     body = (
       <>
@@ -138,50 +209,77 @@ export function TransferSheet(props: TransferSheetProps) {
               </p>
             </div>
           ) : (
-            <section className="mt-3.5 w-full border-2 border-dashed border-ink px-4 py-3.5 text-left">
+            <section className="mt-3.5 w-full border-l-4 border-ink px-4 py-3.5 text-left">
               <h3 className="m-0 flex items-center gap-2 text-[15px] leading-[1.35] font-bold">
                 <Icon icon={MessageCircleQuestion} size={18} />
-                {format(t.pay.noQrTitle, { name: receiver })}
+                {format(behalf ? t.pay.noQrTitleNameOnly : t.pay.noQrTitle, { name: receiver })}
               </h3>
-              <p className="m-0 mt-1.5 text-[14px] leading-[1.45] font-medium text-pretty">{format(t.pay.noQrBody, { name: receiver })}</p>
+              <p className="m-0 mt-1.5 text-[14px] leading-[1.45] font-medium text-pretty">{format(behalf ? t.pay.noQrBodyNameOnly : t.pay.noQrBody, { name: receiver })}</p>
             </section>
           )}
         </div>
-        {sent ? (
-          <p className="m-0 mt-4 flex items-start gap-2 text-[14px] leading-normal font-semibold">
-            <Icon icon={Clock} className="mt-0.5 shrink-0" />
-            {format(t.pay.waiting, { name: receiver, when: x.sentAt ? formatTime(x.sentAt, today, locale) : "" })}
-          </p>
+        {sent && !solo ? (
+          <>
+            {/* Not once the undo came back `received`: the banner above says it is confirmed, so nothing waits. */}
+            {error === "received" ? null : (
+              <p className="m-0 mt-4 flex items-start gap-2 text-[14px] leading-normal font-semibold">
+                <Icon icon={Clock} className="mt-0.5 shrink-0" />
+                {behalf
+                  ? format(t.pay.waitingOnBehalf, { when: x.sentAt ? formatTime(x.sentAt, today, locale) : "", confirmer, name: receiver })
+                  : format(t.pay.waiting, { name: receiver, when: x.sentAt ? formatTime(x.sentAt, today, locale) : "" })}
+              </p>
+            )}
+            {props.undoSentAction && !stale ? (
+              <form action={undoSent} className="mt-1">
+                {hidden}
+                <Button type="submit" variant="ghost" size="sm" busy={undoing} busyLabel={t.undo.busy}>
+                  {t.undo.button}
+                </Button>
+                <p className="m-0 text-small text-ink-muted text-pretty">{t.undo.help}</p>
+              </form>
+            ) : null}
+          </>
         ) : (
           <p className="m-0 mt-4 flex items-start gap-2 text-[14px] leading-normal font-medium">
             <Icon icon={Clock} className="mt-0.5 shrink-0" />
-            {format(t.pay.note, { name: receiver })}
+            {solo
+              ? format(t.pay.noteSolo, { name: receiver })
+              : behalf
+                ? format(t.pay.noteOnBehalf, { name: receiver, confirmer })
+                : format(t.pay.note, { name: receiver })}
           </p>
         )}
       </>
     );
-    footer =
-      sent || !props.markSentAction || error === "changed" ? (
-        <Button variant="secondary" block onClick={close}>
-          {t.pay.close}
+    footer = stale ? (
+      closeButton
+    ) : solo ? (
+      <Button block icon={Send} onClick={() => setAsking(true)}>
+        {t.pay.sentSolo}
+      </Button>
+    ) : sent || !props.markSentAction ? (
+      closeButton
+    ) : (
+      <form action={markSent}>
+        {hidden}
+        <Button type="submit" block icon={Send} busy={sending} busyLabel={t.pay.sending}>
+          {t.pay.sent}
         </Button>
-      ) : (
-        <form action={markSent}>
-          {hidden}
-          <Button type="submit" block icon={Send} busy={sending} busyLabel={t.pay.sending}>
-            {t.pay.sent}
-          </Button>
-        </form>
-      );
-  } else if (role === "receiver") {
+      </form>
+    );
+  } else if (role === "receiver" || confirmsFor) {
+    // The receiver, or whoever confirms for a Name-only receiver: the same layout, their own words.
     const payer = actorName(x.from);
-    title = t.receive.title;
+    const forThem = role !== "receiver";
+    title = forThem ? format(t.onBehalf.title, { name: toName }) : t.receive.title;
     body = (
       <>
         {changed}
         <div className="grid justify-items-center pt-2 text-center">
           <PartyFace party={x.from} size="lg" />
-          <p className="m-0 mt-2.5 text-[16px] leading-[1.4] font-bold">{format(x.to.kind === "pool" ? t.receive.intoPool : t.receive.from, { name: fromName })}</p>
+          <p className="m-0 mt-2.5 text-[16px] leading-[1.4] font-bold">
+            {forThem ? format(t.list.from, { from: fromName, to: toName }) : format(x.to.kind === "pool" ? t.receive.intoPool : t.receive.from, { name: fromName })}
+          </p>
           <Amount satang={x.satang} size="lg" className="mt-1" />
           <div className="mt-3">
             {x.status === "sent" && x.sentAt ? (
@@ -189,17 +287,19 @@ export function TransferSheet(props: TransferSheetProps) {
                 {format(t.receive.sentAt, { name: payer, when: formatTime(x.sentAt, today, locale) })}
               </Pill>
             ) : (
-              <p className="m-0 text-small text-ink-muted">{format(t.receive.notSent, { name: payer })}</p>
+              <p className="m-0 text-small text-ink-muted">{forThem ? format(t.onBehalf.notSent, { payer }) : format(t.receive.notSent, { name: payer })}</p>
             )}
           </div>
-          <p className="m-0 mt-3 text-[14px] leading-normal font-semibold">{t.receive.check}</p>
+          <p className="m-0 mt-3 text-[14px] leading-normal font-semibold text-pretty">{forThem ? format(t.onBehalf.body, { name: toName }) : t.receive.check}</p>
         </div>
       </>
     );
     footer =
-      !props.receiveAction || error === "changed" ? (
-        <Button variant="secondary" block onClick={close}>
-          {t.pay.close}
+      !props.receiveAction || stale ? (
+        closeButton
+      ) : forThem ? (
+        <Button block icon={Check} onClick={() => setAsking(true)}>
+          {t.onBehalf.button}
         </Button>
       ) : (
         <form action={receive}>
@@ -222,19 +322,20 @@ export function TransferSheet(props: TransferSheetProps) {
         </span>
         <p className="m-0 mt-2.5 text-[16px] leading-[1.4] font-bold">{format(t.list.from, { from: fromName, to: toName })}</p>
         <Amount satang={x.satang} size="lg" className="mt-1" />
-        <p className="m-0 mt-3 text-small text-ink-muted">{format(t.view.waitingFor, { name: actorName(x.to) })}</p>
+        <p className="m-0 mt-3 text-small text-ink-muted">
+          {behalf ? format(t.view.waitingOnBehalf, { confirmer, name: actorName(x.to) }) : format(t.view.waitingFor, { name: actorName(x.to) })}
+        </p>
       </div>
     );
-    footer = (
-      <Button variant="secondary" block onClick={close}>
-        {t.pay.close}
-      </Button>
-    );
+    footer = closeButton;
   }
 
   return (
-    <Sheet open={open} onOpenChange={(next) => !next && close()} title={title} footer={footer}>
-      {body}
-    </Sheet>
+    <>
+      <Sheet open={open} onOpenChange={(next) => !next && close()} title={title} footer={footer}>
+        {body}
+      </Sheet>
+      <Toast message={undone ? t.undo.toast : undefined} onDismiss={hideUndone} />
+    </>
   );
 }

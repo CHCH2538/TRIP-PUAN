@@ -29,7 +29,7 @@ export function SideTile({ className }: { className?: string }) {
 export function SideNote({ className, compact }: { className?: string; compact?: boolean }) {
   const t = useStrings().sideExpenses.note;
   return (
-    <div className={cn("relative overflow-hidden border-2 border-ink py-3 pr-14 pl-4", className)}>
+    <div className={cn("relative overflow-hidden border-l-4 border-ink py-3 pr-14 pl-4", className)}>
       <span aria-hidden="true" className="absolute top-0 right-0 size-11 rounded-bl-full bg-sun" />
       <p className="m-0 text-[15px] leading-[1.35] font-bold">{t.title}</p>
       {compact ? null : <p className="m-0 mt-0.5 text-[14px] leading-[1.45] font-medium text-ink-muted">{t.body}</p>}

@@ -73,7 +73,7 @@ export type SlipReplyInput =
       reuseChecked: boolean;
       links: { slip: string };
     }
-  | { kind: "received"; where: "group"; trip: SlipTrip; senderName: string; holderName: string; collection: { name: string } }
+  | { kind: "received"; where: "group"; trip: SlipTrip; collection: { name: string } }
   /** 2. The Member owes more than one open Collection. Amounts only in 1:1. */
   | { kind: "pickCollection"; where: "dm"; slipId: string; choices: SlipCollectionChoice[] }
   | {
@@ -81,8 +81,6 @@ export type SlipReplyInput =
       where: "group";
       trip: SlipTrip;
       slipId: string;
-      senderName: string;
-      holderName: string;
       choices: SlipGroupCollectionChoice[];
       /** "เลือกในแอป", for when the quick replies are gone: dev points it at the Trip home. */
       links: { pick: string };
@@ -90,7 +88,7 @@ export type SlipReplyInput =
   /** The Member owes no open Collection. Still queued; once confirmed it counts toward their Balance. */
   | { kind: "noOpenCollection"; where: "dm"; trip: SlipTrip; holderName: string; links: { slip: string } }
   /** No sender name (M6): a payment with no Collection adds to the Pool total, so a name would pin that amount on them. */
-  | { kind: "noOpenCollection"; where: "group"; trip: SlipTrip; holderName: string }
+  | { kind: "noOpenCollection"; where: "group"; trip: SlipTrip }
   /** 3. QR unreadable. 1:1 only: in a group an unreadable image gets no reply. */
   | { kind: "unreadable"; where: "dm"; slipId: string; holderName: string | null }
   /** 4. The Slip was used before. */
@@ -314,23 +312,17 @@ function receivedDm(input: Of<"received", "dm">): LineMessage {
   );
 }
 
-/** D_sent_group: names the sender and the Collection, no amount, no button. The Collection sits
- * above the pill (not beside it, as in the design file) so long names and custom Collection names wrap. */
+/**
+ * D_sent_group (SUC-77): names nobody. The Money holder is "คนถือเงิน"; the Collection (a typed name may
+ * show) sits above the body so a long name wraps. No amount, no button.
+ */
 function receivedGroup(input: Of<"received", "group">): LineMessage {
   const s = t().receivedGroup;
-  const holder = input.holderName;
   return message(
-    format(s.alt, { sender: input.senderName, holder, collection: input.collection.name }),
+    format(s.alt, { collection: input.collection.name }),
     bubble({
-      header: tripHead(format(s.title, { sender: input.senderName, holder }), input.trip),
-      body: body(
-        [
-          text(input.collection.name, { size: "15px", weight: "bold" }),
-          pillRow(fitName(t().received.pill, holder, PILL_MAX), { margin: "8px" }),
-          text(s.body, { size: "13px", color: C.muted, margin: "10px" }),
-        ],
-        false,
-      ),
+      header: tripHead(s.title, input.trip),
+      body: body([text(input.collection.name, { size: "15px", weight: "bold" }), text(s.body, { size: "13px", color: C.muted, margin: "6px" })], false),
     }),
     [quickStatus()],
   );
@@ -392,11 +384,11 @@ function choiceLabel(c: SlipCollectionChoice): string {
 
 /**
  * Which Collection, group: the same postback quick replies as 1:1, labelled without amounts
- * ("รอบที่ 1" or the custom name), and a "เลือกในแอป" button for when they are gone.
+ * ("รอบที่ 1" or the custom name), and a "เลือกในแอป" button for when they are gone. Names nobody
+ * (SUC-77): "คนส่งสลิป" picks, "คนถือเงิน" checks.
  */
 function pickGroup(input: Of<"pickCollection", "group">): LineMessage {
   const s = t().pickGroup;
-  const values = { sender: input.senderName, holder: input.holderName };
   const labels = groupChoiceLabels(input.choices);
   const quick = input.choices.map(
     (c, i): QuickItem => ({
@@ -411,10 +403,10 @@ function pickGroup(input: Of<"pickCollection", "group">): LineMessage {
     }),
   );
   return message(
-    format(s.alt, { ...values, choices: labels.join(", ") }),
+    format(s.alt, { choices: labels.join(", ") }),
     bubble({
-      header: tripHead(format(s.title, values), input.trip),
-      body: body([text(format(s.body, values))], true),
+      header: tripHead(s.title, input.trip),
+      body: body([text(s.body)], true),
       footer: foot(uriButton(s.button, input.links.pick)),
     }),
     quick,
@@ -526,24 +518,10 @@ function noOpenDm(input: Of<"noOpenCollection", "dm">): LineMessage {
   );
 }
 
-/** No open Collection, group: short, names only the Money holder (never the sender, M6), no amount, no button. */
+/** No open Collection, group (SUC-77): short, names nobody ("คนถือเงิน"), no amount, no button. */
 function noOpenGroup(input: Of<"noOpenCollection", "group">): LineMessage {
   const s = t().noOpenCollectionGroup;
-  const values = { holder: input.holderName };
-  return message(
-    format(s.alt, values),
-    bubble({
-      header: tripHead(format(s.title, values), input.trip),
-      body: body(
-        [
-          pillRow(fitName(t().received.pill, input.holderName, PILL_MAX)),
-          text(format(s.body, values), { size: "13px", color: C.muted, margin: "10px" }),
-        ],
-        false,
-      ),
-    }),
-    [quickStatus()],
-  );
+  return message(s.alt, bubble({ header: tripHead(s.title, input.trip), body: body([text(s.body, { size: "13px", color: C.muted })], false) }), [quickStatus()]);
 }
 
 /** A compact white card with the "!" mark when there is no button, as messages.ts draws errors. */

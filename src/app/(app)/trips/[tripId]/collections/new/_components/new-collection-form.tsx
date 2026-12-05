@@ -109,7 +109,7 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
       ) : null}
 
       {topUp ? (
-        <p className="m-0 mt-2 flex items-start gap-2 border-2 border-ink bg-surface-raised p-3 text-[14px] leading-[1.5] font-semibold">
+        <p className="m-0 mt-2 flex items-start gap-2 border-l-4 border-ink bg-surface-raised p-3 text-[14px] leading-[1.5] font-semibold">
           <Icon icon={Wallet} size={18} className="mt-0.5" />
           <span>{format(t.new.topUp, { amount: formatBaht(topUp.shortfallSatang) })}</span>
         </p>
