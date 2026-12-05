@@ -25,7 +25,7 @@ export const approvals = {
     title: "รูปสลิป",
     close: "ปิดรูปสลิป",
     failed: "โหลดรูปไม่ได้",
-    failedBody: "ปิดแล้วเปิดใหม่อีกครั้ง",
+    failedBody: "อาจเป็นเพราะสัญญาณเน็ต รูปสลิปยังเก็บไว้ครบ ไม่ได้หายไป",
   },
   who: "{name} · {collection}",
   sent: "ส่งสลิป {time}",

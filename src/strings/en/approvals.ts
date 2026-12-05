@@ -27,7 +27,7 @@ export const approvals = {
     title: "Slip photo",
     close: "Close Slip photo",
     failed: "Couldn't load the photo",
-    failedBody: "Close it and open it again.",
+    failedBody: "Maybe the connection. The Slip photo is still saved.",
   },
   who: "{name} · {collection}",
   sent: "Slip sent {time}",
