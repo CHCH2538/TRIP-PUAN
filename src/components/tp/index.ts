@@ -22,7 +22,11 @@ export {
 export {
   FreshSignIn,
   FreshSignInDone,
+  FreshSignInRoute,
+  freshSignInIntro,
+  freshSignInTitle,
   type FreshSignInDoneProps,
+  type FreshSignInPanel,
   type FreshSignInProps,
   type FreshSignInReason,
 } from "./fresh-sign-in";

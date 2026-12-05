@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { Query, type Models } from "node-appwrite";
-import { FRESH_SIGN_IN_MINUTES } from "../auth/fresh-sign-in";
+import { FRESH_SIGN_IN_MINUTES, type FreshSignInTry } from "../auth/fresh-sign-in";
 import type { MutationContext } from "./mutation";
 import { DATABASE_ID, TABLES } from "./schema";
 
@@ -18,8 +18,7 @@ import { DATABASE_ID, TABLES } from "./schema";
  *   callback link would show the stranger's name). One use, 5 minutes. Its ID is a bearer secret
  *   (128 random bits, never ID.unique(): a timestamp and little randomness) kept only in an httpOnly
  *   cookie.
- * - A fresh session (SUC-59) marks a web session that a forced LINE login opened, with a strong sign-in
- *   method (fresh-sign-in.ts). The row ID is a hash of the Appwrite session ID, with the person's user ID.
+ * - A fresh session (SUC-59, SUC-62) marks a web session that a fresh LINE login proved (fresh-sign-in.ts). The row ID is a hash of the Appwrite session ID, with the person's user ID.
  *   Only the callback records one; getActor reads it. 10 minutes.
  * - A used LIFF ID token (SUC-44, ADR 0005) is kept by a hash of its header and payload until it expires, so
  *   the same token can open a session only once. Only the LIFF sign-in claims one.
@@ -32,12 +31,23 @@ export const PENDING_SIGN_IN_TTL_MS = 5 * 60_000;
 
 export const FRESH_SESSION_TTL_MS = FRESH_SIGN_IN_MINUTES * 60_000;
 
-/** `forceLogin`: /start was asked for a fresh sign-in (SUC-59). Set only by /start, never by the callback. */
-export type StoredLoginRequest = { nonce: string; codeVerifier: string; returnTo: string; forceLogin?: boolean };
+/**
+ * `fresh`: /start was asked for a fresh sign-in (SUC-59, SUC-62): which try, and the user ID of the session
+ * that asked (the one the ID token's `sub` must equal). Set only by /start, never by the callback. Null on
+ * a row saved before SUC-62 is a `userId` of null: it can never prove fresh.
+ */
+export type StoredLoginRequest = {
+  nonce: string;
+  codeVerifier: string;
+  returnTo: string;
+  fresh?: { try: FreshSignInTry; userId: string | null } | null;
+};
 /** `freshLogin`: the verified login proved fresh (SUC-59), so the session it opens is a fresh one. */
 export type PendingSignIn = { lineUserId: string; displayName: string; pictureUrl: string | null; returnTo: string; freshLogin?: boolean };
 
-type LoginRequestRow = Models.Row & StoredLoginRequest;
+/** `forceLogin` (SUC-59) stays true on every fresh row, so pre-SUC-62 code mid-deploy still reads it as fresh. */
+type LoginRequestRow = Models.Row &
+  Omit<StoredLoginRequest, "fresh"> & { forceLogin?: boolean; freshTry?: FreshSignInTry | null; freshUserId?: string | null };
 type PendingRow = Models.Row & PendingSignIn;
 type FreshSessionRow = Models.Row & { userId: string };
 
@@ -48,13 +58,19 @@ const isNotFound = (error: unknown) => (error as { code?: number }).code === 404
 const age = (row: Models.Row, now: Date) => now.getTime() - Date.parse(row.$createdAt);
 
 export async function saveLoginRequest(db: Db, state: string, request: StoredLoginRequest): Promise<void> {
-  const { forceLogin, ...data } = request;
+  const { fresh, ...data } = request;
   await db.createRow({
     databaseId: DATABASE_ID,
     tableId: TABLES.loginRequests,
     rowId: loginRequestId(state),
-    data: forceLogin ? { ...data, forceLogin: true } : data,
+    data: fresh ? { ...data, forceLogin: true, freshTry: fresh.try, freshUserId: fresh.userId } : data,
   });
+}
+
+/** The fresh part of a row: none unless /start marked it; a pre-SUC-62 row is a password-route try with no user. */
+function freshOf(row: LoginRequestRow): NonNullable<StoredLoginRequest["fresh"]> | null {
+  if (row.forceLogin !== true) return null;
+  return { try: row.freshTry === "one-tap" ? "one-tap" : "password-route", userId: typeof row.freshUserId === "string" ? row.freshUserId : null };
 }
 
 /**
@@ -72,7 +88,7 @@ export async function takeLoginRequest(db: Db, state: string, now: Date = new Da
     throw error;
   }
   if (age(row, now) >= LOGIN_REQUEST_TTL_MS) return null;
-  return { nonce: row.nonce, codeVerifier: row.codeVerifier, returnTo: row.returnTo, forceLogin: row.forceLogin === true };
+  return { nonce: row.nonce, codeVerifier: row.codeVerifier, returnTo: row.returnTo, fresh: freshOf(row) };
 }
 
 /** Keeps a verified profile until the person confirms. Returns the pending ID (a secret). */
