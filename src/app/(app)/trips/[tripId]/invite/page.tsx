@@ -20,7 +20,7 @@ export default async function InvitePage({ params, searchParams }: PageProps<"/t
   const { tripId } = await params;
   const justCreated = (await searchParams).created === "1";
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
-  const actor = await requireActor(`${tripPath}/invite`);
+  await requireActor(`${tripPath}/invite`);
   const ctx = await getDataContext();
   const [trip, invite] = await Promise.all([getTripFor(ctx, tripId), getInviteFor(ctx, tripId)]);
   if (!trip || !invite) notFound();
@@ -35,7 +35,6 @@ export default async function InvitePage({ params, searchParams }: PageProps<"/t
     const card = tripInviteCard({
       tripName: trip.name,
       themeKey: themeKey(trip.look.theme),
-      inviterName: actor.name,
       destination: trip.destination,
       startDate: trip.startDate,
       endDate: trip.endDate,

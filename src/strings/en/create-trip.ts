@@ -19,6 +19,8 @@ export const createTrip = {
   details: {
     name: "Trip name",
     namePlaceholder: "e.g. Tokyo, 5 days",
+    /** SUC-77: the Trip name is the kicker of every LINE group card. */
+    nameHelp: "This name shows in the LINE group. Don't put a person's name in it.",
     destination: "Where to",
     destinationPlaceholder: "e.g. Tokyo, Japan",
     /** SUC-68 place search: said politely to screen readers as the rows change. */

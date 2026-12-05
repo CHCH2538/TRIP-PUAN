@@ -17,6 +17,8 @@ export const createTrip = {
   details: {
     name: "ชื่อทริป",
     namePlaceholder: "เช่น โตเกียว 5 วัน",
+    /** SUC-77: the Trip name is the kicker of every LINE group card. */
+    nameHelp: "ชื่อนี้ขึ้นในกลุ่ม LINE อย่าใส่ชื่อคน",
     destination: "ไปที่ไหน",
     destinationPlaceholder: "เช่น โตเกียว ญี่ปุ่น",
     /** SUC-68 place search: said politely to screen readers as the rows change. */

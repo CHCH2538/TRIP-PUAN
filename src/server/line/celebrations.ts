@@ -1,7 +1,7 @@
 import "server-only";
 import type { TablesDB } from "node-appwrite";
-import { celebrationFor, collectionTotals, isFullyPaid, standingOf } from "@/domain/collections";
-import { groupMayShowAmounts, groupMayShowPerPersonAmount } from "@/domain/group-disclosure";
+import { celebrationFor, collectionTotals, standingOf } from "@/domain/collections";
+import { groupMayAnnounce } from "@/domain/group-disclosure";
 import {
   claimCelebration,
   markCelebration,
@@ -37,7 +37,7 @@ type CardDeps = { db: TablesDB; links: AppLinks; heroImageUrl: string };
 export type CelebrationDeps = CardDeps & { line: LineClient };
 export type CelebrationOutcome = "none" | "error" | CelebrationResult;
 
-/** Every Collection of the Trip with its Members' standings, and the Pool total a group may see. */
+/** Every Collection of the Trip with its Members' standings. No total: a group card carries no ฿ figure (SUC-77). */
 async function readTrip(db: TablesDB, tripId: string) {
   const [trip, members, collections, payments] = await Promise.all([
     getTripRecord(db, tripId),
@@ -57,32 +57,21 @@ async function readTrip(db: TablesDB, tripId: string) {
       }),
     };
   });
-  // What the fully paid Collections asked for, not what came in (M6): an overpayment, a part payment on
-  // an open Collection or a payment with no Collection would show in the real total, and the group
-  // could work out that one Member's amount by difference. A Collection only one Member owes is left
-  // out (SUC-55 H1): its total is theirs.
-  const counted = standings.filter((s) => isFullyPaid(s.members) && groupMayShowPerPersonAmount(collectionTotals(s.members).memberCount));
-  // Everyone who owes on those has paid them in full, so they are its payers. Fewer than 3: no total.
-  const payers = new Set(counted.flatMap((s) => s.members.filter((m) => m.owedSatang > 0).map((m) => m.memberId)));
-  const poolTotalSatang = groupMayShowAmounts(payers.size)
-    ? counted.reduce((sum, s) => sum + collectionTotals(s.members).totalSatang, 0)
-    : null;
-  return { trip, payments, standings, poolTotalSatang };
+  return { trip, payments, standings };
 }
 
 type TripRead = Awaited<ReturnType<typeof readTrip>>;
 
 /** The card, from the records as they are now. Null when it has fewer than 2 Members who owe. */
 function buildCard(read: TripRead, deps: CardDeps, share: CelebrationToShare): LineMessage | null {
-  const { trip, standings, poolTotalSatang } = read;
+  const { trip, standings } = read;
   if (!trip) return null;
   if (share.kind === "all") {
     const owing = new Set(standings.flatMap((s) => s.members.filter((m) => m.owedSatang > 0).map((m) => m.memberId)));
-    if (standings.length === 0 || !groupMayShowPerPersonAmount(owing.size)) return null;
+    if (standings.length === 0 || !groupMayAnnounce(owing.size)) return null;
     return allCollectionsPaidCard({
       collectionCount: standings.length,
       memberCount: owing.size,
-      poolTotalSatang,
       heroImageUrl: deps.heroImageUrl,
       appUrl: deps.links.trip(trip.id),
     });
@@ -90,13 +79,12 @@ function buildCard(read: TripRead, deps: CardDeps, share: CelebrationToShare): L
   const paid = standings.find((s) => s.collection.$id === share.collectionId);
   if (!paid) return null;
   const { memberCount } = collectionTotals(paid.members);
-  if (!groupMayShowPerPersonAmount(memberCount)) return null;
+  if (!groupMayAnnounce(memberCount)) return null;
   return collectionPaidCard({
     themeKey: tripThemeKey(trip.look),
     collectionNumber: paid.collection.number,
     ...(paid.collection.name ? { collectionName: paid.collection.name } : {}),
     memberCount,
-    poolTotalSatang,
     appUrl: deps.links.collection(trip.id, paid.collection.$id),
   });
 }

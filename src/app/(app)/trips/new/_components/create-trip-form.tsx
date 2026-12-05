@@ -207,7 +207,7 @@ export function CreateTripForm({
         </h2>
         {step === "details" ? (
           <>
-            <Field label={t.details.name} value={name} maxLength={60} placeholder={t.details.namePlaceholder} onChange={(e) => setDetail("name", e.target.value)} error={errorFor("name")} />
+            <Field label={t.details.name} value={name} maxLength={60} placeholder={t.details.namePlaceholder} onChange={(e) => setDetail("name", e.target.value)} help={t.details.nameHelp} error={errorFor("name")} />
             <DestinationField
               value={destination}
               onChange={(value) => {
