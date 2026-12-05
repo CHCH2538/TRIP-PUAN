@@ -51,10 +51,10 @@ export const botMoney = {
     amountInApp: "ดูจำนวนเงินในแอป",
     altHeadCount: "กองกลางทริป “{name}” {count}",
     /**
-     * SUC-67, group Pool log rows (draft, designer to review). A Payment on a Collection one Member owes:
-     * no name, and the default Collection name ("เก็บเงินรอบที่ 2"), since a typed one could name them.
+     * SUC-67, group Pool log rows. A Payment on a Collection one Member owes: no name, and the round
+     * number instead of the Collection's name, since a typed name could name them. Worded like poolLog.row.payment.
      */
-    paidByOne: "สมาชิก 1 คน จ่ายรอบที่ {number}",
+    paidByOne: "สมาชิก 1 คน จ่ายรอบที่\u00a0{number}",
     /** An Advance paid back from the Pool wallet: never who got it. */
     payBack: "คืนเงินสำรองจ่าย",
     /** Group, during a Shortfall, under the category names in place of every spending figure. */

@@ -713,7 +713,7 @@ describe("the Pool amount a group sees once every Collection is paid (M6)", () =
     expect(card).toContain("฿4,345");
     expect(card).not.toMatch(/5,145|(?<![\d,])800(?!\d)/);
     expect(card).not.toMatch(/กาย จ่ายรอบที่\s2/);
-    expect(card).toContain("สมาชิก 1 คน จ่ายรอบที่ 2");
+    expect(card).toContain("สมาชิก 1 คน จ่ายรอบที่\u00a02");
     expect(card).toContain("กาย จ่ายรอบที่\u00a01");
 
     // 1:1 is unchanged.
@@ -783,7 +783,7 @@ describe("the group Pool card (SUC-67)", () => {
     });
     await pay(tripId, topUp, "กาย", "800");
     await say("กองกลาง", { userId: MINT.userId, groupId: GROUP });
-    expect(json()).toContain("สมาชิก 1 คน จ่ายรอบที่ 2");
+    expect(json()).toContain("สมาชิก 1 คน จ่ายรอบที่\u00a02");
     expect(json()).not.toContain("ค่าห้องเดี่ยว");
     expect(json()).not.toMatch(/กาย จ่ายรอบที่\s2/);
     expect(altText()).not.toContain("กาย");
