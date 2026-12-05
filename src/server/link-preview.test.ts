@@ -39,7 +39,7 @@ describe("link preview tags on the sign-in page (SUC-80)", () => {
       siteName: "ทริปป่วน",
       type: "website",
       locale: "th_TH",
-      images: [{ url: IMAGE, width: 2400, height: 1260, alt: "ทริปป่วน เรื่องเงินในทริป เราช่วยจดให้" }],
+      images: [{ url: IMAGE, width: 1200, height: 630, alt: "ทริปป่วน เรื่องเงินในทริป เราช่วยจดให้" }],
     });
   });
 

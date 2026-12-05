@@ -24,7 +24,7 @@ const SHAPES: ReadonlyArray<[RegExp, Kind]> = [
 const OG_LOCALE: Record<Locale, string> = { th: "th_TH", en: "en_US" };
 
 /** public/cards/og-v1.png: the same picture for every link (the lockup and one line, no Trip data). */
-const IMAGE = { path: "/cards/og-v1.png", width: 2400, height: 1260 };
+const IMAGE = { path: "/cards/og-v1.png", width: 1200, height: 630 };
 
 function kindOf(returnTo: string): Kind {
   const path = returnTo.replace(/[?#].*$/s, "");
