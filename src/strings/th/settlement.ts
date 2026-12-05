@@ -24,28 +24,33 @@ export const settlement = {
   // The Trip home section once it exists.
   section: {
     pay: "ที่ฉันต้องโอน",
+    /** SUC-87, beside the title: how many people the viewer still pays, and how much in all. */
+    paySummary: "{count} คน · {amount}",
+    payHelp: "กดคัดลอกแล้ววางในแอปธนาคาร ชื่อในแอปธนาคารต้องตรงกับชื่อบัญชีที่นี่",
+    /** SUC-87, on a card: today's "โอนแล้ว", by the receiver's name. It does not close the transfer. */
+    sentButton: "โอนให้{name}แล้ว",
+    /** After it, until the receiver confirms. */
+    waitingLine: "รอ{name}กดยืนยันว่าเงินเข้าแล้ว",
     receive: "ที่ฉันจะได้รับ",
     payTo: "โอนให้ {name}",
     payFromPool: "โอนจากกองกลางให้ {name}",
     receiveFrom: "รับจาก {name}",
     receiveIntoPool: "รับเข้ากองกลางจาก {name}",
-    /** Under a row: who confirms it. */
-    confirmsIt: "{name}เป็นคนกดยืนยัน",
     youConfirm: "คุณกดยืนยันเมื่อเงินเข้า",
     /** SUC-82: under a row the viewer pays to a Name-only Member. */
     confirmsOnBehalf: "{confirmer}ยืนยันแทน{name}",
     /** SUC-82: transfers to a Name-only Member the viewer confirms for them. */
     waitingForYou: "รอคุณยืนยันแทน",
-    noQr: "ยังไม่มีพร้อมเพย์ · โอนตามที่ตกลงกัน",
-    /** The one primary: the first transfer still to make. */
-    payButton: "โอน {amount} ให้ {name}",
     nothing: "คุณไม่ต้องโอนหรือรับเงิน ยอดของคุณลงตัวแล้ว",
     allDone: "รายการของคุณเคลียร์ครบแล้ว",
     whole: "ทั้งทริป",
     seeAll: "ดูทั้งหมด",
     progress: "เคลียร์แล้ว {done} จาก {total} รายการ",
-    /** For a receiver with no PromptPay on file, over the way in to add one (SUC-38). */
-    addPromptPay: "ใส่พร้อมเพย์ไว้ คนที่โอนให้คุณจะสแกน QR ได้เลย",
+    /** For a receiver with no Receiving method on file, over the way in to add one (SUC-38, SUC-87). */
+    addAccount: "ใส่บัญชีรับเงิน พร้อมเพย์หรือบัญชีธนาคาร คนที่โอนให้คุณจะกดคัดลอกได้เลย",
+    /** For a receiver with one: what the people paying them see. {method}: masked ("กสิกรไทย ···· 7890"). */
+    shownAs: "คนที่โอนให้คุณเห็น {method}",
+    change: "เปลี่ยน",
   },
 
   status: {
@@ -83,9 +88,6 @@ export const settlement = {
     qrTo: "{name} · {masked}",
     amountInQr: "ยอดอยู่ใน QR แล้ว",
     longPressSave: "กดค้างที่ QR เพื่อบันทึกรูป",
-    /** The receiver has no PromptPay on file: no QR, pay them directly. */
-    noQrTitle: "{name}ยังไม่ได้ใส่พร้อมเพย์",
-    noQrBody: "โอนให้{name}ทางที่สะดวก เช่นถามเลขบัญชีในแชต หรือจ่ายเงินสด แล้วกด “โอนแล้ว”",
     /** SUC-82: a Name-only Member has no account here, so no PromptPay to add and no chat to ask in. */
     noQrTitleNameOnly: "{name}ไม่มีพร้อมเพย์ในทริป",
     noQrBodyNameOnly: "จ่าย{name}ทางที่สะดวก เช่นเงินสด หรือถามเลขบัญชีจาก{name}เอง",

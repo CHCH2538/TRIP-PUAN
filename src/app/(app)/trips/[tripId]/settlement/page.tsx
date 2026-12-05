@@ -18,7 +18,7 @@ import { SettlementList } from "./_components/settlement-list";
 import { settlementProgressShareText } from "./_components/share-text";
 import { TransferSheet } from "./_components/transfer-sheet";
 import { roleOf } from "./_components/types";
-import { qrOf, settlementPath, uiTransferOf } from "./view-data";
+import { payDetailsOf, qrOf, settlementPath, uiTransferOf } from "./view-data";
 import { getLocale, getRequestStrings } from "@/server/locale";
 
 // SUC-27 S06c progress: every transfer, for every Member of the Trip (anyone else gets "not found").
@@ -82,13 +82,18 @@ export default async function SettlementPage({ params, searchParams }: PageProps
     // SUC-82: for a Name-only receiver, whoever the server names confirms on their behalf (the payer
     // only when nobody else can, and then their "โอนแล้ว" closes it). The mutation checks again.
     const mayReceive = role === "receiver" || Boolean(open.onBehalf?.mayConfirm);
+    const qr = qrOf(open);
+    // SUC-87: with no QR to show (a bank account, or nothing on file), the payer gets the receiver's
+    // details to copy: masked, read through the gate, and only while the Trip takes payments.
+    const details = !qr && takesMarks && role === "payer" ? await payDetailsOf(ctx, tripId, open, today) : undefined;
     sheet = (
       <TransferSheet
         key={`${transfer.transferId}-${transfer.status}`}
         transfer={transfer}
         today={today}
         version={view.version}
-        qr={qrOf(open)}
+        qr={qr}
+        details={details}
         accountChanged={accountChanged ?? undefined}
         markSentAction={takesMarks && role === "payer" && !mayReceive && transfer.status === "todo" ? markTransferSentAction.bind(null, tripId) : undefined}
         undoSentAction={takesMarks && role === "payer" && transfer.status === "sent" ? undoTransferSentAction.bind(null, tripId) : undefined}

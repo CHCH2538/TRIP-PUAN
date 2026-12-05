@@ -26,28 +26,28 @@ export const settlement = {
   // The Trip home section once it exists.
   section: {
     pay: "I need to send",
+    paySummary: "{count} {count|person|people} · {amount}",
+    payHelp: "Copy, then paste in your bank app. The name your bank shows must match the account name here.",
+    sentButton: "I've paid {name}",
+    waitingLine: "Waiting for {name} to confirm the money arrived",
     receive: "I'll receive",
     payTo: "Send to {name}",
     payFromPool: "Send from Pool wallet to {name}",
     receiveFrom: "Receive from {name}",
     receiveIntoPool: "Into Pool wallet from {name}",
-    /** Under a row: who confirms it. */
-    confirmsIt: "{name} confirms it",
     youConfirm: "You confirm when the money's in",
     /** SUC-82: under a row the viewer pays to a Name-only Member. */
     confirmsOnBehalf: "{confirmer} confirms for {name}",
     /** SUC-82: transfers to a Name-only Member the viewer confirms for them. */
     waitingForYou: "Waiting for you to confirm",
-    noQr: "No PromptPay yet · pay as agreed",
-    /** The one primary: the first transfer still to make. */
-    payButton: "Send {amount} to {name}",
     nothing: "Nothing for you to send or receive. Your Balance is all square.",
     allDone: "All your transfers are settled",
     whole: "Whole Trip",
     seeAll: "See all",
     progress: "{done} of {total} settled",
-    /** For a receiver with no PromptPay on file, over the way in to add one (SUC-38). */
-    addPromptPay: "Add your PromptPay so people sending you money can scan a QR.",
+    addAccount: "Add a receiving account, PromptPay or bank, so people paying you can copy it",
+    shownAs: "People paying you see {method}",
+    change: "Change",
   },
 
   status: {
@@ -85,9 +85,6 @@ export const settlement = {
     qrTo: "{name} · {masked}",
     amountInQr: "The amount is already in the QR",
     longPressSave: "Press and hold the QR to save it",
-    /** The receiver has no PromptPay on file: no QR, pay them directly. */
-    noQrTitle: "{name} hasn't added PromptPay yet",
-    noQrBody: "Pay {name} whatever way works, like asking for their account number in chat or paying cash, then tap “Sent”.",
     /** SUC-82: a Name-only Member has no account here, so no PromptPay to add and no chat to ask in. */
     noQrTitleNameOnly: "{name} has no PromptPay in this trip",
     noQrBodyNameOnly: "Pay {name} whatever way works, like cash, or ask {name} for an account number.",

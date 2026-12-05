@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const revalidatePath = vi.fn();
@@ -7,7 +9,12 @@ const redirect = vi.fn((url: string) => {
 });
 vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
 const runAction = vi.fn();
-vi.mock("@/server/data", () => ({ runAction: (...args: unknown[]) => runAction(...args) }));
+const getDataContext = vi.fn();
+vi.mock("@/server/data", () => ({ runAction: (...args: unknown[]) => runAction(...args), getDataContext: () => getDataContext() }));
+const checkLimit = vi.fn();
+vi.mock("@/server/limits", () => ({ ACCOUNT_REVEALS_PER_MINUTE: 10, checkLimit: (...args: unknown[]) => checkLimit(...args) }));
+const revealPayeeAccount = vi.fn();
+vi.mock("@/server/data/account-promptpay", () => ({ revealPayeeAccount: (...args: unknown[]) => revealPayeeAccount(...args) }));
 vi.mock("@/server/data/settlement", () => ({
   startSettlement: { name: "startSettlement" },
   markTransferSent: { name: "markTransferSent" },
@@ -15,7 +22,7 @@ vi.mock("@/server/data/settlement", () => ({
   undoTransferSent: { name: "undoTransferSent" },
 }));
 
-const { markTransferSentAction, receiveTransferAction, startSettlementAction, undoTransferSentAction } = await import("./actions");
+const { markTransferSentAction, receiveTransferAction, revealPayeeAccountAction, startSettlementAction, undoTransferSentAction } = await import("./actions");
 
 const T = "0123456789abcdef01234567";
 const V = "0123456789abcdef";
@@ -30,6 +37,9 @@ beforeEach(() => {
   revalidatePath.mockReset();
   runAction.mockReset();
   redirect.mockClear();
+  getDataContext.mockReset();
+  checkLimit.mockReset();
+  revealPayeeAccount.mockReset();
 });
 
 describe("startSettlementAction", () => {
@@ -115,3 +125,63 @@ describe("undoTransferSentAction (SUC-82)", () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 });
+
+describe("revealPayeeAccountAction (SUC-87, ADR 0008 §7.3: the show / copy action)", () => {
+  const DB = { name: "db" };
+  const P = "abcdef0123456789abcdef01";
+  // An obviously fake number.
+  const BANK = { kind: "bank", number: "0000000000", name: "ชื่อ ทดสอบ" };
+  const signedIn = () => getDataContext.mockResolvedValue({ actor: { userId: "U1" }, db: DB });
+
+  it("counts the tap per person first, then asks the gate for this Trip and Member, and hands back its answer", async () => {
+    signedIn();
+    checkLimit.mockResolvedValue(true);
+    revealPayeeAccount.mockResolvedValue(BANK);
+    expect(await revealPayeeAccountAction("trip1", P)).toEqual({ ok: true, data: BANK });
+    expect(checkLimit).toHaveBeenCalledWith(DB, "account-reveal", "U1", { perMinute: 10, failClosed: true });
+    expect(revealPayeeAccount).toHaveBeenCalledWith({ actor: { userId: "U1" }, db: DB }, "trip1", P);
+    expect(checkLimit.mock.invocationCallOrder[0]!).toBeLessThan(revealPayeeAccount.mock.invocationCallOrder[0]!);
+  });
+
+  it("runs the gate again on every call: nothing is remembered between two taps", async () => {
+    signedIn();
+    checkLimit.mockResolvedValue(true);
+    revealPayeeAccount.mockResolvedValueOnce(BANK).mockResolvedValueOnce(null);
+    expect((await revealPayeeAccountAction("trip1", P)).ok).toBe(true);
+    // Received, Closed, archived, no longer owed, a national ID: the gate's null is one plain refusal.
+    expect(await revealPayeeAccountAction("trip1", P)).toEqual({ ok: false, error: "forbidden" });
+    expect(revealPayeeAccount).toHaveBeenCalledTimes(2);
+  });
+
+  it("past the limit (or with the counter down, which checkLimit answers the same way): refused before anything is read", async () => {
+    signedIn();
+    checkLimit.mockResolvedValue(false);
+    expect(await revealPayeeAccountAction("trip1", P)).toEqual({ ok: false, error: "rate_limited" });
+    expect(revealPayeeAccount).not.toHaveBeenCalled();
+  });
+
+  it("signed out: refused, uncounted and unread", async () => {
+    getDataContext.mockResolvedValue({ actor: null, db: DB });
+    expect(await revealPayeeAccountAction("trip1", P)).toEqual({ ok: false, error: "forbidden" });
+    expect(checkLimit).not.toHaveBeenCalled();
+    expect(revealPayeeAccount).not.toHaveBeenCalled();
+  });
+
+  it("an error is logged by name only and comes back as failed", async () => {
+    signedIn();
+    checkLimit.mockResolvedValue(true);
+    revealPayeeAccount.mockRejectedValue(new Error("0000000000"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await revealPayeeAccountAction("trip1", P)).toEqual({ ok: false, error: "failed" });
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("0000000000");
+    logged.mockRestore();
+  });
+
+  it("is the only code that calls revealPayeeAccount: no page, route, bot or AI app tool reads a whole number", () => {
+    const src = join(process.cwd(), "src");
+    const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
+    const callers = files.filter((f) => readFileSync(join(src, f), "utf8").includes("revealPayeeAccount(")).sort();
+    expect(callers).toEqual(["app/(app)/trips/[tripId]/settlement/actions.ts", "server/data/account-promptpay.ts"]);
+  });
+});
+

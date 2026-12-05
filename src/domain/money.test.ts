@@ -109,3 +109,20 @@ describe("splitSatang", () => {
     expect(() => splitSatang(1.5, [1])).toThrow(TypeError);
   });
 });
+
+describe("bahtForPaste (SUC-87)", () => {
+  it("writes an amount as a bank app's amount field takes it: digits and two decimals, nothing else", async () => {
+    const { bahtForPaste } = await import("./money");
+    expect(bahtForPaste(125_000)).toBe("1250.00");
+    expect(bahtForPaste(125_050)).toBe("1250.50");
+    expect(bahtForPaste(5)).toBe("0.05");
+    expect(bahtForPaste(1_234_567_89)).toBe("1234567.89");
+    expect(bahtForPaste(0)).toBe("0.00");
+  });
+
+  it("takes whole satang only", async () => {
+    const { bahtForPaste } = await import("./money");
+    expect(() => bahtForPaste(10.5)).toThrow(TypeError);
+  });
+});
+

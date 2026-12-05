@@ -8,6 +8,7 @@ import { getReadContext } from "@/server/data";
 import { getMyPersonalAccountFor } from "@/server/data/account-promptpay";
 import { canRecordAdvanceFor, listMyAdvancesFor, listPendingAdvancesFor } from "@/server/data/advances";
 import { getItineraryFor } from "@/server/data/itinerary";
+import { isClosedTripFor } from "@/server/data/pool-expenses";
 import { getSettlementFor, isTryAgain } from "@/server/data/settlement";
 import { getMoneyHolderRequestFor, getReceivingAccountStatusFor } from "@/server/data/pool-wallets";
 import { listSideExpensesFor } from "@/server/data/side-expenses";
@@ -17,15 +18,16 @@ import { getTripHomeFor } from "@/server/data/trip-home";
 import { format } from "@/strings";
 import { themeKey } from "../_components/look-draft";
 import { MyPromptPayRow } from "../_components/my-promptpay";
+import { receivingMethodText } from "../_components/receiving-method-text";
 import { MyAdvancesSection } from "./advances/_components/my-advances";
 import { advanceHref, advancePaybackEntry, myAdvanceRowData, myAdvancesPath } from "./advances/row-data";
 import { ApprovalsBlock } from "./approvals/_components/approvals-block";
 import { SavedToast } from "./collections/[collectionId]/_components/saved-toast";
-import { startSettlementAction } from "./settlement/actions";
+import { markTransferSentAction, startSettlementAction } from "./settlement/actions";
 import { closeTripAction } from "./settlement/close-actions";
 import { SettlementSection } from "./settlement/_components/settlement-section";
 import { partyLabel } from "./settlement/_components/settlement-parts";
-import { settlementPath, settlementShareFor, uiTransferOf } from "./settlement/view-data";
+import { payDetailsFor, settlementPath, settlementShareFor, uiTransferOf } from "./settlement/view-data";
 import { ShareToGroupButton } from "./_components/share-to-group-button";
 import { PoolLogList } from "./pool-log/_components/pool-log-list";
 import { itineraryDayAnchor, nextItinerary } from "./itinerary/_components/itinerary-order";
@@ -174,6 +176,14 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     const transfers = settlement.transfers.map((x) => uiTransferOf(tripId, x));
     // Money still to come to the viewer's own account (not the Pool wallet's): the way in to add a PromptPay.
     const receives = transfers.some((x) => x.status !== "received" && x.to.kind === "member" && x.to.isMe);
+    const accountHref = `/account/promptpay?from=${encodeURIComponent(tripId)}`;
+    // SUC-87: the viewer's own cards. Their receivers' details are read through the gate, masked, and only
+    // while the Trip takes payments (SUC-28: a Closed or archived Trip takes no mark and shows no account).
+    const pays = transfers.some((x) => x.status !== "received" && (x.from.kind === "member" ? x.from.isMe : x.from.holderIsMe));
+    const pay =
+      pays && !(await isClosedTripFor(ctx, tripId))
+        ? { details: await payDetailsFor(ctx, tripId, settlement.transfers, today), version: settlement.version, markSentAction: markTransferSentAction.bind(null, tripId) }
+        : undefined;
     settlementSlot = (
       <>
         <SettlementSection
@@ -181,9 +191,9 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           transfers={transfers}
           listHref={settlementPath(tripId)}
           recalculatedOn={settlement.recalculatedOn ?? undefined}
-          myPromptPaySlot={
-            receives && !myAccount?.method ? <MyPromptPayRow current={null} href={`/account/promptpay?from=${encodeURIComponent(tripId)}`} /> : undefined
-          }
+          pay={pay}
+          myPromptPaySlot={receives && !myAccount?.method ? <MyPromptPayRow current={null} href={accountHref} /> : undefined}
+          shownAs={receives && myAccount?.method ? { method: receivingMethodText(myAccount.method, strings), changeHref: accountHref } : undefined}
         />
         {shareButton ? <div className="mt-space-5">{shareButton}</div> : null}
         <CloseTripSection

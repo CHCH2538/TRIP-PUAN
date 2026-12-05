@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ActionResult } from "@/lib/action-result";
-import { runAction } from "@/server/data";
+import { getDataContext, runAction } from "@/server/data";
+import { revealPayeeAccount, type RevealedPayeeAccount } from "@/server/data/account-promptpay";
+import { ACCOUNT_REVEALS_PER_MINUTE, checkLimit } from "@/server/limits";
 import { markTransferReceived, markTransferSent, startSettlement, undoTransferSent } from "@/server/data/settlement";
 import type { SettlementActionResult } from "./_components/types";
 import { transferHref } from "./view-data";
@@ -69,4 +71,29 @@ export async function receiveTransferAction(tripId: string, _state: SettlementAc
   if (!result.ok) return refused(result);
   saved();
   redirect(`${transferHref(tripId, result.data.transferId)}&celebrate=1`);
+}
+
+/**
+ * SUC-87, ADR 0008 §7.3: the show / copy action, the only way a receiver's whole account number (and a
+ * bank account's whole name) leaves the server. A Server Action, so a POST that Next.js answers with
+ * `no-store`; never a GET route, never a URL, never a tool of an AI app.
+ *
+ * Counted per person before anything is read, and refused when the counter can't be reached. The gate
+ * runs again on every call, inside revealPayeeAccount: the caller must owe that Member in this Trip's
+ * started Settlement right now. Both arguments come back from the browser, so the data layer checks
+ * them like any other input. The answer is not logged, stored or cached here.
+ */
+export async function revealPayeeAccountAction(tripId: string, payeeMemberId: string): Promise<ActionResult<RevealedPayeeAccount>> {
+  try {
+    const ctx = await getDataContext();
+    if (!ctx.actor) return { ok: false, error: "forbidden" };
+    if (!(await checkLimit(ctx.db, "account-reveal", ctx.actor.userId, { perMinute: ACCOUNT_REVEALS_PER_MINUTE, failClosed: true }))) {
+      return { ok: false, error: "rate_limited" };
+    }
+    const account = await revealPayeeAccount(ctx, tripId, payeeMemberId);
+    return account ? { ok: true, data: account } : { ok: false, error: "forbidden" };
+  } catch (error) {
+    console.error("revealPayeeAccount failed:", error instanceof Error ? error.name : "unknown error");
+    return { ok: false, error: "failed" };
+  }
 }
