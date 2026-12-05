@@ -4,7 +4,7 @@ import { bangkokToday } from "@/domain/trip-phase";
 import { resolveTripColors } from "@/domain/trip-theme";
 import { appUrl } from "@/server/app-url";
 import { requireActor } from "@/server/auth/session";
-import { getDataContext } from "@/server/data";
+import { getReadContext } from "@/server/data";
 import { getMyPromptPayFor } from "@/server/data/account-promptpay";
 import { canRecordAdvanceFor, listMyAdvancesFor, listPendingAdvancesFor } from "@/server/data/advances";
 import { getItineraryFor } from "@/server/data/itinerary";
@@ -58,7 +58,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const { deleted, deletedAdvance, close, closed } = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
   await requireActor(tripPath);
-  const ctx = await getDataContext();
+  const ctx = await getReadContext();
   const today = bangkokToday();
   // The queue is the Money holder's only (null for anyone else); rejections are the viewer's own only.
   const [home, holderRequest, queue, rejections, side, pendingAdvances, myAdvances, canRecordAdvance, plan] = await Promise.all([

@@ -14,6 +14,7 @@ import { getPayeePromptPayFor } from "./account-promptpay";
 import { balancesOf, listBalanceRows, poolWalletOf } from "./balance";
 import { addChange, type ChangeAction } from "./change-history";
 import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, listMemberRows, poolWalletRoles, writerMemberRow } from "./collections";
+import { forgetReads } from "./dedupe-reads";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { inTransaction, listExpenseRows } from "./pool-expenses";
 import { getPoolWalletRow } from "./pool-wallets";
@@ -222,6 +223,8 @@ async function readOnce(db: Db, tripId: string): Promise<SettlementState | null>
  */
 export async function readSettlement(db: Db, tripId: string): Promise<SettlementState | TryAgain | null> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    // A page's database reads each thing once per request (SUC-65): the second pass must read again.
+    if (attempt > 0) forgetReads(db);
     try {
       return await readOnce(db, tripId);
     } catch (error) {
