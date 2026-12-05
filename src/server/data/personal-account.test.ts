@@ -24,7 +24,7 @@ import { getTripHomeFor } from "./trip-home";
 import { createTrip } from "./trips";
 
 // SUC-87, ADR 0008: a bank account as a second Receiving method of the Personal account, its 1-hour
-// wait, and who gets what of it. The tests ADR 0008 §10 asks for, at the data layer: §10.2 (a viewer who
+// wait (every replace, by the owner's choice after the security review of #275), and who gets what of it. The tests ADR 0008 §10 asks for, at the data layer: §10.2 (a viewer who
 // isn't an allowed payer gets no number and no full name), §10.3 (the show / copy read refuses each
 // case), §10.4 (the Personal account's wait) and §10.7 (a bad bank code or number is refused).
 // account-promptpay.test.ts keeps SUC-38's and SUC-48's.
@@ -148,19 +148,23 @@ describe("a bank account as a Receiving method (ADR 0008 §2 and §3)", () => {
 
   it("holds one Receiving method at a time: switching replaces, and blanks the other one's values", async () => {
     await setMyPersonalAccount.execute(prae(), { promptPayId: PHONE });
-    expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("changed");
+    // A switch is a replace: it waits its hour (ADR 0008 §6), then takes the other one's place.
+    expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("waiting");
+    later(HOUR);
+    expect(await getMyPersonalAccountFor(prae())).toMatchObject({ method: { kind: "bank" }, waiting: null });
     expect(stored()[0]).toMatchObject({ receivingMethod: "bank", promptPayId: null, bankCode: "004", changedAt: expect.any(String) });
-    expect(await setMyPersonalAccount.execute(prae(), { receivingMethod: "promptpay", promptPayId: NATIONAL_ID })).toBe("changed");
+    expect(await setMyPersonalAccount.execute(prae(), { receivingMethod: "promptpay", promptPayId: NATIONAL_ID })).toBe("waiting");
+    later(HOUR);
+    expect(await getMyPersonalAccountFor(prae())).toMatchObject({ method: { kind: "promptpay", idKind: "national-id", last4: "0708" }, waiting: null });
     expect(stored()[0]).toMatchObject({ receivingMethod: "promptpay", promptPayId: NATIONAL_ID, bankCode: null, bankAccountNumber: null, bankAccountName: null });
-    expect(await getMyPersonalAccountFor(prae())).toMatchObject({ method: { kind: "promptpay", idKind: "national-id", last4: "0708" } });
   });
 
   it("refuses the bank account already on file as `same`, comparing all three values", async () => {
     await setMyPersonalAccount.execute(prae(), BANK);
     expect(await issuesOf(setMyPersonalAccount.execute(prae(), { ...BANK, bankAccountNumber: "12345 67890" }))).toEqual(["bankAccountNumber: same"]);
     // Another bank, another number or another name is a different account.
-    expect(await setMyPersonalAccount.execute(prae(), { ...BANK, bankAccountName: "บุญมา สมจิต" })).toBe("changed");
-    expect(await setMyPersonalAccount.execute(prae(), { ...BANK, bankAccountName: "บุญมา สมจิต", bankCode: "014" })).toBe("changed");
+    expect(await setMyPersonalAccount.execute(prae(), { ...BANK, bankAccountName: "บุญมา สมจิต" })).toBe("waiting");
+    expect(await setMyPersonalAccount.execute(prae(), { ...BANK, bankAccountName: "บุญมา สมจิต", bankCode: "014" })).toBe("waiting");
   });
 
   it("needs a fresh sign-in for a bank account and for a switch, before `same` can say anything", async () => {
@@ -176,8 +180,8 @@ describe("a bank account as a Receiving method (ADR 0008 §2 and §3)", () => {
     await removeMyPersonalAccount.execute(prae(signedInAgo(60)), {});
     expect(stored()).toEqual([expect.objectContaining({ userId: PRAE, receivingMethod: null, promptPayId: null, bankCode: null, bankAccountNumber: null, bankAccountName: null })]);
     expect(await getMyPersonalAccountFor(prae())).toEqual({ method: null, waiting: null });
-    // A set after a removal is a replace, the same account too.
-    expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("changed");
+    // A set after a removal is a replace, the same account too: it waits.
+    expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("waiting");
   });
 });
 
@@ -192,23 +196,87 @@ describe("§10.4: the Personal account's wait (ADR 0008 §6)", () => {
     expect(await qrIdOf(guy(), tripId, praeId)).toBe(PHONE);
   });
 
-  it("a replace while nobody owes them is in use at once", async () => {
+  it("a replace with nobody owing them waits 1 hour too", async () => {
     const { tripId, guyId } = await owed();
     // Nobody owes กาย anything.
     await setMyPersonalAccount.execute(guy(), { promptPayId: OTHER_PHONE });
-    expect(await setMyPersonalAccount.execute(guy(), BANK)).toBe("changed");
+    expect(await setMyPersonalAccount.execute(guy(), BANK)).toBe("waiting");
+    expect(await getMyPersonalAccountFor(guy())).toMatchObject({ method: { kind: "promptpay", last4: "1111" }, waiting: { method: { kind: "bank" }, effectiveAt: new Date(Date.parse(SETTLING) + HOUR).toISOString() } });
+    expect(stored()[0]).toMatchObject({ promptPayId: OTHER_PHONE, pendingReceivingMethod: "bank" });
+    later(HOUR);
     expect(await getMyPersonalAccountFor(guy())).toMatchObject({ method: { kind: "bank" }, waiting: null });
     expect(await qrIdOf(prae(), tripId, guyId)).toBeNull();
   });
 
-  it("a replace before the Trip's Settling phase, or once the Trip is Closed, is in use at once", async () => {
+  it("a replace by a person in no Trip at all waits 1 hour", async () => {
+    await setMyPersonalAccount.execute(outsider(), { promptPayId: PHONE });
+    expect(await setMyPersonalAccount.execute(outsider(), BANK)).toBe("waiting");
+    expect(await getMyPersonalAccountFor(outsider())).toMatchObject({ method: { kind: "promptpay" }, waiting: { method: { kind: "bank" } } });
+  });
+
+  it("the wait is the same in every phase of their Trips: before Settling, Closed, and after a Trip's dates change", async () => {
     const { tripId } = await owed();
     await setMyPersonalAccount.execute(prae(), { promptPayId: PHONE });
+    // During the Trip: nobody is asked to pay anybody yet.
     at("2027-04-05T03:00:00Z");
-    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NATIONAL_ID })).toBe("changed");
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NATIONAL_ID })).toBe("waiting");
+    await cancelMyPersonalAccountChange.execute(prae(), {});
+    // The Trip's dates are moved, so it is no longer in its Settling phase.
     at(SETTLING);
+    Object.assign(fake.tables("trips").find((t) => t.$id === tripId)!, { startDate: "2027-05-03", endDate: "2027-05-07" });
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NATIONAL_ID })).toBe("waiting");
+    await cancelMyPersonalAccountChange.execute(prae(), {});
+    // Closed.
     fake.tables("trips").find((t) => t.$id === tripId)!.closedAt = "2027-04-09T00:00:00.000Z";
-    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PHONE })).toBe("changed");
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NATIONAL_ID })).toBe("waiting");
+    expect(stored()[0]).toMatchObject({ promptPayId: PHONE, pendingPromptPayId: NATIONAL_ID });
+  });
+
+  // Security's HIGH on #275: under the first rule ("only while someone owes them") this replace took
+  // effect at once, because the person's own record decided "owed".
+  it("deleting their own Side expense does not switch the wait off: the replace waits, and payers keep the old account", async () => {
+    const { tripId, praeId, guyId } = await owed();
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PHONE });
+    expect(await qrIdOf(guy(), tripId, praeId)).toBe(PHONE);
+
+    // แพร (or someone signed in as her) deletes the Side expense she paid: now nobody owes her.
+    const expenses = fake.tables("side_expenses").splice(0);
+    const shares = fake.tables("side_expense_shares").splice(0);
+    expect(await qrIdOf(guy(), tripId, praeId)).toBeNull();
+    // ... replaces the account ...
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: OTHER_PHONE })).toBe("waiting");
+    // ... and records it again: กาย owes her as before.
+    fake.tables("side_expenses").push(...expenses);
+    fake.tables("side_expense_shares").push(...shares);
+
+    // กาย is still sent to the account that was in use, for the whole hour, and แพร can still cancel.
+    later(HOUR - 1);
+    expect(await qrIdOf(guy(), tripId, praeId)).toBe(PHONE);
+    expect(await getMyPersonalAccountFor(prae())).toMatchObject({ method: { last4: "5432" }, waiting: { method: { last4: "1111" } } });
+    expect(await getPayeeAccountChangedFor(guy(), tripId, praeId)).toBeNull();
+    expect(await owesInSettlement(fake.db, tripId, guyId, praeId)).toBe(true);
+    later(1);
+    expect(await qrIdOf(guy(), tripId, praeId)).toBe(OTHER_PHONE);
+    // From then, the payer is told the account changed.
+    expect(await getPayeeAccountChangedFor(guy(), tripId, praeId)).toEqual({ holderName: "แพร", changedOn: "2027-04-10" });
+  });
+
+  it("deciding the wait reads no Trip data at all: only the person's own account row", async () => {
+    await owed();
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PHONE });
+    const read = new Set<string>();
+    const db = new Proxy(fake.db, {
+      get(target, prop, receiver) {
+        const value: unknown = Reflect.get(target, prop, receiver);
+        if (typeof value !== "function" || !["listRows", "getRow"].includes(String(prop))) return value;
+        return (args: { tableId: string }) => {
+          read.add(args.tableId);
+          return (value as (a: unknown) => unknown).call(target, args);
+        };
+      },
+    });
+    expect(await setMyPersonalAccount.execute({ actor: prae().actor, db }, BANK)).toBe("waiting");
+    expect([...read]).toEqual(["account_promptpay"]);
   });
 
   it("a replace while someone owes them waits 1 hour: payers keep the old account, then get the new one", async () => {
@@ -278,22 +346,13 @@ describe("§10.4: the Personal account's wait (ADR 0008 §6)", () => {
     expect(await payeeReceivingMethodOf(guy(), tripId, praeId)).toMatchObject({ method: { kind: "bank" } });
   });
 
-  it("counts someone owing them in any Trip they are in", async () => {
-    at(BEFORE);
-    const first = await trip();
-    const second = await trip("เชียงใหม่");
-    sideExpense(second.tripId, second.praeId, second.guyId, 10_000);
-    at(SETTLING);
-    await setMyPersonalAccount.execute(prae(), { promptPayId: PHONE });
-    expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("waiting");
-    expect(first.tripId).not.toBe(second.tripId);
-  });
-
-  it("an archived Trip still counts: it can be brought back", async () => {
-    const { tripId } = await owed();
-    await setMyPersonalAccount.execute(prae(), { promptPayId: PHONE });
-    fake.tables("trips").find((t) => t.$id === tripId)!.archivedAt = "2027-04-09T00:00:00.000Z";
-    expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("waiting");
+  it("remove-then-set waits with nobody owing them too: a removed row is still a row", async () => {
+    await setMyPersonalAccount.execute(outsider(), { promptPayId: PHONE });
+    await removeMyPersonalAccount.execute(outsider(), {});
+    expect(await setMyPersonalAccount.execute(outsider(), { promptPayId: PHONE })).toBe("waiting");
+    expect(await getMyPersonalAccountFor(outsider())).toMatchObject({ method: null, waiting: { method: { kind: "promptpay", last4: "5432" } } });
+    later(HOUR);
+    expect(await getMyPersonalAccountFor(outsider())).toMatchObject({ method: { kind: "promptpay", last4: "5432" }, waiting: null });
   });
 
   it("a second replace during the wait takes the waiting one's place and starts the hour again", async () => {
@@ -312,14 +371,14 @@ describe("§10.4: the Personal account's wait (ADR 0008 §6)", () => {
     expect(await payeeReceivingMethodOf(guy(), tripId, praeId)).toMatchObject({ method: { kind: "bank", account: { bankCode: "014", last4: "2109", shortName: "Boonma S." } } });
   });
 
-  it("once nobody owes them any more, a replace is in use at once and drops the one that waited", async () => {
+  it("once nobody owes them any more, a replace still waits, in the place of the one that waited", async () => {
     const { tripId, praeId, guyId } = await owed();
     await setMyPersonalAccount.execute(prae(), { promptPayId: PHONE });
     await setMyPersonalAccount.execute(prae(), BANK);
     // กาย paid for แพร in turn: settled up.
     sideExpense(tripId, guyId, praeId, 50_000);
-    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NATIONAL_ID })).toBe("changed");
-    expect(stored()[0]).toMatchObject({ promptPayId: NATIONAL_ID, pendingReceivingMethod: null, pendingBankAccountNumber: null, pendingEffectiveAt: null });
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NATIONAL_ID })).toBe("waiting");
+    expect(stored()[0]).toMatchObject({ promptPayId: PHONE, pendingReceivingMethod: "promptpay", pendingPromptPayId: NATIONAL_ID, pendingBankAccountNumber: null });
   });
 
   describe("cancel", () => {

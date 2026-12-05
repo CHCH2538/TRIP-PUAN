@@ -1,20 +1,16 @@
 import "server-only";
 import { Query } from "node-appwrite";
-import { bangkokToday, tripPhaseInfo } from "@/domain/trip-phase";
-import { isOwedInSettlement } from "./account-promptpay";
-import { membershipRowsOf } from "./account-rows";
 import type { MutationContext } from "./mutation";
 import { hasAnyPayment } from "./payments";
 import { moneyHolderLock } from "./pool-wallets";
 import { listSlipRows } from "./slips";
-import { getTripRecord } from "./trips";
 
 /**
  * THE delay rules for a new receiving account (SUC-62, Jira comments 12188 security, 12189 PM, 12191
  * security; ADR 0008 §6). The one place that decides how long a new account waits before payers are
  * sent to it, with one constant per kind of account: TRIP_ACCOUNT_DELAY_MS and PERSONAL_ACCOUNT_DELAY_MS.
- * Every caller asks here: changeReceivingAccount before and after its write, setMyPersonalAccount
- * before its write. Nothing else may decide it.
+ * Every caller asks here: changeReceivingAccount before and after its write (receivingAccountDelay),
+ * setMyPersonalAccount before its write (personalAccountDelayRule). Nothing else may decide it.
  *
  * The Trip account:
  *
@@ -69,38 +65,21 @@ export async function receivingAccountDelay(db: Db, tripId: string, { replacing 
 // ---------------------------------------------------------------- the Personal account (ADR 0008 §6)
 
 /**
- * The Personal account's rule:
- * - A first-time set (no row on file): no delay.
- * - A replace while someone owes the person money right now: 1 hour, during which payers keep the old
+ * The Personal account's rule (the owner's choice after the security review of PR #275):
+ * - A first-time set (the person has no Personal account row at all): no delay. Nobody was being sent to
+ *   an older account, so there is nothing to redirect.
+ * - Every replace: 1 hour, whether or not anyone owes the person, during which payers keep the old
  *   account everywhere. A replace is any set when a row is on file, a removed one too, and any switch of
  *   Receiving method (the caller says so: setMyPersonalAccount).
- * - A replace while nobody owes them: no delay.
+ *
+ * It reads no Trip data, and takes no database to read any with: no Settlement, Side expense, Trip date
+ * or Trip phase can turn the wait on or off, so nothing the person (or someone signed in as them)
+ * records or deletes changes it. The first version waited only while someone owed the person, and
+ * deleting their own Side expense switched it off.
  */
-export type PersonalDelayFacts = { replacing: boolean; owedNow: boolean };
+export type PersonalDelayFacts = { replacing: boolean };
 
-export function personalAccountDelayRule(facts: PersonalDelayFacts): { delayMs: number } {
-  return { delayMs: facts.replacing && facts.owedNow ? PERSONAL_ACCOUNT_DELAY_MS : 0 };
-}
-
-/**
- * True when someone owes this person money right now: in any Trip they are a Member of (a Left member
- * too) that is in its Settling phase, a Settlement transfer is still to be made to them. The same facts
- * as the gate that hands their account to a payer (payeeRowFor), read wider on purpose: an archived
- * Trip counts (it can be brought back), and so do reads that disagree. SUC-85 adds a Side expense bill
- * being paid to them, here.
- */
-async function owedNow(db: Db, userId: string, today: string): Promise<boolean> {
-  for (const member of await membershipRowsOf(db, userId)) {
-    const trip = await getTripRecord(db, member.tripId);
-    if (!trip || tripPhaseInfo(trip, today).phase !== "settling") continue;
-    if (await isOwedInSettlement(db, member.tripId, member.$id)) return true;
-  }
-  return false;
-}
-
-/** How long a new Receiving method on this person's Personal account waits, read now. */
-export async function personalAccountDelay(db: Db, userId: string, { replacing }: { replacing: boolean }, today: string = bangkokToday()): Promise<{ delayMs: number }> {
-  // A first-time set needs no reads.
-  if (!replacing) return personalAccountDelayRule({ replacing, owedNow: false });
-  return personalAccountDelayRule({ replacing, owedNow: await owedNow(db, userId, today) });
+/** How long a new Receiving method on a Personal account waits. */
+export function personalAccountDelayRule({ replacing }: PersonalDelayFacts): { delayMs: number } {
+  return { delayMs: replacing ? PERSONAL_ACCOUNT_DELAY_MS : 0 };
 }
