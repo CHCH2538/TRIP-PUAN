@@ -6,13 +6,18 @@ import { isInsideLine } from "@/lib/inside-line";
 import { isLiffSignInOn } from "@/server/auth/liff-sign-in";
 import { getActor } from "@/server/auth/session";
 import { safeReturnTo } from "@/server/auth/return-to";
+import { linkPreviewMetadata } from "@/server/link-preview";
 import { getLocale, stringsFor } from "@/server/locale";
 import { setLocaleAction } from "../../locale-action";
 import { LiffSignInStep } from "./_components/liff-sign-in-step";
 import { SignInScene } from "./_components/sign-in-scene";
 
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: stringsFor(await getLocale()).signIn.heading };
+// SUC-80: LINE's crawler is signed out, so every shared link's preview is read here. The tab title
+// stays; the og: tags come from the shape of returnTo (link-preview.ts), never from its text.
+export async function generateMetadata({ searchParams }: PageProps<"/sign-in">): Promise<Metadata> {
+  const locale = await getLocale();
+  const { returnTo } = await searchParams;
+  return { title: stringsFor(locale).signIn.heading, ...linkPreviewMetadata(locale, safeReturnTo(returnTo)) };
 }
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
