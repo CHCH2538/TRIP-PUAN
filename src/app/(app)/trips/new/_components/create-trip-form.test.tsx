@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActionResult } from "@/lib/action-result";
 import { getStrings } from "@/strings";
 
+// The count never breaks from its unit: no-break spaces after the dot and before the unit (designer, PR #267).
+const NBSP = "\u00A0";
+
 const createTripAction = vi.fn<(input: unknown) => Promise<ActionResult<never>>>(async () => ({ ok: false, error: "failed" }));
 vi.mock("../../actions", () => ({ createTripAction: (input: unknown) => createTripAction(input) }));
 
@@ -61,7 +64,7 @@ async function pickDates() {
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("button", { name: "3 เมษายน 2570" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "7 เมษายน 2570" }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "ใช้ 3–7 เม.ย. · 5 วัน" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: `ใช้ 3–7 เม.ย. ·${NBSP}5${NBSP}วัน` }));
   await waitFor(() => expect(dialog.getAttribute("data-state")).toBe("closed"));
   // jsdom has no AnimationEvent, so fireEvent would drop animationName.
   const end = Object.assign(new Event("animationend", { bubbles: true }), { animationName: getComputedStyle(dialog).animationName });
@@ -189,7 +192,7 @@ describe("CreateTripForm", () => {
     expect(field(t.look.code).value).toBe("KIX");
     await systemBack();
     expect(field(t.details.name).value).toBe("โตเกียว 5 วัน");
-    expect(datesField().textContent).toContain("3–7 เม.ย. · 5 วัน");
+    expect(datesField().textContent).toContain(`3–7 เม.ย. ·${NBSP}5${NBSP}วัน`);
 
     // Forward again lands on the step it left, still filled in.
     await systemForward();
@@ -375,7 +378,7 @@ describe("CreateTripForm", () => {
     expect(datesField().textContent).toContain(getStrings().tp.dateRange.placeholder);
     expect(document.querySelector('input[type="date"]')).toBeNull();
     await pickDates();
-    expect(datesField().textContent).toContain("3–7 เม.ย. · 5 วัน");
+    expect(datesField().textContent).toContain(`3–7 เม.ย. ·${NBSP}5${NBSP}วัน`);
   });
 
   it("focuses a new Collection's amount, and after a remove the X before it, else Add", async () => {

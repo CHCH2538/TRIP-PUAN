@@ -23,8 +23,11 @@ export const tp = {
   dateRange: {
     /** The closed field with nothing picked. */
     placeholder: "เลือกวันไปและวันกลับ",
-    /** The closed field's value: "3–7 เม.ย. · 5 วัน". */
-    value: "{range} · {days} วัน",
+    /**
+     * The closed field's value: "3–7 เม.ย. · 5 วัน". The no-break spaces keep "· 5 วัน" on one line
+     * at 320px (designer, PR #267); `use` below has them too.
+     */
+    value: "{range} ·\u00A0{days}\u00A0วัน",
     start: "วันไป",
     end: "วันกลับ",
     /** In the วันไป or วันกลับ box until that day is picked. */
@@ -35,7 +38,7 @@ export const tp = {
       start: "แตะวันกลับ ถ้าไปวันเดียว แตะวันเดิมอีกครั้ง",
       range: "แตะวันอื่นเพื่อเริ่มเลือกใหม่",
     },
-    use: "ใช้ {range} · {days} วัน",
+    use: "ใช้ {range} ·\u00A0{days}\u00A0วัน",
     /** The button until both days are picked. */
     pickEndFirst: "เลือกวันกลับก่อน",
     months: ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"],

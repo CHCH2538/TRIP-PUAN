@@ -31,6 +31,8 @@ vi.mock("../actions", () => ({ updateTripDetailsAction: (tripId: string, details
 const { TripDetailsForm } = await import("./trip-details-form");
 
 const strings = getStrings();
+// The count never breaks from its unit: no-break spaces after the dot and before the unit (designer, PR #267).
+const NBSP = "\u00A0";
 const t = strings.trip.details;
 const labels = strings.createTrip.details;
 const errors = strings.createTrip.errors;
@@ -90,7 +92,7 @@ describe("TripDetailsForm (SUC-79)", () => {
     render(<TripDetailsForm details={DETAILS} />);
     expect(nameField().value).toBe("เชียงใหม่ปีใหม่");
     expect(destinationField().value).toBe("เชียงใหม่");
-    expect(datesField().textContent).toContain("28 ธ.ค. 2569 – 2 ม.ค. 2570 · 6 วัน");
+    expect(datesField().textContent).toContain(`28 ธ.ค. 2569 – 2 ม.ค. 2570 ·${NBSP}6${NBSP}วัน`);
     expect(describedBy(nameField())).toBe(t.nameHelp);
     expect(describedBy(datesField())).toBe(t.datesHelp);
     expect(screen.getByText(t.lookHint)).toBeTruthy();
