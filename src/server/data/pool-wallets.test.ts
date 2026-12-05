@@ -375,11 +375,13 @@ describe("changeReceivingAccount (SUC-48)", () => {
     expect(fake.openTransactions()).toBe(0);
   });
 
-  it("works after payments are confirmed (the holder stays locked, the account may change)", async () => {
+  it("works after payments are confirmed (the holder stays locked, the account may change), after a 12-hour wait (SUC-62)", async () => {
     const { tripId } = await trip();
     lock();
-    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: "0898765432" });
-    expect(wallet().promptPayId).toBe("0898765432");
+    const { effectiveAt } = await changeReceivingAccount.execute(ton(), { tripId, promptPayId: "0898765432" });
+    expect(effectiveAt).not.toBeNull();
+    expect(wallet().promptPayId).toBe("0812345678");
+    expect(wallet().pendingPromptPayId).toBe("0898765432");
   });
 
   it("refuses anyone but the current Money holder, and a Closed Trip", async () => {

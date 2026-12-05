@@ -25,13 +25,30 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe("a forced LINE login is kept on the login request, server-side (SUC-59)", () => {
-  it("comes back from the row it was saved on; an ordinary request is never forced", async () => {
-    await saveLoginRequest(fake.db, "state-forced", { nonce: "n", codeVerifier: "v", returnTo: "/", forceLogin: true });
+describe("a fresh LINE login is kept on the login request, server-side (SUC-59, SUC-62)", () => {
+  it("comes back from the row it was saved on, with its try and the signed-in user; an ordinary request is never fresh", async () => {
+    await saveLoginRequest(fake.db, "state-tap", { nonce: "n", codeVerifier: "v", returnTo: "/", fresh: { try: "one-tap", userId: TON } });
+    await saveLoginRequest(fake.db, "state-pwd", { nonce: "n", codeVerifier: "v", returnTo: "/", fresh: { try: "password-route", userId: TON } });
     await saveLoginRequest(fake.db, "state-plain", { nonce: "n", codeVerifier: "v", returnTo: "/" });
-    expect(fake.tables("login_requests").map((row) => row.forceLogin)).toEqual([true, undefined]);
-    expect(await takeLoginRequest(fake.db, "state-forced")).toMatchObject({ forceLogin: true });
-    expect(await takeLoginRequest(fake.db, "state-plain")).toMatchObject({ forceLogin: false });
+    // forceLogin stays true on every fresh row, so code from before SUC-62 still reads it as fresh mid-deploy.
+    expect(fake.tables("login_requests").map((row) => [row.forceLogin, row.freshTry, row.freshUserId])).toEqual([
+      [true, "one-tap", TON],
+      [true, "password-route", TON],
+      [undefined, undefined, undefined],
+    ]);
+    expect(await takeLoginRequest(fake.db, "state-tap")).toMatchObject({ fresh: { try: "one-tap", userId: TON } });
+    expect(await takeLoginRequest(fake.db, "state-pwd")).toMatchObject({ fresh: { try: "password-route", userId: TON } });
+    expect(await takeLoginRequest(fake.db, "state-plain")).toMatchObject({ fresh: null });
+  });
+
+  it("reads a row saved before SUC-62 (forceLogin only) as a password-route try with no saved user, which can never prove", async () => {
+    await fake.db.createRow({
+      databaseId: "tp",
+      tableId: "login_requests",
+      rowId: (await import("./sign-ins")).loginRequestId("state-old"),
+      data: { nonce: "n", codeVerifier: "v", returnTo: "/", forceLogin: true },
+    });
+    expect(await takeLoginRequest(fake.db, "state-old")).toMatchObject({ fresh: { try: "password-route", userId: null } });
   });
 
   it("a pending sign-in carries whether its login proved fresh to the session it opens", async () => {

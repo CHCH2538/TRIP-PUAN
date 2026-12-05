@@ -18,6 +18,7 @@ import type { AppLinks } from "./links";
 import {
   appMessage,
   badCodeMessage,
+  followMessage,
   helpMessage,
   joinedMessage,
   linkedMessage,
@@ -68,6 +69,8 @@ const message = z.discriminatedUnion("type", [
 ]);
 const event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("join"), replyToken: z.string().min(1), source }),
+  // Added as a friend, or unblocked (SUC-69). LINE sends it from a 1:1 chat only.
+  z.object({ type: z.literal("follow"), replyToken: z.string().min(1), source }),
   z.object({ type: z.literal("message"), replyToken: z.string().min(1), source, message }),
   z.object({ type: z.literal("postback"), replyToken: z.string().min(1), source, postback: z.object({ data: z.string().max(300) }) }),
 ]);
@@ -164,6 +167,7 @@ function replyInGroup(deps: BotDeps, e: BotEvent, locale: Locale = "th"): Promis
 
 async function respond(deps: BotDeps, e: BotEvent): Promise<LineMessage[]> {
   if (e.type === "join") return one(e.source.type === "group" ? joinedMessage({ newTrip: deps.links.newTrip(), linkTrip: deps.links.linkTrip() }) : null);
+  if (e.type === "follow") return one(e.source.type === "user" ? followMessage({ trips: deps.links.trips() }) : null);
   if (e.type === "postback") return slipPostbackReply(deps, e.source, e.postback.data);
   if (e.message.type === "image") return slipImageReply(deps, e.source, e.message.id);
   const text = e.message.text.trim();

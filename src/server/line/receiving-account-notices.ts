@@ -1,0 +1,175 @@
+import "server-only";
+import type { TablesDB } from "node-appwrite";
+import { formatDayTime } from "@/domain/dates";
+import { tablesDb } from "@/server/data/db";
+import { readAppOriginEnv, readLineBotEnv } from "@/server/env";
+import { getMyPromptPayFor } from "@/server/data/account-promptpay";
+import { lineUserLocale } from "@/server/data/locale-pref";
+import { receivingAccountNoticeFacts, type ReceivingAccountNoticeFacts } from "@/server/data/pool-wallets";
+import { format } from "@/strings";
+import type { Locale } from "@/strings/locale";
+import { receivingAccountNoticeCard } from "./cards/receiving-account-notice";
+import { createLineClient, type LineClient, type LineMessage } from "./client";
+import { appLinks, type AppLinks } from "./links";
+import { tripThemeKey } from "./messages";
+import { sendDirectPush, sendPush, type PushResult } from "./push";
+import { botLocale, botStrings, inLanguage } from "./reply-language";
+
+/**
+ * SUC-62 PR C (security 12188, PM 12189, copy 12208 §5): the bot tells people when where Pool money goes
+ * changes. Sent after the change is committed, from the server action, and never throws: a blocked bot,
+ * no linked group or a refused push is skipped quietly (sendPush / sendDirectPush log the reason only),
+ * and the app's banner and the 12-hour wait don't depend on any of it.
+ *
+ * Who gets what:
+ * - A receiving-account change: one 1:1 message each to the Money holder and the Trip creator (one if
+ *   they are the same person), and ONE message to the linked group with no digits at all.
+ * - A new Money holder accepting: the same, with no wait.
+ * - Someone changing their own PromptPay (not the first save): 1:1 to them only.
+ *
+ * What never goes in one: more than the last 4 digits of any account (none in the group), the account
+ * owner's name, a QR, an amount, a payment prompt, or any code or link that acts without signing in.
+ * The one button only opens the app. 1:1 messages are in the person's own language; the group's in Thai.
+ */
+
+export type NoticeDeps = { db: TablesDB; line: LineClient; links: AppLinks; localeOf: (lineUserId: string) => Promise<Locale> };
+
+/** Who a notice went to, and what happened. `to` is a role, never a LINE user ID. */
+export type NoticeSent = { to: "group" | "holder" | "creator" | "me"; result: PushResult };
+
+const GROUP_LOCALE: Locale = "th";
+
+function tripCard(deps: NoticeDeps, facts: ReceivingAccountNoticeFacts, lines: { title: string; body?: string; next?: string }): LineMessage {
+  const t = botStrings();
+  return receivingAccountNoticeCard({
+    kicker: format(t.bot.kicker, { name: facts.trip.name }),
+    themeKey: tripThemeKey(facts.trip.look),
+    ...lines,
+    button: { label: t.botReceivingAccount.open, uri: deps.links.trip(facts.trip.id) },
+  });
+}
+
+async function toPerson(deps: NoticeDeps, to: NoticeSent["to"], userId: string, build: () => LineMessage): Promise<NoticeSent> {
+  const message = inLanguage(await deps.localeOf(userId), build);
+  return { to, result: await sendDirectPush(deps, { to: userId, type: "receiving-account", messages: [message] }) };
+}
+
+async function toGroup(deps: NoticeDeps, tripId: string, build: () => LineMessage): Promise<NoticeSent> {
+  const message = inLanguage(GROUP_LOCALE, build);
+  return { to: "group", result: await sendPush(deps, { tripId, type: "receiving-account", messages: [message] }) };
+}
+
+/** The Money holder, then the Trip creator when they are someone else. Name-only or removed: nobody to send to. */
+function people(facts: ReceivingAccountNoticeFacts): { to: "holder" | "creator"; userId: string; isHolder: boolean }[] {
+  const list: { to: "holder" | "creator"; userId: string; isHolder: boolean }[] = [];
+  if (facts.holder.userId) list.push({ to: "holder", userId: facts.holder.userId, isHolder: true });
+  if (facts.creator.userId && facts.creator.userId !== facts.holder.userId) list.push({ to: "creator", userId: facts.creator.userId, isHolder: false });
+  return list;
+}
+
+/** Sends in turn: one refused push never stops the next. */
+async function each<T>(items: readonly T[], send: (item: T) => Promise<NoticeSent>): Promise<NoticeSent[]> {
+  const sent: NoticeSent[] = [];
+  for (const item of items) sent.push(await send(item));
+  return sent;
+}
+
+/** After changeReceivingAccount: the wait's notice when the new account waits, the change's otherwise. */
+export async function noticeReceivingAccountChange(deps: NoticeDeps, tripId: string): Promise<NoticeSent[]> {
+  const facts = await receivingAccountNoticeFacts(deps.db, tripId);
+  if (!facts) return [];
+  const { waiting } = facts;
+  const name = facts.holder.name;
+  const trip = facts.trip.name;
+  if (waiting) {
+    const when = () => formatDayTime(waiting.effectiveAt, botLocale());
+    const sent = await each(people(facts), (p) =>
+      // The Money holder is the one who asked: the "you" form.
+      toPerson(deps, p.to, p.userId, () => {
+        const t = botStrings().botReceivingAccount.waiting;
+        return tripCard(deps, facts, {
+          title: p.isHolder ? format(t.titleYou, { trip }) : format(t.title, { name, trip }),
+          body: format(t.body, { last4: waiting.last4, oldLast4: waiting.oldLast4, when: when() }),
+          next: format(p.isHolder ? t.nextYou : t.next, { when: when() }),
+        });
+      }),
+    );
+    sent.push(await toGroup(deps, tripId, () => tripCard(deps, facts, { title: format(botStrings().botReceivingAccount.waiting.group, { name, when: when() }) })));
+    return sent;
+  }
+  const last4 = facts.last4;
+  if (!last4) return [];
+  const sent = await each(people(facts), (p) =>
+    toPerson(deps, p.to, p.userId, () => {
+      const t = botStrings().botReceivingAccount.changed;
+      return tripCard(deps, facts, { title: format(t.title, { name, trip }), body: format(t.body, { last4 }), next: t.next });
+    }),
+  );
+  sent.push(await toGroup(deps, tripId, () => tripCard(deps, facts, { title: format(botStrings().botReceivingAccount.changed.group, { name }) })));
+  return sent;
+}
+
+/** After acceptMoneyHolder: the new Money holder ("you"), the Trip creator, and the group. No wait. */
+export async function noticeMoneyHolderAccepted(deps: NoticeDeps, tripId: string): Promise<NoticeSent[]> {
+  const facts = await receivingAccountNoticeFacts(deps.db, tripId);
+  const last4 = facts?.last4;
+  if (!facts || !last4) return [];
+  const name = facts.holder.name;
+  const trip = facts.trip.name;
+  const sent = await each(people(facts), (p) =>
+    toPerson(deps, p.to, p.userId, () => {
+      const t = botStrings().botReceivingAccount.accepted;
+      return tripCard(deps, facts, {
+        title: p.isHolder ? format(t.titleYou, { trip }) : format(t.title, { name }),
+        body: format(t.body, { last4 }),
+        next: t.next,
+      });
+    }),
+  );
+  sent.push(await toGroup(deps, tripId, () => tripCard(deps, facts, { title: format(botStrings().botReceivingAccount.accepted.group, { name }) })));
+  return sent;
+}
+
+/** After setMyPromptPay changed (not first saved) someone's own PromptPay: to them only (security 12172). */
+export async function noticeOwnPromptPayChanged(deps: NoticeDeps, lineUserId: string): Promise<NoticeSent[]> {
+  const mine = await getMyPromptPayFor({ actor: { userId: lineUserId, name: "" }, db: deps.db });
+  if (!mine) return [];
+  return [
+    await toPerson(deps, "me", lineUserId, () => {
+      const t = botStrings();
+      const n = t.botReceivingAccount.ownPromptPay;
+      return receivingAccountNoticeCard({
+        kicker: t.app.name,
+        themeKey: "",
+        title: n.title,
+        body: format(n.body, { last4: mine.last4 }),
+        next: n.next,
+        button: { label: t.botReceivingAccount.open, uri: deps.links.myPromptPay() },
+      });
+    }),
+  ];
+}
+
+// ---------------------------------------------------------------- from the server actions
+
+function defaultDeps(): NoticeDeps {
+  return {
+    db: tablesDb(),
+    line: createLineClient({ channelAccessToken: readLineBotEnv().channelAccessToken }),
+    links: appLinks({ liffId: readLineBotEnv().liffId, origin: readAppOriginEnv().APP_ORIGIN }),
+    localeOf: lineUserLocale,
+  };
+}
+
+/** Never throws: a notice that can't go out must not fail the change it is about. Logs the error's name only. */
+async function quietly(what: string, send: (deps: NoticeDeps) => Promise<unknown>): Promise<void> {
+  try {
+    await send(defaultDeps());
+  } catch (error) {
+    console.error(`Receiving-account notice failed (${what}):`, error instanceof Error ? error.name : "unknown error");
+  }
+}
+
+export const afterReceivingAccountChange = (tripId: string) => quietly("change", (deps) => noticeReceivingAccountChange(deps, tripId));
+export const afterMoneyHolderAccepted = (tripId: string) => quietly("holder", (deps) => noticeMoneyHolderAccepted(deps, tripId));
+export const afterOwnPromptPayChanged = (lineUserId: string) => quietly("own", (deps) => noticeOwnPromptPayChanged(deps, lineUserId));

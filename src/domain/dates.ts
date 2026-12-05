@@ -48,3 +48,6 @@ export function formatTime(isoTimestamp: string, today: string, locale: Locale):
   const time = new Date(Date.parse(isoTimestamp) + 7 * 60 * 60 * 1000).toISOString().slice(11, 16);
   return day === today ? time : `${englishDate(day)}, ${time}`;
 }
+
+/** A moment always with its day, in Bangkok time: "6 ธ.ค. 14:30 น." / "6 Dec, 14:30" (SUC-62's notices). */
+export const formatDayTime = (isoTimestamp: string, locale: Locale): string => formatTime(isoTimestamp, "", locale);

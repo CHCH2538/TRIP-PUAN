@@ -11,6 +11,7 @@ export { ChatCard, ChatKV, type ChatCardProps } from "./chat-card";
 export { CheckChoices, RadioChoices, type ChoiceOption } from "./choice";
 export { Cover, type CoverProps } from "./cover";
 export { DueBlock, type DueBlockProps } from "./due-block";
+export { liftOnPress } from "./lift";
 export {
   Field,
   SelectField,
@@ -22,7 +23,11 @@ export {
 export {
   FreshSignIn,
   FreshSignInDone,
+  FreshSignInRoute,
+  freshSignInIntro,
+  freshSignInTitle,
   type FreshSignInDoneProps,
+  type FreshSignInPanel,
   type FreshSignInProps,
   type FreshSignInReason,
 } from "./fresh-sign-in";

@@ -50,6 +50,8 @@ export function buildAuthorizeUrl(params: {
   codeChallenge: string;
   /** A fresh sign-in (SUC-48): LINE shows its sign-in screen even if the person is signed in already. */
   forceLogin?: boolean;
+  /** Show the QR code first on LINE's screen (SUC-62: the password route on a computer). Display only. */
+  qrFirst?: boolean;
 }): string {
   const url = new URL(AUTHORIZE_URL);
   const query = new URLSearchParams({
@@ -68,6 +70,7 @@ export function buildAuthorizeUrl(params: {
   // LINE Login v2.1 docs: `prompt=login` shows LINE's sign-in screen even to someone already signed in,
   // and turns auto login off. (`max_age` is documented only by reference to OIDC; we don't rely on it.)
   if (params.forceLogin) query.set("prompt", "login");
+  if (params.qrFirst) query.set("initial_amr_display", "lineqr");
   url.search = query.toString();
   return url.toString();
 }

@@ -16,7 +16,7 @@ import { DELETED_ACCOUNT_ID_PREFIX, FORMER_MEMBER } from "./member-name";
 import { moneyRecords } from "./members";
 import { defineMutation, ForbiddenError, type MutationContext } from "./mutation";
 import { inTransaction } from "./pool-expenses";
-import { clearPendingHolderIf, getPoolWalletRow, moneyHolderLock } from "./pool-wallets";
+import { clearPendingHolderIf, getPoolWalletRow, moneyHolderLock, NO_WAITING_ACCOUNT } from "./pool-wallets";
 import { DATABASE_ID, TABLES } from "./schema";
 import { getTripRecord, type TripRecord } from "./trips";
 
@@ -98,7 +98,7 @@ export async function getDeleteBlockersFor(ctx: Ctx): Promise<DeleteBlockerRecor
 // ---------------------------------------------------------------- the delete
 
 /** Change history rows about a receiving account carry its masked number: dropped with the name. */
-const PROMPTPAY_ACTIONS = new Set(["promptpay_set", "promptpay_changed"]);
+const PROMPTPAY_ACTIONS = new Set(["promptpay_set", "promptpay_changed", "promptpay_change_requested", "promptpay_change_cancelled"]);
 
 /** Puts the FORMER_MEMBER marker in `nameColumn` of every row of the Trip where `byColumn` is the Member. */
 async function rename(db: Db, tableId: string, tripId: string, memberId: string, byColumn: string, nameColumn: string): Promise<void> {
@@ -152,8 +152,9 @@ async function leaveTrip(db: Db, userId: string, member: MembershipRow, ghostId:
     // The same stand-in ID, so the Trip still shows who created it, as a former member.
     if (isCreator) await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.trips, rowId: tripId, data: { creatorUserId: ghostId }, transactionId });
     // Only in a Closed Trip (blockers): nobody pays into it any more. Every reader takes it as no account.
+    // A waiting account (SUC-62) is their PromptPay too, so it goes as well.
     if (isHolder) {
-      await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.poolWallets, rowId: wallet.$id, data: { promptPayId: REMOVED_PROMPTPAY_ID }, transactionId });
+      await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.poolWallets, rowId: wallet.$id, data: { promptPayId: REMOVED_PROMPTPAY_ID, ...NO_WAITING_ACCOUNT }, transactionId });
     }
     await addChange(db, { tripId, memberId, memberName: FORMER_MEMBER, action: "account_deleted", targetId: memberId }, transactionId);
   });

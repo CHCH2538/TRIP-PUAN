@@ -180,11 +180,11 @@ describe("in a linked group", () => {
   });
 
   describe("a Collection only one Member owes (SUC-55)", () => {
-    /** A top-up for กาย alone: ต้น and มิ้นท์ at ฿0. */
+    /** Collection 2, a top-up for กาย alone (ต้น and มิ้นท์ at ฿0), named after him. */
     const topUp = (tripId: string) =>
       createCollection.execute(as(TON), {
         tripId,
-        name: "เติมเงิน",
+        name: "ค่าห้องเดี่ยวของกาย",
         amount: "1,800",
         dueDate: "2027-02-01",
         amounts: { [memberIdOf(tripId, "ต้น")]: "0", [memberIdOf(tripId, "มิ้นท์")]: "0" },
@@ -199,8 +199,10 @@ describe("in a linked group", () => {
       // Collection 1 is still listed as before; the top-up says only its count, with no names.
       expect(altText()).toContain("ใครจ่ายแล้ว 2 รอบที่เปิดอยู่");
       expect(altText()).toContain("ยังไม่จ่าย ต้น, มิ้นท์, กาย");
-      expect(altText()).toContain("เติมเงิน (ภายใน 1 ก.พ.): จ่ายแล้ว 0 จาก 1 คน");
-      expect(altText().split("เติมเงิน")[1]).not.toMatch(/ต้น|มิ้นท์|กาย/);
+      // SUC-64: by its default name; the typed one would tell the group กาย owes.
+      expect(altText()).toContain("เก็บเงินรอบที่ 2 (ภายใน 1 ก.พ.): จ่ายแล้ว 0 จาก 1 คน");
+      expect(json()).not.toContain("ค่าห้องเดี่ยว");
+      expect(altText().split("เก็บเงินรอบที่ 2")[1]).not.toMatch(/ต้น|มิ้นท์|กาย/);
     });
 
     it("status with only it open says it is open, by count only like the Pool card: never none open, nor กาย (SUC-63)", async () => {
@@ -212,7 +214,7 @@ describe("in a linked group", () => {
       await topUp(tripId);
       await say("สถานะ", { userId: MINT.userId, groupId: GROUP });
       expect(json()).not.toContain("ตอนนี้ไม่มีรอบเก็บเงินที่เปิดอยู่");
-      expect(altText()).toContain("เติมเงิน");
+      expect(altText()).toContain("เก็บเงินรอบที่ 2");
       expect(altText()).toContain("จ่ายแล้ว 0 จาก 1 คน");
       expect(json()).not.toContain("กาย");
       expect(json()).not.toMatch(/฿|1,800/);
@@ -226,15 +228,17 @@ describe("in a linked group", () => {
       await pay(tripId, collectionId, "กาย", "2,345");
       await topUp(tripId);
       await say("กองกลาง", { userId: MINT.userId, groupId: GROUP });
-      expect(altText()).toContain("จ่ายแล้ว 0 จาก 1 คน · เติมเงิน");
+      // SUC-64: by its default name, in the card and its alt text.
+      expect(altText()).toContain("จ่ายแล้ว 0 จาก 1 คน · เก็บเงินรอบที่ 2");
+      expect(json()).not.toContain("ค่าห้องเดี่ยว");
       expect(json()).not.toContain("1,800");
     });
 
-    it("in 1:1 a Member's status is unchanged: the amount and who owes it", async () => {
+    it("in 1:1 a Member's status is unchanged: the typed name, the amount and who owes it", async () => {
       const { tripId } = await newTrip();
       await topUp(tripId);
       await say("สถานะ", { userId: MINT.userId });
-      expect(altText()).toContain("เติมเงิน (คนละ ฿1,800");
+      expect(altText()).toContain("ค่าห้องเดี่ยวของกาย (คนละ ฿1,800");
       expect(altText()).toContain("ยังไม่จ่าย กาย");
     });
   });
@@ -713,7 +717,7 @@ describe("the Pool amount a group sees once every Collection is paid (M6)", () =
     expect(card).toContain("฿4,345");
     expect(card).not.toMatch(/5,145|(?<![\d,])800(?!\d)/);
     expect(card).not.toMatch(/กาย จ่ายรอบที่\s2/);
-    expect(card).toContain("สมาชิก 1 คนจ่าย เก็บเงินรอบที่ 2");
+    expect(card).toContain("สมาชิก 1 คน จ่ายรอบที่\u00a02");
     expect(card).toContain("กาย จ่ายรอบที่\u00a01");
 
     // 1:1 is unchanged.
@@ -783,7 +787,7 @@ describe("the group Pool card (SUC-67)", () => {
     });
     await pay(tripId, topUp, "กาย", "800");
     await say("กองกลาง", { userId: MINT.userId, groupId: GROUP });
-    expect(json()).toContain("สมาชิก 1 คนจ่าย เก็บเงินรอบที่ 2");
+    expect(json()).toContain("สมาชิก 1 คน จ่ายรอบที่\u00a02");
     expect(json()).not.toContain("ค่าห้องเดี่ยว");
     expect(json()).not.toMatch(/กาย จ่ายรอบที่\s2/);
     expect(altText()).not.toContain("กาย");

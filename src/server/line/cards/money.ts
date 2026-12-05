@@ -224,7 +224,7 @@ function groupRowView(row: PoolLogRowGroup): { direction: "in" | "out"; title: s
   const number = row.collectionNumber;
   const title = row.payer
     ? format(botStrings().poolLog.row.payment, { name: row.payer, number })
-    : format(s.paidByOne, { label: format(botStrings().collections.defaultName, { number }) });
+    : format(s.paidByOne, { number });
   return { direction: "in", title, date: row.date };
 }
 

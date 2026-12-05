@@ -38,7 +38,7 @@ const json = () => JSON.stringify(pushes.at(-1)!.messages);
 const altText = () => pushes.at(-1)!.messages[0]!.altText as string;
 
 /** ต้น's Trip with มิ้นท์, name-only กาย and นุ่น; Collection 1 due 15 Jan, ฿1,000 each. */
-async function newTrip(options: { link?: boolean; amounts?: Record<string, string> } = {}) {
+async function newTrip(options: { link?: boolean; amounts?: Record<string, string>; name?: string } = {}) {
   vi.setSystemTime(nineAm(1));
   const { tripId } = await createTrip.execute(as(TON), {
     details: { name: "โตเกียว 5 วัน", destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07" },
@@ -49,7 +49,7 @@ async function newTrip(options: { link?: boolean; amounts?: Record<string, strin
   await addNameOnlyMember.execute(as(TON), { tripId, name: "กาย" });
   await addNameOnlyMember.execute(as(TON), { tripId, name: "นุ่น" });
   const amounts = Object.fromEntries(Object.entries(options.amounts ?? {}).map(([name, amount]) => [memberIdOf(name), amount]));
-  const { collectionId } = await createCollection.execute(as(TON), { tripId, name: "", amount: "1,000", dueDate: DUE, amounts });
+  const { collectionId } = await createCollection.execute(as(TON), { tripId, name: options.name ?? "", amount: "1,000", dueDate: DUE, amounts });
   if (options.link !== false) {
     const { code } = await createGroupLinkCode.execute(as(TON), { tripId });
     await linkGroup.execute(as(TON), { code, groupId: GROUP });
@@ -160,6 +160,20 @@ describe("sendCollectionReminders", () => {
     expect(json()).not.toContain("นุ่น");
     expect(json()).not.toMatch(/฿|1,800|คนละ/);
     expect(json()).toContain("แต่ละคนจ่ายไม่เท่ากัน");
+  });
+
+  it("for a Collection only one Member owes, uses the default name, not the typed one (SUC-64)", async () => {
+    await newTrip({ name: "ค่าห้องเดี่ยวของนุ่น", amounts: { ต้น: "0", มิ้นท์: "0", กาย: "0", นุ่น: "1,800" } });
+    await run(12);
+    expect(json()).toContain("เก็บเงินรอบที่ 1");
+    expect(json()).not.toContain("ค่าห้องเดี่ยว");
+    expect(json()).not.toContain("นุ่น");
+  });
+
+  it("for a Collection 2 or more Members owe, keeps the typed name (SUC-64)", async () => {
+    await newTrip({ name: "ค่าที่พัก", amounts: { ต้น: "0", มิ้นท์: "0" } });
+    await run(12);
+    expect(json()).toContain("ค่าที่พัก");
   });
 
   it("with 2 Members owing the same, still shows the amount and who is unpaid", async () => {

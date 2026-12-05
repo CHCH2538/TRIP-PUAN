@@ -559,7 +559,7 @@ describe("poolCard", () => {
     const topUp = { ...poolGroup, log: [{ kind: "payment" as const, payer: groupPayerName("กาย", 1), collectionNumber: 2, date: "2027-01-09" }] };
     const message = poolCard(topUp);
     const text = visibleText(message);
-    expect(text).toContain("สมาชิก 1 คนจ่าย เก็บเงินรอบที่ 2");
+    expect(text).toContain("สมาชิก 1 คน จ่ายรอบที่\u00a02");
     expect(text).not.toContain("กาย");
     expect(message.altText).not.toContain("กาย");
     // English uses the default name as well, never a typed one.

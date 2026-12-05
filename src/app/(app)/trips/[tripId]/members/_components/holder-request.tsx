@@ -2,7 +2,17 @@
 
 import { useState, useTransition } from "react";
 import { Check, X } from "lucide-react";
-import { Banner, Button, buttonVariants, Field, LineSignInLink, Section, Toast } from "@/components/tp";
+import {
+  Banner,
+  Button,
+  Field,
+  FreshSignInRoute,
+  freshSignInIntro,
+  freshSignInTitle,
+  Section,
+  Toast,
+  type FreshSignInPanel,
+} from "@/components/tp";
 import { maskPromptPayId, parsePromptPayId } from "@/domain/promptpay-id";
 import { format } from "@/strings/format";
 import { acceptMoneyHolderAction, declineMoneyHolderRequestAction } from "../actions";
@@ -15,10 +25,10 @@ type Props = {
   /** A fresh LINE sign-in that comes back to this screen (fresh-sign-in.ts, built on the server). */
   reauthHref: string;
   /**
-   * SUC-59 safety net, from the server: the last forced LINE login came back without a password or QR.
-   * Shown straight away; inside LINE the LINE button is replaced by the phone-browser link (no loop).
+   * SUC-62, from the server (`freshSignInRetryFor`): the phone fallback panel (shown straight away: the
+   * last one-tap try came back unproven) or the desktop one (after a refused accept, like one tap).
    */
-  notProven?: { openInPhoneBrowserUrl: string | null };
+  notProven?: FreshSignInPanel;
 };
 
 /**
@@ -37,7 +47,7 @@ export function HolderRequest({ tripId, request, reauthHref, notProven }: Props)
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   /** Accepting sets where Pool money goes: refused (`reauth`) on a LINE sign-in too old (SUC-48). */
-  const [needsLine, setNeedsLine] = useState(notProven !== undefined);
+  const [needsLine, setNeedsLine] = useState(notProven?.panel === "fallback");
   const [pending, startTransition] = useTransition();
   /** Which answer is being sent: only that button spins, the other waits. */
   const [running, setRunning] = useState<"accept" | "decline" | null>(null);
@@ -84,22 +94,12 @@ export function HolderRequest({ tripId, request, reauthHref, notProven }: Props)
           {error ? <Banner live="alert" title={error} className="mt-3" /> : null}
           {needsLine ? (
             <div className="mt-3 flex flex-col gap-3">
-              {notProven ? (
-                <Banner
-                  variant="info"
-                  title={t.reauth.notProven.title}
-                  body={notProven.openInPhoneBrowserUrl ? t.reauth.notProven.inLine : t.reauth.notProven.outside}
-                />
-              ) : (
-                <Banner variant="info" title={t.reauth.title} body={r.reauth} />
-              )}
-              {notProven?.openInPhoneBrowserUrl ? (
-                <a href={notProven.openInPhoneBrowserUrl} className={buttonVariants({ variant: "primary", block: true })}>
-                  {t.reauth.notProven.openInBrowser}
-                </a>
-              ) : (
-                <LineSignInLink href={reauthHref} label={t.reauth.button} busyLabel={t.reauth.busy} />
-              )}
+              <Banner
+                variant="info"
+                title={freshSignInTitle(t.reauth, notProven)}
+                body={freshSignInIntro(t.reauth, "acceptHolder", notProven)}
+              />
+              <FreshSignInRoute t={t.reauth} startUrl={reauthHref} notProven={notProven} />
             </div>
           ) : null}
           <Field

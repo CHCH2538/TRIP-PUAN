@@ -224,6 +224,24 @@ describe("deleteAccount in a Closed Trip", () => {
     expect(await balances(tripId, ton())).toEqual(before);
   });
 
+  it("drops a waiting receiving account too (SUC-62): no sealed PromptPay stays behind", async () => {
+    await guyPaid();
+    const praeId = memberIdOf("แพร");
+    Object.assign(fake.tables("pool_wallets")[0]!, {
+      pendingPromptPayId: "sealed-waiting-account",
+      pendingPromptPayEffectiveAt: "2027-05-02T00:00:00.000Z",
+      pendingPromptPayRequestedBy: praeId,
+    });
+    trip().closedAt = "2027-05-01T00:00:00.000Z";
+
+    await deleteAccount.execute(fresh(prae()), CONFIRM);
+
+    expect(fake.tables("pool_wallets")[0]).toEqual(
+      expect.objectContaining({ promptPayId: REMOVED_PROMPTPAY_ID, pendingPromptPayId: null, pendingPromptPayEffectiveAt: null, pendingPromptPayRequestedBy: null }),
+    );
+    expect(everyTable()).not.toContain("sealed-waiting-account");
+  });
+
   it("lets its Trip creator go: the Trip no longer carries their LINE ID", async () => {
     const { tripId } = await guyPaid();
     const tonId = memberIdOf("ต้น");

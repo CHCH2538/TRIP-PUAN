@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
+import { getStrings } from "@/strings";
 import type { FormAction } from "../[tripId]/collections/_components/types";
 import { ChangePromptPayForm } from "./change-promptpay-form";
 import { emptyPromptPayEntry, type PromptPayEntry, type QrReadResult, type ReadQr } from "./promptpay-entry";
@@ -129,6 +130,16 @@ describe("ChangePromptPayForm", () => {
     expect(sent.get("tripId")).toBe("t1");
     expect(sent.get("promptPayId")).toBe("0898765432");
     expect(sent.get("promptPayQr")).toBeNull();
+  });
+
+  it("says the new account waits 12 hours when it will, never that it changes at once (SUC-62)", () => {
+    const t = getStrings().receivingAccount.change;
+    render(<ChangePromptPayForm {...props} action={vi.fn<FormAction>()} waits pendingNote={t.pendingLine} />);
+    expect(screen.getByText(t.pendingLine)).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "0898765432" } });
+    fireEvent.click(screen.getByRole("button", { name: "เปลี่ยนบัญชี" }));
+    expect(screen.getByText(t.waitPoints[0]!)).toBeTruthy();
+    expect(screen.queryByText(t.points[0]!)).toBeNull();
   });
 
   it("catches the same account before the server does", () => {

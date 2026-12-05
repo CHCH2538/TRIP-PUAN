@@ -4,6 +4,7 @@ import { Lock, Plus, type LucideIcon } from "lucide-react";
 import type { StickerId } from "@/domain/stickers";
 import { cn } from "@/lib/utils";
 import { Icon } from "./icon";
+import { liftOnPress } from "./lift";
 import { Pill, type PillVariant } from "./pill";
 import { Sticker } from "./sticker";
 import { tripStyle, type TripThemeProp } from "./trip-style";
@@ -14,8 +15,7 @@ export function TripTiles({ className, ...props }: ComponentProps<"ul">) {
   return <ul className={cn("m-0 grid list-none grid-cols-2 gap-3 p-0", className)} {...props} />;
 }
 
-const tileBase =
-  "relative flex h-full flex-col border-2 border-ink bg-surface-raised text-ink no-underline transition-[transform,box-shadow] duration-180 ease-out hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-0 active:shadow-none";
+const tileBase = cn("relative flex h-full flex-col border-2 border-ink bg-surface-raised text-ink no-underline", liftOnPress);
 
 export type TripTileProps = {
   href: string;

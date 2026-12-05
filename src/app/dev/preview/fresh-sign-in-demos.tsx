@@ -52,15 +52,21 @@ export function FreshSignInDemos() {
         </Screen>
       </State>
 
-      <State label="SUC-59 back from LINE inside the LINE app, no password or QR asked (notProven): one link to the phone's browser, no LINE button">
+      <State label="SUC-62 phone fallback: the one-tap try came back unproven; the password route and 'no LINE password' sheet">
         <Screen>
-          <FreshSignIn reason="promptpay" startUrl={START} cancelHref={CANCEL} notProven={{ openInPhoneBrowserUrl: START }} />
+          <FreshSignIn reason="promptpay" startUrl={START} cancelHref={CANCEL} notProven={{ panel: "fallback", passwordUrl: START }} />
         </Screen>
       </State>
 
-      <State label="SUC-59 the same outside the LINE app (notProven, no phone-browser link): message, LINE button stays">
+      <State label="SUC-62 desktop, always (display only): LINE's screen leads with the QR code">
         <Screen>
-          <FreshSignIn reason="promptpay" startUrl={START} cancelHref={CANCEL} notProven={{ openInPhoneBrowserUrl: null }} />
+          <FreshSignIn reason="myPromptPay" startUrl={START} cancelHref={CANCEL} notProven={{ panel: "desktop", passwordUrl: START }} />
+        </Screen>
+      </State>
+
+      <State label="SUC-62 accept Money holder, one tap">
+        <Screen>
+          <FreshSignIn reason="acceptHolder" startUrl={START} cancelHref={CANCEL} />
         </Screen>
       </State>
 

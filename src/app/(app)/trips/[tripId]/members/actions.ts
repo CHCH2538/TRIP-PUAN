@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import type { ActionResult } from "@/lib/action-result";
 import { runAction } from "@/server/data";
 import { approveClaim, rejectClaim } from "@/server/data/claims";
@@ -12,6 +13,7 @@ import {
   declineMoneyHolderRequest,
   proposeMoneyHolder,
 } from "@/server/data/pool-wallets";
+import { afterMoneyHolderAccepted } from "@/server/line/receiving-account-notices";
 
 /** Runs a mutation, refreshes the Members page and the Trip home, and returns a plain result. */
 async function run(mutation: Mutation<unknown>, input: unknown): Promise<ActionResult> {
@@ -35,7 +37,14 @@ export const proposeMoneyHolderAction = async (input: unknown) => run(proposeMon
 export const cancelMoneyHolderRequestAction = async (input: unknown) => run(cancelMoneyHolderRequest, input);
 
 /** S16 prompt: the asked Member accepts with their own PromptPay ID. */
-export const acceptMoneyHolderAction = async (input: unknown) => run(acceptMoneyHolder, input);
+export async function acceptMoneyHolderAction(input: unknown): Promise<ActionResult> {
+  const result = await run(acceptMoneyHolder, input);
+  // SUC-62: where Pool money goes just changed, so the bot tells the new Money holder, the Trip creator
+  // and the group once it is saved. The mutation checked tripId; a notice failing never fails this.
+  const tripId = (input as { tripId?: unknown }).tripId;
+  if (result.ok && typeof tripId === "string") after(() => afterMoneyHolderAccepted(tripId));
+  return result;
+}
 
 /** S16 prompt: the asked Member says no. */
 export const declineMoneyHolderRequestAction = async (input: unknown) => run(declineMoneyHolderRequest, input);
