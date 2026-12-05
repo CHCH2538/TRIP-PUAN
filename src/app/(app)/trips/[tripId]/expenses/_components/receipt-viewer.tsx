@@ -18,6 +18,8 @@ export type ReceiptViewerProps = {
   /** Controlled open state, for a viewer opened without a trigger. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** SUC-75: the viewer's own words for a picture that is not a Receipt (a Slip). */
+  labels?: { title: string; close: string; failed: string; failedBody: string };
 };
 
 const fade = "data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none";
@@ -28,8 +30,8 @@ const fade = "data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-re
  * plain <img> (the route is private and no-store; next/image would cache it on our server), so pinch
  * zoom and the browser's own long-press save still work in LINE.
  */
-export function ReceiptViewer({ src, alt, trigger, open, onOpenChange }: ReceiptViewerProps) {
-  const t = useStrings().receipts.viewer;
+export function ReceiptViewer({ src, alt, trigger, open, onOpenChange, labels }: ReceiptViewerProps) {
+  const t = { ...useStrings().receipts.viewer, ...labels };
   const safeSrc = safeReceiptSrc(src);
   // Keyed by src, so a new src (a fresh signed URL) tries again.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);

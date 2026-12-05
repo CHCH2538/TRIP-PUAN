@@ -7,7 +7,7 @@ import { formatThaiTime } from "@/domain/thai-date";
 import type { SlipToReview } from "@/server/data/slip-review";
 import { format, getStrings } from "@/strings";
 import { collectionLabel } from "../../collections/[collectionId]/slip/_components/slip-status";
-import { SlipThumb } from "../../collections/[collectionId]/slip/_components/slip-result";
+import { SlipZoom } from "./slip-zoom";
 import { slipBlocker, slipSenderName } from "./slip-blocker";
 
 /** Element IDs of the card's buttons, so a closed sheet can hand focus back to the one that opened it. */
@@ -47,7 +47,7 @@ export function SlipCard({ slip, today, confirmHref, rejectHref, canDecide }: Sl
   return (
     <article className="mt-3 border-t-2 border-ink pt-3 first:border-t-0">
       <div className="grid grid-cols-[auto_1fr] items-start gap-3">
-        <SlipThumb src={slip.imageSrc} alt={format(t.slipAlt, { name })} />
+        <SlipZoom src={slip.imageSrc} alt={format(t.slipAlt, { name })} />
         <div className="min-w-0">
           <p className="m-0 [overflow-wrap:anywhere]">
             <b>{name}</b> · {where}

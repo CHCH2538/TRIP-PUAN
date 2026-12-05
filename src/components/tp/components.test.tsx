@@ -315,6 +315,21 @@ describe("Toast", () => {
     expect(region.className).not.toContain("bottom-6");
   });
 
+  it("lets taps through to what is under it: neither the region nor the capsule takes a tap (SUC-75)", () => {
+    vi.useFakeTimers();
+    try {
+      render(<Toast message="ลบทริปแล้ว" />);
+      act(() => vi.advanceTimersByTime(TOAST_ANNOUNCE_DELAY));
+      const region = screen.getByRole("status");
+      expect(region.className).toContain("pointer-events-none");
+      // Every element inside inherits none: none of them turns taps back on.
+      for (const el of region.querySelectorAll("*")) expect(el.getAttribute("class") ?? "").not.toContain("pointer-events-auto");
+      expect(region.textContent).toBe("ลบทริปแล้ว");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("atBottom={false} leaves the position to className (inside a sheet)", () => {
     render(<Toast message="บันทึกแล้ว" atBottom={false} className="absolute bottom-full" />);
     const region = screen.getByRole("status");
