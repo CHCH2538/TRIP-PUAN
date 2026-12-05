@@ -45,12 +45,12 @@ describe("AccountOverview", () => {
     );
 
   // SUC-63: the Claude connections page (SUC-29) had no way in. Shown in LINE and on the website alike.
-  it("links to the Claude connections page", () => {
+  it("links to the connected AI apps page (SUC-90: no longer named for Claude alone)", () => {
     renderIt();
-    expect(screen.getByRole("heading", { name: "Claude" })).toBeTruthy();
-    const row = screen.getByRole("link", { name: /เชื่อมกับ Claude/ });
+    expect(screen.getByRole("heading", { name: "แอป AI" })).toBeTruthy();
+    const row = screen.getByRole("link", { name: /แอป AI ที่เชื่อมไว้/ });
     expect(row.getAttribute("href")).toBe("/account/claude");
-    expect(row.textContent).toContain("ดูหรือยกเลิก Claude ที่เชื่อมไว้");
+    expect(row.textContent).toContain("ดูหรือยกเลิกแอป AI ที่เชื่อมไว้");
   });
 
   it("shows the LINE profile, the language slot and My PromptPay", () => {

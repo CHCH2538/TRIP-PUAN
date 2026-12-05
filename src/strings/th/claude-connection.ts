@@ -1,10 +1,10 @@
-// Claude connection (SUC-29): the consent screen at /oauth/authorize, the settings list at
-// /account/claude, and the "via Claude" label on Change history rows. The app asking is named by its
-// host (claude.ai), which can't be faked; the name its own document gives is shown beside it, never
-// alone. `{name}`, `{host}` and `{date}` are filled in.
+// AI app connection (SUC-29, SUC-90): the consent screen at /oauth/authorize, the list of connected AI
+// apps at /account/claude, and the "via {host}" label on Change history rows. A known app is named by
+// our own name for it (KNOWN_CLIENTS) and its host (claude.ai, chatgpt.com), which can't be faked.
+// `{name}`, `{host}` and `{date}` are filled in.
 export const claudeConnection = {
   consent: {
-    pageTitle: "เชื่อมกับ Claude",
+    pageTitle: "เชื่อมกับแอป AI",
     /** A word joiner (U+2060) keeps เข้าถึง whole when the title wraps. */
     title: "ให้ {name} เข้า⁠ถึงทริปของคุณไหม",
     /** Under the title: where the request comes from (the trust signal, always shown in full). */
@@ -31,15 +31,15 @@ export const claudeConnection = {
     hidden: "เลข PromptPay และ e-Wallet แบบ⁠เต็ม และรูปสลิป",
 
     /** PDPA minimum (security review): other Members' data leaves the app. */
-    privacy: "ข้อมูลทริปที่คุณเห็น รวมถึงชื่อและจำนวนเงินของสมาชิกคนอื่น จะถูกส่งไปให้ Claude",
+    privacy: "ข้อมูลทริปที่คุณเห็น รวมถึงชื่อและจำนวนเงินของสมาชิกคนอื่น จะถูกส่งไปให้ {name}",
 
     /** The write tick box, only when write is asked for. Off until the person ticks it. */
     writeLabel: "ให้แก้ไขแทนคุณได้ด้วย",
     writeSub:
-      "เพิ่ม แก้ และลบรอบเก็บเงิน รายจ่ายกองกลาง และจ่ายแยก เพิ่มหรือลบสมาชิก บันทึกว่าใครออกจากทริป เปิดหรือปิดลิงก์เชิญ เริ่มเคลียร์เงิน บอกว่าโอนแล้ว และปฏิเสธสลิป ไม่ติ๊กไว้ Claude จะดูได้อย่างเดียว",
+      "เพิ่ม แก้ และลบรอบเก็บเงิน รายจ่ายกองกลาง และจ่ายแยก เพิ่มหรือลบสมาชิก บันทึกว่าใครออกจากทริป เปิดหรือปิดลิงก์เชิญ เริ่มเคลียร์เงิน บอกว่าโอนแล้ว และปฏิเสธสลิป ไม่ติ๊กไว้ {name} จะดูได้อย่างเดียว",
 
-    /** What Claude can't do even with write, one row each. */
-    cannotTitle: "ทำผ่าน Claude ไม่ได้",
+    /** What the app can't do even with write, one row each. */
+    cannotTitle: "ทำผ่าน {name} ไม่ได้",
     /** First row of the list when write isn't asked for: a read-only connection changes nothing. */
     cannotReadOnly: "เพิ่ม แก้ หรือลบอะไรในทริป",
     cannot: {
@@ -56,26 +56,26 @@ export const claudeConnection = {
     allowing: "กำลังเชื่อม…",
     deny: "ไม่อนุญาต",
     denying: "กำลังกลับไป…",
-    manage: "ยกเลิกการเชื่อมได้ทุกเมื่อที่หน้าตั้งค่า Claude",
+    manage: "ยกเลิกการเชื่อมได้ทุกเมื่อที่หน้าแอป AI",
 
-    /** The request isn't from Claude: nothing is sent anywhere. */
-    notClaude: {
-      title: "เชื่อมได้เฉพาะ Claude",
-      body: "ลิงก์นี้ไม่ได้มาจาก Claude ทริปป่วนเลยไม่ได้ส่งอะไรออกไป",
+    /** A client we refuse (SUC-90). It names no host and no app: nothing about a refused client is checked. */
+    refused: {
+      title: "แอปนี้เชื่อมกับทริปป่วนไม่ได้",
+      body: "แอปนี้ไม่ผ่านข้อกำหนดของทริปป่วน ทริปป่วนเลยไม่ได้ส่งอะไรออกไป ถ้าคุณไม่ได้กดเชื่อมเอง ปิดหน้านี้ได้เลย",
     },
     /** A broken, changed or expired request. */
     invalid: {
       title: "เปิดคำขอนี้ไม่ได้",
-      body: "ลิงก์เชื่อมไม่ครบ ไม่ถูกต้อง หรือหมดอายุแล้ว ลองกดเชื่อมใหม่จาก Claude",
+      body: "ลิงก์เชื่อมไม่ครบ ไม่ถูกต้อง หรือหมดอายุแล้ว ลองกดเชื่อมใหม่จากแอป AI",
     },
     /** Allow refused: the 10 live connections are used up. (Rate limits use `limits.tryLater`.) */
-    tooMany: "เชื่อม Claude ไว้ครบ 10 อันแล้ว ยกเลิกอันที่ไม่ใช้ในหน้าตั้งค่าก่อน",
+    tooMany: "เชื่อมแอป AI ไว้ครบ 10 อันแล้ว ยกเลิกอันที่ไม่ใช้ในหน้าแอป AI ก่อน",
     failed: "เชื่อมไม่สำเร็จ ลองอีกครั้ง",
   },
 
   settings: {
-    title: "เชื่อมกับ Claude",
-    lead: "Claude ที่เชื่อมไว้ดูทริปของคุณได้ ยกเลิกเมื่อไหร่ ใช้ต่อไม่ได้ทันที",
+    title: "แอป AI ที่เชื่อมไว้",
+    lead: "แอป AI ที่เชื่อมไว้ดูทริปของคุณได้ ยกเลิกเมื่อไหร่ ใช้ต่อไม่ได้ทันที",
     /** The scope pill on each row. */
     readOnly: "ดูอย่างเดียว",
     readWrite: "ดูและแก้ไข",
@@ -88,18 +88,18 @@ export const claudeConnection = {
     /** The confirm sheet. */
     confirm: {
       title: "ยกเลิกการเชื่อม {name}?",
-      body: "Claude จะใช้ต่อไม่ได้ทันที อยากใช้อีกก็เชื่อมใหม่จาก Claude ได้",
+      body: "{name} จะใช้ต่อไม่ได้ทันที อยากใช้อีกก็เชื่อมใหม่จาก {name} ได้",
       submit: "ยกเลิกการเชื่อม",
       cancel: "เชื่อมไว้ต่อ",
     },
     /** After a Disconnect: the row is already gone. */
     disconnected: "ยกเลิกการเชื่อมแล้ว",
     empty: {
-      title: "ยังไม่ได้เชื่อมกับ Claude",
-      body: "เพิ่มทริปป่วนเป็น connector ใน Claude แล้วกลับมาดูหรือยกเลิกได้ที่นี่",
+      title: "ยังไม่ได้เชื่อมกับแอป AI",
+      body: "เพิ่มทริปป่วนเป็น connector ใน Claude หรือ ChatGPT แล้วกลับมาดูหรือยกเลิกได้ที่นี่",
     },
   },
 
-  /** On a Change history row made through Claude. A fact, not a warning. */
-  viaClaude: "ผ่าน Claude",
+  /** On a Change history row made through a connected AI app, named by its host. A fact, not a warning. */
+  viaApp: "ผ่าน {host}",
 };

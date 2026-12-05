@@ -17,7 +17,7 @@ const BOTH: Scope[] = ["trips:read", "trips:write"];
 
 /** As /api/mcp calls it: the Change history marked, a fresh grant per call so the write limit stays out of the way. */
 const run = (ctx: MutationContext, name: string, args: Record<string, unknown>, scopes: Scope[] = BOTH, tools: ReadonlyMap<string, Tool> = TOOLS) =>
-  callTool(tools, name, args, { ctx: { ...ctx, db: withChangeSource(ctx.db, "claude") }, grantId: randomUUID(), scopes });
+  callTool(tools, name, args, { ctx: { ...ctx, db: withChangeSource(ctx.db, "claude.ai") }, grantId: randomUUID(), scopes });
 
 const dataOf = (outcome: ToolOutcome) => {
   if (outcome.kind !== "ok") throw new Error(`expected ok, got ${JSON.stringify(outcome)}`);
@@ -323,8 +323,8 @@ describe("confirm_slip: only when the Slip check proves the receiver and the amo
   });
 });
 
-describe("Change history marked as made through Claude (security 19)", () => {
-  it("every Change history row a write tool writes says via: claude; the app's rows don't", async () => {
+describe("Change history marked with the connected app's host (security 19, SUC-90)", () => {
+  it("every Change history row a write tool writes carries the app's host; the app's rows don't", async () => {
     const { tripId, collectionId } = await setup();
     const appRows = fake.tables("change_history").length;
     expect(appRows).toBeGreaterThan(0);
@@ -350,10 +350,10 @@ describe("Change history marked as made through Claude (security 19)", () => {
     at("2027-04-10T03:00:00.000Z");
     await ok(ton(), "start_settlement", { tripId });
 
-    const viaClaude = fake.tables("change_history").slice(afterApp);
-    expect(viaClaude.length).toBeGreaterThanOrEqual(12);
-    expect(viaClaude.filter((r) => r.via !== "claude").map((r) => r.action)).toEqual([]);
-    expect(fake.tables("change_history").slice(0, afterApp).filter((r) => "via" in r)).toEqual([]);
+    const viaApp = fake.tables("change_history").slice(afterApp);
+    expect(viaApp.length).toBeGreaterThanOrEqual(12);
+    expect(viaApp.filter((r) => r.viaHost !== "claude.ai").map((r) => r.action)).toEqual([]);
+    expect(fake.tables("change_history").slice(0, afterApp).filter((r) => "viaHost" in r || "via" in r)).toEqual([]);
   });
 });
 
@@ -362,11 +362,11 @@ describe("SUC-61's six history actions, written through Claude (security conditi
   async function written(ctx: MutationContext, name: string, args: Record<string, unknown>) {
     const before = fake.tables("change_history").length;
     dataOf(await run(ctx, name, args));
-    return fake.tables("change_history").slice(before).map((r) => ({ action: r.action, via: r.via }));
+    return fake.tables("change_history").slice(before).map((r) => ({ action: r.action, viaHost: r.viaHost }));
   }
-  const one = (action: string) => [{ action, via: "claude" }];
+  const one = (action: string) => [{ action, viaHost: "claude.ai" }];
 
-  it("add_member, remove_member, create_invite_link and turn_off_invite_link each write exactly one row via claude", async () => {
+  it("add_member, remove_member, create_invite_link and turn_off_invite_link each write exactly one row with the app's host", async () => {
     const { tripId } = await setup();
     expect(await written(ton(), "add_member", { tripId, name: "ป๋อง" })).toEqual(one("member_added"));
     expect(await written(ton(), "remove_member", { tripId, memberId: memberIdOf("ป๋อง") })).toEqual(one("member_removed"));
@@ -374,7 +374,7 @@ describe("SUC-61's six history actions, written through Claude (security conditi
     expect(await written(ton(), "turn_off_invite_link", { tripId })).toEqual(one("invite_link_turned_off"));
   });
 
-  it("mark_transfer_sent writes exactly one settlement_transfer_sent row via claude", async () => {
+  it("mark_transfer_sent writes exactly one settlement_transfer_sent row with the app's host", async () => {
     const { tripId } = await setup();
     await run(prae(), "record_pool_expense", { tripId, title: "ที่พัก", amountSatang: 1_000_000, spentOn: "2026-12-03", categoryId: "stay", chargedTo: "all" });
     at("2027-04-10T03:00:00.000Z");
@@ -386,7 +386,7 @@ describe("SUC-61's six history actions, written through Claude (security conditi
     );
   });
 
-  it("reject_slip writes exactly one slip_rejected row via claude, and get_change_history keeps it from other Members", async () => {
+  it("reject_slip writes exactly one slip_rejected row with the app's host, and get_change_history keeps it from other Members", async () => {
     const { tripId, collectionId } = await setup();
     await send(guy(), { tripId, collectionId, image: await slipImage("REF0500") });
     expect(await written(prae(), "reject_slip", { tripId, slipId: slipRow().$id, reason: "ยอดไม่ตรง" })).toEqual(one("slip_rejected"));

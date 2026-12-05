@@ -130,10 +130,10 @@ describe("ChangeHistory", () => {
     expect(items()[2]?.textContent).toContain("ค่าที่พัก · 12:00 น.");
   });
 
-  it("says a change came through Claude (SUC-29) after its time, and nothing on the others", () => {
-    render(<ChangeHistory changes={[{ ...manual, via: "claude" }, slipConfirmed]} />);
-    expect(items()[0]?.textContent).toContain("น.ผ่าน Claude");
-    expect(items()[1]?.textContent).not.toContain("Claude");
+  it("names the AI app's host a change came through (SUC-90) after its time, and nothing on the others", () => {
+    render(<ChangeHistory changes={[{ ...manual, via: "chatgpt.com" }, slipConfirmed]} />);
+    expect(items()[0]?.textContent).toContain("น.ผ่าน chatgpt.com");
+    expect(items()[1]?.textContent).not.toContain("ผ่าน");
   });
 
   it("reads each edited field as a sentence for screen readers: from, to", () => {

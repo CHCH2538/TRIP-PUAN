@@ -18,9 +18,9 @@ function searchOf(query: RawParams): string {
 }
 
 /**
- * SUC-29 consent for a Claude connection. Behind sign-in (the proxy sends a signed-out person through
- * LINE Login and back here). The request is checked on the server first: a client that isn't Claude's
- * or a redirect URI its document doesn't list gets this page, never a redirect. Asked every time, even
+ * SUC-29 consent for an AI app connection. Behind sign-in (the proxy sends a signed-out person through
+ * LINE Login and back here). The request is checked on the server first: a client that isn't a known
+ * app's or a redirect URI its document doesn't list gets this page, never a redirect. Asked every time, even
  * when a connection already exists. Framing is refused for every page (next.config.ts:
  * frame-ancestors 'none', X-Frame-Options DENY), so it can't be clickjacked.
  */
@@ -33,7 +33,7 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
   if (!checked.ok) {
     return (
       <main className="flex flex-1 flex-col pb-8">
-        <ClaudeConsentError kind={checked.error === "client" ? "notClaude" : "invalid"} />
+        <ClaudeConsentError kind={checked.error === "client" ? "refused" : "invalid"} />
       </main>
     );
   }
@@ -47,7 +47,7 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
     <main className="flex flex-1 flex-col pb-8">
       <TopBar title={t.pageTitle} />
       <ClaudeConsent
-        client={{ name: client.clientName, host: client.host }}
+        client={{ name: client.appName, host: client.host }}
         signedInAs={actor.name}
         loopback={loopback}
         returnsToHost={new URL(redirectUri).host}
