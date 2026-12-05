@@ -139,14 +139,12 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     const received = settlement.transfers.filter((x) => x.status === "received").length;
     const total = settlement.transfers.length;
     closedSettlement = { href: settlementPath(tripId), received, total };
-    // SUC-42 C6, C7: one share button for the group. Counts and the Trip's total spent only; which card is settlementShareFor's.
+    // SUC-42 C6, C7: one share button for the group. Counts only (SUC-77); which card is settlementShareFor's.
     if (phase === "settling" || phase === "closed") {
       const share = settlementShareFor({
         phase,
         tripName: home.trip.name,
         colors: resolveTripColors(themeKey(home.trip.look.theme)),
-        totalSpentSatang: home.pool.spentSatang,
-        memberCount: home.trip.memberCount,
         statuses: settlement.transfers.map((x) => x.status),
         urls: { settlement: appUrl(settlementPath(tripId)), trip: appUrl(tripPath) },
       });

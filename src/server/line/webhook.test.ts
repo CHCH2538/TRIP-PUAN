@@ -232,7 +232,8 @@ describe("app link", () => {
       await handleLineEvents(deps(), [text(word, { userId: MEMBER.userId, groupId: GROUP_A })]);
       expect(altText()).toBe("เปิดทริป “โตเกียว 5 วัน” ในแอป (3–7 เม.ย. · 2 คน)");
       expect(json()).toContain(`${LIFF}/trips/${tripId}`);
-      expect(json()).toContain("ต้น"); // the Money holder
+      // SUC-77: a group never reads who the Money holder is.
+      expect(json()).not.toMatch(/ต้น|คนถือเงิน/);
       expect(json()).not.toMatch(/฿|บาท/);
     }
   });

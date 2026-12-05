@@ -19,28 +19,26 @@ const c2 = {
   tripName: "โตเกียว 5 วัน",
   themeKey: "tomato",
   collectionNumber: 1,
-  perMemberSatang: 1_000_000,
-  totalSatang: 6_000_000,
   memberCount: 6,
   dueDate: "2027-01-15",
   payUrl: "https://liff.line.me/1234567890-AbCdEfGh/trips/t1/collections/c1/pay",
 };
 
 describe("collectionStartedCard (C2)", () => {
-  it("is a Flex message with altText that says which Trip, how much each and when", () => {
+  it("is a Flex message with altText that says which Trip, how many Members and when", () => {
     const card = collectionStartedCard(c2);
     expect(card.type).toBe("flex");
-    expect(card.altText).toBe("โตเกียว 5 วัน: เริ่มเก็บเงินรอบที่ 1 · คนละ ฿10,000 · ภายใน 15 ม.ค.");
+    expect(card.altText).toBe("โตเกียว 5 วัน: เริ่มเก็บเงินรอบที่ 1 · 6 คน · ภายใน 15 ม.ค.");
   });
 
-  it("shows the news, the amount per person, the due date and the total, as ui-v1 C2 does", () => {
+  it("shows the news, the due date and how many Members it collects from", () => {
     const text = readable(collectionStartedCard(c2).contents);
     expect(text).toContain("ทริปป่วน · โตเกียว 5 วัน");
     expect(text).toContain("เริ่มเก็บเงินรอบที่ 1");
-    expect(text).toContain("10,000");
-    expect(text).toContain("ต่อคน");
     expect(text).toContain("15 ม.ค.");
-    expect(text).toContain("฿60,000 จาก 6 คน");
+    expect(text).toContain("เก็บจาก");
+    expect(text).toContain("6 คน");
+    expect(text).toContain("กดจ่ายเลยเพื่อดูว่าคุณต้องจ่ายเท่าไร");
   });
 
   it("has one button, จ่ายเลย, that opens the pay link", () => {
@@ -49,39 +47,17 @@ describe("collectionStartedCard (C2)", () => {
     expect(uris(card)).toEqual([c2.payUrl]);
   });
 
-  it("never shows a Balance: the only amounts are the per-person amount and the total (SUC-42 owner rule)", () => {
-    const card = collectionStartedCard(c2);
-    const all = readable(card).join("\n");
-    // The big amount draws ฿ and the digits as separate spans, so look at digits after ฿ or alone.
-    const amounts = [...all.matchAll(/[−+-]?฿?\d[\d,]*(?:\.\d\d)?/g)].map((m) => m[0]);
-    expect(new Set(amounts.filter((a) => a.includes(",")))).toEqual(new Set(["฿10,000", "10,000", "฿60,000"]));
-    expect(all).not.toMatch(/ยอดของ|ได้คืน|ต้องจ่าย|ต้องโอน|ค้างจ่าย|−|\+฿/);
+  it("shows no ฿ figure of any kind: no amount each, no total, no Balance (SUC-77)", () => {
+    const all = readable(collectionStartedCard(c2)).join("\n");
+    expect(all).not.toMatch(/฿|บาท|ต่อคน|คนละ|รวม|ยอดของ|ได้คืน|ต้องโอน|ค้างจ่าย|−/);
+    expect(all).not.toMatch(/\d,\d{3}/);
   });
 
-  it("without one amount for everyone, leaves out the big amount and the per-person part of altText", () => {
-    const card = collectionStartedCard({ ...c2, perMemberSatang: undefined });
-    expect(card.altText).toBe("โตเกียว 5 วัน: เริ่มเก็บเงินรอบที่ 1 · ภายใน 15 ม.ค.");
-    const text = readable(card.contents);
-    expect(text).not.toContain("ต่อคน");
-    expect(text).toContain("แต่ละคนจ่ายไม่เท่ากัน กดจ่ายเลยเพื่อดูว่าคุณจ่ายเท่าไร");
-    expect(text).toContain("฿60,000 จาก 6 คน");
-  });
-
-  it("with one Member owing, shows no amount at all: no big amount, no total, none in altText (SUC-55)", () => {
-    // A top-up for one Member: even a caller that passes the amount gets a card without it.
-    const card = collectionStartedCard({ ...c2, perMemberSatang: 180_000, totalSatang: 180_000, memberCount: 1 });
-    expect(card.altText).toBe("โตเกียว 5 วัน: เริ่มเก็บเงินรอบที่ 1 · ภายใน 15 ม.ค.");
-    const all = readable(card).join("\n");
-    expect(all).not.toMatch(/฿|1,800|ต่อคน|รวม|จาก 1 คน/);
-    expect(all).toContain("แต่ละคนจ่ายไม่เท่ากัน กดจ่ายเลยเพื่อดูว่าคุณจ่ายเท่าไร");
-    expect(all).toContain("15 ม.ค.");
-    expect(uris(card)).toEqual([c2.payUrl]);
-  });
-
-  it("with 2 Members owing the same, still shows the amount and the total", () => {
-    const text = readable(collectionStartedCard({ ...c2, totalSatang: 2_000_000, memberCount: 2 }));
-    expect(text).toContain("10,000");
-    expect(text).toContain("฿20,000 จาก 2 คน");
+  it("takes no amount: the input type refuses one", () => {
+    // @ts-expect-error an amount each is not an input
+    collectionStartedCard({ ...c2, perMemberSatang: 1_000_000 });
+    // @ts-expect-error a total is not an input
+    collectionStartedCard({ ...c2, totalSatang: 6_000_000 });
   });
 
   it("shows a custom Collection name under the news, and not the default one", () => {
@@ -91,10 +67,12 @@ describe("collectionStartedCard (C2)", () => {
     expect(plain.filter((t) => t === "เก็บเงินรอบที่ 1")).toEqual([]);
   });
 
-  it("shows satang when the amount has them", () => {
-    const text = readable(collectionStartedCard({ ...c2, perMemberSatang: 125_050, totalSatang: 750_300 }));
-    expect(text).toContain("1,250.50");
-    expect(text).toContain("฿7,503 จาก 6 คน");
+  it("with one Member owing, shows the default name only, never the typed one, in the card and its alt text (SUC-64 rule)", () => {
+    const card = collectionStartedCard({ ...c2, collectionName: "ค่าห้องเดี่ยวของกาย", memberCount: 1 });
+    expect(JSON.stringify(card)).not.toContain("ค่าห้องเดี่ยว");
+    expect(card.altText).toBe("โตเกียว 5 วัน: เริ่มเก็บเงินรอบที่ 1 · 1 คน · ภายใน 15 ม.ค.");
+    // Two owe: the typed name may show.
+    expect(readable(collectionStartedCard({ ...c2, collectionName: "ค่าห้องเดี่ยวของกาย", memberCount: 2 }).contents)).toContain("ค่าห้องเดี่ยวของกาย");
   });
 
   it("paints the head in the Trip's colours, and unknown keys in tomato", () => {
@@ -107,16 +85,11 @@ describe("collectionStartedCard (C2)", () => {
     const card = collectionStartedCard({ ...c2, tripName: "ท".repeat(500) });
     expect(card.altText.length).toBeLessThanOrEqual(400);
   });
-
-  it("refuses amounts that are not whole satang", () => {
-    expect(() => collectionStartedCard({ ...c2, perMemberSatang: 10.5 })).toThrow(TypeError);
-  });
 });
 
 const c1 = {
   tripName: "โตเกียว 5 วัน",
   themeKey: "tomato",
-  inviterName: "ต้น",
   destination: "โตเกียว",
   startDate: "2027-04-03",
   endDate: "2027-04-07",
@@ -124,13 +97,15 @@ const c1 = {
 };
 
 describe("tripInviteCard (C1)", () => {
-  it("says who invites to which Trip, where and when, in text and in altText", () => {
+  it("says which Trip, where and when, in text and in altText, and never who invites (SUC-77)", () => {
     const card = tripInviteCard(c1);
     expect(card.type).toBe("flex");
-    expect(card.altText).toBe("ต้นชวนเข้าทริปโตเกียว 5 วัน");
+    expect(card.altText).toBe("ชวนเข้าทริปโตเกียว 5 วัน");
     const text = readable(card.contents);
     expect(text).toContain("ทริปป่วน · โตเกียว 5 วัน");
-    expect(text).toContain("ต้นชวนเข้าทริป");
+    expect(text).toContain("ชวนเข้าทริป");
+    // @ts-expect-error a name is not an input
+    tripInviteCard({ ...c1, inviterName: "ต้น" });
     expect(text).toContain("โตเกียว");
     expect(text).toContain("3–7 เม.ย.");
   });

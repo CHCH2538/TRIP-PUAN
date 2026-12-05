@@ -27,8 +27,9 @@ import { botStrings } from "./reply-language";
  * - The Collection: the one open Collection the sender owes; with several, the sender taps which (the
  *   image waits server-side as a pick, the button carries only its ID, and only the sender's own tap
  *   counts); with none, the Slip goes with no Collection and adds to their Balance once confirmed.
- * - Group replies carry no amount, no Balance and no rejection (the group card inputs have no field
- *   for them). Every answer is a reply, never a push.
+ * - Group replies carry no Member name (the sender's and the Money holder's included), no amount, no
+ *   Balance and no rejection: the group card inputs have no field for them (SUC-77). Every answer is a
+ *   reply, never a push.
  *
  * Never log the image, its QR or an amount: errors reach handleLineEvents and are logged by name only.
  */
@@ -248,14 +249,13 @@ function outcomeReply(
   const tripId = home.trip.tripId;
   const trip = slipTrip(home);
   const holderName = home.moneyHolderName;
-  const senderName = home.viewer.displayName;
   switch (outcome.outcome) {
     case "sent":
       if (!collection) {
         // No Collection, so no S10 screen for it: the button goes to the Trip home.
         return where === "dm"
           ? slipReply({ kind: "noOpenCollection", where, trip, holderName, links: { slip: deps.links.trip(tripId) } })
-          : slipReply({ kind: "noOpenCollection", where, trip, holderName });
+          : slipReply({ kind: "noOpenCollection", where, trip });
       }
       return where === "dm"
         ? slipReply({
@@ -267,7 +267,7 @@ function outcomeReply(
             reuseChecked,
             links: { slip: deps.links.slip(tripId, collection.collectionId) },
           })
-        : slipReply({ kind: "received", where, trip, senderName, holderName, collection: { name: groupLabel(collection) } });
+        : slipReply({ kind: "received", where, trip, collection: { name: groupLabel(collection) } });
     case "unreadable":
       // In a group an unreadable image gets no reply (its draft expires in 24 hours).
       return where === "dm" ? slipReply({ kind: "unreadable", where, slipId: outcome.slipId, holderName }) : null;
@@ -307,9 +307,7 @@ function pickReply(deps: BotDeps, { home, where }: Sender, pickId: string, owed:
     where,
     trip: slipTrip(home),
     slipId: pickId,
-    senderName: home.viewer.displayName,
-    holderName: home.moneyHolderName,
-    // No amounts: a group never sees what one Member owes. SUC-64: nor the typed name of one only they owe.
+    // No names, no amounts: a group never sees what one Member owes. SUC-64: nor the typed name of one only they owe.
     choices: owed.map((c) => ({ collectionId: c.collectionId, number: c.collectionNumber, name: groupLabel(c), due: c.dueDate })),
     links: { pick: deps.links.trip(home.trip.tripId) },
   });
