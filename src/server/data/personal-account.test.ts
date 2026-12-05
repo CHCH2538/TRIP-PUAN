@@ -7,6 +7,7 @@ import {
   getMyPromptPayFor,
   getPayeeAccountChangedFor,
   getPayeePromptPayFor,
+  owesInSettlement,
   payeeReceivingMethodOf,
   removeMyPersonalAccount,
   revealPayeeAccount,
@@ -15,6 +16,7 @@ import {
 import { getBalanceFor, listBalancesFor } from "./balance";
 import { listMembersFor } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
+import { recordPoolExpense } from "./pool-expenses";
 import { getReceivingAccountFor } from "./pool-wallets";
 import { PERSONAL_ACCOUNT_DELAY_MS } from "./receiving-account-delay";
 import { getSettlementFor, markTransferReceived, startSettlement, type SettlementView } from "./settlement";
@@ -63,9 +65,9 @@ async function trip(name = "ญี่ปุ่น") {
   });
   const members = fake.tables("members");
   const id = (who: string) => `m-${who}-${tripId.slice(-4)}`;
-  members.push({ $id: id("prae"), tripId, userId: PRAE, name: "แพร", leftAt: null });
-  members.push({ $id: id("guy"), tripId, userId: GUY, name: "กาย", leftAt: null });
-  members.push({ $id: id("june"), tripId, userId: null, name: "จูน", leftAt: null });
+  members.push({ $id: id("prae"), $createdAt: "2027-04-01T03:00:01.000Z", tripId, userId: PRAE, name: "แพร", leftAt: null });
+  members.push({ $id: id("guy"), $createdAt: "2027-04-01T03:00:02.000Z", tripId, userId: GUY, name: "กาย", leftAt: null });
+  members.push({ $id: id("june"), $createdAt: "2027-04-01T03:00:03.000Z", tripId, userId: null, name: "จูน", leftAt: null });
   return { tripId, praeId: id("prae"), guyId: id("guy"), juneId: id("june") };
 }
 
@@ -492,6 +494,47 @@ describe("what leaves the server (ADR 0008 §7)", () => {
       await startSettlement.execute(ton(), { tripId });
       expect(await revealPayeeAccount(guy(), tripId, juneId)).toBeNull();
       expect(await revealPayeeAccount(guy(), tripId, praeId)).toBeNull();
+    });
+  });
+
+  describe("§7.2: a transfer to the Money holder as the Pool wallet is paid into the Trip account, never their Personal account", () => {
+    const tonId = (tripId: string) => fake.tables("members").find((m) => m.tripId === tripId && m.userId === TON)!.$id as string;
+
+    /** A ฿900 Pool expense with nothing collected: a Shortfall ต้น covered, so everyone else pays the Pool (ต้น holds it). */
+    async function owesThePool() {
+      at(BEFORE);
+      const ids = await trip();
+      await recordPoolExpense.execute(ton(), { tripId: ids.tripId, title: "ที่พัก", amount: "900", spentOn: "2027-04-01", categoryId: "other", note: "", chargedTo: "all" });
+      await setMyPersonalAccount.execute(ton(), BANK);
+      at(SETTLING);
+      await startSettlement.execute(ton(), { tripId: ids.tripId });
+      return { ...ids, tonId: tonId(ids.tripId) };
+    }
+
+    it("refuses every gated read of the holder's Personal account, and the payer still gets the Trip account's QR", async () => {
+      const { tripId, tonId, guyId } = await owesThePool();
+      const view = (await getSettlementFor(guy(), tripId)) as SettlementView;
+      const mine = view.transfers.find((t) => t.from.kind === "member" && t.from.isMe)!;
+      expect(mine.to).toMatchObject({ kind: "pool" });
+      // The Trip account (createTrip's PromptPay), with the amount: not ต้น's own bank account.
+      expect(mine.qr?.masked).toBe("xxx-xxx-5678");
+
+      expect(await revealPayeeAccount(guy(), tripId, tonId)).toBeNull();
+      expect(await payeeReceivingMethodOf(guy(), tripId, tonId)).toBeNull();
+      expect(await getPayeePromptPayFor(guy(), tripId, tonId)).toBeNull();
+      expect(await getPayeeAccountChangedFor(guy(), tripId, tonId)).toBeNull();
+      expect(await owesInSettlement(fake.db, tripId, guyId, tonId)).toBe(false);
+    });
+
+    it("still gives the holder's Personal account for money owed to them personally (no Pool money in it)", async () => {
+      at(BEFORE);
+      const { tripId, guyId } = await trip();
+      // ต้น paid a Side expense for กาย with his own money: the Pool wallet is empty, so ต้น is owed as himself.
+      sideExpense(tripId, tonId(tripId), guyId, 50_000);
+      await setMyPersonalAccount.execute(ton(), BANK);
+      at(SETTLING);
+      await startSettlement.execute(ton(), { tripId });
+      expect(await revealPayeeAccount(guy(), tripId, tonId(tripId))).toEqual({ kind: "bank", number: "1234567890", name: "บุญมา สมใจ" });
     });
   });
 });

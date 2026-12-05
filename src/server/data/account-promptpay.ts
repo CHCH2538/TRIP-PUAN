@@ -267,18 +267,24 @@ export async function personalAccountForExport(db: Ctx["db"], userId: string): P
 
 // ---------------------------------------------------------------- what a Member who owes them gets
 
-/** A Trip's Settlement as far as one transfer goes: still to make from one Member to another, and whether the Settlement has started. */
+/**
+ * A Trip's Settlement as far as one transfer goes: still to make from one Member to another's own
+ * Personal account, and whether the Settlement has started. A transfer to the Money holder while they
+ * stand for the Pool wallet (`holderIsPool`) is paid into the Trip account, so it is none here
+ * (ADR 0008 §7.2): their Personal account is never handed out for it, whoever asks.
+ */
 async function owing(db: Ctx["db"], tripId: string, fromMemberId: string, toMemberId: string): Promise<{ started: boolean } | null> {
   const state = await readSettlement(db, tripId);
   if (!state || isTryAgain(state)) return null;
+  if (toMemberId === state.holderId && state.holderIsPool) return null;
   return state.remaining.some((t) => t.fromMemberId === fromMemberId && t.toMemberId === toMemberId) ? { started: state.settlement !== null } : null;
 }
 
 /**
  * THE Settlement gate: true when the Trip's Settlement (SUC-27) has a transfer still to make from
- * `fromMemberId` to `toMemberId`. The same read as the Settlement screen (readSettlement): the Money
- * holder counts with the Pool wallet they hold, and a transfer already received no longer counts.
- * False while the reads disagree (readSettlement logs the Trip ID only).
+ * `fromMemberId` to `toMemberId` themselves. The same read as the Settlement screen (readSettlement); a
+ * transfer already received no longer counts, and one into the Pool wallet the Money holder holds never
+ * does (see `owing`). False while the reads disagree (readSettlement logs the Trip ID only).
  */
 export async function owesInSettlement(db: Ctx["db"], tripId: string, fromMemberId: string, toMemberId: string): Promise<boolean> {
   return (await owing(db, tripId, fromMemberId, toMemberId)) !== null;
@@ -393,8 +399,9 @@ export async function getPayeeAccountChangedFor(
  * The gate every read above shares. The payee's Member row and their Receiving method in use, opened,
  * with when it changed, when all hold: the actor is a Member of the Trip (a Left member too: their
  * Balance still counts); the Trip is in its Settling phase (not Closed, not archived); the payee is
- * another Member of the same Trip, with an account; the actor owes the payee (a transfer still to make,
- * see owesInSettlement); and the payee has a method set (a removed one is none; a waiting one is not
+ * another Member of the same Trip, with an account; the actor owes the payee themselves (a transfer
+ * still to make, and not one into the Pool wallet the payee holds as Money holder: see `owing`); and
+ * the payee has a method set (a removed one is none; a waiting one is not
  * it). The row is read, and its values opened, only after every check. `started`: whether the Trip's
  * Settlement has started.
  */
