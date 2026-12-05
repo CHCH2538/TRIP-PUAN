@@ -615,7 +615,7 @@ export function AdvancesDemos() {
         </Screen>
       </State>
 
-      <State label="Detail, approve refused because the Advance changed after the screen opened (version / changed): ดูรายการล่าสุด reloads in place">
+      <State label="Detail, approve refused because the Advance changed after the screen opened (version / changed): โหลดข้อมูลล่าสุด reloads in place">
         <Screen>
           <AdvanceDetail
             tripId="t1"

@@ -104,18 +104,17 @@ describe("My PromptPay page (SUC-38)", () => {
       expect(lineHref().searchParams.get("returnTo")).toBe("/account/promptpay");
     });
 
-    it("after an unproven forced login inside LINE, offers this screen in the phone's browser instead (SUC-59)", async () => {
+    it("after an unproven one-tap try, the fallback panel: the password route back to this screen (SUC-62)", async () => {
       signedInMinutesAgo = 11; // an unproven session is never fresh
       notProvenCookie = "1";
       userAgent = IN_LINE;
       mine.mockResolvedValueOnce({ kind: "phone", masked: "xxx-xxx-5432" as MaskedPromptPayId, last4: "5432" });
       render(await MyPromptPayPage(props({ from: "t1" })));
-      expect(screen.getByText(s.notProven.inLine)).toBeTruthy();
-      const open = new URL(screen.getByRole("link", { name: s.notProven.openInBrowser }).getAttribute("href")!);
-      expect(open.origin).toBe("https://trippuan.example");
-      expect(open.pathname).toBe("/account/promptpay");
-      expect(open.searchParams.get("from")).toBe("t1");
-      expect(open.searchParams.get("openExternalBrowser")).toBe("1");
+      expect(screen.getByText(s.fallback.title)).toBeTruthy();
+      const start = new URL(screen.getByRole("link", { name: s.fallback.button }).getAttribute("href")!, "https://trippuan.example");
+      expect(start.pathname).toBe("/auth/line/start");
+      expect(start.searchParams.get("fresh")).toBe("password");
+      expect(start.searchParams.get("returnTo")).toBe("/account/promptpay?from=t1");
       expect(screen.queryByRole("link", { name: s.button })).toBeNull();
       expect(screen.queryByRole("button", { name: t.save })).toBeNull();
     });

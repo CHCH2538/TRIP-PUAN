@@ -38,19 +38,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
 
   return (
     <main className="flex flex-1 flex-col pb-8">
-      <TopBar
-        title={strings.home.heading}
-        trailing={
-          // S18 (SUC-54): the person's own blobatar opens their account; a 44px hit area round it.
-          <Link
-            href="/account"
-            aria-label={strings.account.title}
-            className="inline-grid size-11 shrink-0 place-items-center rounded-full no-underline hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)]"
-          >
-            <Avatar name={actor.name} size="sm" />
-          </Link>
-        }
-      />
+      <TopBar title={strings.home.heading} />
 
       {trips.length === 0 ? (
         <section className="flex flex-col items-center pt-7 text-center">
@@ -85,7 +73,15 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
 
       {/* SUC-30: the language switch shows inside LINE too; sign-out stays website-only. */}
       <div className="mt-auto flex flex-col items-center gap-2 pt-8">
-        <LanguageSwitch current={locale} action={setLocaleAction} />
+        {/* S18 (SUC-54): the person's own blobatar and the word open their account. At the foot, not the
+            top bar's corner, which sits under LINE's menu button (SUC-73). */}
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Link href="/account" className={buttonVariants({ variant: "secondary", size: "sm", className: "pl-1.5" })}>
+            <Avatar name={actor.name} size="sm" />
+            {strings.account.title}
+          </Link>
+          <LanguageSwitch current={locale} action={setLocaleAction} />
+        </div>
         {insideLine ? null : (
           <form action={signOut}>
             <Button type="submit" variant="ghost" size="sm">

@@ -198,5 +198,10 @@ export type TripHomeProps = {
   approvalsSlot?: ReactNode;
   /** The number on the หน้าทริป tab. */
   approvalsCount?: number;
+  /**
+   * SUC-62 §4: the receiving account is changing, or just changed (ReceivingAccountStatus). Shown above
+   * the screen's one banner: where Pool money goes matters more than any of those.
+   */
+  receivingAccountSlot?: ReactNode;
   hrefs: TripHomeHrefs;
 };

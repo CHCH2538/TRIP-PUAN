@@ -107,4 +107,12 @@ export const bot = {
     slipGroup: "ส่งรูปสลิปในกลุ่มนี้ บอทส่งให้คนถือเงินตรวจ",
     slipChat: "ส่งรูปสลิปในแชตนี้ บอทส่งให้คนถือเงินตรวจ",
   },
+  // SUC-69: the first message in the 1:1 chat, on follow (added as a friend, or unblocked). The middle
+  // line is help.slipChat. No Trip name, Member name or amount: the person may not be a Member yet.
+  follow: {
+    alt: "ทริปป่วน: ดูยอด ส่งสลิป หรือเปิดแอป · พิมพ์ ทริปป่วน เพื่อดูคำที่บอทตอบ",
+    title: "บอททริปป่วนช่วยเรื่องเงินในทริป",
+    balance: "พิมพ์ ยอดของฉัน ดูยอดของตัวเอง",
+    app: "สร้างทริปหรือดูทริปทั้งหมดในแอป",
+  },
 };

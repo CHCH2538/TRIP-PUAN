@@ -37,6 +37,11 @@ describe("NewCollectionForm", () => {
     expect(screen.queryByText(/^รวม/)).toBeNull();
   });
 
+  it("under the name, says the default name and that the name shows in the LINE group (SUC-64)", () => {
+    renderForm();
+    expect(screen.getByText("ไม่ใส่ จะใช้ชื่อ เก็บเงินรอบที่ 2 · ชื่อนี้ขึ้นในกลุ่ม LINE ด้วย อย่าใส่ชื่อคน")).toBeTruthy();
+  });
+
   it("lets one Member's amount differ, and 0 takes them out of the count", () => {
     renderForm();
     type("จำนวนต่อคน", "1,000");

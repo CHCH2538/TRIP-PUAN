@@ -88,18 +88,35 @@ describe("web sign-in with the /start cookie (the usual browser)", () => {
   });
 });
 
-describe("a fresh sign-in (SUC-48)", () => {
-  it("forces LINE's sign-in screen and comes back to the same screen, opening a new session", async () => {
-    const { authorizeUrl, cookieValue } = await beginWebLogin(ORIGIN, "/trips/t1/promptpay?from=settings", fake.db, { forceLogin: true });
+describe("a fresh sign-in: the two tries (SUC-48, SUC-62)", () => {
+  it("one tap leaves prompt=login off, so LINE's auto login can answer, and comes back to the same screen", async () => {
+    amr = ["lineautologin"];
+    const { authorizeUrl, cookieValue } = await beginWebLogin(ORIGIN, "/trips/t1/promptpay?from=settings", fake.db, {
+      fresh: { try: "one-tap", userId: FRIEND.lineUserId },
+    });
     const url = new URL(authorizeUrl);
-    expect(url.searchParams.get("prompt")).toBe("login");
+    expect(url.searchParams.has("prompt")).toBe(false);
     expect(await back({ state: url.searchParams.get("state")!, code: "c" }, cookieValue)).toEqual({
       outcome: "signed-in",
       returnTo: "/trips/t1/promptpay?from=settings",
-      // The default test amr is lineautologin: signed in, but not proven fresh.
-      freshNotProven: true,
+      freshNotProven: false,
     });
     expect(started).toEqual([FRIEND]);
+    expect(freshness).toEqual([true]);
+  });
+
+  it("the password route keeps prompt=login, and leads with the QR code only when asked", async () => {
+    const plain = await beginWebLogin(ORIGIN, "/", fake.db, { fresh: { try: "password-route", userId: FRIEND.lineUserId } });
+    expect(new URL(plain.authorizeUrl).searchParams.get("prompt")).toBe("login");
+    expect(new URL(plain.authorizeUrl).searchParams.has("initial_amr_display")).toBe(false);
+    const qr = await beginWebLogin(ORIGIN, "/", fake.db, { fresh: { try: "password-route", userId: FRIEND.lineUserId }, qrFirst: true });
+    expect(new URL(qr.authorizeUrl).searchParams.get("initial_amr_display")).toBe("lineqr");
+  });
+
+  it("saves the try and the signed-in user on the server-side row, never in the URL", async () => {
+    const { authorizeUrl } = await beginWebLogin(ORIGIN, "/", fake.db, { fresh: { try: "one-tap", userId: FRIEND.lineUserId } });
+    expect(fake.tables("login_requests")[0]).toMatchObject({ freshTry: "one-tap", freshUserId: FRIEND.lineUserId });
+    expect(authorizeUrl).not.toContain(FRIEND.lineUserId);
   });
 
   it("an ordinary sign-in does not force the screen (auto login inside LINE keeps working)", async () => {
@@ -129,69 +146,114 @@ describe("starts per network address (SUC-60)", () => {
   });
 });
 
-describe("which new sessions are fresh (SUC-59)", () => {
-  const forcedStart = async () => {
-    const { authorizeUrl, cookieValue } = await beginWebLogin(ORIGIN, "/trips/t1/promptpay", fake.db, { forceLogin: true });
+describe("which new sessions are fresh (SUC-59, SUC-62 security criteria)", () => {
+  const OTHER_USER = "Ufedcba9876543210fedcba9876543210";
+  const freshStart = async (tryName: "one-tap" | "password-route" = "one-tap", userId = FRIEND.lineUserId) => {
+    const { authorizeUrl, cookieValue } = await beginWebLogin(ORIGIN, "/trips/t1/promptpay", fake.db, { fresh: { try: tryName, userId } });
     return { state: new URL(authorizeUrl).searchParams.get("state")!, cookie: cookieValue };
   };
 
-  it.each([["pwd"], ["lineqr"], ["mfa"]])("a forced login proven by %s opens a fresh session", async (method) => {
+  it.each([["lineautologin"], ["pwd"], ["lineqr"], ["mfa"]])("one tap proven by %s opens a fresh session (pwd on one tap included)", async (method) => {
     amr = [method];
-    const { state, cookie } = await forcedStart();
+    const { state, cookie } = await freshStart("one-tap");
     expect((await back({ state, code: "c" }, cookie)).outcome).toBe("signed-in");
     expect(freshness).toEqual([true]);
   });
 
-  it.each([["lineautologin"], ["linesso"], []])("a forced login LINE reports as %s is not fresh", async (...methods) => {
-    amr = methods;
-    const { state, cookie } = await forcedStart();
-    expect((await back({ state, code: "c" }, cookie)).outcome).toBe("signed-in");
-    expect(freshness).toEqual([false]);
-  });
-
-  it("an ordinary recent sign-in is not fresh, even with a password", async () => {
-    amr = ["pwd"];
-    const { state, cookie } = await start();
+  it.each([["lineautologin"], ["pwd"], ["lineqr"], ["mfa"]])("the password route proven by %s opens a fresh session", async (method) => {
+    amr = [method];
+    const { state, cookie } = await freshStart("password-route");
     await back({ state, code: "c" }, cookie);
-    expect(freshness).toEqual([false]);
+    expect(freshness).toEqual([true]);
   });
 
-  it("can't be made fresh from the callback's query: only the login request row says it was forced", async () => {
+  it.each([["linesso"], [], ["something"]])("a fresh login LINE reports as %s is never fresh, on either try", async (...methods) => {
+    amr = methods;
+    for (const tryName of ["one-tap", "password-route"] as const) {
+      const { state, cookie } = await freshStart(tryName);
+      expect(await back({ state, code: "c" }, cookie)).toMatchObject({ outcome: "signed-in", freshNotProven: true });
+    }
+    expect(freshness).toEqual([false, false]);
+  });
+
+  it("lineautologin for another LINE user than the signed-in one is not proven, and opens no session (never switches accounts)", async () => {
+    amr = ["lineautologin"];
+    const { state, cookie } = await freshStart("one-tap", OTHER_USER);
+    expect(await back({ state, code: "c" }, cookie)).toEqual({ outcome: "not-proven", returnTo: "/trips/t1/promptpay" });
+    // The LINE-app hop (no cookie) can't switch accounts either: no pending sign-in, no session.
+    const hop = await freshStart("password-route", OTHER_USER);
+    amr = ["pwd"];
+    expect(await back({ state: hop.state, code: "c" }, undefined)).toEqual({ outcome: "not-proven", returnTo: "/trips/t1/promptpay" });
+    expect(started).toEqual([]);
+    expect(fake.tables("pending_sign_ins")).toEqual([]);
+  });
+
+  it("a row saved before SUC-62 (no saved user) is not proven and opens no session", async () => {
+    amr = ["pwd"];
+    await fake.db.createRow({
+      databaseId: "tp",
+      tableId: "login_requests",
+      rowId: loginRequestId("old-state"),
+      data: { nonce: "n", codeVerifier: "v", returnTo: "/account", forceLogin: true },
+    });
+    expect(await back({ state: "old-state", code: "c" }, "old-state")).toEqual({ outcome: "not-proven", returnTo: "/account" });
+    expect(started).toEqual([]);
+  });
+
+  it("an expired fresh row is refused: no session, nothing verified", async () => {
+    amr = ["lineautologin"];
+    const { state, cookie } = await freshStart();
+    vi.setSystemTime(new Date("2026-12-05T12:10:00.000Z"));
+    expect(await back({ state, code: "c" }, cookie)).toEqual({ outcome: "failed", returnTo: "/" });
+    expect(started).toEqual([]);
+    expect(verified).toEqual([]);
+  });
+
+  it("a row that wasn't fresh is never fresh, even with lineautologin or a password", async () => {
+    for (const method of ["lineautologin", "pwd"]) {
+      amr = [method];
+      const { state, cookie } = await start();
+      await back({ state, code: "c" }, cookie);
+    }
+    expect(freshness).toEqual([false, false]);
+  });
+
+  it("can't be made fresh from the callback's query: only the login request row says it was fresh", async () => {
     amr = ["pwd"];
     const { state, cookie } = await start();
-    await back({ state, code: "c", fresh: "1", forceLogin: "true", prompt: "login" }, cookie);
+    await back({ state, code: "c", fresh: "1", forceLogin: "true", prompt: "login", freshUserId: FRIEND.lineUserId }, cookie);
     expect(freshness).toEqual([false]);
   });
 
   it("carries freshness through the confirm screen (the LINE-app hop), and only when it was proven", async () => {
-    amr = ["pwd"];
-    const forced = (await back({ state: (await forcedStart()).state, code: "c" }, undefined)) as { pendingId: string };
     amr = ["lineautologin"];
-    const auto = (await back({ state: (await forcedStart()).state, code: "c" }, undefined)) as { pendingId: string };
-    await confirmPendingSignIn(forced.pendingId, deps());
-    await confirmPendingSignIn(auto.pendingId, deps());
+    const proven = (await back({ state: (await freshStart()).state, code: "c" }, undefined)) as { pendingId: string };
+    amr = ["linesso"];
+    const sso = (await back({ state: (await freshStart()).state, code: "c" }, undefined)) as { pendingId: string };
+    await confirmPendingSignIn(proven.pendingId, deps());
+    await confirmPendingSignIn(sso.pendingId, deps());
     expect(freshness).toEqual([true, false]);
   });
 
-  it("tells the callback when a forced login came back unproven, so the screen can offer the phone's browser", async () => {
-    amr = ["lineautologin"];
-    const weak = await back({ state: (await forcedStart()).state, code: "c" }, undefined);
+  it("tells the callback when a fresh login came back unproven, so the screen can offer the password route", async () => {
+    amr = ["linesso"];
+    const weak = await back({ state: (await freshStart()).state, code: "c" }, undefined);
     expect(weak).toMatchObject({ outcome: "confirm", freshNotProven: true });
-    const { state, cookie } = await forcedStart();
+    const { state, cookie } = await freshStart();
     expect(await back({ state, code: "c" }, cookie)).toMatchObject({ outcome: "signed-in", freshNotProven: true });
 
-    amr = ["pwd"];
-    const proven = await forcedStart();
+    amr = ["lineautologin"];
+    const proven = await freshStart();
     expect(await back({ state: proven.state, code: "c" }, proven.cookie)).toMatchObject({ freshNotProven: false });
     const ordinary = await start();
     expect(await back({ state: ordinary.state, code: "c" }, ordinary.cookie)).toMatchObject({ freshNotProven: false });
   });
 
-  it("logs which sign-in method LINE reported when a forced login isn't proven, from a fixed list only", async () => {
-    amr = ["lineautologin", "something<script>"];
-    const { state, cookie } = await forcedStart();
+  it("logs which sign-in method LINE reported when a fresh login isn't proven, from a fixed list only", async () => {
+    amr = ["linesso", "something<script>"];
+    const { state, cookie } = await freshStart();
     await back({ state, code: "c" }, cookie);
-    expect(warnings).toContain("Fresh sign-in not proven: LINE amr lineautologin,other");
+    expect(warnings).toContain("Fresh sign-in not proven: LINE amr linesso,other");
   });
 });
 

@@ -4,6 +4,7 @@ import { advanceVersionOf, approveAdvance, recordAdvance, recordAdvanceRepayment
 import { listBalancesFor } from "./balance";
 import { getPayeePromptPayFor, setMyPromptPay } from "./account-promptpay";
 import { createCollection } from "./collections";
+import { dedupeReads } from "./dedupe-reads";
 import { promptPayPayload } from "@/domain/promptpay-qr";
 import { bringBackMember, joinTrip, markMemberLeft } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
@@ -222,6 +223,14 @@ describe("getSettlementFor", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect(await getSettlementFor({ actor: guy().actor, db: racing(1) }, tripId)).toEqual(steady);
     expect(errors.mock.calls).toEqual([[`Settlement reads disagreed: trip=${tripId}`]]);
+    errors.mockRestore();
+  });
+
+  it("reads again for real on a page's database that reads once per request (SUC-65)", async () => {
+    const { tripId } = await everyRecordTrip();
+    const steady = await getSettlementFor(guy(), tripId);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await getSettlementFor({ actor: guy().actor, db: dedupeReads(racing(1)) }, tripId)).toEqual(steady);
     errors.mockRestore();
   });
 
@@ -563,7 +572,8 @@ describe("recalculatedOn: the Bangkok day of the latest money-record change afte
     await bringBackMember.execute(ton(), { tripId, memberId: memberIdOf("มิ้นท์") });
     // Changing it needs a fresh LINE sign-in (SUC-48): signed in just now.
     await changeReceivingAccount.execute(as({ userId: PRAE, name: "แพร", signedInAt: new Date().toISOString() }), { tripId, promptPayId: "0811111111" });
-    expect(actions(tripId)).toEqual(expect.arrayContaining(["settlement_transfer_received", "member_brought_back", "promptpay_changed"]));
+    // SUC-62: money was paid, so the new account waits 12 hours (a request, not yet a change).
+    expect(actions(tripId)).toEqual(expect.arrayContaining(["settlement_transfer_received", "member_brought_back", "promptpay_change_requested"]));
     expect((await viewOf(guy(), tripId)).recalculatedOn).toBeNull();
   });
 });

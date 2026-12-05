@@ -63,7 +63,7 @@ export function LookPicker({ value, onChange, destination, picked, preview, code
           <button
             type="button"
             onClick={() => onChange({ ...value, ...(picked ? { code: picked.code, typed: false } : suggestedCode(destination)) })}
-            className="cursor-pointer border-0 bg-transparent p-0 font-bold text-ink underline decoration-2 underline-offset-3"
+            className="inline-flex min-h-11 cursor-pointer items-center border-0 bg-transparent p-0 font-bold text-ink underline decoration-2 underline-offset-3"
           >
             {format(t.useSuggestion, { code: suggestion })}
           </button>

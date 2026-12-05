@@ -13,6 +13,7 @@ import {
 const key = randomBytes(32);
 const POOL = "pool_wallets.promptPayId";
 const ACCOUNT = "account_promptpay.promptPayId";
+const PENDING = "pool_wallets.pendingPromptPayId";
 
 describe("encryptPromptPayId / decryptPromptPayId (SUC-53)", () => {
   it("round-trips a phone number, a national ID and a 15-digit e-Wallet ID", () => {
@@ -114,6 +115,7 @@ describe("convertPlainPromptPayIds: scripts/encrypt-promptpay-ids.mjs (SUC-53)",
     const before = JSON.stringify([pool(), account()]);
     expect(await run(false)).toEqual([
       { column: POOL, rows: 121, empty: 0, plain: 120, encrypted: 1, unreadable: 0, converted: 0, changedMeanwhile: 0 },
+      { column: PENDING, rows: 121, empty: 121, plain: 0, encrypted: 0, unreadable: 0, converted: 0, changedMeanwhile: 0 },
       { column: ACCOUNT, rows: 2, empty: 1, plain: 1, encrypted: 0, unreadable: 0, converted: 0, changedMeanwhile: 0 },
     ]);
     expect(JSON.stringify([pool(), account()])).toBe(before);
@@ -125,7 +127,7 @@ describe("convertPlainPromptPayIds: scripts/encrypt-promptpay-ids.mjs (SUC-53)",
   });
 
   it("with --write, encrypts every plain value in place, each still holding its number; a second run finds none", async () => {
-    const [poolCounts, accountCounts] = await run(true);
+    const [poolCounts, , accountCounts] = await run(true);
     expect(poolCounts).toMatchObject({ plain: 120, converted: 120 });
     expect(accountCounts).toMatchObject({ plain: 1, converted: 1 });
     expect(decryptPromptPayId(key, POOL, pool()[7]!.promptPayId as string)).toBe("0800000007");
@@ -134,6 +136,7 @@ describe("convertPlainPromptPayIds: scripts/encrypt-promptpay-ids.mjs (SUC-53)",
     expect(account()[1]!.promptPayId).toBeNull();
     expect(await run(true)).toEqual([
       expect.objectContaining({ plain: 0, encrypted: 121, converted: 0 }),
+      expect.objectContaining({ plain: 0, encrypted: 0, converted: 0 }),
       expect.objectContaining({ plain: 0, encrypted: 1, converted: 0 }),
     ]);
   });
@@ -144,7 +147,7 @@ describe("convertPlainPromptPayIds: scripts/encrypt-promptpay-ids.mjs (SUC-53)",
       const row = await getRow(params as never);
       return params.rowId === "a1" ? { ...row, promptPayId: "0822222222" } : row;
     }) as unknown as typeof fake.db.getRow;
-    const [, accountCounts] = await run(true);
+    const [, , accountCounts] = await run(true);
     expect(accountCounts).toMatchObject({ converted: 0, changedMeanwhile: 1 });
     expect(account()[0]!.promptPayId).toBe("0811111111");
   });
@@ -154,6 +157,15 @@ describe("convertPlainPromptPayIds: scripts/encrypt-promptpay-ids.mjs (SUC-53)",
     const [poolCounts] = await run(true);
     expect(poolCounts).toMatchObject({ rows: 122, empty: 1, unreadable: 0, converted: 120 });
     expect(pool().at(-1)!.promptPayId).toBe(REMOVED_PROMPTPAY_ID);
+  });
+
+  it("encrypts a waiting account (SUC-62) under its own column, so it never opens as the account in use", async () => {
+    pool()[0]!.pendingPromptPayId = "0833333333";
+    const [, pendingCounts] = await run(true);
+    expect(pendingCounts).toMatchObject({ plain: 1, converted: 1 });
+    const sealed = pool()[0]!.pendingPromptPayId as string;
+    expect(decryptPromptPayId(key, PENDING, sealed)).toBe("0833333333");
+    expect(() => decryptPromptPayId(key, POOL, sealed)).toThrow(/decrypted/);
   });
 
   it("refuses to write without a key", async () => {

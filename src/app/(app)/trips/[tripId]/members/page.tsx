@@ -14,6 +14,7 @@ import { format } from "@/strings";
 import { toastOf } from "../../../account/promptpay/hrefs";
 import { MyPromptPayRow } from "../../_components/my-promptpay";
 import { ReceivingAccountRow } from "../../_components/receiving-account";
+import { accountChangedToast } from "../promptpay/account-changed-toast";
 import { SavedToast } from "../collections/[collectionId]/_components/saved-toast";
 import { bringBackMemberAction, markMemberLeftAction } from "./actions";
 import { AddMemberSheet } from "./_components/add-member-sheet";
@@ -28,7 +29,7 @@ import { getLocale, getRequestStrings } from "@/server/locale";
 // (?member=<id>, with &step=remove, &step=holder or &step=leave). A Member the Trip creator asked to be Money holder
 // answers here. The current Money holder changes the receiving account from here (SUC-48).
 export default async function MembersPage({ params, searchParams }: PageProps<"/trips/[tripId]/members">) {
-  await getLocale();
+  const locale = await getLocale();
   const { tripId } = await params;
   const query = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
@@ -52,6 +53,7 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   const step: SheetStep = query.step === "remove" || query.step === "holder" || query.step === "leave" ? query.step : "actions";
   const holder = page.members.find((m) => m.isMoneyHolder);
   const promptPayToast = toastOf(query.promptPay);
+  const accountToast = await accountChangedToast(ctx, tripId, query.accountChanged, getRequestStrings(), locale);
   const rows = page.members.map(
     (member): BalanceSummaryRow => ({
       memberId: member.id,
@@ -110,7 +112,7 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
           bringBackAction={bringBackMemberAction}
         />
       ) : null}
-      {query.accountChanged === "1" ? <SavedToast message={getRequestStrings().receivingAccount.change.toast} clearHref={base} /> : null}
+      {accountToast ? <SavedToast message={accountToast} clearHref={base} /> : null}
       {promptPayToast ? <SavedToast message={getRequestStrings().myPromptPay.toast[promptPayToast]} clearHref={base} /> : null}
     </main>
   );

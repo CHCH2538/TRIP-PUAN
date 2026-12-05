@@ -1,15 +1,15 @@
 import { notFound } from "next/navigation";
-import { Banner } from "@/components/tp";
+import { ChangedNotice } from "@/components/tp";
 import { bangkokToday } from "@/domain/trip-phase";
 import { resolveTripColors } from "@/domain/trip-theme";
 import { appUrl } from "@/server/app-url";
 import { requireActor } from "@/server/auth/session";
-import { getDataContext } from "@/server/data";
+import { getReadContext } from "@/server/data";
 import { getMyPromptPayFor } from "@/server/data/account-promptpay";
 import { canRecordAdvanceFor, listMyAdvancesFor, listPendingAdvancesFor } from "@/server/data/advances";
 import { getItineraryFor } from "@/server/data/itinerary";
 import { getSettlementFor, isTryAgain } from "@/server/data/settlement";
-import { getMoneyHolderRequestFor } from "@/server/data/pool-wallets";
+import { getMoneyHolderRequestFor, getReceivingAccountStatusFor } from "@/server/data/pool-wallets";
 import { listSideExpensesFor } from "@/server/data/side-expenses";
 import { listSlipsToReviewFor } from "@/server/data/slip-review";
 import { myRejectionsFor } from "@/server/data/slips";
@@ -34,6 +34,7 @@ import { sideExpenseRowData, sideExpensesPath } from "./side-expenses/row-data";
 import { SpendingSection } from "./_components/spending/spending-section";
 import { CloseTripSection, CloseTripSheet } from "./_components/close-trip";
 import { TripHome } from "./_components/trip-home";
+import { ReceivingAccountStatus } from "../_components/receiving-account-status";
 import { getLocale, getRequestStrings } from "@/server/locale";
 
 /** `?deleted=<number>` from deleteCollectionAction: a Collection number (1–1000), nothing else. */
@@ -58,10 +59,10 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const { deleted, deletedAdvance, close, closed } = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
   await requireActor(tripPath);
-  const ctx = await getDataContext();
+  const ctx = await getReadContext();
   const today = bangkokToday();
   // The queue is the Money holder's only (null for anyone else); rejections are the viewer's own only.
-  const [home, holderRequest, queue, rejections, side, pendingAdvances, myAdvances, canRecordAdvance, plan] = await Promise.all([
+  const [home, holderRequest, queue, rejections, side, pendingAdvances, myAdvances, canRecordAdvance, plan, accountStatus] = await Promise.all([
     getTripHomeFor(ctx, tripId, today),
     getMoneyHolderRequestFor(ctx, tripId),
     listSlipsToReviewFor(ctx, tripId),
@@ -73,6 +74,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     listMyAdvancesFor(ctx, tripId),
     canRecordAdvanceFor(ctx, tripId),
     getItineraryFor(ctx, tripId, today),
+    // SUC-62 §4: a new receiving account waiting, or one changed in the last 24 hours.
+    getReceivingAccountStatusFor(ctx, tripId),
   ]);
   if (!home) notFound();
   // SUC-27: the Settlement, in the Settling phase (TripHome places it there); SUC-28: a Closed Trip's, read-only.
@@ -168,7 +171,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   }
   // TripHome shows settlementSlot in the Settling phase only; Closed gets the row into it (closedSettlement).
   if (settlement && isTryAgain(settlement)) {
-    settlementSlot = <Banner live="alert" title={getRequestStrings().settlement.tryAgain} />;
+    settlementSlot = <ChangedNotice {...getRequestStrings().settlement.tryAgain} autoFocus={false} className="mt-0" />;
   } else if (settlement?.started) {
     const transfers = settlement.transfers.map((x) => uiTransferOf(tripId, x));
     // Money still to come to the viewer's own account (not the Pool wallet's): the way in to add a PromptPay.
@@ -243,6 +246,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           waitingCount > 0 ? <ApprovalsBlock slips={waiting} advances={advancesWaiting} today={today} href={`${tripPath}/approvals`} /> : undefined
         }
         approvalsCount={waitingCount > 0 ? waitingCount : undefined}
+        receivingAccountSlot={<ReceivingAccountStatus tripId={tripId} waiting={accountStatus.waiting} recent={accountStatus.recent} aboveTabBar className="mt-4" />}
         hrefs={{
           trips: "/",
           settings: `${tripPath}/settings`,

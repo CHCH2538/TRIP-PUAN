@@ -14,45 +14,42 @@ const REAUTH_HREF = "/auth/line/start?returnTo=%2Ftrips%2Ft1%2Fmembers&fresh=1";
 
 afterEach(cleanup);
 
-describe("HolderRequest: accepting needs a fresh LINE sign-in (SUC-48)", () => {
-  it("on a sign-in too old, says why and offers LINE, coming back to this screen", async () => {
+describe("HolderRequest: accepting needs a fresh LINE sign-in (SUC-48, SUC-62)", () => {
+  const request = { requestedBy: "ต้น", currentHolder: "ต้น" };
+  const PASSWORD = "/auth/line/start?returnTo=%2Ftrips%2Ft1%2Fmembers&fresh=password";
+  const refuseOnce = async () => {
     acceptMoneyHolderAction.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [{ path: "signIn", code: "reauth" }] });
-    render(<HolderRequest tripId="t1" request={{ requestedBy: "ต้น", currentHolder: "ต้น" }} reauthHref={REAUTH_HREF} />);
     fireEvent.change(screen.getByLabelText(r.promptPay), { target: { value: "0899991234" } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: r.accept })));
+  };
 
-    expect(screen.getByText(r.reauth)).toBeTruthy();
+  it("on a sign-in too old, on a phone: why (accept Money holder), how, and the one-tap LINE button", async () => {
+    render(<HolderRequest tripId="t1" request={request} reauthHref={REAUTH_HREF} />);
+    await refuseOnce();
+    expect(screen.getByText(reauth.title)).toBeTruthy();
+    expect(screen.getByText(reauth.reason.acceptHolder)).toBeTruthy();
+    expect(screen.getByText(reauth.how)).toBeTruthy();
     expect(screen.getByRole("link", { name: reauth.button }).getAttribute("href")).toBe(REAUTH_HREF);
     // Not a bad number: the field shows no error.
     expect(screen.queryByText(r.promptPayError)).toBeNull();
   });
 
-  describe("back from a forced LINE login that didn't ask for a password or QR (SUC-59)", () => {
-    const PHONE_BROWSER = "https://trippuan.example/trips/t1/members?openExternalBrowser=1";
-    const request = { requestedBy: "ต้น", currentHolder: "ต้น" };
+  it("back from an unproven one-tap try: the fallback panel straight away, with the password route only", () => {
+    render(<HolderRequest tripId="t1" request={request} reauthHref={REAUTH_HREF} notProven={{ panel: "fallback", passwordUrl: PASSWORD }} />);
+    expect(screen.getByText(reauth.fallback.title)).toBeTruthy();
+    expect(screen.getByText(reauth.fallback.asks)).toBeTruthy();
+    expect(screen.getByRole("link", { name: reauth.fallback.button }).getAttribute("href")).toBe(PASSWORD);
+    expect(screen.getByRole("button", { name: reauth.fallback.noPassword })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: reauth.button })).toBeNull();
+  });
 
-    it("inside LINE: says why straight away, with ONE link to this screen in the phone's browser, never LINE's button", () => {
-      render(<HolderRequest tripId="t1" request={request} reauthHref={REAUTH_HREF} notProven={{ openInPhoneBrowserUrl: PHONE_BROWSER }} />);
-      expect(screen.getByText(reauth.notProven.title)).toBeTruthy();
-      expect(screen.getByText(reauth.notProven.inLine)).toBeTruthy();
-      expect(screen.getByRole("link", { name: reauth.notProven.openInBrowser }).getAttribute("href")).toBe(PHONE_BROWSER);
-      expect(screen.queryByRole("link", { name: reauth.button })).toBeNull();
-    });
-
-    it("stays that way after another refused accept: no loop back to LINE's button", async () => {
-      acceptMoneyHolderAction.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [{ path: "signIn", code: "reauth" }] });
-      render(<HolderRequest tripId="t1" request={request} reauthHref={REAUTH_HREF} notProven={{ openInPhoneBrowserUrl: PHONE_BROWSER }} />);
-      fireEvent.change(screen.getByLabelText(r.promptPay), { target: { value: "0899991234" } });
-      await act(async () => fireEvent.click(screen.getByRole("button", { name: r.accept })));
-      expect(screen.getByRole("link", { name: reauth.notProven.openInBrowser })).toBeTruthy();
-      expect(screen.queryByRole("link", { name: reauth.button })).toBeNull();
-    });
-
-    it("outside LINE: the same message with the ordinary LINE button", () => {
-      render(<HolderRequest tripId="t1" request={request} reauthHref={REAUTH_HREF} notProven={{ openInPhoneBrowserUrl: null }} />);
-      expect(screen.getByText(reauth.notProven.outside)).toBeTruthy();
-      expect(screen.getByRole("link", { name: reauth.button }).getAttribute("href")).toBe(REAUTH_HREF);
-    });
+  it("on a computer: nothing until an accept is refused, then the desktop panel (QR first, the password route)", async () => {
+    render(<HolderRequest tripId="t1" request={request} reauthHref={REAUTH_HREF} notProven={{ panel: "desktop", passwordUrl: PASSWORD }} />);
+    expect(screen.queryByText(reauth.desktop.qr)).toBeNull();
+    await refuseOnce();
+    expect(screen.getByText(reauth.desktop.qr)).toBeTruthy();
+    expect(screen.getByRole("link", { name: reauth.desktop.button }).getAttribute("href")).toBe(PASSWORD);
+    expect(screen.queryByRole("link", { name: reauth.button })).toBeNull();
   });
 });
 

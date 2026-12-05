@@ -427,12 +427,102 @@ describe("help word (SUC-49)", () => {
   });
 });
 
+describe("someone adds the bot as a friend, or unblocks it (SUC-69)", () => {
+  const follow = (userId: string, replyToken = "follow-1", isUnblocked = false) => ({
+    type: "follow",
+    replyToken,
+    source: { type: "user", userId },
+    follow: { isUnblocked },
+  });
+  type Card = {
+    altText: string;
+    contents: { size: string; body: unknown; footer: unknown };
+    quickReply: { items: Array<{ type: string; action: { type: string; label: string; text: string } }> };
+  };
+  const card = () => lastReply().messages[0] as unknown as Card;
+  const quickWords = () => card().quickReply.items.map((item) => [item.type, item.action.type, item.action.label, item.action.text]);
+  const strings = (node: unknown): string[] => {
+    if (Array.isArray(node)) return node.flatMap(strings);
+    if (node && typeof node === "object") {
+      const o = node as Record<string, unknown>;
+      return [...(o.type === "text" && typeof o.text === "string" ? [o.text] : []), ...Object.values(o).flatMap(strings)];
+    }
+    return [];
+  };
+
+  it("replies once with a title, three lines, an open-the-app button and the keywords as quick replies", async () => {
+    await handleLineEvents(deps(), [follow(STRANGER_ID)]);
+    expect(replies).toHaveLength(1);
+    expect(lastReply().replyToken).toBe("follow-1");
+    expect(lastReply().messages).toHaveLength(1);
+    expect(card().contents.size).toBe("mega");
+    expect(strings(card().contents.body)).toEqual([
+      "บอททริปป่วนช่วยเรื่องเงินในทริป",
+      "พิมพ์ ยอดของฉัน ดูยอดของตัวเอง",
+      "ส่งรูปสลิปในแชตนี้ บอทส่งให้คนถือเงินตรวจ",
+      "สร้างทริปหรือดูทริปทั้งหมดในแอป",
+    ]);
+    expect(json()).toContain(`"label":"เปิดแอป","uri":"${LIFF}/"`);
+    expect(card().altText).toBe("ทริปป่วน: ดูยอด ส่งสลิป หรือเปิดแอป · พิมพ์ ทริปป่วน เพื่อดูคำที่บอทตอบ");
+    expect(quickWords()).toEqual(
+      ["ยอดของฉัน", "กองกลาง", "ใครจ่ายแล้ว", "แอป", "ทริปป่วน"].map((word) => ["action", "message", word, word]),
+    );
+  });
+
+  it("sends the same card on unblock", async () => {
+    await handleLineEvents(deps(), [follow(STRANGER_ID, "follow-2", true)]);
+    expect(lastReply().replyToken).toBe("follow-2");
+    expect(card().altText).toContain("ทริปป่วน: ดูยอด");
+  });
+
+  it("goes out in English when the person saved English", async () => {
+    languages.set(MEMBER.userId, "en");
+    await handleLineEvents(deps(), [follow(MEMBER.userId)]);
+    expect(strings(card().contents.body)).toEqual([
+      "The Trip Puan bot helps with Trip money",
+      "Type “My Balance” to see your own Balance.",
+      "Send a Slip photo in this chat. The bot passes it to the Money holder to check.",
+      "Start a Trip or see all your Trips in the app.",
+    ]);
+    expect(json()).toContain(`"label":"Open the app","uri":"${LIFF}/"`);
+    expect(card().altText).toBe("Trip Puan: see your Balance, send a Slip, or open the app · Type “help” to see what the bot answers");
+    expect(quickWords()).toEqual(["My Balance", "Pool wallet", "Who paid", "App", "help"].map((word) => ["action", "message", word, word]));
+  });
+
+  it("names no Trip, no Member and no amount, even for a Member of a Trip", async () => {
+    const tripId = await newTrip();
+    await addMember(tripId, MEMBER);
+    await handleLineEvents(deps(), [follow(MEMBER.userId)]);
+    const sent = json();
+    expect(sent).not.toContain("โตเกียว");
+    expect(sent).not.toContain(MEMBER.name);
+    expect(sent).not.toContain(CREATOR.name);
+    expect(sent).not.toContain(tripId);
+    expect(sent).not.toMatch(/฿|บาท|\d+\.\d{2}/);
+  });
+
+  it("each quick reply is a word the bot answers", async () => {
+    await handleLineEvents(deps(), [follow(MEMBER.userId)]);
+    const words = card().quickReply.items.map((item) => item.action.text);
+    replies = [];
+    await handleLineEvents(deps(), words.map((word, i) => text(word, { userId: MEMBER.userId }, `kw-${i}`)));
+    expect(replies.map((r) => r.replyToken)).toEqual(words.map((_, i) => `kw-${i}`));
+    for (const r of replies) expect(JSON.stringify(r.messages)).not.toContain("พิมพ์คำเหล่านี้ได้เลย");
+  });
+
+  it("ignores a follow event that isn't from a 1:1 chat", async () => {
+    await handleLineEvents(deps(), [{ ...follow(STRANGER_ID), source: { type: "group", groupId: GROUP_A, userId: STRANGER_ID } }]);
+    expect(replies).toHaveLength(0);
+  });
+});
+
 describe("malformed or unknown events", () => {
   it("are skipped without a reply and without throwing", async () => {
     await handleLineEvents(deps(), [
       null,
       { type: "message" },
-      { type: "follow", replyToken: "r", source: { type: "user", userId: CREATOR.userId } },
+      { type: "unfollow", source: { type: "user", userId: CREATOR.userId } },
+      { type: "follow", source: { type: "user", userId: CREATOR.userId } },
       { ...text("app", { userId: CREATOR.userId }), replyToken: undefined },
       text("app", { groupId: "not-a-group", userId: CREATOR.userId }),
       { type: "message", replyToken: "r", source: { type: "user", userId: CREATOR.userId }, message: { type: "image", id: "1" } },

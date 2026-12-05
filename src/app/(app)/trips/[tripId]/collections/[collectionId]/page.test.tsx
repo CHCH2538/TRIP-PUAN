@@ -22,7 +22,7 @@ vi.mock("../../_components/load-celebration-share", () => ({ loadCelebrationShar
 const getCollectionFor = vi.fn(async (): Promise<CollectionView | null> => null);
 vi.mock("@/server/data/collections", () => ({ getCollectionFor: () => getCollectionFor() }));
 const accountChanged = vi.fn(async (): Promise<{ holderName: string; changedOn: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getAccountChangedNotice: () => accountChanged() }));
+vi.mock("@/server/data/pool-wallets", () => ({ getAccountChangedNotice: () => accountChanged(), getReceivingAccountStatusFor: async () => ({ waiting: null, recent: null }), getWaitingReceivingAccountFor: async () => null }));
 const acceptsSlips = vi.fn(async () => true);
 vi.mock("@/server/data/settlement", () => ({ acceptsSlips: () => acceptsSlips() }));
 const tripState = { closed: false, archived: false };

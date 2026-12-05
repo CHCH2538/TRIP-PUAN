@@ -10,10 +10,12 @@ export type ReceivingAccountRowProps = {
   masked: MaskedPromptPayId;
   /** The change screen. Only for the current Money holder. */
   href: string;
+  /** SUC-62 §4d: in place of the masked account while a new one waits ("ลงท้าย 5678 · กำลังเปลี่ยนเป็น 5432 เริ่ม …"). */
+  sub?: string;
 };
 
 /** The Money holder's way in to change the receiving account (SUC-48), on their Members sheet or Trip settings. */
-export function ReceivingAccountRow({ kind, masked, href }: ReceivingAccountRowProps) {
+export function ReceivingAccountRow({ kind, masked, href, sub }: ReceivingAccountRowProps) {
   const t = useStrings().receivingAccount;
   return (
     <List>
@@ -25,7 +27,7 @@ export function ReceivingAccountRow({ kind, masked, href }: ReceivingAccountRowP
           </span>
         }
         title={t.row.title}
-        sub={format(t.row.sub, { kind: t.kind[kind], masked })}
+        sub={sub ?? format(t.row.sub, { kind: t.kind[kind], masked })}
         chevron
       />
     </List>

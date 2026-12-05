@@ -36,7 +36,7 @@ export function LanguageSwitch({ current, action, tone = "default", className }:
       className={cn("inline-flex items-center gap-1.5", className)}
     >
       <Icon icon={Languages} size={18} className={dark ? "text-cream" : "text-ink-muted"} />
-      <span className={cn("inline-flex rounded-full border-2 p-0.5", dark ? "border-cream" : "border-ink")}>
+      <span className={cn("inline-flex gap-1 rounded-full border-2 p-0.5", dark ? "border-cream" : "border-ink")}>
         {LOCALES.map((code) => {
           const on = code === current;
           return (
@@ -48,7 +48,7 @@ export function LanguageSwitch({ current, action, tone = "default", className }:
               lang={code}
               aria-pressed={on}
               className={cn(
-                "min-h-10 min-w-16 cursor-pointer rounded-full px-3.5 text-label font-bold transition-colors duration-160",
+                "min-h-11 min-w-16 cursor-pointer rounded-full px-3.5 text-label font-bold transition-colors duration-160",
                 dark && "focus-visible:outline-sun",
                 on
                   ? dark

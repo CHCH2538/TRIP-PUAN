@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   OWING_MEMBERS_MIN_FOR_GROUP_AMOUNT,
   PAYERS_MIN_FOR_GROUP_AMOUNT,
+  groupCollectionName,
   groupMayShowAmounts,
   groupMayShowPerPersonAmount,
   groupPayerName,
@@ -18,6 +19,23 @@ describe("groupMayShowPerPersonAmount (H1)", () => {
   it("from 2 Members who owe", () => {
     expect(groupMayShowPerPersonAmount(2)).toBe(true);
     expect(groupMayShowPerPersonAmount(6)).toBe(true);
+  });
+});
+
+describe("groupCollectionName (H1 on a Collection's name in a group, SUC-64)", () => {
+  it("keeps the typed name of a Collection 2 or more Members owe", () => {
+    expect(groupCollectionName("ค่าที่พัก", 2)).toBe("ค่าที่พัก");
+    expect(groupCollectionName("ค่าที่พัก", 6)).toBe("ค่าที่พัก");
+  });
+
+  it("drops the typed name of a Collection one Member owes, so the card shows the default name", () => {
+    // "ค่าห้องเดี่ยวของกาย" with "0 of 1 paid" would tell the group that กาย owes and hasn't paid.
+    expect(groupCollectionName("ค่าห้องเดี่ยวของกาย", 1)).toBeNull();
+    expect(groupCollectionName("ค่าห้องเดี่ยวของกาย", 0)).toBeNull();
+  });
+
+  it("passes no name through when none was typed", () => {
+    expect(groupCollectionName(null, 3)).toBeNull();
   });
 });
 

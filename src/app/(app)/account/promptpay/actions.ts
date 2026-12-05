@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import type { ActionResult } from "@/lib/action-result";
 import { needsFreshSignIn } from "@/server/auth/fresh-sign-in";
-import { runAction } from "@/server/data";
+import { getDataContext, runAction } from "@/server/data";
 import { removeMyPromptPay, setMyPromptPay } from "@/server/data/account-promptpay";
+import { afterOwnPromptPayChanged } from "@/server/line/receiving-account-notices";
 import { doneHrefOf, fromTripOf, screenHrefOf } from "./hrefs";
 
 const field = (formData: FormData, name: string) => {
@@ -24,6 +26,12 @@ export async function setMyPromptPayAction(from: string | undefined, _state: Act
   if (needsFreshSignIn(result)) redirect(screenHrefOf(fromTripOf(from), { reauth: true }));
   if (!result.ok) return result;
   revalidatePath("/account/promptpay");
+  // SUC-62 (security 12172): a change (not a first save) gets its owner a 1:1 notice, whoever's session it
+  // was. Who comes from the session, as in the mutation; a notice failing never fails the change.
+  if (result.data === "changed") {
+    const userId = (await getDataContext()).actor?.userId;
+    if (userId) after(() => afterOwnPromptPayChanged(userId));
+  }
   redirect(doneHrefOf(fromTripOf(from), result.data));
 }
 

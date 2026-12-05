@@ -162,12 +162,16 @@ describe("HomePage (my Trips)", () => {
       userAgent = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
     }
   });
-  it("opens the account from the top bar: the person's own avatar, named บัญชี (SUC-54)", async () => {
+  it("opens the account from the foot, beside the language switch, not under LINE's menu (SUC-54, SUC-73)", async () => {
     render(await HomePage(home()));
     const account = screen.getByRole("link", { name: strings.account.title });
     expect(account.getAttribute("href")).toBe("/account");
-    // A 44px hit area round a 32px avatar; the link carries the name, the avatar is decorative.
-    expect(account.className).toContain("size-11");
+    // Not in the top bar, which sits right under LINE's ⋯ inside LINE.
+    expect(screen.getByRole("heading", { level: 1 }).parentElement!.contains(account)).toBe(false);
+    // Next to the language switch, as a visible 44px button with its word and the person's own avatar.
+    expect(account.parentElement!.contains(screen.getByRole("group", { name: languageLabel }))).toBe(true);
+    expect(account.textContent).toBe(strings.account.title);
+    expect(account.className).toContain("min-h-11");
     expect(account.querySelector(".size-8")?.getAttribute("aria-hidden")).toBe("true");
   });
 

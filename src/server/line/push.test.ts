@@ -5,7 +5,7 @@ import { addNameOnlyMember } from "../data/members";
 import type { MutationContext } from "../data/mutation";
 import { createTrip } from "../data/trips";
 import { createLineClient } from "./client";
-import { MONTHLY_PUSH_QUOTA, sendPush } from "./push";
+import { MONTHLY_PUSH_QUOTA, sendDirectPush, sendPush } from "./push";
 
 const CREATOR_ID = "U0123456789abcdef0123456789abcdef";
 const GROUP_ID = "C00000000000000000000000000000000";
@@ -99,5 +99,32 @@ describe("sendPush", () => {
     status = 429;
     expect(await sendPush({ db: fake.db, line: line() }, { tripId, type: "reminder", messages: MESSAGES })).toEqual({ sent: false, reason: "failed" });
     expect(fake.tables("push_log")).toEqual([expect.objectContaining({ recipientCount: 3 })]);
+  });
+});
+
+describe("sendDirectPush (SUC-62: 1:1 notices)", () => {
+  it("pushes to one person, counted as one recipient", async () => {
+    const result = await sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type: "receiving-account", messages: MESSAGES });
+    expect(result).toEqual({ sent: true });
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ to: CREATOR_ID, messages: MESSAGES });
+    expect(fake.tables("push_log")).toEqual([expect.objectContaining({ month: "2027-02", recipientCount: 1, messageType: "receiving-account" })]);
+  });
+
+  it("a person who blocked the bot: failed, quietly, and the ID is never logged", async () => {
+    status = 403;
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type: "receiving-account", messages: MESSAGES })).toEqual({ sent: false, reason: "failed" });
+    expect(JSON.stringify(error.mock.calls)).not.toContain(CREATOR_ID);
+  });
+
+  it("shares the 300 a month with group pushes", async () => {
+    logged("2027-02", 300);
+    expect(await sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type: "receiving-account", messages: MESSAGES })).toEqual({ sent: false, reason: "quota" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses a switched-off type", async () => {
+    expect(await sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type: "slip-confirmed", messages: MESSAGES })).toEqual({ sent: false, reason: "type-off" });
+    expect(calls).toHaveLength(0);
   });
 });

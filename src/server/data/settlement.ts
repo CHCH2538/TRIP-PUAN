@@ -5,7 +5,6 @@ import { z } from "zod";
 import { getStrings } from "@/strings";
 import type { Satang } from "@/domain/money";
 import { maskPromptPayId, type MaskedPromptPayId } from "@/domain/promptpay-id";
-import { tripPromptPayIdOf } from "./receiving-account";
 import { promptPayPayload } from "@/domain/promptpay-qr";
 import { settlementTransfers, type SettlementTransfer } from "@/domain/settlement";
 import { bangkokDay } from "@/domain/thai-date";
@@ -14,9 +13,10 @@ import { getPayeePromptPayFor } from "./account-promptpay";
 import { balancesOf, listBalanceRows, poolWalletOf } from "./balance";
 import { addChange, type ChangeAction } from "./change-history";
 import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, listMemberRows, poolWalletRoles, writerMemberRow } from "./collections";
+import { forgetReads } from "./dedupe-reads";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { inTransaction, listExpenseRows } from "./pool-expenses";
-import { getPoolWalletRow } from "./pool-wallets";
+import { getEffectiveReceivingAccount } from "./pool-wallets";
 import { DATABASE_ID, TABLES } from "./schema";
 import { acceptsChanges, getTripRecord, rowId, type TripRecord } from "./trips";
 
@@ -222,6 +222,8 @@ async function readOnce(db: Db, tripId: string): Promise<SettlementState | null>
  */
 export async function readSettlement(db: Db, tripId: string): Promise<SettlementState | TryAgain | null> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    // A page's database reads each thing once per request (SUC-65): the second pass must read again.
+    if (attempt > 0) forgetReads(db);
     try {
       return await readOnce(db, tripId);
     } catch (error) {
@@ -319,8 +321,9 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
   const mayPay = settlement !== null && acceptsChanges(trip) && tripPhaseInfo(trip, today).phase === "settling";
   // Pool money goes where Pool money goes: the Pool wallet's receiving account (as Collection payments),
   // except while a new Money holder is asked, when nobody knows yet whose account to pay (S09).
-  const wallet = holderIsPool ? await getPoolWalletRow(db, tripId) : null;
-  const poolId = wallet && !wallet.pendingHolderMemberId ? tripPromptPayIdOf(wallet.promptPayId) : null;
+  // SUC-62: the account in use, never one still waiting to take effect.
+  const wallet = holderIsPool ? await getEffectiveReceivingAccount(db, tripId) : null;
+  const poolId = wallet && !wallet.pendingHolderMemberId ? wallet.account : null;
   /**
    * The QR for a transfer the viewer pays, once started and while Settling. Into the Pool wallet: its
    * receiving account. To a Member: their own PromptPay, only through SUC-38's gate (getPayeePromptPayFor).

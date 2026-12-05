@@ -247,7 +247,7 @@ export function SpendingCategoryTable({ categories, ref }: SpendingCategoryTable
         {sorted.map((c, i) => (
           <tr key={c.categoryId}>
             <th scope="row" className={cn(CELL, "text-left font-semibold [overflow-wrap:anywhere]")}>
-              <Link href={c.href} className="text-inherit underline decoration-1 underline-offset-3">
+              <Link href={c.href} className="inline-flex min-h-11 items-center text-inherit underline decoration-1 underline-offset-3">
                 {c.name}
               </Link>
             </th>
