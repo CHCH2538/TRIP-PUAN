@@ -155,6 +155,14 @@ export const SCHEMA: TableSpec[] = [
       // accepts. Empty on older rows, which means "since the Trip began". A Slip for a Collection made
       // before this time may have paid an earlier holder's QR, so it is flagged (SUC-13).
       { key: "holderSince", type: "datetime", required: false },
+      // SUC-62: a replaced receiving account waits before payers are sent to it (receiving-account-delay.ts).
+      // Only one waits at a time; a new one replaces it and restarts the wait. Sealed like promptPayId but
+      // under its own column name, so it never opens as the account in use. Empty when nothing waits.
+      { key: "pendingPromptPayId", type: "varchar", size: 128, required: false },
+      // When the waiting account takes effect. Checked on every read of the account (getEffectiveReceivingAccount).
+      { key: "pendingPromptPayEffectiveAt", type: "datetime", required: false },
+      // The Money holder who asked for it (a Member ID). A new Money holder drops it.
+      { key: "pendingPromptPayRequestedBy", type: "varchar", size: ID_SIZE, required: false },
     ],
     indexes: [{ key: "trip", type: "unique", columns: ["tripId"] }],
   },
@@ -307,6 +315,11 @@ export const SCHEMA: TableSpec[] = [
           // SUC-61. Joined by the Invite link (new, a claim at once, or a claim approved later). targetId and
           // memberId: the joiner's Member row. Never the token, the invite or a LINE user ID.
           "member_joined",
+          // SUC-62. A replaced receiving account waits 12 hours: asked (fields: masked before/after and
+          // effectiveAt), or cancelled by the Money holder or the Trip creator (memberId: who cancelled).
+          // targetId: the Trip. Masked values only. promptpay_changed is written when it takes effect.
+          "promptpay_change_requested",
+          "promptpay_change_cancelled",
         ],
       },
       // The Collection, payment, Pool expense or Side expense that changed; the Trip itself for trip_archived/unarchived.
@@ -357,7 +370,7 @@ export const SCHEMA: TableSpec[] = [
       { key: "month", type: "varchar", size: 7, required: true },
       // How many people the push reached: LINE counts a push to a group once per person in it.
       { key: "recipientCount", type: "integer", required: true, min: 1, max: 100000 },
-      { key: "messageType", type: "enum", required: true, elements: ["reminder", "slip-confirmed", "slip-rejected", "celebration"] },
+      { key: "messageType", type: "enum", required: true, elements: ["reminder", "slip-confirmed", "slip-rejected", "celebration", "receiving-account"] },
     ],
     indexes: [{ key: "month", type: "key", columns: ["month"] }],
   },

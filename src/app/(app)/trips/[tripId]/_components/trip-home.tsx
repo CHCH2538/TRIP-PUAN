@@ -237,6 +237,7 @@ export function TripHome(props: TripHomeProps) {
         addExpenseHref={(viewer.isCreator || viewer.isMoneyHolder) && phase !== "closed" && !trip.archived ? hrefs.newExpense : undefined}
       />
       {open ? props.approvalsSlot : null}
+      {props.receivingAccountSlot}
       {banner}
       {body}
       <TabBar

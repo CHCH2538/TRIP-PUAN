@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { groupPayerName } from "@/domain/group-disclosure";
 import { contrastRatio, luminance, mixKey, resolveTripColors, TRIP_THEMES } from "@/domain/trip-theme";
 import { getStrings } from "@/strings";
 import { inLanguage } from "../reply-language";
@@ -11,6 +12,7 @@ import {
   type BalanceUserInput,
   type PoolCardGroupInput,
   type PoolCardUserInput,
+  type PoolLogRowGroup,
   type StatusCollection,
   type StatusGroupInput,
   type StatusUserInput,
@@ -103,10 +105,19 @@ const logRows = [
   { direction: "in" as const, title: "แพร จ่ายรอบที่ 1", date: "2027-01-05", satang: baht(10_000) },
   { direction: "in" as const, title: "ไม่ควรเห็นแถวที่หก", date: "2027-01-04", satang: baht(1) },
 ];
+/** A Payment row a group may see: its Collection is owed by 6 Members, so the rule names the payer. */
+const paidRow = (name: string, date: string): PoolLogRowGroup => ({ kind: "payment", payer: groupPayerName(name, 6), collectionNumber: 1, date });
 const poolGroup: PoolCardGroupInput = {
   ...poolBase,
   audience: "group",
-  log: logRows.map(({ direction, title, date }) => ({ direction, title, date })),
+  log: [
+    paidRow("นุ่น", "2027-01-09"),
+    paidRow("มิ้นท์", "2027-01-08"),
+    paidRow("บอม", "2027-01-07"),
+    paidRow("ต้น", "2027-01-06"),
+    paidRow("แพร", "2027-01-05"),
+    paidRow("ไม่ควรเห็นแถวที่หก", "2027-01-04"),
+  ],
   payerCount: 5,
 };
 const poolUser: PoolCardUserInput = { ...poolBase, audience: "user", log: logRows };
@@ -402,7 +413,8 @@ describe("poolCard", () => {
 
   it("group: Pool log rows carry no amount, so no name is paired with what they paid", () => {
     const text = visibleText(poolCard(poolGroup));
-    expect(text).toContain("นุ่น จ่ายรอบที่ 1");
+    // SUC-67 1a: a Collection 2 or more Members owe names its payer, as the status card does.
+    expect(text).toContain("นุ่น จ่ายรอบที่ 1");
     expect(text).not.toContain("10,123");
     expect(text).not.toMatch(/\+฿/);
   });
@@ -529,8 +541,85 @@ describe("poolCard", () => {
   });
 
   it("group: amounts passed in by mistake are still dropped", () => {
-    const leaky = { ...poolGroup, log: logRows } as PoolCardGroupInput;
+    const leaky = { ...poolGroup, log: poolGroup.log.map((row) => ({ ...row, satang: baht(10_123) })) } as PoolCardGroupInput;
     expect(visibleText(poolCard(leaky))).not.toContain("10,123");
+  });
+
+  it("group input: a row can't carry a name the rule didn't pass, nor a name on a pay-back (SUC-67)", () => {
+    const rows: PoolLogRowGroup[] = [
+      // @ts-expect-error a plain string is not a name groupPayerName passed
+      { kind: "payment", payer: "กาย", collectionNumber: 2, date: TODAY },
+      // @ts-expect-error a pay-back row has no name field
+      { kind: "payBack", name: "กาย", date: TODAY },
+    ];
+    expect(rows).toHaveLength(2);
+  });
+
+  it("group, a top-up one Member owes: the row names nobody, in the card or its alt text (SUC-67 1b)", () => {
+    const topUp = { ...poolGroup, log: [{ kind: "payment" as const, payer: groupPayerName("กาย", 1), collectionNumber: 2, date: "2027-01-09" }] };
+    const message = poolCard(topUp);
+    const text = visibleText(message);
+    expect(text).toContain("สมาชิก 1 คน จ่ายรอบที่\u00a02");
+    expect(text).not.toContain("กาย");
+    expect(message.altText).not.toContain("กาย");
+    // English uses the default name as well, never a typed one.
+    expect(visibleText(inLanguage("en", () => poolCard(topUp)))).toContain("1 Member paid Collection 2");
+  });
+
+  it("group, an Advance paid back: the row names nobody and shows no amount (SUC-67 1c)", () => {
+    const message = poolCard({ ...poolGroup, log: [{ kind: "payBack", date: "2027-01-09" }] });
+    const text = visibleText(message);
+    expect(text).toContain("คืนเงินสำรองจ่าย");
+    expect(text).not.toMatch(/นุ่น|มิ้นท์|บอม|ต้น|แพร|กาย/);
+    expect(text).not.toMatch(/[-−+]฿/);
+  });
+
+  it("group, a Pool expense: its title and the ออก tag, no amount (SUC-67 1d)", () => {
+    const text = visibleText(poolCard({ ...poolGroup, log: [{ kind: "expense", title: "ตั๋วสกายทรี", date: "2027-01-09" }] }));
+    expect(text).toContain("ตั๋วสกายทรี");
+    expect(text).toContain("ออก");
+  });
+
+  describe("group, Pool short: spending by category name only (SUC-67)", () => {
+    const paid = { kind: "all" as const, collectedSatang: baht(60_000), targetSatang: baht(60_000), paidCount: 6, memberCount: 6 };
+    const short = (members: number) =>
+      poolCard({
+        ...poolTrip,
+        audience: "group",
+        log: [],
+        payerCount: members,
+        collect: { ...paid, paidCount: members, memberCount: members },
+      });
+
+    it.each([2, 3, 6])("%i Members: no spent total, no category amount, no percent, no bar, in the card or its alt text", (members) => {
+      const message = short(members);
+      const text = visibleText(message);
+      expect(text).not.toContain("฿");
+      expect(text).not.toMatch(/\d+%/);
+      expect(message.altText).not.toMatch(/฿|\d+%/);
+      expect(all(message, (n) => n.height === "8px")).toHaveLength(0);
+      // The names stay, and the figures are in the app.
+      expect(text).toContain("ที่พัก");
+      expect(text).toContain("อีก 3 หมวด");
+      expect(text).toContain("ดูยอดใช้จ่ายในแอป");
+      expect(message.altText).toContain("ดูยอดใช้จ่ายในแอป");
+    });
+
+    it("not short: the spent total and the category amounts show, at 2 Members too", () => {
+      const message = poolCard({ ...poolTrip, audience: "group", log: [], payerCount: 2, poolSatang: baht(1_000), collect: { ...paid, paidCount: 2, memberCount: 2 } });
+      const text = visibleText(message);
+      expect(text).toContain("฿63,240");
+      expect(text).toContain("฿24,000");
+      expect(text).toMatch(/\d+%/);
+      expect(message.altText).toContain("฿63,240");
+    });
+
+    it("1:1 keeps every figure while short", () => {
+      const message = poolCard(poolTrip);
+      expect(visibleText(message)).toContain("฿63,240");
+      expect(visibleText(message)).toContain("฿24,000");
+      expect(message.altText).toContain("฿63,240");
+    });
   });
 
   it("spending: top 3, the rest folded into อีก n หมวด with an outlined bar, percents add up to 100", () => {
@@ -558,12 +647,14 @@ describe("poolCard", () => {
     expect(text).toContain("ยังไม่มีรายการ");
   });
 
-  it("long titles stay on one line, so 5 rows always fit", () => {
-    const long = { direction: "out" as const, title: "ค่าอาหารเย็นร้านดังริมแม่น้ำสุมิดะกับทุกคนในทริป", date: "2027-04-05" };
-    const message = poolCard({ ...poolGroup, log: Array.from({ length: 5 }, () => long) });
-    const rows = all(message, (n) => n.type === "text" && n.text === long.title);
-    expect(rows).toHaveLength(5);
-    for (const row of rows) expect(row.wrap).toBe(false);
+  it("a long title reads whole on up to 2 lines, in 1:1 beside the amount and in a group (SUC-67)", () => {
+    const title = "ค่าอาหารเย็นร้านดังริมแม่น้ำสุมิดะกับทุกคนในทริป";
+    const user = poolCard({ ...poolUser, log: [{ direction: "out", title, date: "2027-04-05", satang: baht(2_400) }] });
+    const group = poolCard({ ...poolGroup, log: [{ kind: "expense", title, date: "2027-04-05" }] });
+    for (const message of [user, group]) {
+      const [row] = all(message, (n) => n.type === "text" && n.text === title);
+      expect(row).toMatchObject({ wrap: true, maxLines: 2 });
+    }
   });
 });
 

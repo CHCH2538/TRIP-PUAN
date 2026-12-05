@@ -8,6 +8,7 @@ import PoolLogLoading from "@/app/(app)/trips/[tripId]/pool-log/loading";
 import ChangeHistoryLoading from "@/app/(app)/trips/[tripId]/pool-log/history/loading";
 import CollectionLoading from "@/app/(app)/trips/[tripId]/collections/[collectionId]/loading";
 import PayLoading from "@/app/(app)/trips/[tripId]/collections/[collectionId]/pay/loading";
+import SlipLoading from "@/app/(app)/trips/[tripId]/collections/[collectionId]/slip/loading";
 import NewCollectionLoading from "@/app/(app)/trips/[tripId]/collections/new/loading";
 import MembersLoading from "@/app/(app)/trips/[tripId]/members/loading";
 import InviteLoading from "@/app/(app)/trips/[tripId]/invite/loading";
@@ -37,6 +38,7 @@ const SCREENS: [string, () => Promise<ReactNode>, string | null][] = [
   ["S12 Change history", ChangeHistoryLoading, s.poolLog.history.title],
   ["S08 Collection", CollectionLoading, null],
   ["S09 Pay", PayLoading, s.pay.title],
+  ["S10 Send a Slip", SlipLoading, null],
   ["S07 New Collection", NewCollectionLoading, s.collections.new.title],
   ["S16 Members", MembersLoading, null],
   ["S04 Invite", InviteLoading, s.members.invite.title],

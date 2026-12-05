@@ -32,6 +32,35 @@ describe("suggestTripCode", () => {
     expect(suggestTripCode("เชียงราย")).toBe("CEI");
   });
 
+  it("a country never beats a city in the same text (SUC-68)", () => {
+    expect(suggestTripCode("Munich, Germany")).toBe("MUC");
+    expect(suggestTripCode("มิวนิก เยอรมนี")).toBe("MUC");
+    expect(suggestTripCode("Germany, Munich")).toBe("MUC");
+    expect(suggestTripCode("Geneva, Switzerland")).toBe("GVA");
+    expect(suggestTripCode("Osaka, Japan")).toBe("KIX");
+    expect(suggestTripCode("Busan Korea")).toBe("PUS");
+    expect(suggestTripCode("ปูซาน เกาหลี")).toBe("PUS");
+    expect(suggestTripCode("Milan, Italy")).toBe("MXP");
+    expect(suggestTripCode("Melbourne, Australia")).toBe("MEL");
+    expect(suggestTripCode("Queenstown, New Zealand")).toBe("ZQN");
+    expect(suggestTripCode("Penang, Malaysia")).toBe("PEN");
+    expect(suggestTripCode("Lapland, Finland")).toBe("RVN");
+  });
+
+  it("a country on its own, or with its own city, keeps its code", () => {
+    expect(suggestTripCode("Germany")).toBe("BER");
+    expect(suggestTripCode("เยอรมนี")).toBe("BER");
+    expect(suggestTripCode("Japan")).toBe("HND");
+    expect(suggestTripCode("Tokyo, Japan")).toBe("HND");
+    expect(suggestTripCode("Berlin, Germany")).toBe("BER");
+    expect(suggestTripCode("Thailand")).toBe("THA");
+  });
+
+  it("with two cities in the text, the longer name wins, then the one listed first", () => {
+    expect(suggestTripCode("Munich and Frankfurt")).toBe("FRA");
+    expect(suggestTripCode("Tokyo to Osaka")).toBe("HND");
+  });
+
   it("matches English names on word boundaries only", () => {
     // "goa" must not match inside "Chicago"
     expect(suggestTripCode("Chicago")).toBe("ORD");

@@ -1,5 +1,5 @@
 import "server-only";
-import { groupMayShowAmounts } from "@/domain/group-disclosure";
+import { groupMayShowAmounts, type GroupPayerName } from "@/domain/group-disclosure";
 import { bahtParts, formatBaht, splitSatang, type Satang } from "@/domain/money";
 import { formatDate, formatTime } from "@/domain/dates";
 import { overlay, resolveTripColors, type TripColors } from "@/domain/trip-theme";
@@ -21,7 +21,11 @@ import { botLocale, botStrings } from "../reply-language";
  *   those names sit under ยังไม่จ่าย.
  * - statusReply group countOnly Collections (one Member owes them) have no names and no amount field:
  *   the paid count only, as on the group Pool card (SUC-63).
- * - poolCard group Pool log rows have no amount (a Payment row would pair a name with what they paid).
+ * - poolCard group Pool log rows have no amount (a Payment row would pair a name with what they paid), and
+ *   name a Member only on a Payment the group-disclosure rule passed (GroupPayerName): never the one Member
+ *   who owes a top-up, never who got an Advance paid back (SUC-67).
+ * - poolCard group shows spending by category name only while the Pool is short (SUC-67): the spent total
+ *   less what the status card says was collected gives the Shortfall, the Money holder's own money.
  * - poolCard group shows no Pool amount (head, Shortfall, collected) while the Pool is short (SUC-57 L9),
  *   nor while a Collection is open (SUC-51):
  *   with unequal dues, the total before and after a Payment gives that Payment by difference. The head
@@ -187,16 +191,42 @@ const dueWords = (dueDate: string, today: string) => format(dueDate < today ? t(
 
 // ---------------------------------------------------------------- A: pool card
 
-/** A Pool log row as a group sees it: the word tag, the title and the date. No amount. */
-export type PoolLogRowGroup = {
+/** A Pool log row in a 1:1 chat: the word tag, the title, the date and the amount, always positive; the direction gives the sign. */
+export type PoolLogRow = {
   direction: "in" | "out";
   /** "นุ่น จ่ายรอบที่ 1", "ตั๋วสกายทรี". */
   title: string;
   /** "YYYY-MM-DD". */
   date: string;
+  satang: Satang;
 };
-/** A Pool log row in a 1:1 chat: also the amount, always positive; the direction gives the sign. */
-export type PoolLogRow = PoolLogRowGroup & { satang: Satang };
+
+/**
+ * A Pool log row as a group sees it (SUC-67): no amount, and a name only where the group-disclosure rule
+ * passed one. The card writes the words, so no other name can ride in on a title.
+ */
+export type PoolLogRowGroup = { /** "YYYY-MM-DD". */ date: string } & (
+  | {
+      /** A Payment: "นุ่น จ่ายรอบที่ 1"; with no payer (a Collection one Member owes), "สมาชิก 1 คนจ่าย เก็บเงินรอบที่ 2". */
+      kind: "payment";
+      payer: GroupPayerName | null;
+      collectionNumber: number;
+    }
+  | { /** A Pool expense, by its typed title. */ kind: "expense"; title: string }
+  | { /** An Advance paid back from the Pool wallet. No name field: who got it would tell what they got. */ kind: "payBack" }
+);
+
+/** A group row in words. A Payment on a Collection one Member owes takes the default Collection name: a typed one could name them. */
+function groupRowView(row: PoolLogRowGroup): { direction: "in" | "out"; title: string; date: string } {
+  const s = t().pool;
+  if (row.kind === "expense") return { direction: "out", title: row.title, date: row.date };
+  if (row.kind === "payBack") return { direction: "out", title: s.payBack, date: row.date };
+  const number = row.collectionNumber;
+  const title = row.payer
+    ? format(botStrings().poolLog.row.payment, { name: row.payer, number })
+    : format(s.paidByOne, { number });
+  return { direction: "in", title, date: row.date };
+}
 
 /** What the Pool wallet has collected, as one block. */
 export type PoolCollect =
@@ -297,8 +327,12 @@ function spendBlock(rows: SpendRow[]): Flex[] {
   );
 }
 
+/** The categories with no figure, percent or bar (a group during a Shortfall, SUC-67): the names, in the same order. */
+const spendNames = (rows: SpendRow[]): Flex[] =>
+  rows.map((r) => vbox([text(r.label, { wrap: false }), ...(r.sub ? [text(r.sub, { size: "13px", color: C.muted, wrap: false })] : [])], { margin: "10px" }));
+
 /** Pool log row: square word tag (เข้า solid sun, ออก navy outline), title and date, and in 1:1 the signed amount. */
-function logRow(row: PoolLogRowGroup, satang: Satang | null): Flex {
+function logRow(row: { direction: "in" | "out"; title: string; date: string }, satang: Satang | null): Flex {
   const s = t().pool;
   const isIn = row.direction === "in";
   return hbox(
@@ -312,7 +346,8 @@ function logRow(row: PoolLogRowGroup, satang: Satang | null): Flex {
         borderWidth: "1px",
         borderColor: isIn ? C.sun : C.navy,
       }),
-      vbox([text(row.title, { wrap: false }), text(formatDate(row.date, botLocale()), { size: "13px", color: C.muted, wrap: false })], {
+      // Up to 2 lines (SUC-67): on one, a long name beside the 1:1 amount was cut ("นุ่น จ่ายรอ…").
+      vbox([text(row.title, { maxLines: 2 }), text(formatDate(row.date, botLocale()), { size: "13px", color: C.muted, wrap: false })], {
         flex: 1,
         paddingStart: "10px",
       }),
@@ -343,8 +378,13 @@ export function poolCard(input: PoolCardInput): LineMessage {
   const shortfall = input.poolSatang < 0 && !countOnly;
   const spend = spendRows(input.spending ?? []);
   const hasSpending = spend.rows.length > 0;
+  // SUC-67: a group sees spending by category name only while the Pool is short.
+  const spendFigures = !(input.audience === "group" && input.poolSatang < 0);
   const label = shortfall ? s.now : hasSpending ? s.left : s.nowCollecting;
-  const log = input.log.slice(0, 5);
+  const log =
+    input.audience === "user"
+      ? input.log.slice(0, 5).map((row) => logRow(row, row.satang))
+      : input.log.slice(0, 5).map((row) => logRow(groupRowView(row), null));
   const c: PoolCollect = countOnly && input.collect.kind !== "none" ? { ...input.collect, collectedSatang: null } : input.collect;
   // The count head: "จ่ายแล้ว 4 จาก 6 คน" for the open Collection (or every Collection), then a bar.
   // "จ่ายแล้ว 0 จาก 6 คน", not "nobody paid": paidCount counts Members paid in full, so 0 can hide part payments.
@@ -428,12 +468,14 @@ export function poolCard(input: PoolCardInput): LineMessage {
         ]
       : []),
     ...collectBlock,
-    ...section(s.spent, hasSpending ? formatBaht(spend.total) : null),
-    ...(hasSpending ? spendBlock(spend.rows) : [text(s.noSpending, { color: C.muted, margin: "8px" })]),
+    ...section(s.spent, hasSpending && spendFigures ? formatBaht(spend.total) : null),
+    ...(hasSpending
+      ? spendFigures
+        ? spendBlock(spend.rows)
+        : [...spendNames(spend.rows), text(s.spentInApp, { size: "13px", color: C.muted, margin: "8px" })]
+      : [text(s.noSpending, { color: C.muted, margin: "8px" })]),
     ...section(s.log, log.length ? format(s.logCount, { count: log.length }) : null),
-    ...(log.length
-      ? log.map((row) => logRow(row, input.audience === "user" ? (row as PoolLogRow).satang : null))
-      : [text(s.logEmpty, { color: C.muted, margin: "8px" })]),
+    ...(log.length ? log : [text(s.logEmpty, { color: C.muted, margin: "8px" })]),
   ];
 
   const alt = [
@@ -453,7 +495,7 @@ export function poolCard(input: PoolCardInput): LineMessage {
             collected: formatBaht(c.collectedSatang),
             target: formatBaht(c.targetSatang),
           }),
-    hasSpending ? format(s.altSpent, { amount: formatBaht(spend.total) }) : s.noSpending,
+    hasSpending ? (spendFigures ? format(s.altSpent, { amount: formatBaht(spend.total) }) : s.spentInApp) : s.noSpending,
   ].join(" · ");
 
   return flex(

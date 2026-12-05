@@ -6,7 +6,14 @@ const redirect = vi.fn((url: string) => {
 });
 vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
 const runAction = vi.fn();
-vi.mock("@/server/data", () => ({ runAction: (...args: unknown[]) => runAction(...args) }));
+vi.mock("@/server/data", () => ({
+  runAction: (...args: unknown[]) => runAction(...args),
+  getDataContext: async () => ({ actor: { userId: "U-me", name: "แพร" }, db: {} }),
+}));
+const later: Array<() => unknown> = [];
+vi.mock("next/server", () => ({ after: (fn: () => unknown) => later.push(fn) }));
+const afterOwnPromptPayChanged = vi.fn();
+vi.mock("@/server/line/receiving-account-notices", () => ({ afterOwnPromptPayChanged: (id: string) => afterOwnPromptPayChanged(id) }));
 vi.mock("@/server/data/account-promptpay", () => ({
   setMyPromptPay: { name: "setMyPromptPay" },
   removeMyPromptPay: { name: "removeMyPromptPay" },
@@ -23,9 +30,23 @@ const form = (entries: Record<string, string>) => {
 beforeEach(() => {
   runAction.mockReset();
   redirect.mockClear();
+  afterOwnPromptPayChanged.mockReset();
+  later.length = 0;
 });
 
 describe("setMyPromptPayAction (SUC-38)", () => {
+  it("has the bot tell the signed-in person after a change, never after a first save (SUC-62)", async () => {
+    runAction.mockResolvedValueOnce({ ok: true, data: "saved" });
+    await expect(setMyPromptPayAction(undefined, null, form({ promptPayId: "0898765432" }))).rejects.toThrow("redirect");
+    expect(later).toHaveLength(0);
+
+    runAction.mockResolvedValueOnce({ ok: true, data: "changed" });
+    await expect(setMyPromptPayAction(undefined, null, form({ promptPayId: "0898765432", userId: "U-someone" }))).rejects.toThrow("redirect");
+    expect(later).toHaveLength(1);
+    later[0]!();
+    expect(afterOwnPromptPayChanged).toHaveBeenCalledWith("U-me");
+  });
+
   it("sends only the typed ID or the QR text, leaving out blanks and anything else, then lands with the toast", async () => {
     runAction.mockResolvedValueOnce({ ok: true, data: "saved" });
     await expect(setMyPromptPayAction("t1", null, form({ promptPayId: "", promptPayQr: "000201...", userId: "U2" }))).rejects.toThrow(

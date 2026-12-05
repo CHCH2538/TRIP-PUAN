@@ -3,8 +3,7 @@ import { Query, type Models } from "node-appwrite";
 import { listEvery, membershipRowsOf, type MembershipRow } from "./account-rows";
 import type { MutationContext } from "./mutation";
 import { isAdvanceRow, listAllExpenseRows, type ExpenseRow } from "./pool-expenses";
-import { getPoolWalletRow } from "./pool-wallets";
-import { tripPromptPayIdOf } from "./receiving-account";
+import { getEffectiveReceivingAccount } from "./pool-wallets";
 import { TABLES } from "./schema";
 import { getTripRecord } from "./trips";
 
@@ -101,14 +100,14 @@ async function tripData(ctx: Ctx, me: MembershipRow): Promise<MyTripData | null>
   const trip = await getTripRecord(db, tripId);
   if (!trip) return null;
   const [wallet, payments, slips, expenses, sideExpenses] = await Promise.all([
-    getPoolWalletRow(db, tripId),
+    getEffectiveReceivingAccount(db, tripId),
     listEvery<PaymentRow>(db, TABLES.payments, [Query.equal("tripId", tripId)]),
     listEvery<SlipRow>(db, TABLES.slips, [Query.equal("tripId", tripId), Query.equal("memberId", memberId)]),
     listAllExpenseRows(db, tripId),
     listEvery<SideExpenseRow>(db, TABLES.sideExpenses, [Query.equal("tripId", tripId), Query.equal("paidByMemberId", memberId)]),
   ]);
   const isMoneyHolder = wallet?.moneyHolderMemberId === memberId;
-  const receivingId = isMoneyHolder ? tripPromptPayIdOf(wallet.promptPayId) : null;
+  const receivingId = isMoneyHolder ? wallet.account : null;
   return {
     id: trip.id,
     name: trip.name,

@@ -4,8 +4,9 @@ import { freshSignInHref, isFreshSignIn } from "@/server/auth/fresh-sign-in";
 import { freshSignInRetryFor } from "@/server/auth/fresh-sign-in-retry";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
-import { getReceivingAccountFor } from "@/server/data/pool-wallets";
+import { getReceivingAccountFor, getWaitingReceivingAccountFor, receivingAccountChangeWaitsFor } from "@/server/data/pool-wallets";
 import { getStrings } from "@/strings";
+import { ReceivingAccountStatus } from "../../_components/receiving-account-status";
 import { ChangePromptPay } from "./_components/change-promptpay";
 import { changeReceivingAccountAction } from "./actions";
 import { backHrefOf, changeHrefOf } from "./back-href";
@@ -18,7 +19,13 @@ export default async function ChangePromptPayPage({ params, searchParams }: Page
   const { tripId } = await params;
   const { from } = await searchParams;
   const actor = await requireActor(changeHrefOf(tripId, from));
-  const account = await getReceivingAccountFor(await getDataContext(), tripId);
+  const ctx = await getDataContext();
+  // SUC-62: whether a new account would wait 12 hours, and a change already waiting.
+  const [account, waits, waiting] = await Promise.all([
+    getReceivingAccountFor(ctx, tripId),
+    receivingAccountChangeWaitsFor(ctx, tripId),
+    getWaitingReceivingAccountFor(ctx, tripId),
+  ]);
   if (!account) notFound();
 
   const back = backHrefOf(tripId, from);
@@ -26,6 +33,8 @@ export default async function ChangePromptPayPage({ params, searchParams }: Page
   return (
     <main className="flex flex-1 flex-col">
       <TopBar title={getStrings().receivingAccount.change.title} backHref={back} />
+      {/* SUC-62 §4a: the change already waiting, which the Money holder can cancel here too. */}
+      <ReceivingAccountStatus tripId={tripId} waiting={waiting} className="mt-2 mb-4" />
       {isFreshSignIn(actor) ? (
         <ChangePromptPay
           tripId={tripId}
@@ -33,6 +42,8 @@ export default async function ChangePromptPayPage({ params, searchParams }: Page
           currentLast4={account.last4}
           action={changeReceivingAccountAction.bind(null, tripId, source)}
           cancelHref={back}
+          waits={waits}
+          {...(waiting ? { pendingNote: getStrings().receivingAccount.change.pendingLine } : {})}
         />
       ) : (
         <FreshSignIn

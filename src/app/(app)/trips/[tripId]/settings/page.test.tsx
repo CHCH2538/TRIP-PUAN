@@ -25,7 +25,8 @@ vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 const getTrip = vi.fn(async (): Promise<TripView | null> => null);
 vi.mock("@/server/data/trips", () => ({ getTripFor: () => getTrip() }));
 const receivingAccount = vi.fn(async (): Promise<{ kind: "phone"; masked: MaskedPromptPayId; last4: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getReceivingAccountFor: () => receivingAccount() }));
+vi.mock("@/server/data/pool-wallets", () => ({ getReceivingAccountFor: () => receivingAccount(), getReceivingAccountStatusFor: () => accountStatus(), getWaitingReceivingAccountFor: async () => null }));
+const accountStatus = vi.fn(async (): Promise<{ waiting: object | null; recent: null }> => ({ waiting: null, recent: null }));
 const updateTripLookAction = vi.fn<(input: unknown) => Promise<ActionResult>>(async () => ({ ok: true, data: undefined }));
 vi.mock("../../actions", () => ({ updateTripLookAction: (input: unknown) => updateTripLookAction(input) }));
 const lifecycleAction = vi.fn(async () => ({ ok: true, data: undefined }) as ActionResult);
@@ -187,5 +188,25 @@ describe("Trip settings (S17)", () => {
     getTrip.mockResolvedValueOnce(trip);
     render(await open());
     expect(screen.queryByRole("link", { name: /พร้อมเพย์รับเงิน/ })).toBeNull();
+  });
+
+  it("while a new account waits (SUC-62 §4): the banner with cancel, and the row says what it changes to and when", async () => {
+    getTrip.mockResolvedValueOnce(trip);
+    receivingAccount.mockResolvedValueOnce({ kind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" });
+    accountStatus.mockResolvedValueOnce({ waiting: {
+        last4: "5432",
+        oldLast4: "5678",
+        effectiveAt: "2027-01-10T19:30:00.000Z",
+        requestedAt: "2027-01-10T07:30:00.000Z",
+        requestedByName: "แพร",
+        holderName: "แพร",
+        creatorName: "ต้น",
+        holderIsCreator: false,
+        canCancel: true,
+      }, recent: null });
+    render(await open());
+    expect(screen.getByText(strings.receivingAccount.pending.title)).toBeTruthy();
+    expect(screen.getByRole("button", { name: strings.receivingAccount.pending.cancel })).toBeTruthy();
+    expect(screen.getByText("ลงท้าย 5678 · กำลังเปลี่ยนเป็น 5432 เริ่ม 11 ม.ค. 02:30 น.")).toBeTruthy();
   });
 });

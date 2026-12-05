@@ -9,6 +9,7 @@ import PoolLogLoading from "@/app/(app)/trips/[tripId]/pool-log/loading";
 import ChangeHistoryLoading from "@/app/(app)/trips/[tripId]/pool-log/history/loading";
 import CollectionLoading from "@/app/(app)/trips/[tripId]/collections/[collectionId]/loading";
 import PayLoading from "@/app/(app)/trips/[tripId]/collections/[collectionId]/pay/loading";
+import SlipLoading from "@/app/(app)/trips/[tripId]/collections/[collectionId]/slip/loading";
 import NewCollectionLoading from "@/app/(app)/trips/[tripId]/collections/new/loading";
 import MembersLoading from "@/app/(app)/trips/[tripId]/members/loading";
 import InviteLoading from "@/app/(app)/trips/[tripId]/invite/loading";
@@ -42,6 +43,7 @@ const SCREENS: Record<StateScreenSlug, ComponentType> = {
   "change-history": ChangeHistoryLoading,
   collection: CollectionLoading,
   pay: PayLoading,
+  slip: SlipLoading,
   "new-collection": NewCollectionLoading,
   members: MembersLoading,
   invite: InviteLoading,

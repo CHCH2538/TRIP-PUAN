@@ -10,7 +10,8 @@ import type { LineClient, LineMessage } from "./client";
  * The only way the bot sends a push message. Everything else is a reply, which is free.
  * Pushes count toward LINE's free plan: 300 a month, and a push to a group counts once per person
  * in it. Decided 4 Dec 2026: only Collection reminders (SUC-37) are pushed. Changed 5 Dec 2026: the
- * celebration cards (SUC-45) are the second kind.
+ * celebration cards (SUC-45) are the second kind. SUC-62 (security 12188): the receiving-account notices
+ * are the third, to the group and 1:1 to the Money holder and the Trip creator (sendDirectPush).
  */
 
 export const MONTHLY_PUSH_QUOTA = 300;
@@ -22,6 +23,7 @@ export const MONTHLY_PUSH_QUOTA = 300;
 const PUSH_TYPE_ON: Record<PushType, boolean> = {
   reminder: true,
   celebration: true,
+  "receiving-account": true,
   "slip-confirmed": false,
   "slip-rejected": false,
 };
@@ -44,20 +46,37 @@ export async function sendPush(
   const { db } = deps;
   const groupId = await findGroupIdForTrip(db, input.tripId);
   if (!groupId) return { sent: false, reason: "no-group" };
-
-  const month = bangkokToday().slice(0, 7);
   const recipientCount = Math.max(1, await countMembers(db, input.tripId));
-  const logId = await logPush(db, { month, recipientCount, messageType: input.type });
+  return pushCounted(deps, groupId, recipientCount, input.type, input.messages);
+}
+
+/**
+ * SUC-62: pushes to one person's 1:1 chat with the bot (`to`: their LINE user ID), counted as one
+ * recipient. A person who blocked the bot or never added it makes LINE refuse: "failed", logged without
+ * the ID. Never throws for that.
+ */
+export async function sendDirectPush(
+  deps: { db: TablesDB; line: LineClient },
+  input: { to: string; type: PushType; messages: LineMessage[] },
+): Promise<PushResult> {
+  if (!PUSH_TYPE_ON[input.type]) return { sent: false, reason: "type-off" };
+  return pushCounted(deps, input.to, 1, input.type, input.messages);
+}
+
+async function pushCounted(deps: { db: TablesDB; line: LineClient }, to: string, recipientCount: number, type: PushType, messages: LineMessage[]): Promise<PushResult> {
+  const { db } = deps;
+  const month = bangkokToday().slice(0, 7);
+  const logId = await logPush(db, { month, recipientCount, messageType: type });
   if ((await pushRecipientsInMonth(db, month)) > MONTHLY_PUSH_QUOTA) {
     await unlogPush(db, logId);
-    console.warn(`LINE push refused: monthly quota reached (${input.type})`);
+    console.warn(`LINE push refused: monthly quota reached (${type})`);
     return { sent: false, reason: "quota" };
   }
   try {
-    await deps.line.push(groupId, input.messages);
+    await deps.line.push(to, messages);
     return { sent: true };
   } catch (error) {
-    console.error(`LINE push failed (${input.type}):`, error instanceof Error ? error.message : "unknown error");
+    console.error(`LINE push failed (${type}):`, error instanceof Error ? error.message : "unknown error");
     return { sent: false, reason: "failed" };
   }
 }

@@ -109,4 +109,12 @@ export const bot = {
     slipGroup: "Send a Slip photo in this group. The bot passes it to the Money holder to check.",
     slipChat: "Send a Slip photo in this chat. The bot passes it to the Money holder to check.",
   },
+  // SUC-69: the first message in the 1:1 chat, on follow (added as a friend, or unblocked). The middle
+  // line is help.slipChat. No Trip name, Member name or amount: the person may not be a Member yet.
+  follow: {
+    alt: "Trip Puan: see your Balance, send a Slip, or open the app · Type “help” to see what the bot answers",
+    title: "The Trip Puan bot helps with Trip money",
+    balance: "Type “My Balance” to see your own Balance.",
+    app: "Start a Trip or see all your Trips in the app.",
+  },
 } as const satisfies Strings["bot"];

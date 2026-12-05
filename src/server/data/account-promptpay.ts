@@ -59,6 +59,7 @@ export const setMyPromptPay = defineMutation({
     const sealed = () => sealedReceivingAccount("setMyPromptPay", "account_promptpay.promptPayId", input.promptPayId);
     // A change (any row on file, even a removed number) needs a LINE sign-in in the last 10 minutes
     // (SUC-48), checked before `same` so an old session can't test guesses. A first save doesn't.
+    // "changed" (not a first save) gets its owner a 1:1 notice from the action (SUC-62, security 12172).
     const update = async (row: AccountPromptPayRow) => {
       requireFreshSignIn(actor, "setMyPromptPay");
       if (row.promptPayId !== null && openPromptPayId("account_promptpay.promptPayId", row.promptPayId) === input.promptPayId) throw new InvalidInputError("setMyPromptPay", [{ path: "promptPayId", code: "same" }]);

@@ -12,7 +12,8 @@ import { DATABASE_ID, TABLES } from "./schema";
 type Db = MutationContext["db"];
 type PushLogRow = Models.Row & { month: string; recipientCount: number; messageType: PushType };
 
-export type PushType = "reminder" | "slip-confirmed" | "slip-rejected" | "celebration";
+/** SUC-62: "receiving-account", the notices when where Pool money goes changes (group and 1:1). */
+export type PushType = "reminder" | "slip-confirmed" | "slip-rejected" | "celebration" | "receiving-account";
 
 /** Recipients pushed to in a month (YYYY-MM), counting every logged push. */
 export async function pushRecipientsInMonth(db: Db, month: string): Promise<number> {

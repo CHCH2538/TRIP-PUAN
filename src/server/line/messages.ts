@@ -358,3 +358,25 @@ export function helpMessage(
     }),
   );
 }
+
+/**
+ * The first message in the 1:1 chat (SUC-69), on follow: added as a friend or unblocked. The help card's
+ * layout cut to three lines; the keywords and the help word ride as quick replies, My Balance first
+ * because it is this chat's main job. No Trip, no Member's name and no amount: the person may not be a
+ * Member yet.
+ */
+export function followMessage(links: { trips: string }): LineMessage {
+  const s = t().follow;
+  const { balance, pool, status, app } = t().keywords;
+  const words = [balance, pool, status, app, t().help.word];
+  return {
+    ...flex(
+      s.alt,
+      bubble("mega", {
+        body: body([text(s.title, { size: "16px", weight: "bold" }), bullet(s.balance), bullet(t().help.slipChat), bullet(s.app)]),
+        footer: foot(button(t().openApp, links.trips)),
+      }),
+    ),
+    quickReply: { items: words.map((word) => ({ type: "action", action: messageAction(word) })) },
+  };
+}

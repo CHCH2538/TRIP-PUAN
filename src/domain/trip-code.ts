@@ -264,16 +264,32 @@ const isThai = (name: string) => /[฀-๿]/.test(name);
 const titleCase = (name: string) => name.replace(/(^|[ '-])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Every name, longest first, so "chiang rai" wins over a shorter name inside it. */
+/**
+ * Names of whole countries. A country says less than a city, so it only counts when the text has no
+ * city (SUC-68: "Munich, Germany" is MUC, not BER). A region such as Lapland or Hawaii is not one.
+ */
+const COUNTRY_NAMES: ReadonlySet<string> = new Set([
+  "japan", "ญี่ปุ่น", "korea", "เกาหลี", "taiwan", "ไต้หวัน", "china", "จีน", "mongolia", "มองโกเลีย",
+  "malaysia", "มาเลเซีย", "nepal", "เนปาล", "bhutan", "ภูฏาน", "sri lanka", "ศรีลังกา", "maldives", "มัลดีฟส์",
+  "qatar", "กาตาร์", "turkey", "ตุรกี", "egypt", "อียิปต์", "kazakhstan", "คาซัคสถาน", "georgia", "จอร์เจีย",
+  "england", "อังกฤษ", "france", "ฝรั่งเศส", "italy", "อิตาลี", "spain", "สเปน", "netherlands", "เนเธอร์แลนด์",
+  "germany", "เยอรมนี", "switzerland", "สวิตเซอร์แลนด์", "สวิส", "austria", "ออสเตรีย", "czech", "เช็ก",
+  "hungary", "ฮังการี", "greece", "กรีซ", "portugal", "โปรตุเกส", "iceland", "ไอซ์แลนด์", "finland", "ฟินแลนด์",
+  "sweden", "สวีเดน", "denmark", "เดนมาร์ก", "norway", "นอร์เวย์", "canada", "แคนาดา", "australia", "ออสเตรเลีย",
+  "new zealand", "นิวซีแลนด์",
+]);
+
+/** Every name: cities before countries, then longest first, so "chiang rai" wins over a name inside it. */
 const MATCHERS = PLACES.flatMap(([code, names]) =>
   names.map((name) => ({
     code,
+    country: COUNTRY_NAMES.has(name),
     length: name.length,
     test: isLatin(name)
       ? (text: string) => new RegExp(`(^|[^a-z])${escape(name)}([^a-z]|$)`).test(text)
       : (text: string) => text.includes(name),
   })),
-).sort((a, b) => b.length - a.length);
+).sort((a, b) => Number(a.country) - Number(b.country) || b.length - a.length);
 
 const normalized = (destination: string) => destination.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
 const airportIn = (text: string) => (text ? (MATCHERS.find((m) => m.test(text))?.code ?? null) : null);

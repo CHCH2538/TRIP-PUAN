@@ -18,7 +18,13 @@ vi.mock("@/server/auth/session", () => ({
 }));
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 const account = vi.fn(async (): Promise<{ kind: "phone"; masked: MaskedPromptPayId; last4: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getReceivingAccountFor: () => account() }));
+let waits = false;
+let waiting: object | null = null;
+vi.mock("@/server/data/pool-wallets", () => ({
+  getReceivingAccountFor: () => account(),
+  receivingAccountChangeWaitsFor: async () => waits,
+  getWaitingReceivingAccountFor: async () => waiting,
+}));
 vi.mock("./actions", () => ({ changeReceivingAccountAction: vi.fn() }));
 vi.mock("../../_components/read-qr", () => ({ readQrInBrowser: vi.fn() }));
 
@@ -44,6 +50,8 @@ afterEach(() => {
   signedInMinutesAgo = 0;
   notProvenCookie = undefined;
   userAgent = "";
+  waits = false;
+  waiting = null;
 });
 
 describe("Change receiving account page (SUC-48)", () => {
@@ -57,6 +65,32 @@ describe("Change receiving account page (SUC-48)", () => {
     expect(screen.getByText(getStrings().receivingAccount.change.title)).toBeTruthy();
     expect(screen.getByText("xxx-xxx-5678")).toBeTruthy();
     expect(document.querySelector('a[href="/trips/t1/settings"]')).not.toBeNull();
+  });
+
+  it("says a change already waits, and that saving restarts the 12 hours (SUC-62)", async () => {
+    const line = getStrings().receivingAccount.change.pendingLine;
+    account.mockResolvedValue({ kind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" });
+    render(await ChangePromptPayPage(props()));
+    expect(screen.queryByText(line)).toBeNull();
+    cleanup();
+    waiting = {
+      last4: "5432",
+      oldLast4: "5678",
+      effectiveAt: "2026-12-06T19:30:00.000Z",
+      requestedAt: "2026-12-06T07:30:00.000Z",
+      requestedByName: "ต้น",
+      holderName: "แพร",
+      creatorName: "ต้น",
+      holderIsCreator: false,
+      canCancel: true,
+    };
+    render(await ChangePromptPayPage(props()));
+    expect(screen.getByText(line)).toBeTruthy();
+    // §4a: the banner, with the Money holder's way to cancel.
+    expect(screen.getByText(getStrings().receivingAccount.pending.title)).toBeTruthy();
+    expect(screen.getByRole("button", { name: getStrings().receivingAccount.pending.cancel })).toBeTruthy();
+    account.mockReset();
+    account.mockResolvedValue(null);
   });
 
   describe("with a sign-in over 10 minutes old (SUC-48)", () => {
