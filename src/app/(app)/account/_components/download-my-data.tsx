@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState, type MouseEvent } from "react";
-import { Download } from "lucide-react";
+import { useId, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { Download, TriangleAlert } from "lucide-react";
 import { Icon, buttonVariants } from "@/components/tp";
 import { isInsideLine } from "@/lib/inside-line";
 import { openInPhoneBrowser } from "@/lib/liff";
+import { cn } from "@/lib/utils";
 import { useStrings } from "@/strings/client";
 
 type Step = "idle" | "preparing" | "ready" | "failed" | "cantSave";
@@ -22,6 +23,11 @@ async function fetchMyData(href: string): Promise<File> {
 
 const nameOf = (error: unknown): unknown => (error as { name?: unknown } | null)?.name;
 
+/** The user agent never changes while the page is open. */
+const neverChanges = () => () => {};
+const insideLineNow = () => isInsideLine(window.navigator.userAgent);
+const notOnTheServer = () => false;
+
 /**
  * "ดาวน์โหลดข้อมูลของฉัน" (SUC-54). A plain download link, which every browser but LINE's follows by
  * itself. Inside LINE the link shows the JSON as text and saves nothing (SUC-81), so there the press
@@ -29,14 +35,22 @@ const nameOf = (error: unknown): unknown => (error as { name?: unknown } | null)
  * the QR. The sheet opens only on a press: when the fetch outlasts it, the file is kept and the next
  * press opens the sheet at once. A phone that can't share a file from LINE is told why, with a way to
  * open this page in its own browser, where the person signs in and the plain link works.
+ *
+ * SUC-94: the file holds the person's LINE user ID and PromptPay ID, and the share sheet is one tap
+ * from a chat. So inside LINE one line above the button says what the file holds, from the start and
+ * through every step: read before the press, with no extra tap. It is decided by the same read of the
+ * user agent as the press, so wherever the share sheet can open, the line is there. Outside LINE the
+ * browser saves the file and no sheet opens, so there is no line.
  */
 export function DownloadMyData({ href }: { href: string }) {
   const t = useStrings().account.data;
   const [step, setStep] = useState<Step>("idle");
   const kept = useRef<File | null>(null);
+  const insideLine = useSyncExternalStore(neverChanges, insideLineNow, notOnTheServer);
+  const warningId = useId();
 
   const download = async (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!isInsideLine(window.navigator.userAgent)) return;
+    if (!insideLineNow()) return;
     event.preventDefault();
     if (step === "preparing") return;
 
@@ -70,14 +84,29 @@ export function DownloadMyData({ href }: { href: string }) {
   };
 
   const message = { idle: "", preparing: t.preparing, ready: t.ready, failed: t.failed, cantSave: t.lineCantSave }[step];
+  // A problem is not small print: the two failures read in ink, the two progress lines stay muted.
+  const tone = step === "failed" || step === "cantSave" ? "font-semibold text-ink" : "text-ink-muted";
 
   return (
     <>
-      <a href={href} download onClick={download} aria-busy={step === "preparing" || undefined} className={buttonVariants({ variant: "secondary" })}>
+      {insideLine ? (
+        <p id={warningId} className="m-0 mb-2 flex max-w-[40ch] items-start gap-1.5 text-small font-semibold text-pretty text-ink">
+          <Icon icon={TriangleAlert} size={16} className="mt-px shrink-0" />
+          {t.shareWarning}
+        </p>
+      ) : null}
+      <a
+        href={href}
+        download
+        onClick={download}
+        aria-busy={step === "preparing" || undefined}
+        aria-describedby={insideLine ? warningId : undefined}
+        className={buttonVariants({ variant: "secondary" })}
+      >
         <Icon icon={Download} />
         {t.download}
       </a>
-      <p role="status" className={message ? "m-0 mt-2 max-w-[40ch] text-small text-pretty text-ink-muted" : "sr-only"}>
+      <p role="status" className={message ? cn("m-0 mt-2 max-w-[40ch] text-small text-pretty", tone) : "sr-only"}>
         {message}
       </p>
       {step === "cantSave" ? (

@@ -30,13 +30,15 @@ export const account = {
     title: "ข้อมูลของฉัน",
     lead: "ไฟล์ JSON ไฟล์เดียว มีโปรไฟล์ของคุณ ทริปที่คุณอยู่ และรายการที่คุณบันทึก",
     download: "ดาวน์โหลดข้อมูลของฉัน",
+    /** SUC-94, inside LINE only, above the button from the start: what the file holds, before the share sheet opens. */
+    shareWarning: "ไฟล์นี้มีรหัสบัญชี LINE และเลขพร้อมเพย์ของคุณ บันทึกเก็บไว้ในเครื่อง อย่าส่งเข้าแชต",
     // SUC-81, inside LINE only: its browser saves no file, so the file goes to the phone's share sheet.
     preparing: "กำลังเตรียมไฟล์…",
     /** The share sheet didn't open by itself (or was closed): the file is kept for the next press. */
     ready: "ไฟล์พร้อมแล้ว กดดาวน์โหลดอีกครั้งเพื่อบันทึก",
     failed: "ดาวน์โหลดไม่สำเร็จ ลองอีกครั้ง",
     /** This phone can't hand a file to the share sheet from LINE: why, and what to do. */
-    lineCantSave: "LINE บันทึกไฟล์นี้ไม่ได้ เปิดหน้านี้ในเบราว์เซอร์ของเครื่อง แล้วกดดาวน์โหลดอีกครั้ง",
+    lineCantSave: "LINE บันทึกไฟล์นี้ไม่ได้ เปิดหน้านี้ในเบราว์เซอร์ของเครื่อง เข้าสู่ระบบ แล้วกดดาวน์โหลดอีกครั้ง",
     openInBrowser: "เปิดในเบราว์เซอร์",
   },
 
