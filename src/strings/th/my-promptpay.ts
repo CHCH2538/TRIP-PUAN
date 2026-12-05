@@ -78,24 +78,29 @@ export const myPromptPay = {
   newLabel: "บัญชีใหม่",
   cancel: "ยกเลิก",
 
-  /** Changing to a PromptPay. `{hours}`: the Personal account's wait (receiving-account-delay.ts). */
+  /**
+   * Changing to a PromptPay (designer 12350). Every replace waits (ADR 0008 §6). `{hours}`: the Personal
+   * account's wait (receiving-account-delay.ts). The last point is for a mistyped account: a remove takes
+   * effect at once, and the account set after it waits with none shown.
+   */
   changeSheet: {
     title: "เปลี่ยนเป็นบัญชีนี้?",
     from: "จาก {masked}",
     to: "เป็น {masked}",
     points: [
-      "คนที่ยังไม่ได้โอนให้คุณจะเห็น QR ของบัญชีใหม่",
-      "ถ้ายังมีคนต้องโอนให้คุณ บัญชีใหม่จะเริ่มใช้ใน {hours} ชั่วโมง",
+      "บัญชีใหม่จะเริ่มใช้ใน {hours} ชั่วโมง ระหว่างนี้คนที่โอนให้คุณยังเห็นบัญชีเดิม",
+      "หลังจากนั้น คนที่ยังไม่ได้โอนให้คุณจะเห็น QR ของบัญชีใหม่",
       "เงินที่คุณกดรับแล้วไม่เปลี่ยน",
+      "ถ้าบัญชีเดิมผิด กดยกเลิก ลบบัญชีเดิมก่อน แล้วค่อยใส่บัญชีใหม่ ระหว่างรอคนโอนจะไม่เห็นบัญชีไหนเลย",
     ],
     confirm: "เปลี่ยนบัญชี",
     pending: "กำลังเปลี่ยน…",
   },
 
-  /** Not a delete of money: the normal button style, and it can be added again. */
+  /** Not a delete of money: the normal button style. It can be added again, as a replace: `{hours}` as above. */
   removeSheet: {
     title: "ลบพร้อมเพย์รับเงิน?",
-    points: ["คนที่ต้องโอนให้คุณจะไม่เห็น QR ต้องโอนให้คุณเอง", "ใส่ใหม่ได้ทุกเมื่อ"],
+    points: ["คนที่ต้องโอนให้คุณจะไม่เห็น QR ต้องโอนให้คุณเอง", "ใส่ใหม่ได้ แต่ต้องรอ {hours} ชั่วโมงกว่าจะเริ่มใช้"],
     confirm: "ลบพร้อมเพย์",
     pending: "กำลังลบ…",
   },
@@ -110,7 +115,7 @@ export const myPromptPay = {
     starts: "บัญชีใหม่ {newMasked} จะเริ่มใช้ {when} ระหว่างนี้คนที่โอนให้คุณยังเห็นบัญชีเดิม {oldMasked}",
     /** Nothing is in use meanwhile (the old one was removed first). */
     startsNoOld: "บัญชีใหม่ {newMasked} จะเริ่มใช้ {when}",
-    why: "รอ {hours} ชั่วโมงเพราะยังมีคนต้องโอนให้คุณ ถ้าคุณไม่ได้ขอเปลี่ยน กดยกเลิก",
+    why: "ทุกครั้งที่เปลี่ยนบัญชีต้องรอ {hours} ชั่วโมง ถ้าคุณไม่ได้ขอเปลี่ยน กดยกเลิก",
     cancel: "ยกเลิกการเปลี่ยน",
   },
 
@@ -126,7 +131,7 @@ export const myPromptPay = {
     saved: "บันทึกช่องทางรับเงินแล้ว",
     changed: "เปลี่ยนช่องทางรับเงินแล้ว",
     removed: "ลบช่องทางรับเงินแล้ว",
-    /** SUC-87: a replace that waits (someone still has to pay them). {hours} comes from PERSONAL_ACCOUNT_DELAY_MS. */
+    /** SUC-87: a replace, which always waits (ADR 0008 §6). {hours} comes from PERSONAL_ACCOUNT_DELAY_MS. */
     waiting: "บัญชีใหม่จะเริ่มใช้ใน {hours} ชั่วโมง",
   },
 

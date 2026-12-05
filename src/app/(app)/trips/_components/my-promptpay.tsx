@@ -430,7 +430,7 @@ export function MyPromptPayForm({ current, saveAction, removeAction, readQr, can
           <p className="m-0 mt-2 font-display text-[19px] leading-[1.3] font-bold" aria-hidden="true">
             {lineOf(current, strings)}
           </p>
-          <Points points={removingBank ? [t.bank.removePoint, t.removeSheet.points[1]] : t.removeSheet.points} />
+          <Points points={[removingBank ? t.bank.removePoint : t.removeSheet.points[0], format(t.removeSheet.points[1], { hours: waitHours })]} />
         </Sheet>
       ) : null}
     </div>
