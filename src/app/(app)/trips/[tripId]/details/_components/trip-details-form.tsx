@@ -134,7 +134,8 @@ export function TripDetailsForm({ details }: { details: TripDetailsView }) {
         maxLength={60}
         disabled={details.readOnly}
         onChange={(e) => setName(e.target.value)}
-        help={t.nameHelp}
+        // How to name a Trip is no help on a Trip whose name can't change.
+        help={details.readOnly ? undefined : t.nameHelp}
         error={errorText("name")}
       />
       <Field

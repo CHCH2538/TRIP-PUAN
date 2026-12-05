@@ -216,6 +216,9 @@ describe("TripDetailsForm (SUC-79)", () => {
       expect(destinationField().disabled).toBe(true);
       expect(datesField().getAttribute("aria-disabled")).toBe("true");
       expect(describedBy(datesField())).toBe(t.datesLocked[lock]);
+      // Nothing can change, so the line says "details", not only "dates"; and no tip on naming a Trip.
+      expect(t.datesLocked[lock]).toContain("แก้รายละเอียดไม่ได้");
+      expect(screen.queryByText(t.nameHelp)).toBeNull();
       expect(screen.queryByRole("button", { name: strings.trip.settings.save })).toBeNull();
       cleanup();
     }

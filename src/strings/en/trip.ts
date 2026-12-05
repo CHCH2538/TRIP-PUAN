@@ -26,11 +26,11 @@ export const trip = {
     datesHelp: "Change the dates and the Itinerary and daily summary follow them.",
     lookHint: "Change the 3-letter code and colours under “Trip look” in settings.",
     saved: "Trip details saved",
-    /** Under the dates in place of the help line, when they can't change. */
+    /** Under the dates in place of the help line, when they can't change. On a Closed or archived Trip nothing can, so those two lines say so. */
     datesLocked: {
       settlement: "Settling has started, so the dates can't change",
-      closed: "This trip is closed, so the dates can't change",
-      archived: "This trip is archived, so the dates can't change",
+      closed: "This trip is closed, so its details can't change",
+      archived: "This trip is archived, so its details can't change",
     },
     /**
      * The new dates leave Itinerary items out. {items}: at most three by name, "Doi Suthep (3 Jan) and

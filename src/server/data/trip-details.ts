@@ -15,6 +15,9 @@ import { creatorOfTrip, rowId, tripDetailsInput } from "./trips";
  * the Settlement has started, and new dates must still cover every Itinerary item. Each detail that
  * changed gets its own Change history row, written with the Trip in one transaction. A date change
  * sends nothing to the LINE group.
+ *
+ * The Settlement is checked before the write and again after it, as acceptMoneyHolder does: if it
+ * started in between, the old dates are written back, with a Change history row that shows it.
  */
 
 type Ctx = Pick<MutationContext, "actor" | "db">;
@@ -77,6 +80,31 @@ export const updateTripDetails = defineMutation({
         await addChange(db, { tripId, memberId: me.$id, memberName: me.name, targetId: tripId, ...change }, transactionId);
       }
     });
+
+    // The Settlement may have started between the check above and this write. Its dates must be the
+    // ones it started on, so the old dates go back, and the Change history shows both moves. A new
+    // name or destination stays: those are free to change during the Settlement.
+    if (datesChanged && (await getSettlementRow(db, tripId))) {
+      await inTransaction(db, async (transactionId) => {
+        await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.trips, rowId: tripId, data: { startDate: trip.startDate, endDate: trip.endDate }, transactionId });
+        await addChange(
+          db,
+          {
+            tripId,
+            memberId: me.$id,
+            memberName: me.name,
+            targetId: tripId,
+            action: "trip_dates_changed",
+            fields: [
+              { field: "startDate", before: next.startDate, after: trip.startDate },
+              { field: "endDate", before: next.endDate, after: trip.endDate },
+            ],
+          },
+          transactionId,
+        );
+      });
+      throw new InvalidInputError(NAME, [{ path: "dates", code: "settlement_started" }]);
+    }
     return { status: "saved" };
   },
 });

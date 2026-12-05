@@ -125,6 +125,39 @@ describe("updateTripDetails", () => {
     expect(detailsOf(tripId)).toEqual({ ...DETAILS, name: "ใหม่", destination: "Osaka" });
   });
 
+  it("puts the old dates back when the Settlement starts while the new ones are being saved", async () => {
+    const { tripId } = await setup();
+    at("2027-04-08T03:00:00.000Z");
+    const from = history().length;
+    // The Settlement starts after this save's check and before its write.
+    const db = fake.db as unknown as { updateRow: (params: { tableId: string }) => Promise<unknown> };
+    const updateRow = db.updateRow.bind(db);
+    let started = false;
+    vi.spyOn(db, "updateRow").mockImplementation(async (params) => {
+      if (params.tableId === "trips" && !started) {
+        started = true;
+        await startSettlement.execute(ton(), { tripId });
+      }
+      return updateRow(params);
+    });
+
+    expect(await issuesOf(save(ton(), tripId, { name: "ใหม่", endDate: "2027-04-10" }))).toEqual([{ path: "dates", code: "settlement_started" }]);
+    // The dates are the ones the Settlement started on. The new name stays: it may change during a Settlement.
+    expect(detailsOf(tripId)).toEqual({ ...DETAILS, name: "ใหม่" });
+    const dateRows = since(from).filter((row) => row.action === "trip_dates_changed");
+    expect(dateRows.map((row) => row.fields)).toEqual([
+      [
+        { field: "startDate", before: "2027-04-03", after: "2027-04-03" },
+        { field: "endDate", before: "2027-04-07", after: "2027-04-10" },
+      ],
+      [
+        { field: "startDate", before: "2027-04-03", after: "2027-04-03" },
+        { field: "endDate", before: "2027-04-10", after: "2027-04-07" },
+      ],
+    ]);
+    expect(since(from).map((row) => row.action)).toContain("settlement_started");
+  });
+
   it("refuses every change on an archived Trip, and says so", async () => {
     const { tripId } = await setup();
     await archiveTrip.execute(ton(), { tripId });

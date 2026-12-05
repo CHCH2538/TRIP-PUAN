@@ -24,11 +24,11 @@ export const trip = {
     datesHelp: "เปลี่ยนวันที่แล้ว กำหนดการและสรุปรายวันจะตามวันใหม่",
     lookHint: "ตัวย่อ 3 ตัวและสีทริปแก้ได้ที่ “หน้าตาทริป” ในตั้งค่า",
     saved: "บันทึกรายละเอียดทริปแล้ว",
-    /** Under the dates in place of the help line, when they can't change. */
+    /** Under the dates in place of the help line, when they can't change. On a Closed or archived Trip nothing can, so those two lines say so. */
     datesLocked: {
       settlement: "เริ่มเคลียร์เงินแล้ว แก้วันที่ไม่ได้",
-      closed: "ทริปปิดแล้ว แก้วันที่ไม่ได้",
-      archived: "ทริปเก็บเข้าคลังแล้ว แก้วันที่ไม่ได้",
+      closed: "ทริปปิดแล้ว แก้รายละเอียดไม่ได้",
+      archived: "ทริปเก็บเข้าคลังแล้ว แก้รายละเอียดไม่ได้",
     },
     /**
      * The new dates leave Itinerary items out. {items}: at most three by name, "ดอยสุเทพ (3 ม.ค.) และ
