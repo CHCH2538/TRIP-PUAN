@@ -463,6 +463,24 @@ describe("who paid in a group (SUC-63)", () => {
     expect(json()).not.toContain("บีม");
     expect(json()).not.toMatch(/฿|30,000/);
   });
+
+  it("a last Collection only one Member owed shows its default name, never the typed one (SUC-64 rule)", async () => {
+    const tripId = await phoneTrip();
+    const { collectionId } = await createCollection.execute(as(TON), {
+      tripId,
+      name: "ค่าตั๋วของบีม",
+      amount: "30,000",
+      dueDate: "2027-01-15",
+      amounts: { [memberIdOf(tripId, "ต้น")]: "0" },
+    });
+    await pay(tripId, collectionId, "บีม", "30,000");
+    await say("ใครจ่ายแล้ว", { userId: TON.userId, groupId: GROUP });
+    expect(altText()).toBe("ตอนนี้ไม่มีรอบเก็บเงินที่เปิดอยู่ · รอบล่าสุด เก็บเงินรอบที่ 1 จ่ายครบ 1 จาก 1 คน");
+    for (const shown of [json(), altText()]) {
+      expect(shown).not.toContain("ค่าตั๋ว");
+      expect(shown).not.toContain("บีม");
+    }
+  });
 });
 
 describe("in a linked group, during the Settlement (SUC-27)", () => {
