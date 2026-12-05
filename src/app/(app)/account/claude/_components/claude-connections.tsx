@@ -98,7 +98,7 @@ function ConnectionRow({ connection: c, action, startOpen }: { connection: Claud
                   {c.scope === "readWrite" ? t.readWrite : t.readOnly}
                 </Pill>
               </span>
-              <Button ref={button} type="button" variant="secondary" size="sm" aria-label={`${t.disconnect} ${title}`} onClick={() => setOpen(true)}>
+              <Button ref={button} type="button" variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" aria-label={`${t.disconnect} ${title}`} onClick={() => setOpen(true)}>
                 {t.disconnect}
               </Button>
             </span>

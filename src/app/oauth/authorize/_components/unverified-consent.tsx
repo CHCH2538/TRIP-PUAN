@@ -297,7 +297,7 @@ export function UnverifiedFreshSignIn({ host, returnsToHost, startUrl, notProven
         {errorOf(denyState) ? <Banner live="alert" title={strings.claudeConnection.consent.invalid.body} /> : null}
         <FreshSignInRoute t={strings.reauth} startUrl={startUrl} notProven={notProven} />
         <form action={deny} className="grid">
-          <Button type="submit" variant="secondary" block busy={denying} busyLabel={strings.claudeConnection.consent.denying}>
+          <Button type="submit" variant="secondary" block busy={denying} busyLabel={strings.claudeConnection.consent.denying} className="py-2.5 leading-[1.3]">
             <span className="[overflow-wrap:anywhere]">{format(t.freshDeny, { host: returnsToHost })}</span>
           </Button>
         </form>
