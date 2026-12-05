@@ -6,13 +6,20 @@ import { defineMutation, InvalidInputError, type MutationContext } from "./mutat
 import { DATABASE_ID, TABLES } from "./schema";
 import { requireFreshSignIn } from "../auth/fresh-sign-in";
 import { AUTHORIZATION_PARAMS, checkAuthorizationRequest, type RawParams } from "../oauth/authorization-request";
-import { MAX_UNKNOWN_CONNECTIONS, UNKNOWN_APP_NEW_GRANTS_PER_DAY, UNKNOWN_GRANT_MAX_AGE_MS, UNKNOWN_REFRESH_TTL_MS } from "../oauth/client-limits";
+import {
+  ALL_UNKNOWN_APPS_NEW_GRANTS_PER_DAY,
+  MAX_UNKNOWN_CONNECTIONS,
+  UNKNOWN_APP_NEW_GRANTS_PER_DAY,
+  UNKNOWN_GRANT_MAX_AGE_MS,
+  UNKNOWN_NEW_GRANTS_PER_PERSON_PER_DAY,
+  UNKNOWN_REFRESH_TTL_MS,
+} from "../oauth/client-limits";
 import { CODE_TTL_MS, REFRESH_TTL_MS } from "../oauth/config";
 import { knownAppOf } from "../oauth/known-clients";
 import { deleteExpiredOAuthRequests, deleteOAuthRequestsOf } from "./oauth-requests";
 import { authorizationRedirect, deleteRows, getGrant, grantEndsAt, isUnknownAppGrant, revokeGrant, type GrantRow } from "./oauth-tokens";
 import { newSecret, tokenRowId } from "../oauth/tokens";
-import { checkLimit } from "../limits";
+import { checkLimit, countedToday } from "../limits";
 
 /**
  * AI app connections (SUC-29, SUC-90) as the person sees them: Allow on the consent page, the list on
@@ -86,6 +93,26 @@ const allowInput = z.object({
 });
 
 /**
+ * One more connection to an unknown app on `host` for this person today (Bangkok)? Three counts, all
+ * failing closed, each taken only when the one before had room: the person's own new hosts, the host's
+ * new connections across everyone, and every unknown app's together. So one person can't use up a
+ * host's day or everyone's, and a host that is full takes nothing from everyone's.
+ *
+ * A person and host already counted today are not counted again: Allow, Disconnect, Allow adds nothing.
+ * They are marked only once all three had room, so a refusal is still a refusal on the next try.
+ */
+async function unknownAppMayConnect(db: Db, userId: string, host: string, now: Date): Promise<boolean> {
+  const pair = `${userId} ${host}`;
+  if (await countedToday(db, "oauth-unknown-grant-once", pair, now)) return true;
+  const room = (scope: string, key: string, perDay: number) => checkLimit(db, scope, key, { perDay, failClosed: true }, now);
+  if (!(await room("oauth-unknown-grant-by", userId, UNKNOWN_NEW_GRANTS_PER_PERSON_PER_DAY))) return false;
+  if (!(await room("oauth-unknown-grant", host, UNKNOWN_APP_NEW_GRANTS_PER_DAY))) return false;
+  if (!(await room("oauth-unknown-grant-all", "all", ALL_UNKNOWN_APPS_NEW_GRANTS_PER_DAY))) return false;
+  await room("oauth-unknown-grant-once", pair, 1);
+  return true;
+}
+
+/**
  * Allow on the consent page: a new grant for the signed-in person, and a one-time code (60 s) bound
  * to the client, redirect URI, PKCE challenge and resource. Every request parameter is checked again
  * here (the browser sends them back), and the grant belongs to the session's person only. Returns the
@@ -93,7 +120,7 @@ const allowInput = z.object({
  *
  * An unknown app (ADR 0007 sections 3 to 5) also needs, all checked here: a LINE sign-in in the last
  * 10 minutes (the one fresh-sign-in rule), the trust tick, fewer than 3 unknown apps already connected,
- * and its host under its new-connections-per-day limit. It gets trips:read whatever it asked for.
+ * and room in the day's new-connection counts (unknownAppMayConnect). It gets trips:read whatever it asked for.
  *
  * Issue codes: request/client, request/redirect_uri, request/invalid_request, signIn/reauth,
  * trust/required, limit/too_many_unverified, limit/too_many_connections, limit/rate_limited.
@@ -103,7 +130,7 @@ export const allowClaude = defineMutation({
   input: allowInput,
   authorize: (ctx) => ctx.actor !== null,
   async run({ actor, db }, input): Promise<string> {
-    const checked = await checkAuthorizationRequest(input.params as RawParams);
+    const checked = await checkAuthorizationRequest(input.params as RawParams, actor!.userId);
     if (!checked.ok) throw new InvalidInputError("allowClaude", [{ path: "request", code: checked.error }]);
     const { client, redirectUri, state, codeChallenge, scopes, resource } = checked.request;
     const userId = actor!.userId;
@@ -126,9 +153,9 @@ export const allowClaude = defineMutation({
       throw new InvalidInputError("allowClaude", [{ path: "limit", code: "rate_limited" }]);
     }
 
-    // Last, so only an Allow that passed everything else counts against the app: one unknown app can't
-    // be connected by many people in a day. By host, so every client ID on it shares the count.
-    if (unknown && !(await checkLimit(db, "oauth-unknown-grant", client.host, { perDay: UNKNOWN_APP_NEW_GRANTS_PER_DAY, failClosed: true }, now))) {
+    // Last, so only an Allow that passed everything else is counted for the day. The app's count is by
+    // host, so every client ID on it shares it.
+    if (unknown && !(await unknownAppMayConnect(db, userId, client.host, now))) {
       throw new InvalidInputError("allowClaude", [{ path: "limit", code: "rate_limited" }]);
     }
 
@@ -153,9 +180,12 @@ export const allowClaude = defineMutation({
   },
 });
 
-/** Deny: back to the client with access_denied, only once its client and redirect URI are checked. Null otherwise. */
-export async function denyRedirect(params: RawParams): Promise<string | null> {
-  const checked = await checkAuthorizationRequest(params);
+/**
+ * Deny: back to the client with access_denied, only once its client and redirect URI are checked. Null
+ * otherwise. `userId` is the signed-in person denying.
+ */
+export async function denyRedirect(params: RawParams, userId: string): Promise<string | null> {
+  const checked = await checkAuthorizationRequest(params, userId);
   if (!checked.ok) return null;
   return authorizationRedirect(checked.request.redirectUri, { error: "access_denied", state: checked.request.state });
 }

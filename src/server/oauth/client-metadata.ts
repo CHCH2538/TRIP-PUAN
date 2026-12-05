@@ -1,8 +1,15 @@
 import "server-only";
+import type { TablesDB } from "node-appwrite";
 import { z } from "zod";
 import { tablesDb } from "../data/db";
 import { checkLimit } from "../limits";
-import { CLAIMED_NAME_MAX_LENGTH, METADATA_MAX_BYTES, UNKNOWN_FETCH_FAILURE_CACHE_MS, UNKNOWN_HOST_FETCHES_PER_MINUTE } from "./client-limits";
+import {
+  CLAIMED_NAME_MAX_LENGTH,
+  METADATA_MAX_BYTES,
+  UNKNOWN_FETCH_FAILURE_CACHE_MS,
+  UNKNOWN_HOST_FETCHES_PER_MINUTE,
+  UNKNOWN_HOST_FETCHES_PER_PERSON_PER_MINUTE,
+} from "./client-limits";
 import { isPublicClient, knownAppOnHost, knownRedirectAllowed, matchKnownClient, type KnownMatch } from "./known-clients";
 import { FetchRefused, isPublicHostName, safeFetch } from "./safe-fetch";
 
@@ -16,8 +23,9 @@ import { FetchRefused, isPublicHostName, safeFetch } from "./safe-fetch";
  * A client ID on a known app's host that does not match its entry is refused, never unknown.
  *
  * Every document is fetched by safeFetch (public addresses only, pinned, port 443, no redirects, 5 s,
- * 10 KB). A good document is kept for a day. For unknown hosts a failed fetch is kept 10 minutes per
- * host, and new fetches are capped per minute across the whole site. The document's body is never logged.
+ * 10 KB). A good document is kept for a day. For unknown hosts a failed fetch is kept 10 minutes (for
+ * the whole host when it could not be reached, else for that client ID), and new fetches are capped per
+ * minute, per signed-in person and then across the whole site. The document's body is never logged.
  */
 
 const MAX_CLIENT_ID_LENGTH = 512;
@@ -140,19 +148,31 @@ export function cleanClaimedName(value: unknown): string | null {
 
 /** Fetches a URL and resolves with its response, or throws (FetchRefused names the rule). safeFetch in production. */
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
-/** One more metadata fetch from an unknown host: allowed? The site-wide cap, in the database. */
-export type MayFetchUnknown = () => Promise<boolean>;
+/** One more metadata fetch from an unknown host, made for this signed-in person: allowed? */
+export type MayFetchUnknown = (userId: string) => Promise<boolean>;
 
 /** The real fetch: public addresses only, pinned (safe-fetch.ts). It takes the URL and nothing else from the caller. */
 const pinnedFetch: Fetcher = (url) => safeFetch(url);
 
-const siteWideFetchCap: MayFetchUnknown = () =>
-  checkLimit(tablesDb(), "oauth-unknown-fetch", "all", { perMinute: UNKNOWN_HOST_FETCHES_PER_MINUTE, failClosed: true });
+/**
+ * The two counts a fetch from an unknown host is taken from, in the database, both failing closed. The
+ * person's own comes first: past it nothing is taken from the site's, so one person trying made-up
+ * hosts can't get every other unknown app refused.
+ */
+export async function unknownFetchAllowed(db: TablesDB, userId: string, now: Date = new Date()): Promise<boolean> {
+  if (!(await checkLimit(db, "oauth-unknown-fetch-by", userId, { perMinute: UNKNOWN_HOST_FETCHES_PER_PERSON_PER_MINUTE, failClosed: true }, now))) return false;
+  return checkLimit(db, "oauth-unknown-fetch", "all", { perMinute: UNKNOWN_HOST_FETCHES_PER_MINUTE, failClosed: true }, now);
+}
+
+const fetchCaps: MayFetchUnknown = (userId) => unknownFetchAllowed(tablesDb(), userId);
+
+/** The host could not be reached at all: remembered for the whole host. Any other failure is that client ID's own. */
+const HOST_WIDE_FAILURES: ReadonlySet<ClientRule> = new Set(["fetch_dns", "fetch_address", "fetch_timeout", "fetch_network", "fetch_redirect"]);
 
 /**
- * Per client ID: its document for a day, or a refusal for a minute. Per unknown host
- * (`host:<name>`): a refusal for 10 minutes. In memory, so per server instance; the site-wide cap is
- * what holds across instances.
+ * Per client ID: its document for a day, or a refusal (a known app's for a minute, an unknown app's
+ * unusable document for 10). Per unknown host (`host:<name>`): a connection failure for 10 minutes. In
+ * memory, so per server instance; the caps in the database are what hold across instances.
  */
 const cache = new Map<string, { loaded: LoadedClient; expiresAt: number }>();
 
@@ -222,9 +242,15 @@ async function load({ url, known }: Classified, fetcher: Fetcher): Promise<Loade
 
 /**
  * The client behind a client ID, or the rule that refused it. Anything but a good document of a known
- * app, or of an unknown app on a public host, is refused.
+ * app, or of an unknown app on a public host, is refused. `userId` is the signed-in person whose request
+ * this is: a fetch from an unknown host is counted against them.
  */
-export async function loadClient(clientId: string, fetcher: Fetcher = pinnedFetch, mayFetchUnknown: MayFetchUnknown = siteWideFetchCap): Promise<LoadedClient> {
+export async function loadClient(
+  clientId: string,
+  userId: string,
+  fetcher: Fetcher = pinnedFetch,
+  mayFetchUnknown: MayFetchUnknown = fetchCaps,
+): Promise<LoadedClient> {
   const client = classify(clientId);
   if ("rule" in client) return { ok: false, rule: client.rule };
   const { url, known } = client;
@@ -234,8 +260,8 @@ export async function loadClient(clientId: string, fetcher: Fetcher = pinnedFetc
   const hostKey = `host:${url.hostname}`;
   if (!known) {
     if (recall(hostKey)) return { ok: false, rule: "recent_failure" };
-    // Counted only for a fetch that is about to happen; over the cap nothing is fetched or remembered.
-    if (!(await mayFetchUnknown())) return { ok: false, rule: "fetch_cap" };
+    // Counted only for a fetch that is about to happen; over a cap nothing is fetched or remembered.
+    if (!(await mayFetchUnknown(userId))) return { ok: false, rule: "fetch_cap" };
   }
 
   let loaded: LoadedClient;
@@ -247,13 +273,18 @@ export async function loadClient(clientId: string, fetcher: Fetcher = pinnedFetc
   }
   if (loaded.ok) remember(url.href, loaded, CACHE_MS);
   else if (known) remember(url.href, loaded, FAILURE_CACHE_MS);
-  else remember(hostKey, loaded, UNKNOWN_FETCH_FAILURE_CACHE_MS);
+  else remember(HOST_WIDE_FAILURES.has(loaded.rule) ? hostKey : url.href, loaded, UNKNOWN_FETCH_FAILURE_CACHE_MS);
   return loaded;
 }
 
 /** The client's metadata, or null for anything refused (see loadClient). */
-export async function fetchClientMetadata(clientId: string, fetcher?: Fetcher, mayFetchUnknown?: MayFetchUnknown): Promise<ClientMetadata | null> {
-  const loaded = await loadClient(clientId, fetcher, mayFetchUnknown);
+export async function fetchClientMetadata(
+  clientId: string,
+  userId: string,
+  fetcher?: Fetcher,
+  mayFetchUnknown?: MayFetchUnknown,
+): Promise<ClientMetadata | null> {
+  const loaded = await loadClient(clientId, userId, fetcher, mayFetchUnknown);
   return loaded.ok ? loaded.client : null;
 }
 

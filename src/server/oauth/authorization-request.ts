@@ -69,9 +69,14 @@ function scopesOf(value: string | undefined): Scope[] | null {
  * Allow and Deny actions run it again rather than trust anything the browser sends back. The client
  * and redirect URI come first, so nothing redirects before they are known to be the client's own.
  */
-export async function checkAuthorizationRequest(params: RawParams, fetcher?: Fetcher, mayFetchUnknown?: MayFetchUnknown): Promise<CheckedAuthorizationRequest> {
+export async function checkAuthorizationRequest(
+  params: RawParams,
+  userId: string,
+  fetcher?: Fetcher,
+  mayFetchUnknown?: MayFetchUnknown,
+): Promise<CheckedAuthorizationRequest> {
   const clientId = single(params, "client_id");
-  const loaded = clientId ? await loadClient(clientId, fetcher, mayFetchUnknown) : ({ ok: false, rule: "client_id_shape" } as const);
+  const loaded = clientId ? await loadClient(clientId, userId, fetcher, mayFetchUnknown) : ({ ok: false, rule: "client_id_shape" } as const);
   if (!loaded.ok) return { ok: false, error: "client", refused: { host: clientIdHostForLog(clientId), rule: loaded.rule } };
   const { client } = loaded;
 

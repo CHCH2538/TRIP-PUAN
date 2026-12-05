@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "../data/mutation";
 import { checkLimit, type Limit } from "../limits";
-import { KNOWN_APP_READS_PER_MINUTE, UNKNOWN_APP_READS_PER_MINUTE } from "../oauth/client-limits";
+import { ALL_UNKNOWN_APPS_READS_PER_MINUTE, KNOWN_APP_READS_PER_MINUTE, UNKNOWN_APP_READS_PER_MINUTE } from "../oauth/client-limits";
 import type { Scope } from "../oauth/config";
 import { UNVERIFIED_APP_TOOLS } from "./unverified-app";
 
@@ -51,26 +51,26 @@ export type ToolOutcome =
 
 /**
  * The connected app behind a call, from the stored grant (resolveBearerGrant): unverified or not, and
- * what its per-app read limit counts by. /api/mcp always passes it. Left out (tests of the tools
- * themselves): a known app with no per-app limit.
+ * what its per-app read limit counts by. Required: a call that names no app does not compile, so
+ * nothing can skip the unverified-app gate by leaving it out.
  */
 export type CallerApp = { unverified: boolean; limitKey: string };
 
-export type Caller = { ctx: MutationContext; grantId: string; scopes: readonly Scope[]; app?: CallerApp };
+export type Caller = { ctx: MutationContext; grantId: string; scopes: readonly Scope[]; app: CallerApp };
 
 /**
  * THE gate for what an unverified app may call: a name on UNVERIFIED_APP_TOOLS that is a trips:read
  * tool. Both, so a write tool could never get through by a mistake in the list. A known app: every tool.
  */
-export function toolOpenTo(app: CallerApp | undefined, name: string, tool: Tool): boolean {
-  return !app?.unverified || (UNVERIFIED_APP_TOOLS.has(name) && tool.scope === "trips:read");
+export function toolOpenTo(app: CallerApp, name: string, tool: Tool): boolean {
+  return !app.unverified || (UNVERIFIED_APP_TOOLS.has(name) && tool.scope === "trips:read");
 }
 
 const issuesOf = (error: z.ZodError): Issue[] => error.issues.map((issue) => ({ path: issue.path.join("."), code: issue.code }));
 
 /**
  * Runs one tool for one grant: the name from the fixed map only, then the unverified-app gate, the
- * scope gate, the per-grant limit, the per-app limit, the strict arguments, and the handler.
+ * scope gate, the per-grant limit, the per-app limits, the strict arguments, and the handler.
  * InvalidInputError and ForbiddenError from the read or mutation become tool errors carrying issue
  * codes only. Anything else is the caller's server error.
  */
@@ -93,10 +93,18 @@ export async function callTool(tools: ReadonlyMap<string, Tool>, name: string, r
     if (!(await checkLimit(caller.ctx.db, scope, caller.grantId, { ...limit, failClosed: true }))) return { kind: "tool_error", code: "rate_limited" };
   }
   // Per app, across everyone who connected it (ADR 0007 section 5), for reads. After the grant's own
-  // limit, so one connection over its limit can't use up the app's.
-  if (caller.app && tool.scope === "trips:read") {
-    const [scope, perMinute] = caller.app.unverified ? ["mcp-unknown-app-read", UNKNOWN_APP_READS_PER_MINUTE] : ["mcp-known-app-read", KNOWN_APP_READS_PER_MINUTE];
-    if (!(await checkLimit(caller.ctx.db, scope, caller.app.limitKey, { perMinute, failClosed: true }))) return { kind: "tool_error", code: "rate_limited" };
+  // limit, so one connection over its limit can't use up the app's. Then every unverified app
+  // together, after the app's own, so one app over its limit can't use up everyone's.
+  if (tool.scope === "trips:read") {
+    const perApp: Array<[string, string, number]> = caller.app.unverified
+      ? [
+          ["mcp-unknown-app-read", caller.app.limitKey, UNKNOWN_APP_READS_PER_MINUTE],
+          ["mcp-unknown-apps-read", "all", ALL_UNKNOWN_APPS_READS_PER_MINUTE],
+        ]
+      : [["mcp-known-app-read", caller.app.limitKey, KNOWN_APP_READS_PER_MINUTE]];
+    for (const [scope, key, perMinute] of perApp) {
+      if (!(await checkLimit(caller.ctx.db, scope, key, { perMinute, failClosed: true }))) return { kind: "tool_error", code: "rate_limited" };
+    }
   }
 
   const args = tool.args.safeParse(rawArgs ?? {});
@@ -104,7 +112,7 @@ export async function callTool(tools: ReadonlyMap<string, Tool>, name: string, r
   try {
     const data = await tool.handler(caller.ctx, args.data);
     if (!data) return { kind: "tool_error", code: "not_found" };
-    return { kind: "ok", data: caller.app?.unverified && tool.forUnverifiedApp ? tool.forUnverifiedApp(data) : data };
+    return { kind: "ok", data: caller.app.unverified && tool.forUnverifiedApp ? tool.forUnverifiedApp(data) : data };
   } catch (error) {
     if (error instanceof InvalidInputError) return { kind: "tool_error", code: "invalid_input", issues: [...error.issues] };
     if (error instanceof ForbiddenError) return { kind: "tool_error", code: "forbidden" };

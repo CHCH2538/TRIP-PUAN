@@ -33,8 +33,9 @@ export async function allowAction(params: unknown, _state: ActionResult | null, 
  * Signed-in people only, like the page: otherwise anyone could make the server fetch client metadata.
  */
 export async function denyAction(params: unknown): Promise<ActionResult> {
-  if (!(await getActor())) return { ok: false, error: "forbidden" };
-  const url = typeof params === "object" && params !== null ? await denyRedirect(params as RawParams) : null;
+  const actor = await getActor();
+  if (!actor) return { ok: false, error: "forbidden" };
+  const url = typeof params === "object" && params !== null ? await denyRedirect(params as RawParams, actor.userId) : null;
   if (!url) return { ok: false, error: "invalid", issues: [{ path: "request", code: "invalid_request" }] };
   redirect(url);
 }
