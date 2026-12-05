@@ -1,6 +1,7 @@
 import "server-only";
 import type { PaymentStatus } from "@/domain/collections";
-import { groupMayShowPerPersonAmount, groupPayerName } from "@/domain/group-disclosure";
+import { collectionName } from "@/domain/collection-name";
+import { groupCollectionName, groupMayShowPerPersonAmount, groupPayerName } from "@/domain/group-disclosure";
 import type { Satang } from "@/domain/money";
 import { bangkokDay } from "@/domain/thai-date";
 import { bangkokToday } from "@/domain/trip-phase";
@@ -100,6 +101,10 @@ function groupCollected(c: { sharedAmountSatang: Satang | null; paidCount: numbe
  */
 const groupMayList = (c: HomeCollectionView) => groupMayShowPerPersonAmount(c.memberCount);
 
+/** SUC-64 (H1): a Collection's name on a group card or reply: the default name when only one Member owes it. */
+export const groupLabel = (c: HomeCollectionView) =>
+  groupCollectionName(c.name, c.memberCount) ?? collectionName(null, c.collectionNumber, botStrings());
+
 async function status(
   deps: Deps,
   home: TripHomeView,
@@ -142,7 +147,7 @@ async function status(
     const countOnly = home.collections
       .filter((c) => isOpen(c) && !groupMayList(c))
       .map((c) => ({
-        label: c.name,
+        label: groupLabel(c),
         dueDate: c.dueDate,
         paidCount: c.paidCount,
         memberCount: c.memberCount,
@@ -214,7 +219,7 @@ function collectBlock(home: TripHomeView, audience: Audience): PoolCollect {
   if (open) {
     return {
       kind: "open",
-      label: open.name,
+      label: audience === "group" ? groupLabel(open) : open.name,
       dueDate: open.dueDate,
       collectedSatang: audience === "group" ? groupCollected(open) : open.collectedSatang,
       targetSatang: open.totalSatang,
