@@ -13,8 +13,8 @@ export const collections = {
   /** S08 created: the message LINE's share screen pre-fills. Never a Balance. */
   share: {
     button: "แชร์ในกลุ่ม",
-    text: "{name}\n{amount} ต่อคน · ภายใน {date}\nกดจ่ายได้เลย {url}",
-    textNoAmount: "{name}\nภายใน {date}\nกดจ่ายได้เลย {url}",
+    /** No amount (SUC-77): the pay link shows each Member their own. */
+    text: "{name}\nภายใน {date}\nกดจ่ายได้เลย {url}",
   },
 
   new: {

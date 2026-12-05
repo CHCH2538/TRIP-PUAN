@@ -125,6 +125,13 @@ describe("SideExpenseDetail", () => {
     expect(screen.getAllByText("ต้องคืนแพร")).toHaveLength(2);
   });
 
+  it("has no history link and a plain แก้ไขแล้ว pill while no Side expense history screen exists (SUC-73)", () => {
+    render(<SideExpenseDetail sideExpense={{ ...detail, isEdited: true }} backHref="/b" />);
+    const pill = screen.getByText("แก้ไขแล้ว");
+    expect(pill.closest("a")).toBeNull();
+    expect(screen.queryByRole("link", { name: /ดูประวัติการแก้ไข/ })).toBeNull();
+  });
+
   it("locks once the Trip is Closed", () => {
     render(<SideExpenseDetail sideExpense={detail} manage={{ editHref: "/e", deleteHref: "/d" }} closed historyHref="/h" backHref="/b" />);
     expect(screen.queryByRole("link", { name: /แก้ไขจ่ายแยก/ })).toBeNull();

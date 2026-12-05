@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Banner, Button, List, ListRow, RowIcon, Section, Toast } from "@/components/tp";
+import { Banner, Button, ChangedNotice, List, ListRow, RowIcon, Section, Toast, type ChangedNoticeProps } from "@/components/tp";
 import { Check, Clock } from "lucide-react";
 import type { ActionResult } from "@/lib/action-result";
 import type { MembersPage } from "@/server/data/members";
@@ -17,7 +17,7 @@ type Props = { tripId: string; claims: MembersPage["pendingClaims"] };
  */
 export function PendingClaims({ tripId, claims }: Props) {
   const t = useStrings().members;
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ChangedNoticeProps | null>(null);
   const [toast, setToast] = useState("");
   const [pending, startTransition] = useTransition();
   /** The one button at work: only it spins, the rest wait (disabled) until it is done. */
@@ -46,7 +46,11 @@ export function PendingClaims({ tripId, claims }: Props) {
     <>
       {claims.length > 0 ? (
         <Section title={t.claims.heading} className="mb-4">
-          {error ? <Banner live="alert" title={error} className="mt-3" /> : null}
+          {typeof error === "string" ? (
+          <Banner live="alert" title={error} className="mt-3" />
+        ) : error ? (
+          <ChangedNotice {...error} className="mt-3" />
+        ) : null}
           <List className="mt-2">
             {claims.map((claim) => {
               const names = { claimant: claim.claimantName, member: claim.memberName };

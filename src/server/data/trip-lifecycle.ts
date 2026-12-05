@@ -10,6 +10,7 @@ import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext
 import { DATABASE_ID, TABLES } from "./schema";
 import { listExpenseRows } from "./pool-expenses";
 import { listPaymentRowsOfTrip } from "./pool-log";
+import { getEffectiveReceivingAccount, getPoolWalletRow, NO_WAITING_ACCOUNT } from "./pool-wallets";
 import type { ReceiptImages } from "./receipt-images";
 import type { SlipImages } from "./slip-images";
 import { creatorOfTrip, rowId } from "./trips";
@@ -32,6 +33,9 @@ async function setArchived(ctx: Ctx, tripId: string, archived: boolean): Promise
   const [trip, me] = await Promise.all([creatorOfTrip(ctx, tripId), actorMemberRow(ctx, tripId)]);
   if (!trip || !me || (trip.archivedAt !== null) === archived) throw new ForbiddenError("setArchived");
   const { db } = ctx;
+  // One whose time has come already took effect, read or not: put it in place before archiving.
+  if (archived) await getEffectiveReceivingAccount(db, tripId);
+  const wallet = await getPoolWalletRow(db, tripId);
   const { $id: transactionId } = await db.createTransaction();
   try {
     await db.updateRow({
@@ -41,6 +45,11 @@ async function setArchived(ctx: Ctx, tripId: string, archived: boolean): Promise
       data: { archivedAt: archived ? new Date().toISOString() : null },
       transactionId,
     });
+    // SUC-72: nobody can cancel a waiting receiving account on an archived Trip, so archiving drops it.
+    // Bringing a Trip back drops one too: only a Trip archived before this fix can still hold one.
+    if (wallet?.pendingPromptPayId) {
+      await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.poolWallets, rowId: wallet.$id, data: NO_WAITING_ACCOUNT, transactionId });
+    }
     await addChange(
       db,
       { tripId, memberId: me.$id, memberName: me.name, action: archived ? "trip_archived" : "trip_unarchived", targetId: tripId },

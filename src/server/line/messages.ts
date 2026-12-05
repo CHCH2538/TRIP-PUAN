@@ -247,9 +247,12 @@ const kv = (key: string, value: string, margin?: string): Flex =>
     ...(margin ? { margin } : {}),
   });
 
-/** G_app: one Trip, opened in the app. No money in it, so it is safe in a group. */
+/**
+ * G_app: one Trip, opened in the app. No money in it. `moneyHolderName` is for a 1:1 chat only: a group
+ * card names no Member (SUC-77), so the group caller passes none and the row is left out.
+ */
 export function appMessage(
-  trip: { name: string; look: TripLook; dates: string; memberCount: number; moneyHolderName: string | null },
+  trip: { name: string; look: TripLook; dates: string; memberCount: number; moneyHolderName?: string | null },
   links: { trip: string },
 ): LineMessage {
   const s = t().app;

@@ -164,7 +164,8 @@ describe("MemberSheet: mark as left (SUC-26)", () => {
     const forbidden: FormAction = async () => ({ ok: false, error: "forbidden" });
     rerender(<Screen open={member({})} step="leave" markLeftAction={forbidden} />);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: l.confirm.submit })));
-    expect(screen.getByRole("alert").textContent).toBe(t.errors.forbidden);
+    expect(screen.getByRole("alert").textContent).toBe(t.errors.forbidden.title + t.errors.forbidden.body);
+    expect(screen.getByRole("button", { name: t.errors.forbidden.action })).toBeTruthy();
   });
 });
 

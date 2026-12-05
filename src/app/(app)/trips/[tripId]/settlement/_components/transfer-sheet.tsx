@@ -2,8 +2,8 @@
 
 import { useActionState, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Clock, MessageCircleQuestion, RotateCw, Send } from "lucide-react";
-import { Amount, Banner, Button, Celebration, Icon, Pill, PromptPayQR, Sheet } from "@/components/tp";
+import { Check, Clock, MessageCircleQuestion, Send } from "lucide-react";
+import { Amount, Banner, Button, Celebration, ChangedNotice, Icon, Pill, PromptPayQR, Sheet } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { formatTime } from "@/domain/dates";
 import { format } from "@/strings/format";
@@ -75,12 +75,8 @@ export function TransferSheet(props: TransferSheetProps) {
 
   const changed =
     error === "changed" ? (
-      <div className="mt-2">
-        <Banner live="alert" title={t.changed.title} body={t.changed.body} />
-        <Button variant="secondary" icon={RotateCw} onClick={close} className="mt-3">
-          {t.changed.action}
-        </Button>
-      </div>
+      // The transfers were worked out again, so this one may be gone: close onto the latest list.
+      <ChangedNotice {...t.changed} closeHref={closeHref} onReload={() => setOpen(false)} />
     ) : error ? (
       <Banner live="alert" title={error === "closed" ? t.closed : error === "forbidden" ? t.forbidden : t.failed} className="mt-2" />
     ) : null;

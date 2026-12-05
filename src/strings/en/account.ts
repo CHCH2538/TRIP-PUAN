@@ -93,7 +93,9 @@ export const account = {
     cancel: "Cancel",
     failed: "Couldn't delete your account. Try again.",
     /** The server found a blocking Trip after the sheet opened. */
-    blockedLate: "A Trip still needs you. Close this and open it again to see what to do first.",
+    blockedLate: "While this was open, a Trip started to need you. Your account wasn't deleted. Load the latest to see what to do first.",
+    /** The button under it: loads the sheet's list of blocking Trips. */
+    blockedLateAction: "Load the latest",
   },
 
   /** After the delete: signed out, the whole screen. */

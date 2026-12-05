@@ -129,7 +129,7 @@ export function RadioChoices({
   };
   if (layout === "segmented") {
     return (
-      <RadioGroup.Root {...group} orientation="horizontal" className={cn("flex gap-1.5", className)}>
+      <RadioGroup.Root {...group} orientation="horizontal" className={cn("flex gap-2", className)}>
         {options.map((option) => (
           <RadioGroup.Item
             key={option.value}
