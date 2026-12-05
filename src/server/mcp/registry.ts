@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "../data/mutation";
+import { isThroughAiApp } from "../data/record-origin";
 import { checkLimit, type Limit } from "../limits";
 import { ALL_UNKNOWN_APPS_READS_PER_MINUTE, KNOWN_APP_READS_PER_MINUTE, UNKNOWN_APP_READS_PER_MINUTE } from "../oauth/client-limits";
 import { READ_SCOPE, type Scope } from "../oauth/scopes";
@@ -109,6 +110,9 @@ export async function callTool(tools: ReadonlyMap<string, Tool>, name: string, r
 
   const args = tool.args.safeParse(rawArgs ?? {});
   if (!args.success) return { kind: "tool_error", code: "invalid_input", issues: issuesOf(args.error) };
+  // SUC-89: a write runs only on the context /api/mcp builds (throughAiApp), so the rule for what an AI
+  // app may edit (record-origin.ts) always knows which connection is acting. Anything else is a bug here.
+  if (tool.scope !== READ_SCOPE && !isThroughAiApp(caller.ctx)) throw new Error(`${name}: a write tool outside an AI connection`);
   try {
     const data = await tool.handler(caller.ctx, args.data);
     if (!data) return { kind: "tool_error", code: "not_found" };

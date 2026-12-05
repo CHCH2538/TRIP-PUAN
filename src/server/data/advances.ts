@@ -14,6 +14,7 @@ import { actorMemberRow, isLeftMember, listMemberRows, poolWalletRoles, writerMe
 import { bahtAmount, choice, requiredText, spentOn } from "./fields";
 import { shownName } from "./member-name";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
+import { originOf } from "./record-origin";
 import {
   chargedMemberIds,
   checkCategory,
@@ -239,7 +240,8 @@ export const recordAdvance = defineMutation({
     };
     // The Receipt is attached afterwards, on the expense, through SUC-21's attachReceipt.
     await inTransaction(db, async (transactionId) => {
-      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.poolExpenses, rowId: expenseId, data, transactionId });
+      // SUC-89: through an AI app, the row also keeps where it came from (record-origin.ts).
+      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.poolExpenses, rowId: expenseId, data: { ...data, ...originOf(ctx, now.me.$id) }, transactionId });
       await stageShares(db, { tripId: input.tripId, expenseId }, shares, [], transactionId);
       const fields = storedFields(recordFields(data, shares.map((s) => s.memberId)), "after");
       await addChange(

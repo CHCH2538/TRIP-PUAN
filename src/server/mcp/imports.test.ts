@@ -49,7 +49,11 @@ const WRITE_VALUES = [
   "updateSideExpense",
   "startSettlement",
   "markTransferSent",
-  "withChangeSource",
+  // SUC-89 (record-origin.ts): the database as an AI connection gets it, the check the registry makes
+  // that a write runs on nothing else, and the once-per-key add.
+  "throughAiApp",
+  "isThroughAiApp",
+  "addOnce",
 ];
 const allowedFromData = (name: string) => DATA_VALUES.test(name) || WRITE_VALUES.includes(name);
 const isData = (from: string) => /(^|\/)data\//.test(from);

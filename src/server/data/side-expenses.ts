@@ -10,6 +10,7 @@ import { addChange, type FieldChange } from "./change-history";
 import { actorMemberRow, isLeftMember, listMemberRows, writerMemberRow } from "./collections";
 import { bahtAmount, choice, optionalName, requiredText, spentOn } from "./fields";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
+import { mayEditRecord, originOf, type RecordOrigin } from "./record-origin";
 import {
   categoryIdField,
   chargedMemberIds,
@@ -54,7 +55,7 @@ export type SideExpenseRow = Models.Row & {
   note: string | null;
   /** The Member who recorded it, who is also who paid. */
   paidByMemberId: string;
-};
+} & RecordOrigin;
 export type SideExpenseShareRow = Models.Row & { tripId: string; sideExpenseId: string; memberId: string; amountSatang: number };
 
 /** Enough for any Trip in v1. */
@@ -364,7 +365,8 @@ export const recordSideExpense = defineMutation({
       paidByMemberId: me.$id,
     };
     await inTransaction(db, async (transactionId) => {
-      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.sideExpenses, rowId: sideExpenseId, data, transactionId });
+      // SUC-89: through an AI app, the row also keeps where it came from (record-origin.ts).
+      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.sideExpenses, rowId: sideExpenseId, data: { ...data, ...originOf(ctx, me.$id) }, transactionId });
       for (const share of shares) {
         await db.createRow({
           databaseId: DATABASE_ID,
@@ -387,11 +389,17 @@ export const recordSideExpense = defineMutation({
   },
 });
 
-/** The Member who recorded a Side expense changes it. The split is computed again; only changed fields are recorded. */
+/**
+ * The Member who recorded a Side expense changes it. The split is computed again; only changed fields are recorded.
+ * Through an AI app (SUC-89): only a Side expense they added through that same app (mayEditRecord).
+ */
 export const updateSideExpense = defineMutation({
   name: "updateSideExpense",
   input: updateInput,
-  authorize: async (ctx, input) => (await recorderOfOpenTrip(ctx, input.tripId, input.sideExpenseId)) !== null,
+  authorize: async (ctx, input) => {
+    const recorder = await recorderOfOpenTrip(ctx, input.tripId, input.sideExpenseId);
+    return recorder !== null && mayEditRecord(ctx, recorder.row, recorder.me.$id);
+  },
   run: async (ctx, input) => {
     const { db } = ctx;
     // Re-read just before writing: the Trip may have closed since authorize.

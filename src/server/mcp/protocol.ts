@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { withChangeSource } from "../data/change-history";
+import { throughAiApp } from "../data/record-origin";
 import { resolveBearerGrant } from "../oauth/bearer";
 import { issuer } from "../oauth/config";
 import { READ_SCOPE, SCOPES } from "../oauth/scopes";
@@ -199,8 +199,9 @@ export async function handleMcp(request: Request, deps: OAuthDeps): Promise<Resp
 
       let outcome: ToolOutcome;
       try {
-        // Every Change history row a tool writes names the connected app's host (SUC-90); nothing else changes.
-        const ctx = { actor: grant.actor, db: withChangeSource(deps.db, grant.clientHost) };
+        // Every Change history row a tool writes names the connected app's host (SUC-90), and the
+        // mutations know which connection is acting (SUC-89, record-origin.ts); nothing else changes.
+        const ctx = { actor: grant.actor, db: throughAiApp(deps.db, { host: grant.clientHost, grantId: grant.grantId }) };
         outcome = await callTool(TOOLS, name, args, { ctx, grantId: grant.grantId, scopes: grant.scopes, app: grant.app });
       } catch (error) {
         console.error("mcp tools/call failed", { tool: known, error: error instanceof Error ? error.name : "unknown error", grant: grantHash(grant.grantId) });

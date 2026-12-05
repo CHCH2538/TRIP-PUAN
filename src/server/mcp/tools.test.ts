@@ -5,6 +5,7 @@ import { at, fake, guy, memberIdOf, mint, prae, resetSlipTrip, send, setup, slip
 import type { MutationContext } from "../data/mutation";
 import { recordPayment } from "../data/payments";
 import { recordPoolExpense } from "../data/pool-expenses";
+import { throughAiApp } from "../data/record-origin";
 import { startSettlement } from "../data/settlement";
 import type { Scope } from "../oauth/scopes";
 import { callTool, defineTool, type CallerApp, type Tool, type ToolOutcome } from "./registry";
@@ -74,7 +75,8 @@ describe("the registry", () => {
     expect(await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read", "trips:itinerary", "trips:members"], app: CLAUDE })).toEqual({ kind: "insufficient_scope" });
     expect(await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read", "trips:write"] as unknown as Scope[], app: CLAUDE })).toEqual({ kind: "insufficient_scope" });
     expect(ran).toBe(false);
-    expect(await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read", "trips:money"], app: CLAUDE })).toEqual({ kind: "ok", data: {} });
+    const viaClaude = { ...ton(), db: throughAiApp(ton().db, { host: "claude.ai", grantId: "g" }) };
+    expect(await callTool(tools, "write_thing", {}, { ctx: viaClaude, grantId: "g", scopes: ["trips:read", "trips:money"], app: CLAUDE })).toEqual({ kind: "ok", data: {} });
   });
 
   it("fails closed: when the limiter can't count, the call is refused as rate_limited and nothing is read", async () => {
@@ -96,7 +98,7 @@ describe("the registry", () => {
       });
     const countersFor = async (t: Tool) => {
       const { db, tables } = fakeTablesDb();
-      await callTool(new Map([["t", t]]), "t", {}, { ctx: { actor: ton().actor, db }, grantId: "g", scopes: ["trips:read", "trips:money"], app: CLAUDE });
+      await callTool(new Map([["t", t]]), "t", {}, { ctx: { actor: ton().actor, db: throughAiApp(db, { host: "claude.ai", grantId: "g" }) }, grantId: "g", scopes: ["trips:read", "trips:money"], app: CLAUDE });
       return tables("rate_limits").map((row) => row.scope).sort();
     };
     // A write tool mislabelled read-only still gets the minute and the day counter; a read tool, its
