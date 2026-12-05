@@ -101,10 +101,51 @@ describe("CollectionDues", () => {
     expect(screen.getByText("เลยกำหนด")).toBeTruthy();
   });
 
-  it("links who has paid under every Collection, naming it for screen readers", () => {
+  it("makes the whole due box one link to its Collection, named by its own text and the paid count (SUC-70)", () => {
     renderDues({ collections: [collection(1), collection(2, {}, { paidCount: 2 })] });
-    const counts = screen.getAllByRole("link", { name: /จ่ายแล้ว \d จาก 6 คน/ });
-    expect(counts.map((a) => a.textContent)).toEqual(["จ่ายแล้ว 4 จาก 6 คน · เก็บเงินรอบที่ 1", "จ่ายแล้ว 2 จาก 6 คน · เก็บเงินรอบที่ 2"]);
+    const box = screen.getByRole("link", { name: "เก็บเงินรอบที่ 1 · ภายใน 15 ม.ค. ฿10,000 ยังไม่จ่าย· จ่ายแล้ว 4 จาก 6 คน" });
+    expect(box.getAttribute("href")).toBe("/trips/t1/collections/c1");
+    expect(box.getAttribute("role")).toBeNull();
+    expect(box.getAttribute("aria-label")).toBeNull();
+    // A chevron says it opens, and it lifts and presses like a Trip tile on My Trips.
+    expect(box.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+    expect(box.className).toContain("hover:shadow-hard");
+    expect(box.className).toContain("active:shadow-none");
+    expect(screen.getByRole("link", { name: /^เก็บเงินรอบที่ 2 .*· จ่ายแล้ว 2 จาก 6 คน$/ }).getAttribute("href")).toBe("/trips/t1/collections/c2");
+  });
+
+  it("keeps the pay button outside the box link, with nothing interactive nested in the box", () => {
+    renderDues({ collections: [collection(1, {}, { isEarly: false })] });
+    const box = screen.getByRole("link", { name: /^เก็บเงินรอบที่ 1/ });
+    const pay = screen.getByRole("link", { name: "จ่าย ฿10,000" });
+    expect(box.contains(pay)).toBe(false);
+    expect(box.querySelector("a, button")).toBeNull();
+  });
+
+  it("shows who has paid as plain text, so each Collection is one tab stop, not two", () => {
+    renderDues({ collections: [collection(1), collection(2, {}, { paidCount: 2 })] });
+    expect(screen.queryAllByRole("link", { name: /^จ่ายแล้ว \d จาก 6 คน/ })).toEqual([]);
+    const count = screen.getAllByText("จ่ายแล้ว 4 จาก 6 คน").find((el) => !el.closest("a"))!;
+    expect(count.closest("a")).toBeNull();
+    // The row keeps its 44px height so nothing below moves.
+    expect(count.closest(".min-h-11")).not.toBeNull();
+    const list = screen.getAllByRole("list")[0]!;
+    const toDetail = within(list).getAllByRole("link").filter((a) => a.getAttribute("href") === "/trips/t1/collections/c1");
+    expect(toDetail).toHaveLength(1);
+  });
+
+  it("makes an exempt Collection's dashed box the link too, with its chevron", () => {
+    renderDues({ collections: [collection(1, { status: "exempt", owedSatang: 0, remainingSatang: 0 })] });
+    const box = screen.getByRole("link", { name: "เก็บเงินรอบที่ 1 · ภายใน 15 ม.ค. ไม่ต้องจ่ายรอบนี้· จ่ายแล้ว 4 จาก 6 คน" });
+    expect(box.getAttribute("href")).toBe("/trips/t1/collections/c1");
+    expect(box.className).toContain("border-dashed");
+    expect(box.className).toContain("active:shadow-none");
+    expect(box.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+  });
+
+  it("lets a Left member open the Collection from the box, still with no pay action", () => {
+    renderDues({ viewOnly: true, collections: [collection(1)] });
+    expect(screen.getByRole("link", { name: /^เก็บเงินรอบที่ 1/ }).getAttribute("href")).toBe("/trips/t1/collections/c1");
   });
 
   it("follows the first Collection with Members still to pay in the who-paid grid, status in text", () => {
