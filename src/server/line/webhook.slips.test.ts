@@ -321,7 +321,8 @@ describe("in a linked group", () => {
     await linkTo(tripId);
     await sendImage(await slipImage("REF2001"), { userId: GUY, groupId: GROUP });
 
-    expect(altText()).toContain("ส่งสลิปของกายให้แพรแล้ว");
+    expect(altText()).toContain("ส่งสลิปให้คนถือเงินแล้ว");
+    expect(json()).not.toMatch(/กาย|แพร/);
     expect(json()).not.toMatch(/฿|บาท|\d,\d{3}/);
     expect(slips()).toEqual([expect.objectContaining({ status: "waiting", collectionId, memberId: memberIdOf("กาย") })]);
   });
@@ -332,7 +333,8 @@ describe("in a linked group", () => {
     const second = await secondCollection(tripId);
     await sendImage(await slipImage("REF2002"), { userId: GUY, groupId: GROUP });
 
-    expect(altText()).toContain("กายส่งสลิปแล้ว เลือกว่าจ่ายรอบไหน");
+    expect(altText()).toContain("ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน");
+    expect(json()).not.toMatch(/กาย|แพร/);
     expect(json()).not.toMatch(/฿|บาท|\d,\d{3}/);
     const data = postbackFor(second);
 
@@ -346,7 +348,8 @@ describe("in a linked group", () => {
     expect(slips()).toHaveLength(0);
 
     await tap(data, { userId: GUY, groupId: GROUP });
-    expect(altText()).toContain("ส่งสลิปของกายให้แพรแล้ว");
+    expect(altText()).toContain("ส่งสลิปให้คนถือเงินแล้ว");
+    expect(json()).not.toMatch(/กาย|แพร/);
     expect(json()).toContain("ค่าที่พัก");
     expect(json()).not.toMatch(/฿|บาท|\d,\d{3}/);
     expect(slips()).toEqual([expect.objectContaining({ collectionId: second, memberId: memberIdOf("กาย") })]);
@@ -358,7 +361,8 @@ describe("in a linked group", () => {
     await secondCollection(tripId);
     await sendImage(await slipImage("REF2003"), { userId: GUY, groupId: GROUP });
     await sendImage(await slipImage("REF2004"), { userId: GUY, groupId: GROUP });
-    expect(altText()).toContain("กายส่งสลิปแล้ว เลือกว่าจ่ายรอบไหน");
+    expect(altText()).toContain("ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน");
+    expect(json()).not.toMatch(/กาย|แพร/);
     expect(picks()).toHaveLength(1);
     expect(slips()).toHaveLength(0);
   });
@@ -368,8 +372,9 @@ describe("in a linked group", () => {
     await linkTo(tripId);
     await paidInFull(tripId, collectionId, "กาย");
     await sendImage(await slipImage("REF2005"), { userId: GUY, groupId: GROUP });
-    expect(altText()).toContain("ส่งสลิปให้แพรแล้ว");
+    expect(altText()).toContain("ส่งสลิปให้คนถือเงินแล้ว");
     expect(altText()).toContain("ตอนนี้ไม่มีรอบที่ต้องจ่าย");
+    expect(json()).not.toContain("แพร");
     expect(json()).not.toMatch(/฿|บาท|\d,\d{3}/);
     expect(json()).not.toContain("กาย");
   });
@@ -409,7 +414,8 @@ describe("in a linked group", () => {
       await soloForGuy(tripId, collectionId);
       await sendImage(await slipImage("REF2101"), { userId: GUY, groupId: GROUP });
 
-      expect(altText()).toContain("ส่งสลิปของกายให้แพรแล้ว");
+      expect(altText()).toContain("ส่งสลิปให้คนถือเงินแล้ว");
+    expect(json()).not.toMatch(/กาย|แพร/);
       expect(json()).toContain("เก็บเงินรอบที่ 2");
       expect(json()).not.toContain("ค่าห้องเดี่ยว");
     });
@@ -422,7 +428,7 @@ describe("in a linked group", () => {
       await sendImage(await slipImage("REF2103"), { userId: GUY, groupId: GROUP });
 
       // The default name shows as its short label, as for any unnamed Collection.
-      expect(altText()).toBe("กายส่งสลิปแล้ว เลือกว่าจ่ายรอบไหน: รอบที่ 1, รอบที่ 2");
+      expect(altText()).toBe("ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน: รอบที่ 1, รอบที่ 2");
       expect(json()).not.toContain("ค่าห้องเดี่ยว");
     });
 
@@ -584,13 +590,15 @@ describe("a rejected Slip in the money replies (SUC-13 follow-up)", () => {
     expect(json()).toContain("สลิปไม่ผ่าน ส่งใหม่ได้");
   });
 
-  it("shows nobody else's rejection, and a group sees unpaid", async () => {
+  it("shows nobody else's rejection, and a group sees the count only", async () => {
     await rejectedForGuy();
     await say("สถานะ", { userId: MINT });
     expect(json()).not.toContain("สลิปไม่ผ่าน");
     await say("สถานะ", { userId: GUY, groupId: GROUP });
     expect(json()).not.toContain("สลิปไม่ผ่าน");
-    expect(altText()).toContain("ยังไม่จ่าย");
+    // The group gets the count alone (SUC-77): กาย is simply not among the paid.
+    expect(altText()).toContain("จ่ายแล้ว 0 จาก");
+    expect(json()).not.toContain("กาย");
   });
 });
 

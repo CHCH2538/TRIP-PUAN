@@ -23,6 +23,11 @@ describe("/account/claude (SUC-29)", () => {
     expect(screen.getByText(t.empty.title)).toBeTruthy();
   });
 
+  it("goes back to Account, where it was opened from (SUC-65)", async () => {
+    render(await ClaudeConnectionsPage());
+    expect(screen.getByRole("link", { name: getStrings().tp.back }).getAttribute("href")).toBe("/account");
+  });
+
   it("lists each connection by name and host, its access, and a Disconnect for it", async () => {
     list.mockResolvedValueOnce([
       { id: "a".repeat(32), name: "Claude", host: "claude.ai", canWrite: false, connectedAt: "2026-12-01T03:00:00.000Z", lastUsedAt: "2026-12-04T03:00:00.000Z" },

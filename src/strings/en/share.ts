@@ -1,6 +1,6 @@
 // Share cards (SUC-42): the "แชร์ในกลุ่ม" button's feedback, and the text of the LINE cards a person
 // sends with LIFF shareTargetPicker (ui-v1 C1, C2). The cards' kicker is tp.chatKicker.
-// Owner rule: a share card never shows a Balance or a Settlement transfer amount.
+// Group rule (SUC-77): a share card carries no Member name and no ฿ figure of any kind.
 import type { Strings } from "@/strings";
 
 export const share = {
@@ -10,8 +10,8 @@ export const share = {
 
   /** C1 Trip invite. */
   invite: {
-    title: "{name} invited you",
-    alt: "{name} invited you to {trip}",
+    title: "Join the trip",
+    alt: "Join the trip: {trip}",
     route: "Route",
     dates: "Dates",
     join: "Join the Trip",
@@ -20,30 +20,22 @@ export const share = {
   /** C2 Collection started. */
   collectionStarted: {
     title: "Collection {number} is open",
-    alt: "{trip}: {title} · Due {date}",
-    altPerMember: "{trip}: {title} · {amount} each · Due {date}",
-    perMember: "Per person",
-    /** When Members owe different amounts: no single amount on the card. */
-    perMemberVaries: "Amounts differ. Tap Pay now to see yours.",
+    alt: "{trip}: {title} · {count} {count|person|people} · Due {date}",
     due: "Due",
-    total: "Total",
-    totalValue: "{amount} from {count} {count|person|people}",
+    from: "Collecting from",
+    fromValue: "{count} {count|person|people}",
+    /** In place of any amount (SUC-77): each Member sees their own behind the button. */
+    amountInApp: "Tap Pay now to see how much you owe",
     pay: "Pay now",
   },
 
   /** "Share in group" on the Settling home (C6) and the Closed home (C7b). */
   inGroup: "Share in group",
 
-  /**
-   * C6 Settlement started. Counts and the Trip's total only: no Balance, no transfer amount, no name
-   * (SUC-55: with 2 Members an average or a transfer is one person's own figure).
-   */
+  /** C6 Settlement started. Counts only (SUC-77): no Balance, no transfer amount, no total, no name. */
   settlementStarted: {
     title: "The Trip's over. Time to settle up",
-    alt: "{trip}: {title} · Spent {total} · {count} {count|transfer|transfers}",
-    /** Under 3 Members the total is left out (group rule, M6). */
-    altNoSpent: "{trip}: {title} · {count} {count|transfer|transfers}",
-    spent: "Spent in total",
+    alt: "{trip}: {title} · {count} {count|transfer|transfers}",
     transfers: "Transfers",
     transfersValue: "{count} {count|transfer|transfers}",
     open: "See who pays whom",
@@ -61,10 +53,8 @@ export const share = {
   /** C7b Trip closed: in words, never "everyone has 0 left" (that is a Balance row). */
   settlementClosed: {
     title: "All settled. Trip closed",
-    alt: "{trip}: {title} · Spent {total}",
-    altNoSpent: "{trip}: {title}",
+    alt: "{trip}: {title}",
     everyone: "Everyone's settled up",
-    spent: "Spent in total",
     open: "See the Trip summary",
   },
 

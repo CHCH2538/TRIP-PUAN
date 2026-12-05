@@ -1,5 +1,4 @@
 import "server-only";
-import { groupMayShowAmounts, type GroupPayerName } from "@/domain/group-disclosure";
 import { bahtParts, formatBaht, splitSatang, type Satang } from "@/domain/money";
 import { formatDate, formatTime } from "@/domain/dates";
 import { overlay, resolveTripColors, type TripColors } from "@/domain/trip-theme";
@@ -13,25 +12,13 @@ import { botLocale, botStrings } from "../reply-language";
  * Fixed hex colours (LINE draws Flex on white in dark mode too), sizes in px, nothing under 13px,
  * status always in words. Every URL is an input; dev builds them with links.ts.
  *
- * Group rule (dev-lead, 5 Dec 2026): a group reply never shows a Balance or what one Member owes or
- * paid. The group inputs are their own types, so the amounts can't be passed in:
- * - balanceReply group input has no amount field at all.
- * - statusReply group input has no pendingApprovals (the Money holder's count is 1:1 only).
- * - statusReply shows "สลิปไม่ผ่าน" only in 1:1 (the Money holder: everyone's; a Member: their own); elsewhere
- *   those names sit under ยังไม่จ่าย.
- * - statusReply group countOnly Collections (one Member owes them) have no names and no amount field:
- *   the paid count only, as on the group Pool card (SUC-63).
- * - poolCard group Pool log rows have no amount (a Payment row would pair a name with what they paid), and
- *   name a Member only on a Payment the group-disclosure rule passed (GroupPayerName): never the one Member
- *   who owes a top-up, never who got an Advance paid back (SUC-67).
- * - poolCard group shows spending by category name only while the Pool is short (SUC-67): the spent total
- *   less what the status card says was collected gives the Shortfall, the Money holder's own money.
- * - poolCard group shows no Pool amount (head, Shortfall, collected) while the Pool is short (SUC-57 L9),
- *   nor while a Collection is open (SUC-51):
- *   with unequal dues, the total before and after a Payment gives that Payment by difference. The head
- *   says "จ่ายแล้ว N จาก M คน" with a bar instead. Once every Collection is paid, the total is the sum
- *   of the dues and shows, as on the celebration cards. Under 2 payers it never shows (one payer's total
- *   is their payment).
+ * Group rule (SUC-77, src/domain/group-disclosure.ts): a group reply carries no Member name and no ฿
+ * figure of any kind. The group inputs are their own types with no field for either, so a group card
+ * can't be handed one:
+ * - poolCard group: the paid count and a bar for the head, whether anything was spent, and Pool log
+ *   rows that say only that a Member paid which Collection, and when.
+ * - statusReply group: each open Collection by its paid count. Who paid is in the app.
+ * - balanceReply group: no amount field at all.
  */
 
 type Flex = Record<string, unknown>;
@@ -139,18 +126,29 @@ const bar = (share: number, margin = "10px"): Flex =>
     { height: "10px", backgroundColor: C.rule, cornerRadius: "5px", margin },
   );
 
+/** From this many Members the count bar is one continuous bar: segments would be too thin to read. */
+export const COUNT_BAR_MAX_SEGMENTS = 12;
+
 /**
- * The count head's bar (SUC-51): the Trip's text colour, so it reads on every Trip colour the way the
- * head's words do. The track is that colour at 30% on the head (SUC-63): a solid accent track read as a
- * full bar at "จ่ายแล้ว 0 จาก 1 คน". `share` is 0–1.
+ * The count bar (SUC-77, designer 12277): one segment per Member who owes, the paid ones filled. Always
+ * drawn from the count, never from ฿. From 13 Members it is one continuous bar of the same share.
  */
-const headBar = (share: number, colors: TripColors): Flex =>
-  vbox(
-    share > 0
-      ? [vbox([filler()], { width: `${Math.max(2, Math.min(100, Math.round(share * 100)))}%`, height: "12px", backgroundColor: colors.fg, cornerRadius: "6px" })]
-      : [filler()],
-    { height: "12px", backgroundColor: overlay(colors.fg, 0.3, colors.bg), cornerRadius: "6px", margin: "12px" },
+export function countBar(paid: number, count: number, look: { fill: string; track: string; height?: number; margin?: string } = { fill: C.navy, track: C.rule }): Flex {
+  const height = `${look.height ?? 10}px`;
+  const radius = `${(look.height ?? 10) / 2}px`;
+  const margin = look.margin ?? "10px";
+  if (count < 1 || count > COUNT_BAR_MAX_SEGMENTS) {
+    const share = count > 0 ? paid / count : 0;
+    return vbox(
+      share > 0 ? [vbox([filler()], { width: `${Math.max(2, Math.min(100, Math.round(share * 100)))}%`, height, backgroundColor: look.fill, cornerRadius: radius })] : [filler()],
+      { height, backgroundColor: look.track, cornerRadius: radius, margin },
+    );
+  }
+  return hbox(
+    Array.from({ length: count }, (_, i) => vbox([filler()], { flex: 1, height, backgroundColor: i < paid ? look.fill : look.track, cornerRadius: radius })),
+    { spacing: "4px", margin },
   );
+}
 
 type ChipKind = "unpaid" | "wait" | "paid" | "owed";
 /** Status pill: always a word; the colour only supports it. */
@@ -202,30 +200,20 @@ export type PoolLogRow = {
 };
 
 /**
- * A Pool log row as a group sees it (SUC-67): no amount, and a name only where the group-disclosure rule
- * passed one. The card writes the words, so no other name can ride in on a title.
+ * A Pool log row as a group sees it (SUC-77): no Member name and no amount. The card writes the words
+ * from these fields, so nothing else can ride in on a title.
  */
 export type PoolLogRowGroup = { /** "YYYY-MM-DD". */ date: string } & (
-  | {
-      /** A Payment: "นุ่น จ่ายรอบที่ 1"; with no payer (a Collection one Member owes), "สมาชิก 1 คนจ่าย เก็บเงินรอบที่ 2". */
-      kind: "payment";
-      payer: GroupPayerName | null;
-      collectionNumber: number;
-    }
-  | { /** A Pool expense, by its typed title. */ kind: "expense"; title: string }
-  | { /** An Advance paid back from the Pool wallet. No name field: who got it would tell what they got. */ kind: "payBack" }
+  | { /** Payments of one Collection on one day: "จ่ายรอบที่ 2 · 1 คน". */ kind: "payment"; collectionNumber: number; payerCount: number }
+  | { /** A Pool expense: the word "รายจ่าย" alone. Never its typed title, its category or its amount. */ kind: "expense" }
+  | { /** An Advance paid back from the Pool wallet. No field for who got it. */ kind: "payBack" }
 );
 
-/** A group row in words. A Payment on a Collection one Member owes takes the default Collection name: a typed one could name them. */
 function groupRowView(row: PoolLogRowGroup): { direction: "in" | "out"; title: string; date: string } {
   const s = t().pool;
-  if (row.kind === "expense") return { direction: "out", title: row.title, date: row.date };
+  if (row.kind === "expense") return { direction: "out", title: s.expenseRow, date: row.date };
   if (row.kind === "payBack") return { direction: "out", title: s.payBack, date: row.date };
-  const number = row.collectionNumber;
-  const title = row.payer
-    ? format(botStrings().poolLog.row.payment, { name: row.payer, number })
-    : format(s.paidByOne, { number });
-  return { direction: "in", title, date: row.date };
+  return { direction: "in", title: format(s.paidRow, { number: row.collectionNumber, count: row.payerCount }), date: row.date };
 }
 
 /** What the Pool wallet has collected, as one block. */
@@ -236,11 +224,7 @@ export type PoolCollect =
       label: string;
       /** "YYYY-MM-DD". */
       dueDate: string;
-      /**
-       * Null hides the amount (progress by count only): in a group, where Members owe different
-       * amounts, the sum so far could be one Member's own payment.
-       */
-      collectedSatang: Satang | null;
+      collectedSatang: Satang;
       targetSatang: Satang;
       paidCount: number;
       memberCount: number;
@@ -248,33 +232,52 @@ export type PoolCollect =
   | {
       /** No Collection open: every Collection added up. */
       kind: "all";
-      /** Null hides the amounts (the group rule on poolCard). */
-      collectedSatang: Satang | null;
+      collectedSatang: Satang;
       targetSatang: Satang;
       paidCount: number;
       memberCount: number;
     }
   | { kind: "none" };
 
-type PoolCardBase = {
-  trip: { name: string; /** The Trip's colour key ("tomato", "mix-200-sod"). */ themeKey: string };
+/** A Collection as a group card shows it: its label, due date and paid count. No amount field. */
+export type GroupCollectionCount = { label: string; /** "YYYY-MM-DD". */ dueDate: string; paidCount: number; memberCount: number };
+
+/** What a group sees of the Collections: paid counts, never an amount. */
+export type PoolCollectGroup =
+  | { /** Open Collections, earliest due first: the first is the head, the others are rows. Never empty. */ kind: "open"; collections: GroupCollectionCount[] }
+  | { /** No Collection open: the latest one's count. */ kind: "all"; paidCount: number; memberCount: number }
+  | { kind: "none" };
+
+type PoolCardTrip = { name: string; /** The Trip's colour key ("tomato", "mix-200-sod"). */ themeKey: string };
+/** A group (SUC-77): counts only. No field holds an amount, a Member's name or a typed expense title. */
+export type PoolCardGroupInput = {
+  audience: "group";
+  trip: PoolCardTrip;
+  collect: PoolCollectGroup;
+  /** How many approved Pool expenses. No category and no amount (owner, SUC-77). */
+  expenseCount: number;
+  /** True while more was spent than collected. The card says so in words, never by how much. */
+  isShort: boolean;
+  /** Newest first; the first 5 show. */
+  log: PoolLogRowGroup[];
+  /** Bangkok today, "YYYY-MM-DD". */
+  today: string;
+  links: { /** S12 Pool log. */ log: string };
+};
+export type PoolCardUserInput = {
+  audience: "user";
+  trip: PoolCardTrip;
   /** Collected minus spent. Below zero is a Shortfall. */
   poolSatang: Satang;
   collect: PoolCollect;
   /** Approved Pool expenses by category (SUC-20). Absent or empty until Stage 2: "ยังไม่มีรายจ่าย". */
   spending?: Array<{ label: string; satang: Satang }>;
+  /** Newest first; the first 5 show. */
+  log: PoolLogRow[];
   /** Bangkok today, "YYYY-MM-DD". */
   today: string;
   links: { /** S12 Pool log. */ log: string };
 };
-export type PoolCardGroupInput = PoolCardBase & {
-  audience: "group";
-  /** Newest first; the first 5 show. */
-  log: PoolLogRowGroup[];
-  /** Different Members with a confirmed Payment. Under 2, the card shows no Pool amount, open Collection or not. */
-  payerCount: number;
-};
-export type PoolCardUserInput = PoolCardBase & { audience: "user"; /** Newest first; the first 5 show. */ log: PoolLogRow[] };
 export type PoolCardInput = PoolCardGroupInput | PoolCardUserInput;
 
 type SpendRow = { label: string; satang: Satang; sub?: string; folded?: boolean };
@@ -327,10 +330,6 @@ function spendBlock(rows: SpendRow[]): Flex[] {
   );
 }
 
-/** The categories with no figure, percent or bar (a group during a Shortfall, SUC-67): the names, in the same order. */
-const spendNames = (rows: SpendRow[]): Flex[] =>
-  rows.map((r) => vbox([text(r.label, { wrap: false }), ...(r.sub ? [text(r.sub, { size: "13px", color: C.muted, wrap: false })] : [])], { margin: "10px" }));
-
 /** Pool log row: square word tag (เข้า solid sun, ออก navy outline), title and date, and in 1:1 the signed amount. */
 function logRow(row: { direction: "in" | "out"; title: string; date: string }, satang: Satang | null): Flex {
   const s = t().pool;
@@ -346,8 +345,9 @@ function logRow(row: { direction: "in" | "out"; title: string; date: string }, s
         borderWidth: "1px",
         borderColor: isIn ? C.sun : C.navy,
       }),
-      // Up to 2 lines (SUC-67): on one, a long name beside the 1:1 amount was cut ("นุ่น จ่ายรอ…").
-      vbox([text(row.title, { maxLines: 2 }), text(formatDate(row.date, botLocale()), { size: "13px", color: C.muted, wrap: false })], {
+      // Up to 2 lines (SUC-67): on one, a long name beside the 1:1 amount was cut ("นุ่น จ่ายรอ…"). In 1:1 the
+      // amount narrows the column, and a long name plus the no-break "จ่ายรอบที่ N" still lost its end: 3 there (SUC-83).
+      vbox([text(row.title, { maxLines: satang === null ? 2 : 3 }), text(formatDate(row.date, botLocale()), { size: "13px", color: C.muted, wrap: false })], {
         flex: 1,
         paddingStart: "10px",
       }),
@@ -360,84 +360,51 @@ function logRow(row: { direction: "in" | "out"; title: string; date: string }, s
 }
 
 /**
- * A: the pool card ("กองกลาง"). The Pool wallet amount large on the Trip's colour, collected against
- * target, spending by category, the last 5 Pool log rows, and a button into the Pool log.
- * Shows no Balance. In a group the Pool log rows carry no amount.
+ * A: the pool card ("กองกลาง"). In 1:1: the Pool wallet amount large on the Trip's colour, collected
+ * against target, spending by category, the last 5 Pool log rows, and a button into the Pool log. Shows no
+ * Balance. A group gets the count card instead (poolCardGroup).
  */
 export function poolCard(input: PoolCardInput): LineMessage {
+  if (input.audience === "group") return poolCardGroup(input);
   const s = t().pool;
   const colors = resolveTripColors(input.trip.themeKey);
-  // Group rule (SUC-51, SUC-56 M6): no Pool amount while a Collection is open (a total before and after a
-  // Payment gives that Payment by difference), nor below the group-disclosure payer minimum (with 2
-  // payers, each works out the other's amount from the total), nor while the Pool is short: the Shortfall is
-  // the Money holder's own money out, and the collected amount with the spending gives it (SUC-57 L9; 1:1
-  // keeps it). The head gives progress by count instead.
-  const countOnly =
-    input.audience === "group" && (input.collect.kind === "open" || !groupMayShowAmounts(input.payerCount) || input.poolSatang < 0);
-  // Not even that there is a Shortfall then: with the spending shown, it gives what was collected.
-  const shortfall = input.poolSatang < 0 && !countOnly;
+  const shortfall = input.poolSatang < 0;
   const spend = spendRows(input.spending ?? []);
   const hasSpending = spend.rows.length > 0;
-  // SUC-67: a group sees spending by category name only while the Pool is short.
-  const spendFigures = !(input.audience === "group" && input.poolSatang < 0);
   const label = shortfall ? s.now : hasSpending ? s.left : s.nowCollecting;
-  const log =
-    input.audience === "user"
-      ? input.log.slice(0, 5).map((row) => logRow(row, row.satang))
-      : input.log.slice(0, 5).map((row) => logRow(groupRowView(row), null));
-  const c: PoolCollect = countOnly && input.collect.kind !== "none" ? { ...input.collect, collectedSatang: null } : input.collect;
-  // The count head: "จ่ายแล้ว 4 จาก 6 คน" for the open Collection (or every Collection), then a bar.
-  // "จ่ายแล้ว 0 จาก 6 คน", not "nobody paid": paidCount counts Members paid in full, so 0 can hide part payments.
-  const countWords = c.kind === "none" ? s.payersNone : paidWords(c.paidCount, c.memberCount);
-  const countShare = c.kind === "none" || c.memberCount === 0 ? 0 : c.paidCount / c.memberCount;
+  const log = input.log.slice(0, 5).map((row) => logRow(row, row.satang));
+  const c = input.collect;
 
   const collectBlock: Flex[] =
     c.kind === "none"
       ? [...section(s.collect, null, !shortfall), text(s.collectNone, { color: C.muted, margin: "8px" })]
       : [
-          ...section(s.collect, c.kind === "open" ? s.collectOpen : c.collectedSatang === null ? null : formatBaht(c.targetSatang), !shortfall),
+          ...section(s.collect, c.kind === "open" ? s.collectOpen : formatBaht(c.targetSatang), !shortfall),
           hbox(
             [
-              // Count-only: the head already names the Collection, so the row keeps just the due text.
-              ...(countOnly ? [] : [text(c.kind === "open" ? c.label : s.collectAll, { flex: 1, wrap: false })]),
+              text(c.kind === "open" ? c.label : s.collectAll, { flex: 1, wrap: false }),
               text(c.kind === "open" ? dueWords(c.dueDate, input.today) : s.collectDone, {
                 size: "13px",
                 color: C.muted,
-                align: countOnly ? "start" : "end",
-                flex: countOnly ? 1 : 0,
+                align: "end",
+                flex: 0,
                 wrap: false,
                 gravity: "center",
               }),
             ],
             { margin: "10px" },
           ),
-          ...(countOnly
-            ? [text(s.amountInApp, { size: "13px", color: C.muted, margin: "6px" })]
-            : [
-          bar(
-            c.collectedSatang === null
-              ? c.memberCount > 0
-                ? c.paidCount / c.memberCount
-                : 0
-              : c.targetSatang > 0
-                ? c.collectedSatang / c.targetSatang
-                : 0,
-          ),
+          bar(c.targetSatang > 0 ? c.collectedSatang / c.targetSatang : 0),
           hbox(
             [
               text(paidWords(c.paidCount, c.memberCount), { weight: "bold", flex: 0, wrap: false }),
-              ...(c.collectedSatang === null
-                ? []
-                : [
-                    spans(
-                      [span(formatBaht(c.collectedSatang), { weight: "bold" }), span(format(s.ofTarget, { amount: formatBaht(c.targetSatang) }), { color: C.muted })],
-                      { size: "13px", align: "end", gravity: "center", wrap: false },
-                    ),
-                  ]),
+              spans(
+                [span(formatBaht(c.collectedSatang), { weight: "bold" }), span(format(s.ofTarget, { amount: formatBaht(c.targetSatang) }), { color: C.muted })],
+                { size: "13px", align: "end", gravity: "center", wrap: false },
+              ),
             ],
             { margin: "6px" },
           ),
-              ]),
         ];
 
   const contents: Flex[] = [
@@ -468,51 +435,92 @@ export function poolCard(input: PoolCardInput): LineMessage {
         ]
       : []),
     ...collectBlock,
-    ...section(s.spent, hasSpending && spendFigures ? formatBaht(spend.total) : null),
-    ...(hasSpending
-      ? spendFigures
-        ? spendBlock(spend.rows)
-        : [...spendNames(spend.rows), text(s.spentInApp, { size: "13px", color: C.muted, margin: "8px" })]
-      : [text(s.noSpending, { color: C.muted, margin: "8px" })]),
+    ...section(s.spent, hasSpending ? formatBaht(spend.total) : null),
+    ...(hasSpending ? spendBlock(spend.rows) : [text(s.noSpending, { color: C.muted, margin: "8px" })]),
     ...section(s.log, log.length ? format(s.logCount, { count: log.length }) : null),
     ...(log.length ? log : [text(s.logEmpty, { color: C.muted, margin: "8px" })]),
   ];
 
   const alt = [
-    countOnly
-      ? format(s.altHeadCount, { name: input.trip.name, count: countWords })
-      : shortfall
-        ? format(s.altShortfall, { amount: formatBaht(-input.poolSatang) })
-        : format(s.altHead, { name: input.trip.name, label, amount: formatBaht(input.poolSatang) }),
+    shortfall
+      ? format(s.altShortfall, { amount: formatBaht(-input.poolSatang) })
+      : format(s.altHead, { name: input.trip.name, label, amount: formatBaht(input.poolSatang) }),
     c.kind === "none"
       ? s.collectNone
-      : c.collectedSatang === null
-        ? // Count-only: the head part already says the paid count.
-          `${c.kind === "open" ? c.label : s.collectAll}${countOnly ? "" : ` ${paidWords(c.paidCount, c.memberCount)}`}`
-        : format(s.altCollect, {
-            label: c.kind === "open" ? c.label : s.collectAll,
-            count: paidWords(c.paidCount, c.memberCount),
-            collected: formatBaht(c.collectedSatang),
-            target: formatBaht(c.targetSatang),
-          }),
-    hasSpending ? (spendFigures ? format(s.altSpent, { amount: formatBaht(spend.total) }) : s.spentInApp) : s.noSpending,
+      : format(s.altCollect, {
+          label: c.kind === "open" ? c.label : s.collectAll,
+          count: paidWords(c.paidCount, c.memberCount),
+          collected: formatBaht(c.collectedSatang),
+          target: formatBaht(c.targetSatang),
+        }),
+    hasSpending ? format(s.altSpent, { amount: formatBaht(spend.total) }) : s.noSpending,
   ].join(" · ");
 
   return flex(
     alt,
     bubble("mega", {
-      header: head(
-        input.trip.name,
-        s.title,
-        colors,
-        countOnly
-          ? [
-              ...(c.kind === "none" ? [] : [text(c.kind === "open" ? c.label : s.collectAll, { size: "14px", color: colors.fg, margin: "12px" })]),
-              text(countWords, { size: "28px", weight: "bold", color: colors.fg, margin: c.kind === "none" ? "12px" : "2px" }),
-              headBar(countShare, colors),
-            ]
-          : [text(label, { size: "14px", color: colors.fg, margin: "12px" }), bigAmount(input.poolSatang, { color: colors.fg })],
-      ),
+      header: head(input.trip.name, s.title, colors, [text(label, { size: "14px", color: colors.fg, margin: "12px" }), bigAmount(input.poolSatang, { color: colors.fg })]),
+      body: body(contents),
+      footer: foot(button(t().openInApp, input.links.log)),
+    }),
+  );
+}
+
+/**
+ * A in a group (SUC-77, designer 12277): no Member name and no ฿ figure. The head names the open
+ * Collection due first with "จ่ายแล้ว N จาก M คน" and the count bar; the body lists any other open
+ * Collection by count, how many Pool expenses, and the last 5 Pool log rows in words.
+ */
+function poolCardGroup(input: PoolCardGroupInput): LineMessage {
+  const s = t().pool;
+  const colors = resolveTripColors(input.trip.themeKey);
+  const c = input.collect;
+  const hero = c.kind === "open" ? c.collections[0]! : null;
+  const others = c.kind === "open" ? c.collections.slice(1) : [];
+  // "จ่ายแล้ว 0 จาก 6 คน", not "nobody paid": paidCount counts Members paid in full, so 0 can hide part payments.
+  const counts = hero ?? (c.kind === "all" ? c : null);
+  const countWords = counts ? paidWords(counts.paidCount, counts.memberCount) : s.collectNone;
+  const heroLabel = hero ? format(s.heroLabel, { collection: hero.label, due: dueWords(hero.dueDate, input.today) }) : c.kind === "all" ? format(s.heroDone, { label: s.collectAll, done: s.collectDone }) : null;
+  const log = input.log.slice(0, 5).map((row) => logRow(groupRowView(row), null));
+  const { expenseCount } = input;
+
+  const contents: Flex[] = [
+    ...(input.isShort
+      ? [
+          // A tomato rule on the left; the words carry the news, never an amount.
+          hbox([
+            vbox([filler()], { width: "4px", flex: 0, backgroundColor: C.tomato }),
+            vbox([text(s.shortTitle, { size: "15px", weight: "bold" }), text(s.shortBody, { size: "13px", margin: "2px" })], { paddingStart: "10px" }),
+          ]),
+        ]
+      : []),
+    ...(others.length
+      ? [
+          ...section(s.collect, s.collectOpen, !input.isShort),
+          ...others.map((o) => text(format(s.otherOpen, { collection: o.label, count: paidWords(o.paidCount, o.memberCount) }), { margin: "8px" })),
+        ]
+      : []),
+    ...section(s.spent, expenseCount > 0 ? format(s.logCount, { count: expenseCount }) : null, !input.isShort && others.length === 0),
+    ...(expenseCount > 0 ? [] : [text(s.noSpending, { color: C.muted, margin: "8px" })]),
+    ...section(s.log, log.length ? format(s.logCount, { count: log.length }) : null),
+    ...(log.length ? log : [text(s.logEmpty, { color: C.muted, margin: "8px" })]),
+  ];
+
+  const alt = [
+    format(s.altGroupHead, { name: input.trip.name }),
+    hero ? `${hero.label} ${countWords}` : c.kind === "all" ? `${s.collectAll} ${countWords}` : s.collectNone,
+    input.isShort ? s.altShort : expenseCount > 0 ? format(s.altExpenses, { count: expenseCount }) : s.noSpending,
+  ].join(" · ");
+
+  return flex(
+    alt,
+    bubble("mega", {
+      header: head(input.trip.name, s.title, colors, [
+        ...(heroLabel ? [text(heroLabel, { size: "14px", color: colors.fg, margin: "12px" })] : []),
+        text(countWords, { size: "26px", weight: "bold", color: colors.fg, margin: heroLabel ? "2px" : "12px" }),
+        // On the Trip's colour: its text colour, on a track of that colour at 30% (SUC-63).
+        ...(counts ? [countBar(counts.paidCount, counts.memberCount, { fill: colors.fg, track: overlay(colors.fg, 0.3, colors.bg), height: 12, margin: "12px" })] : []),
+      ]),
       body: body(contents),
       footer: foot(button(t().openInApp, input.links.log)),
     }),
@@ -550,10 +558,6 @@ export type StatusCollection = {
 
 type StatusBase = {
   trip: { name: string; themeKey: string };
-  /** The Money holder's display name: "รอแพรตรวจ". */
-  moneyHolderName: string;
-  /** Open Collections; earliest due first, at most 12 show (one bubble each). */
-  collections: StatusCollection[];
   /** For the "none open" card: the most recent Collection, if any. */
   lastCollection: { label: string; paidCount: number; memberCount: number } | null;
   /** Bangkok today, "YYYY-MM-DD". */
@@ -561,27 +565,28 @@ type StatusBase = {
   links: { /** S06 Trip home, for the "none open" card. */ trip: string };
 };
 /**
- * An open Collection a group sees by its paid count only (SUC-55 H1: one Member owes it, so a name or an
- * amount would be theirs). As on the group Pool card: the label, due date and "จ่ายแล้ว N จาก M คน".
+ * An open Collection as a group sees it (SUC-77): the label, due date, "จ่ายแล้ว N จาก M คน" and how many
+ * Slips wait for the Money holder. No names and no amount field.
  */
-export type StatusCountCollection = {
-  label: string;
-  /** "YYYY-MM-DD". */
-  dueDate: string;
-  paidCount: number;
-  memberCount: number;
+export type StatusCountCollection = GroupCollectionCount & {
+  /** Slips sent and not yet confirmed: "รอคนถือเงินตรวจ 1 สลิป". */
+  waitingCount: number;
   /** S08 Collection detail. */
   url: string;
 };
-/** A group: counts and names only. No pendingApprovals: the Money holder's queue is 1:1 only. */
+/** A group: counts only (SUC-77). No Member name, no amount, no pendingApprovals. */
 export type StatusGroupInput = StatusBase & {
   audience: "group";
-  /** Open Collections shown by count only, never with names (SUC-63). */
-  countOnly?: StatusCountCollection[];
+  /** Open Collections; earliest due first, at most 12 show (one bubble each). */
+  collections: StatusCountCollection[];
 };
 /** A 1:1 chat. pendingApprovals only when the asker is the current Money holder. */
 export type StatusUserInput = StatusBase & {
   audience: "user";
+  /** The Money holder's display name: "รอแพรตรวจ". */
+  moneyHolderName: string;
+  /** Open Collections; earliest due first, at most 12 show (one bubble each). */
+  collections: StatusCollection[];
   pendingApprovals?: {
     /** Everything waiting in S14. The box shows only when this is above 0. */
     count: number;
@@ -606,10 +611,10 @@ const STATUS_ORDER: Array<{ state: StatusMemberState; chip: ChipKind }> = [
  * Members grouped by state, in the fixed order. A rejected Slip shows as "สลิปไม่ผ่าน ส่งใหม่ได้" only in
  * 1:1: to the Money holder for everyone (ownQueue), and to any Member for their own row (isViewer).
  * Anywhere else it would tell people whose Slip was rejected, so it folds into ยังไม่จ่าย, in the
- * Members' own order. A group never shows it.
+ * Members' own order.
  */
-function statusGroups(c: StatusCollection, input: StatusReplyInput, ownQueue: boolean) {
-  const seesRejection = (m: StatusCollection["members"][number]) => input.audience === "user" && (ownQueue || m.isViewer === true);
+function statusGroups(c: StatusCollection, ownQueue: boolean) {
+  const seesRejection = (m: StatusCollection["members"][number]) => ownQueue || m.isViewer === true;
   const shown = (m: StatusCollection["members"][number]): StatusMemberState =>
     m.state === "rejected" && !seesRejection(m) ? "unpaid" : m.state;
   return STATUS_ORDER.map((g) => ({ ...g, names: c.members.filter((m) => shown(m) === g.state).map((m) => m.name) })).filter(
@@ -625,7 +630,7 @@ function statusLabel(state: StatusMemberState, holderName: string, ownQueue: boo
 
 function statusBubble(
   c: StatusCollection,
-  input: StatusReplyInput,
+  input: StatusUserInput,
   approvals: StatusUserInput["pendingApprovals"] | undefined,
 ): Flex {
   const s = t().status;
@@ -634,7 +639,7 @@ function statusBubble(
   const paid = c.members.filter((m) => m.state === "paid").length;
   const allPaid = count > 0 && paid === count;
   const per = c.perPersonSatang === null ? s.perPersonVaries : format(s.perPerson, { amount: formatBaht(c.perPersonSatang) });
-  const groups = statusGroups(c, input, ownQueue);
+  const groups = statusGroups(c, ownQueue);
   const showBox = approvals !== undefined && approvals.count > 0;
 
   return bubble("mega", {
@@ -697,7 +702,7 @@ function statusBubble(
   });
 }
 
-function statusAlt(c: StatusCollection, input: StatusReplyInput, ownQueue: boolean): string {
+function statusAlt(c: StatusCollection, input: StatusUserInput, ownQueue: boolean): string {
   const s = t().status;
   const paid = c.members.filter((m) => m.state === "paid").length;
   const per = c.perPersonSatang === null ? s.perPersonVaries : format(s.perPerson, { amount: formatBaht(c.perPersonSatang) });
@@ -711,11 +716,11 @@ function statusAlt(c: StatusCollection, input: StatusReplyInput, ownQueue: boole
       }),
     );
   }
-  for (const g of statusGroups(c, input, ownQueue)) parts.push(`${statusLabel(g.state, input.moneyHolderName, ownQueue)} ${g.names.join(", ")}`);
+  for (const g of statusGroups(c, ownQueue)) parts.push(`${statusLabel(g.state, input.moneyHolderName, ownQueue)} ${g.names.join(", ")}`);
   return parts.join(" · ");
 }
 
-/** A count-only Collection (group): the status bubble with no amount per person and no names. */
+/** A Collection in a group: the paid count and its bar, the Slips waiting, and the button to who paid. */
 function statusCountBubble(c: StatusCountCollection, input: StatusGroupInput): Flex {
   const s = t().status;
   return bubble("mega", {
@@ -723,45 +728,43 @@ function statusCountBubble(c: StatusCountCollection, input: StatusGroupInput): F
     body: body([
       text(c.label, { size: "15px", weight: "bold" }),
       text(dueWords(c.dueDate, input.today), { size: "13px", color: C.muted, margin: "2px" }),
-      bar(c.memberCount ? c.paidCount / c.memberCount : 0),
-      text(paidWords(c.paidCount, c.memberCount), { weight: "bold", margin: "6px" }),
-      text(s.namesInApp, { size: "13px", color: C.muted, margin: "6px" }),
+      text(paidWords(c.paidCount, c.memberCount), { weight: "bold", margin: "10px" }),
+      countBar(c.paidCount, c.memberCount, { fill: C.navy, track: C.rule, margin: "6px" }),
+      ...(c.waitingCount > 0 ? [text(format(s.waitingSlips, { count: c.waitingCount }), { size: "13px", color: C.muted, margin: "6px" })] : []),
     ]),
-    footer: foot(button(t().openInApp, c.url)),
+    footer: foot(button(s.namesInApp, c.url)),
   });
 }
 
 const statusCountAlt = (c: StatusCountCollection, input: StatusGroupInput): string =>
   [
     format(t().status.altCount, { label: c.label, due: dueWords(c.dueDate, input.today), count: paidWords(c.paidCount, c.memberCount) }),
-    t().status.namesInApp,
+    ...(c.waitingCount > 0 ? [format(t().status.waitingSlips, { count: c.waitingCount })] : []),
   ].join(" · ");
 
 /**
- * B: status ("ใครจ่ายแล้ว" / "สถานะ"). One bubble per open Collection (a carousel when more than one),
- * members grouped ยังไม่จ่าย / รอ…ตรวจ / จ่ายแล้ว with counts. No Balance anywhere. In 1:1 the Money
- * holder (pendingApprovals set) also sees "สลิปไม่ผ่าน ส่งใหม่ได้" for everyone and the "N รออนุมัติ" box;
- * any other Member sees it on their own row only (isViewer). In a group a rejected Slip counts as ยังไม่จ่าย.
+ * B: status ("ใครจ่ายแล้ว" / "สถานะ"). One bubble per open Collection (a carousel when more than one). In
+ * 1:1: members grouped ยังไม่จ่าย / รอ…ตรวจ / จ่ายแล้ว with counts; the Money holder (pendingApprovals set)
+ * also sees "สลิปไม่ผ่าน ส่งใหม่ได้" for everyone and the "N รออนุมัติ" box; any other Member sees it on
+ * their own row only (isViewer). No Balance anywhere. A group gets each Collection's paid count only (SUC-77).
  */
 export function statusReply(input: StatusReplyInput): LineMessage {
   const s = t().status;
   const approvals = input.audience === "user" ? input.pendingApprovals : undefined;
   const ownQueue = approvals !== undefined;
-  // Full bubbles and, in a group, count-only ones (SUC-63): "none open" only when neither has any.
-  const open = [
-    ...input.collections.map((c) => ({
-      dueDate: c.dueDate,
-      bubble: (a: typeof approvals) => statusBubble(c, input, a),
-      alt: () => statusAlt(c, input, ownQueue),
-    })),
-    ...(input.audience === "group"
-      ? (input.countOnly ?? []).map((c) => ({
+  const open = (
+    input.audience === "group"
+      ? input.collections.map((c) => ({
           dueDate: c.dueDate,
           bubble: () => statusCountBubble(c, input),
           alt: () => statusCountAlt(c, input),
         }))
-      : []),
-  ]
+      : input.collections.map((c) => ({
+          dueDate: c.dueDate,
+          bubble: (a: typeof approvals) => statusBubble(c, input, a),
+          alt: () => statusAlt(c, input, ownQueue),
+        }))
+  )
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
     .slice(0, 12);
 

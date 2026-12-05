@@ -153,7 +153,7 @@ describe("Advance page (SUC-22)", () => {
       fireEvent.click(screen.getByRole("button", { name: "อนุมัติ" }));
     });
     expect(actions.approveAdvanceAction.mock.calls[0]!.slice(0, 4)).toEqual(["t1", "x1", V, "detail"]);
-    expect(screen.getByText("รายการนี้เพิ่งเปลี่ยน")).toBeTruthy();
+    expect(screen.getByText("มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ")).toBeTruthy();
   });
 
   it("says why approving was refused when the Receipt went meanwhile", async () => {

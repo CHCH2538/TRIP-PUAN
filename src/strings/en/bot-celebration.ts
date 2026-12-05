@@ -14,7 +14,6 @@ export const botCelebration = {
     body: "Everyone has paid. Thanks, all!",
     paidLabel: "Paid",
     paidValue: "All {count}",
-    poolLabel: "Pool wallet now",
     alt: "{collection} is fully paid. All {count} {count|person|people} paid.",
   },
   all: {
@@ -23,7 +22,6 @@ export const botCelebration = {
     body: "Everyone has paid every Collection. Thanks for chipping in!",
     roundsLabel: "Collected",
     roundsValue: "{rounds} {rounds|Collection|Collections} · all {count}",
-    poolLabel: "Pool wallet",
     alt: "Every Collection is fully paid: {rounds} {rounds|Collection|Collections}, all {count} {count|person|people} paid",
   },
   open: "Open in app",

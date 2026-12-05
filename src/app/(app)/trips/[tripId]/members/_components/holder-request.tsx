@@ -5,12 +5,14 @@ import { Check, X } from "lucide-react";
 import {
   Banner,
   Button,
+  ChangedNotice,
   Field,
   FreshSignInRoute,
   freshSignInIntro,
   freshSignInTitle,
   Section,
   Toast,
+  type ChangedNoticeProps,
   type FreshSignInPanel,
 } from "@/components/tp";
 import { maskPromptPayId, parsePromptPayId } from "@/domain/promptpay-id";
@@ -44,7 +46,7 @@ export function HolderRequest({ tripId, request, reauthHref, notProven }: Props)
   const [promptPayId, setPromptPayId] = useState("");
   const [editing, setEditing] = useState(false);
   const [fieldError, setFieldError] = useState<string | undefined>();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ChangedNoticeProps | null>(null);
   const [toast, setToast] = useState("");
   /** Accepting sets where Pool money goes: refused (`reauth`) on a LINE sign-in too old (SUC-48). */
   const [needsLine, setNeedsLine] = useState(notProven?.panel === "fallback");
@@ -91,7 +93,11 @@ export function HolderRequest({ tripId, request, reauthHref, notProven }: Props)
       {request ? (
         <Section id="holder-request" title={format(r.title, { name: request.requestedBy })} className="mb-4">
           <p className="m-0 mt-2">{format(r.body, { holder: request.currentHolder })}</p>
-          {error ? <Banner live="alert" title={error} className="mt-3" /> : null}
+          {typeof error === "string" ? (
+          <Banner live="alert" title={error} className="mt-3" />
+        ) : error ? (
+          <ChangedNotice {...error} className="mt-3" />
+        ) : null}
           {needsLine ? (
             <div className="mt-3 flex flex-col gap-3">
               <Banner

@@ -1,10 +1,12 @@
 import "server-only";
 import { Query } from "node-appwrite";
+import { cache } from "react";
 import type { ActionResult } from "@/lib/action-result";
 import { getActor } from "../auth/session";
 import { checkLimit, WRITES_PER_MINUTE } from "../limits";
 import { memoizeFor } from "../memoize";
 import { tablesDb } from "./db";
+import { dedupeReads } from "./dedupe-reads";
 import { ForbiddenError, InvalidInputError, type Mutation, type MutationContext } from "./mutation";
 
 export { defineMutation, ForbiddenError, InvalidInputError } from "./mutation";
@@ -17,6 +19,14 @@ export type { Actor, Mutation, MutationContext, MutationContext as DataContext }
 export async function getDataContext(): Promise<MutationContext> {
   return { actor: await getActor(), db: tablesDb() };
 }
+
+/**
+ * For pages and layouts (SUC-65): getDataContext, made once per request (React `cache`, which never
+ * shares between requests), with a database that reads each row or list once (dedupe-reads.ts). The Trip
+ * layout, its metadata and the page then share one set of reads; each read function still checks the
+ * viewer's permission itself. Never for a mutation: runMutation and runAction use getDataContext.
+ */
+export const getReadContext = cache(async (): Promise<MutationContext> => ({ actor: await getActor(), db: dedupeReads(tablesDb()) }));
 
 /**
  * Entry point for every data change (Server Actions and route handlers call this).

@@ -34,6 +34,10 @@ export const settlement = {
     /** Under a row: who confirms it. */
     confirmsIt: "{name} confirms it",
     youConfirm: "You confirm when the money's in",
+    /** SUC-82: under a row the viewer pays to a Name-only Member. */
+    confirmsOnBehalf: "{confirmer} confirms for {name}",
+    /** SUC-82: transfers to a Name-only Member the viewer confirms for them. */
+    waitingForYou: "Waiting for you to confirm",
     noQr: "No PromptPay yet · pay as agreed",
     /** The one primary: the first transfer still to make. */
     payButton: "Send {amount} to {name}",
@@ -55,7 +59,7 @@ export const settlement = {
   /** A record changed after the Settlement was made: what is done stays, the rest was worked out again. */
   recalculated: {
     title: "Transfers changed {date}",
-    body: "Someone edited a money record after the Settlement started. Received transfers stay. The rest were worked out again so every Balance comes to ฿0.",
+    body: "Someone edited a money record after the Settlement started. Transfers already confirmed still count, so don't send them again. The app worked out the rest again. Check your transfers below.",
   },
 
   // Every transfer, for everyone (S06c progress).
@@ -84,12 +88,51 @@ export const settlement = {
     /** The receiver has no PromptPay on file: no QR, pay them directly. */
     noQrTitle: "{name} hasn't added PromptPay yet",
     noQrBody: "Pay {name} whatever way works, like asking for their account number in chat or paying cash, then tap “Sent”.",
+    /** SUC-82: a Name-only Member has no account here, so no PromptPay to add and no chat to ask in. */
+    noQrTitleNameOnly: "{name} has no PromptPay in this trip",
+    noQrBodyNameOnly: "Pay {name} whatever way works, like cash, or ask {name} for an account number.",
     note: "Once you've sent it, tap “Sent”. {name} confirms they got it.",
     sent: "Sent",
     sending: "Letting them know…",
     /** After Sent, until the receiver confirms. */
     waiting: "Told {name} at {when} · waiting for {name} to confirm",
+    // SUC-82: the receiver is a Name-only Member. {confirmer}: who confirms on their behalf.
+    noteOnBehalf: "After you pay, tap “Sent”. {name} has no LINE account in this trip, so {confirmer} confirms for them.",
+    waitingOnBehalf: "Sent {when} · waiting for {confirmer} to confirm for {name}",
+    /** Nobody else can confirm: the payer's own tap closes it (after the confirm step). */
+    noteSolo: "Nobody else in this trip can confirm for {name}. Tap “Sent” and this transfer is cleared.",
+    sentSolo: "Sent, clear this transfer",
     close: "Close",
+  },
+
+  // SUC-82: the payer takes back Sent, until the transfer is confirmed received.
+  undo: {
+    button: "Undo “Sent”",
+    help: "Tapped by mistake, or haven't paid yet? You can undo until someone confirms it arrived.",
+    busy: "Undoing…",
+    toast: "Undone. This transfer is back to not sent.",
+    tooLate: "Can't undo: {name} already confirmed it arrived.",
+    tooLateOnBehalf: "Can't undo: {confirmer} already confirmed for {name}.",
+  },
+
+  // SUC-82: confirming for a Name-only Member (the Trip creator, else another Member; S15 receive layout).
+  onBehalf: {
+    /** {confirmer} when it is not one named person. */
+    anotherMember: "another member",
+    title: "Confirm for {name}",
+    notSent: "{payer} hasn't said they've sent it yet",
+    body: "{name} has no LINE account in this trip. Confirm only once you know the money reached {name}, for example by asking them.",
+    button: "Confirm it arrived",
+    // The confirm step: it is final.
+    confirmTitle: "Confirm for {name}?",
+    confirmBody: "{payer} → {name} {amount} will be cleared and can't be undone. The history records that you confirmed for them.",
+    /** The payer closing their own, as nobody else can confirm. */
+    confirmBodySolo: "{payer} → {name} {amount} will be cleared and can't be undone. The history records that nobody else could confirm.",
+    confirm: "Confirm",
+    /** The payer's own confirm step: they confirm for nobody, so it says what the tap does. */
+    confirmTitleSolo: "Clear this transfer?",
+    confirmSolo: "Sent, clear it",
+    notYet: "Not yet",
   },
 
   // The receiver's sheet (S15 receive).
@@ -108,6 +151,8 @@ export const settlement = {
   view: {
     title: "Transfer",
     waitingFor: "Waiting for {name} to confirm they got it",
+    /** SUC-82: the receiver is a Name-only Member. */
+    waitingOnBehalf: "Waiting for {confirmer} to confirm for {name}",
   },
 
   // Both sides, once the receiver confirmed (S15 done).
@@ -116,14 +161,17 @@ export const settlement = {
     title: "This transfer is settled",
     line: "{from} → {to} {amount}",
     confirmedBy: "{name} confirmed at {when}",
+    /** SUC-82: confirmed for a Name-only Member; or closed by its payer, as nobody else could. */
+    confirmedOnBehalf: "{confirmer} confirmed for {name} {when}",
+    clearedSolo: "Cleared {when} · nobody else could confirm",
     finish: "Done",
   },
 
   // Errors from the sheets.
   changed: {
-    title: "This transfer just changed",
-    body: "Someone edited a money record, so the app worked out the transfers again. Nothing was saved. Check the latest transfers first.",
-    action: "See latest transfers",
+    title: "The transfers changed before you saved",
+    body: "Someone edited a money record, so the app worked out the transfers again. What you just did wasn't saved. Load the latest transfers, then do it again.",
+    action: "Load latest transfers",
   },
   /** C7 progress, shared to the group as text: counts only, never an amount or a name. */
   share: {
@@ -132,7 +180,11 @@ export const settlement = {
     textDone: "Trip “{trip}” is fully settled ({total} {total|transfer|transfers}). See them: {url}",
   },
   /** The reads disagreed twice (a record was changing): nothing was saved. */
-  tryAgain: "The data is changing right now. Close this page and open it again.",
+  tryAgain: {
+    title: "Can't show the transfers yet",
+    body: "Someone is editing a money record right now. Nothing of yours changed. Wait a moment, then load again.",
+    action: "Load again",
+  },
   forbidden: "This transfer isn't yours.",
   closed: "This Trip is Closed. Nothing can be changed.",
   failed: "Couldn't save. Try again.",

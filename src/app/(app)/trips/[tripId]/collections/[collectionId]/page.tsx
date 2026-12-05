@@ -27,7 +27,7 @@ import { DeleteCollectionSheet } from "./_components/delete-collection-sheet";
 import { EditCollectionSheet } from "./_components/edit-collection-sheet";
 import { PayBar } from "./_components/pay-bar";
 import { RecordPaymentSheet } from "./_components/record-payment-sheet";
-import { collectionShareText, samePerMember } from "./_components/share-text";
+import { collectionShareText } from "./_components/share-text";
 import { getLocale, getRequestStrings } from "@/server/locale";
 
 /** Whole days from one "YYYY-MM-DD" to a later one (both Bangkok calendar days). */
@@ -73,19 +73,18 @@ export default async function CollectionPage({ params, searchParams }: PageProps
   let shareSlot;
   if (view.canManage) {
     const payUrl = appUrl(`${path}/pay`);
-    const owedSatang = view.members.map((m) => m.owedSatang);
+    // Both take the typed name and how many owe, and apply the group rule themselves (one Member owing: default name).
+    const owingCount = view.members.filter((m) => m.owedSatang > 0).length;
     const card = collectionStartedCard({
       tripName: trip.name,
       themeKey: themeKey(trip.look.theme),
       collectionNumber: view.number,
       collectionName: view.name ?? undefined,
-      perMemberSatang: samePerMember(owedSatang),
-      totalSatang: owedSatang.reduce((sum, satang) => sum + satang, 0),
-      memberCount: owedSatang.filter((satang) => satang > 0).length,
+      memberCount: owingCount,
       dueDate: view.dueDate,
       payUrl,
     });
-    const text = collectionShareText({ name, dueDate: view.dueDate, owedSatang, payUrl });
+    const text = collectionShareText({ name: view.name, number: view.number, owingCount, dueDate: view.dueDate, payUrl });
     shareSlot = (
       <ShareToGroupButton
         messages={[card]}

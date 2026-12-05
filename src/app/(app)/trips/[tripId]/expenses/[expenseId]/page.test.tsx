@@ -4,11 +4,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PoolExpenseView } from "@/server/data/pool-expenses";
 
 class NotFound extends Error {}
+const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new NotFound();
   },
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), refresh }),
 }));
 const requireActor = vi.fn(async (returnTo: string) => ({ userId: "U1", name: returnTo }));
 vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => requireActor(returnTo) }));
@@ -227,8 +228,29 @@ describe("Expense page (S13)", () => {
       fireEvent.submit(screen.getByRole("dialog").querySelector("form")!);
     });
     expect(updatePoolExpenseAction.mock.calls[0]!.slice(0, 3)).toEqual(["t1", "x1", V]);
-    expect(screen.getByRole("alert").textContent).toContain("รายจ่ายนี้เพิ่งมีคนแก้");
+    expect(screen.getByRole("alert").textContent).toContain("มีคนแก้รายจ่ายนี้ก่อนคุณบันทึก");
     answer = null;
+  });
+
+  it("the changed notice reloads in place: the sheet fills with the latest, and the notice goes (SUC-76)", async () => {
+    getPoolExpenseFor.mockResolvedValue(view(true));
+    const { rerender } = render(await ExpensePage(props({ edit: "1" })));
+    answer = { ok: false, error: "invalid", issues: [{ path: "version", code: "changed" }] };
+    await act(async () => {
+      fireEvent.submit(screen.getByRole("dialog").querySelector("form")!);
+    });
+    answer = null;
+    const reload = screen.getByRole("button", { name: "โหลดข้อมูลล่าสุด" });
+    expect(document.activeElement).toBe(reload);
+    await act(async () => fireEvent.click(reload));
+    expect(refresh).toHaveBeenCalled();
+
+    // The refresh renders the page again with the other browser's save.
+    const latest = view(true);
+    getPoolExpenseFor.mockResolvedValue({ ...latest, version: "fedcba9876543210", form: { ...latest.form!, initial: { ...latest.form!.initial!, title: "ราเมนชุดใหญ่" } } });
+    await act(async () => rerender(await ExpensePage(props({ edit: "1" }))));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((screen.getByRole("dialog").querySelector('input[name="title"]') as HTMLInputElement).value).toBe("ราเมนชุดใหญ่");
   });
 
   it("says the edit was saved, once", async () => {

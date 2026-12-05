@@ -11,7 +11,7 @@ import { getStrings } from "@/strings/thai";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { FormAction } from "../../collections/_components/types";
-import { SlipThumb } from "../../collections/[collectionId]/slip/_components/slip-result";
+import { SlipZoom } from "./slip-zoom";
 import { collectionLabel } from "../../collections/[collectionId]/slip/_components/slip-status";
 import { slipSenderName } from "./slip-blocker";
 
@@ -86,7 +86,7 @@ export function ConfirmSlipSheet({ slip, action, closeHref, openerId, sentTime }
         {errors.form ? <Banner live="alert" title={errors.form} className="mt-2" /> : null}
 
         <div className="mt-2 grid grid-cols-[auto_1fr] items-start gap-3">
-          <SlipThumb src={slip.imageSrc} alt={format(t.slipAlt, { name })} size="sm" />
+          <SlipZoom src={slip.imageSrc} alt={format(t.slipAlt, { name })} size="sm" />
           <div className="min-w-0">
             <p className="m-0 [overflow-wrap:anywhere]">
               <b>{name}</b> · {slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined) : t.noCollection}

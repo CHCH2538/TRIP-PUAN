@@ -159,17 +159,20 @@ export async function listExpenseRows(db: Db, tripId: string): Promise<ExpenseRo
   return (await listAllExpenseRows(db, tripId)).filter((row) => !isAdvanceRow(row));
 }
 
+/** Every share of every pool_expenses row of the Trip, Advances' included, in one read. */
+export async function listAllShareRowsOfTrip(db: Db, tripId: string): Promise<ShareRow[]> {
+  const { rows } = await db.listRows<ShareRow>({
+    databaseId: DATABASE_ID,
+    tableId: TABLES.poolExpenseShares,
+    queries: [Query.equal("tripId", tripId), Query.limit(ROW_LIMIT)],
+    total: false,
+  });
+  return rows;
+}
+
 /** Every share of every Pool expense of the Trip. SUC-22: not the shares of Advances, like listExpenseRows. */
 export async function listShareRowsOfTrip(db: Db, tripId: string): Promise<ShareRow[]> {
-  const [{ rows }, expenses] = await Promise.all([
-    db.listRows<ShareRow>({
-      databaseId: DATABASE_ID,
-      tableId: TABLES.poolExpenseShares,
-      queries: [Query.equal("tripId", tripId), Query.limit(ROW_LIMIT)],
-      total: false,
-    }),
-    listAllExpenseRows(db, tripId),
-  ]);
+  const [rows, expenses] = await Promise.all([listAllShareRowsOfTrip(db, tripId), listAllExpenseRows(db, tripId)]);
   const advanceIds = new Set(expenses.filter(isAdvanceRow).map((e) => e.$id));
   return rows.filter((s) => !advanceIds.has(s.expenseId));
 }

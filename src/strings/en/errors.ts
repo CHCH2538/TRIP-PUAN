@@ -21,4 +21,11 @@ export const errors = {
     title: "Something went wrong",
     body: "This page didn't load. Try again.",
   },
+  // S20 after a new version went live while this page was open: the tap reached nothing (SUC-78).
+  updated: {
+    title: "The app was just updated",
+    body: "What you just tapped wasn't saved. Reload this page, then do it again. You'll need to type it again.",
+    action: "Reload this page",
+    reloading: "Reloading…",
+  },
 } as const satisfies Strings["errors"];

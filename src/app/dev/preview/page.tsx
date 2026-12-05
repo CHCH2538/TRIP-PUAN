@@ -54,6 +54,7 @@ import { PoolLogDemos } from "./pool-log-demos";
 import { TripHomeDemos } from "./trip-home-demos";
 import { TripLifecycleDemos } from "./trip-lifecycle-demos";
 import { LanguageDemos } from "./language-demos";
+import { ChangedNoticeDemos } from "./changed-notice-demos";
 import { ClaudeDemos } from "./claude-demos";
 import { CloseTripDemos } from "./close-trip-demos";
 import { LeftMemberDemos } from "./left-member-demos";
@@ -134,6 +135,7 @@ const BLOCKS = [
   ["glass", "Glass"],
   ["toast", "Toast"],
   ["banner", "Banner"],
+  ["changed", "ChangedNotice (SUC-76)"],
   ["section", "Section"],
   ["choice", "Choice"],
   ["reason", "QuickPick + Reason"],
@@ -482,6 +484,10 @@ export default function PreviewPage() {
           <Banner variant="info" title="รอแพรตรวจสลิป" body="ส่งไปแล้ว 4 เม.ย. 13:05" />
           <Banner live="alert" title="กรอกให้ครบ 2 ช่อง" body="ดูข้อความใต้ช่องที่มีปัญหา" />
         </div>
+      </Block>
+
+      <Block id="changed" name="ChangedNotice (SUC-76)">
+        <ChangedNoticeDemos />
       </Block>
 
       <Block id="section" name="Section">

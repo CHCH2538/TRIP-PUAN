@@ -18,7 +18,7 @@ export const lineGroup = {
   copy: "คัดลอก",
   copied: "คัดลอกแล้ว",
   linkedBody: "กลุ่มแชทของทริปนี้ผูกกับบอทแล้ว ถ้าจะเปลี่ยนกลุ่ม ขอรหัสใหม่แล้วพิมพ์ในกลุ่มใหม่",
-  groupSees: "ทุกคนในกลุ่มที่ผูกไว้ พิมพ์ “แอป” แล้วจะเห็นชื่อทริป จำนวนสมาชิก และชื่อคนถือเงิน",
+  groupSees: "ทุกคนในกลุ่มที่ผูกไว้ พิมพ์ “แอป” แล้วจะเห็นชื่อทริปและจำนวนสมาชิก",
   unlink: "เลิกผูก",
   unlinked: "เลิกผูกกลุ่มแล้ว",
   // A Closed Trip (SUC-28): it can only let its group go, so the group is free for the next Trip.

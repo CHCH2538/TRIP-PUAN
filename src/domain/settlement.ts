@@ -82,3 +82,27 @@ export function settlementTransfers({ balances, pool, moneyHolderMemberId, compl
   }
   return transfers;
 }
+
+/** A Member as the on-behalf rule needs them (SUC-82). */
+export type OnBehalfMember = { memberId: string; hasAccount: boolean; left: boolean };
+
+/**
+ * Who confirms a transfer whose receiver is a Name-only Member (SUC-82): they have no account, so they
+ * can never confirm it themselves. The payer never confirms their own transfer while anyone else can.
+ *   - `creator`: the Trip creator, when they are an active Member (not a Left member) and not the payer;
+ *   - `member`: otherwise any active Member with an account who is not the payer;
+ *   - `payer`: otherwise the payer themselves, when active with an account (a Trip with nobody else).
+ * `memberIds` is empty when nobody can. The one rule: the server's permission check and what the
+ * screens show both come from it.
+ */
+export function onBehalfConfirmers(input: {
+  members: readonly OnBehalfMember[];
+  creatorMemberId: string | null;
+  payerMemberId: string;
+}): { by: "creator" | "member" | "payer"; memberIds: string[] } {
+  const active = input.members.filter((m) => m.hasAccount && !m.left).map((m) => m.memberId);
+  const others = active.filter((id) => id !== input.payerMemberId);
+  if (input.creatorMemberId !== null && others.includes(input.creatorMemberId)) return { by: "creator", memberIds: [input.creatorMemberId] };
+  if (others.length > 0) return { by: "member", memberIds: others };
+  return { by: "payer", memberIds: active.filter((id) => id === input.payerMemberId) };
+}

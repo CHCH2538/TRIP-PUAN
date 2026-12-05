@@ -36,8 +36,8 @@ import { slipImageReply, slipPostbackReply } from "./slips";
  * What the bot does with each webhook event (SUC-16). Every answer is a reply (free), never a push.
  * Group rule (SUC-36): in a group the bot answers only an exact keyword or the link command and stays
  * silent on everything else; in a 1:1 chat it answers everything. The help word (SUC-49) answers anyone
- * in a group, since its card carries no money and no names. Group replies carry no Balance and no
- * one Member's amount (SUC-18). A group with no linked Trip hears "not linked" at most once a day, and
+ * in a group, since its card carries no money and no names. Group replies carry no Member name and no ฿
+ * figure (SUC-77, src/domain/group-disclosure.ts). A group with no linked Trip hears "not linked" at most once a day, and
  * a sender who isn't a Member of the linked Trip gets no reply about it. Images and the Slip buttons
  * (SUC-17) are handled in slips.ts: in a group, only an image with a Slip QR gets a reply.
  *
@@ -227,8 +227,8 @@ async function groupCommand(deps: BotDeps, s: Extract<Source, { type: "group" }>
   }
   if (!actor) return signInMessage(deps.links.signIn(command === "app" ? `/trips/${trip.id}` : "/"));
   if (command !== "app") return moneyReply(deps, { actor, tripId: trip.id, command, audience: "group" });
-  // Only a Member may learn the Trip's name, dates and Money holder.
-  return (await isMember(deps.db, trip.id, actor.userId)) ? tripApp(deps, trip) : null;
+  // Only a Member may learn the Trip's name and dates. The group never reads who the Money holder is (SUC-77).
+  return (await isMember(deps.db, trip.id, actor.userId)) ? tripApp(deps, trip, "group") : null;
 }
 
 /**
@@ -268,17 +268,20 @@ async function myMoney(deps: BotDeps, actor: Actor, command: MoneyCommand): Prom
   return open > 1 ? [forTripMessage(trip.name, open), reply] : [reply];
 }
 
-async function tripApp(deps: BotDeps, trip: Pick<TripRecord, "id" | "name" | "look" | "startDate" | "endDate">) {
-  const [memberCount, moneyHolderName] = await Promise.all([countMembers(deps.db, trip.id), getMoneyHolderName(deps.db, trip.id)]);
+async function tripApp(deps: BotDeps, trip: Pick<TripRecord, "id" | "name" | "look" | "startDate" | "endDate">, audience: "group" | "user") {
+  const [memberCount, moneyHolderName] = await Promise.all([
+    countMembers(deps.db, trip.id),
+    audience === "user" ? getMoneyHolderName(deps.db, trip.id) : null,
+  ]);
   return appMessage(
-    { ...trip, dates: formatDateRange(trip.startDate, trip.endDate, botLocale()), memberCount, moneyHolderName },
+    { ...trip, dates: formatDateRange(trip.startDate, trip.endDate, botLocale()), memberCount, ...(audience === "user" ? { moneyHolderName } : {}) },
     { trip: deps.links.trip(trip.id) },
   );
 }
 
 async function myTrips(deps: BotDeps, actor: Actor): Promise<LineMessage> {
   const trips = await listTripsFor({ actor, db: deps.db });
-  if (trips.length === 1) return tripApp(deps, trips[0]!);
+  if (trips.length === 1) return tripApp(deps, trips[0]!, "user");
   const phase = botStrings().trip.phase;
   return tripsMessage(
     trips.slice(0, 10).map((trip) => ({

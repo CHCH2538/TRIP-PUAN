@@ -24,7 +24,7 @@ export type ExpenseDetailProps = {
     recordedBy: ExpenseMember;
     /** ISO timestamp. */
     recordedAt: string;
-    /** "แก้ไขแล้ว", linking to historyHref. */
+    /** Shows the "แก้ไขแล้ว" pill. */
     isEdited: boolean;
     /** Trip order. Each Member's share is a record fact, shown to every Member. */
     shares: { member: ExpenseMember; satang: Satang }[];
@@ -89,13 +89,8 @@ export function ExpenseDetail({ expense, manage, historyHref, backHref, receiptS
         <Pill variant="paid" icon={Check}>
           {t.counted}
         </Pill>
-        {expense.isEdited ? (
-          <Link href={historyHref} className="group/edited inline-flex min-h-11 items-center text-inherit no-underline">
-            <Pill icon={Pencil} className="group-hover/edited:underline group-hover/edited:underline-offset-3">
-              {t.edited}
-            </Pill>
-          </Link>
-        ) : null}
+        {/* Plain, like the status pill beside it: the History link below is the way in (SUC-73). */}
+        {expense.isEdited ? <Pill icon={Pencil}>{t.edited}</Pill> : null}
       </div>
 
       <dl className="m-0 mt-4 border-t-2 border-ink">

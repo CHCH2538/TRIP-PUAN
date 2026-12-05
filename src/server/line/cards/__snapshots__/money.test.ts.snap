@@ -283,7 +283,7 @@ exports[`snapshots > balanceReply, 1:1 owes 1`] = `
 
 exports[`snapshots > poolCard, group 1`] = `
 {
-  "altText": "กองกลางทริป “โตเกียว 5 วัน” จ่ายแล้ว 5 จาก 6 คน · เก็บเงินรอบที่ 1 · ยังไม่มีรายจ่าย",
+  "altText": "กองกลางทริป “โตเกียว 5 วัน” · เก็บเงินรอบที่ 1 จ่ายแล้ว 5 จาก 6 คน · ยังไม่มีรายจ่าย",
   "contents": {
     "body": {
       "contents": [
@@ -296,68 +296,6 @@ exports[`snapshots > poolCard, group 1`] = `
           ],
           "height": "2px",
           "layout": "vertical",
-          "type": "box",
-        },
-        {
-          "contents": [
-            {
-              "color": "#0A0F2C",
-              "flex": 0,
-              "size": "14px",
-              "text": "เก็บเงิน",
-              "type": "text",
-              "weight": "bold",
-              "wrap": false,
-            },
-            {
-              "align": "end",
-              "color": "#4A4F66",
-              "gravity": "center",
-              "size": "13px",
-              "text": "รอบที่เปิดอยู่",
-              "type": "text",
-              "wrap": false,
-            },
-          ],
-          "layout": "horizontal",
-          "margin": "8px",
-          "type": "box",
-        },
-        {
-          "contents": [
-            {
-              "align": "start",
-              "color": "#4A4F66",
-              "flex": 1,
-              "gravity": "center",
-              "size": "13px",
-              "text": "ภายใน 15 ม.ค.",
-              "type": "text",
-              "wrap": false,
-            },
-          ],
-          "layout": "horizontal",
-          "margin": "10px",
-          "type": "box",
-        },
-        {
-          "color": "#4A4F66",
-          "margin": "6px",
-          "size": "13px",
-          "text": "ดูจำนวนเงินในแอป",
-          "type": "text",
-          "wrap": true,
-        },
-        {
-          "backgroundColor": "#0A0F2C",
-          "contents": [
-            {
-              "type": "filler",
-            },
-          ],
-          "height": "2px",
-          "layout": "vertical",
-          "margin": "20px",
           "type": "box",
         },
         {
@@ -455,7 +393,7 @@ exports[`snapshots > poolCard, group 1`] = `
                   "color": "#0A0F2C",
                   "maxLines": 2,
                   "size": "14px",
-                  "text": "นุ่น จ่ายรอบที่ 1",
+                  "text": "จ่ายรอบที่ 1 · 1 คน",
                   "type": "text",
                   "wrap": true,
                 },
@@ -508,7 +446,7 @@ exports[`snapshots > poolCard, group 1`] = `
                   "color": "#0A0F2C",
                   "maxLines": 2,
                   "size": "14px",
-                  "text": "มิ้นท์ จ่ายรอบที่ 1",
+                  "text": "จ่ายรอบที่ 1 · 2 คน",
                   "type": "text",
                   "wrap": true,
                 },
@@ -561,7 +499,7 @@ exports[`snapshots > poolCard, group 1`] = `
                   "color": "#0A0F2C",
                   "maxLines": 2,
                   "size": "14px",
-                  "text": "บอม จ่ายรอบที่ 1",
+                  "text": "จ่ายรอบที่ 1 · 1 คน",
                   "type": "text",
                   "wrap": true,
                 },
@@ -614,7 +552,7 @@ exports[`snapshots > poolCard, group 1`] = `
                   "color": "#0A0F2C",
                   "maxLines": 2,
                   "size": "14px",
-                  "text": "ต้น จ่ายรอบที่ 1",
+                  "text": "จ่ายรอบที่ 1 · 1 คน",
                   "type": "text",
                   "wrap": true,
                 },
@@ -640,15 +578,15 @@ exports[`snapshots > poolCard, group 1`] = `
           "alignItems": "center",
           "contents": [
             {
-              "backgroundColor": "#FFD84D",
-              "borderColor": "#FFD84D",
+              "backgroundColor": "#FFFFFF",
+              "borderColor": "#0A0F2C",
               "borderWidth": "1px",
               "contents": [
                 {
                   "align": "center",
                   "color": "#0A0F2C",
                   "size": "13px",
-                  "text": "เข้า",
+                  "text": "ออก",
                   "type": "text",
                   "weight": "bold",
                   "wrap": false,
@@ -667,7 +605,7 @@ exports[`snapshots > poolCard, group 1`] = `
                   "color": "#0A0F2C",
                   "maxLines": 2,
                   "size": "14px",
-                  "text": "แพร จ่ายรอบที่ 1",
+                  "text": "คืนเงินสำรองจ่าย",
                   "type": "text",
                   "wrap": true,
                 },
@@ -753,21 +691,20 @@ exports[`snapshots > poolCard, group 1`] = `
           "color": "#0A0F2C",
           "margin": "12px",
           "size": "14px",
-          "text": "เก็บเงินรอบที่ 1",
+          "text": "เก็บเงินรอบที่ 1 · ภายใน 15 ม.ค.",
           "type": "text",
           "wrap": true,
         },
         {
           "color": "#0A0F2C",
           "margin": "2px",
-          "size": "28px",
+          "size": "26px",
           "text": "จ่ายแล้ว 5 จาก 6 คน",
           "type": "text",
           "weight": "bold",
           "wrap": true,
         },
         {
-          "backgroundColor": "#B64437",
           "contents": [
             {
               "backgroundColor": "#0A0F2C",
@@ -777,16 +714,80 @@ exports[`snapshots > poolCard, group 1`] = `
                 },
               ],
               "cornerRadius": "6px",
+              "flex": 1,
               "height": "12px",
               "layout": "vertical",
               "type": "box",
-              "width": "83%",
+            },
+            {
+              "backgroundColor": "#0A0F2C",
+              "contents": [
+                {
+                  "type": "filler",
+                },
+              ],
+              "cornerRadius": "6px",
+              "flex": 1,
+              "height": "12px",
+              "layout": "vertical",
+              "type": "box",
+            },
+            {
+              "backgroundColor": "#0A0F2C",
+              "contents": [
+                {
+                  "type": "filler",
+                },
+              ],
+              "cornerRadius": "6px",
+              "flex": 1,
+              "height": "12px",
+              "layout": "vertical",
+              "type": "box",
+            },
+            {
+              "backgroundColor": "#0A0F2C",
+              "contents": [
+                {
+                  "type": "filler",
+                },
+              ],
+              "cornerRadius": "6px",
+              "flex": 1,
+              "height": "12px",
+              "layout": "vertical",
+              "type": "box",
+            },
+            {
+              "backgroundColor": "#0A0F2C",
+              "contents": [
+                {
+                  "type": "filler",
+                },
+              ],
+              "cornerRadius": "6px",
+              "flex": 1,
+              "height": "12px",
+              "layout": "vertical",
+              "type": "box",
+            },
+            {
+              "backgroundColor": "#B64437",
+              "contents": [
+                {
+                  "type": "filler",
+                },
+              ],
+              "cornerRadius": "6px",
+              "flex": 1,
+              "height": "12px",
+              "layout": "vertical",
+              "type": "box",
             },
           ],
-          "cornerRadius": "6px",
-          "height": "12px",
-          "layout": "vertical",
+          "layout": "horizontal",
           "margin": "12px",
+          "spacing": "4px",
           "type": "box",
         },
       ],

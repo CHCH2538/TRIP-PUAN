@@ -17,7 +17,7 @@ export default async function ClaudeConnectionsPage() {
   const t = getStrings().claudeConnection.settings;
   return (
     <main className="flex flex-1 flex-col pb-8">
-      <TopBar title={t.title} backHref="/" />
+      <TopBar title={t.title} backHref="/account" />
       <ClaudeConnections
         connections={connections.map((c) => ({
           id: c.id,

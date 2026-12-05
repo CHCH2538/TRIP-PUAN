@@ -17,14 +17,25 @@ export const createTrip = {
   details: {
     name: "ชื่อทริป",
     namePlaceholder: "เช่น โตเกียว 5 วัน",
+    /** SUC-77: the Trip name is the kicker of every LINE group card. */
+    nameHelp: "ชื่อนี้ขึ้นในกลุ่ม LINE อย่าใส่ชื่อคน",
     destination: "ไปที่ไหน",
     destinationPlaceholder: "เช่น โตเกียว ญี่ปุ่น",
+    /** SUC-68 place search: said politely to screen readers as the rows change. */
+    placesFound: "พบ {count} ที่",
+    /** SUC-68: nothing on the airport list matches. Information, not an error. */
+    placeNotFound: "ไม่เจอ “{typed}” ในรายการสนามบิน",
+    placeNotFoundBody: "ใช้ชื่อนี้ได้เลย ตัวย่อ 3 ตัวตั้งเองในขั้นต่อไป",
+    /** SUC-68: under the field once a row is picked. {airport}: look.airport, or the airport's English name. */
+    codePicked: "ตัวย่อทริป {code} ({airport}) · แก้ได้ในขั้นต่อไป",
     /** One field for the start and the end (SUC-88). Also the date range sheet's title. */
     dates: "วันที่เดินทาง",
   },
   look: {
     previewName: "ชื่อทริป",
     previewMembers: "1 คน",
+    /** The word over the preview tile: it shows the look, it is not a Trip to open (SUC-74). */
+    previewCaption: "ตัวอย่าง",
     code: "ตัวย่อ 3 ตัว",
     codeFollows: "ตามปลายทาง เปลี่ยนปลายทางแล้วตัวย่อเปลี่ยนตาม หรือพิมพ์เองได้",
     /** codeFollows, naming the airport the code comes from (A-25). {place}: airport or airportInCity. */

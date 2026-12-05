@@ -73,7 +73,7 @@ export function ChangePromptPayForm({ tripId, current, currentLast4, action, rea
 
       <div className="mt-4 grid gap-1.5">
         <span className="text-label">{c.current}</span>
-        <p className="m-0 flex min-h-[52px] items-center border-2 border-dashed border-ink-muted px-3.5 text-body text-ink-muted">
+        <p className="m-0 flex min-h-[52px] items-center border-l-4 border-ink-muted px-3.5 text-body text-ink-muted">
           <span aria-hidden="true">{current}</span>
           <span className="sr-only">{format(strings.pay.promptPayEnds, { digits: currentLast4 })}</span>
         </p>
