@@ -18,7 +18,7 @@ import type { Advance, AdvanceFormAction } from "./types";
 export type RejectAdvanceSheetProps = {
   tripId: string;
   advance: Pick<Advance, "advanceId" | "title" | "satang" | "paidBy" | "category">;
-  /** The Trip creator or Money holder deciding: the preview shows their words under their name. */
+  /** The Money holder deciding: the preview shows their words under their name. */
   deciderName: string;
   /**
    * The Server Action. FormData: `tripId`, `advanceId`, `reason` (1–200 characters). `invalid` with

@@ -28,9 +28,9 @@ import { SlipCard, slipOpenerId } from "./_components/slip-card";
 import { confirmSlipAction, rejectSlipAction } from "./actions";
 
 // S14 Approvals: the Money holder's queue of waiting Slips, oldest first, then (SUC-22) the Advances
-// waiting for the viewer's approval: the Trip creator and the Money holder decide them, and any other
-// Member decides the Advance of a payer who is both (listPendingAdvancesFor). Anyone else goes to the
-// Trip home. `?confirm=<slipId>` opens the amount sheet, `?reject=<slipId>` the reject sheet, and
+// waiting for the viewer's approval: only the Money holder decides them, never their own (ADR 0009
+// section 5, listPendingAdvancesFor). The Trip creator opens this page too and finds none to decide.
+// Anyone else goes to the Trip home. `?confirm=<slipId>` opens the amount sheet, `?reject=<slipId>` the reject sheet, and
 // `?confirmed=<slipId>` / `?rejected=<slipId>` show the toast once after deciding. The bot links here (SUC-17).
 // After a confirm, `&payment=<paymentId>` offers the celebration card to share when the bot couldn't push it (SUC-45).
 // Advances: `?rejectAdvance=<id>` opens the reason sheet; `?approvedAdvance=<id>` / `?rejectedAdvance=<id>` the toast.

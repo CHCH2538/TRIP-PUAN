@@ -497,3 +497,38 @@ describe("ChangeHistory: confirming for a Name-only Member, and \"sent\" taken b
     ]);
   });
 });
+
+describe("ChangeHistory: own-money costs (SUC-84)", () => {
+  const cost = (changeId: string, action: ChangeEntry["action"], actor: ChangeEntry["actor"], payer?: ChangeEntry["actor"]): ChangeEntry => ({
+    changeId,
+    at: "2027-01-15T07:32:00Z",
+    actor,
+    action,
+    subject: { kind: "ownMoneyCost", recordId: "x7", title: "มัดจำที่พัก", satang: 60_000, ...(payer && { payer }) },
+    fields: [],
+  });
+  const rows = [cost("a", "create", PRAE), cost("b", "edit", GUY, PRAE), cost("c", "delete", GUY, PRAE)];
+  const titles = () => within(screen.getByRole("list")).getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent);
+
+  it("names the payer only when someone else added, edited or deleted it, so a reader never takes them for the actor", () => {
+    render(<ChangeHistory changes={rows} />);
+    expect(titles()).toEqual([
+      "แพร เพิ่มรายจ่ายที่จ่ายเงินตัวเอง “มัดจำที่พัก”",
+      "กาย แก้ไขรายจ่ายที่แพรจ่ายเงินตัวเอง “มัดจำที่พัก”",
+      "กาย ลบรายจ่ายที่แพรจ่ายเงินตัวเอง “มัดจำที่พัก”",
+    ]);
+  });
+
+  it("in English", () => {
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <ChangeHistory changes={rows} />
+      </StringsProvider>,
+    );
+    expect(titles()).toEqual([
+      "แพร added the own-money cost “มัดจำที่พัก”",
+      "กาย edited แพร's own-money cost “มัดจำที่พัก”",
+      "กาย deleted แพร's own-money cost “มัดจำที่พัก”",
+    ]);
+  });
+});

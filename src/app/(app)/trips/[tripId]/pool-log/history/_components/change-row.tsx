@@ -56,6 +56,11 @@ export function changeTitle(change: ChangeEntry, t: Strings, v: AllStrings["void
       return format(t.history.collectionChange[action], { actor, collection: collectionLabel(subject, t) });
     case "poolExpense":
       return format(t.history.expense[action], { actor, title: subject.title });
+    case "ownMoneyCost": {
+      const o = t.history.ownMoneyCost;
+      const template = subject.payer ? o[`${action}For`] : o[action];
+      return format(template, { actor, title: subject.title, payer: subject.payer ? memberName(subject.payer, t) : "" });
+    }
     case "member":
       return format(t.history.member[action === "delete" ? "delete" : "create"], { actor, member: memberName(subject.member, t) });
     case "memberJoined":
@@ -98,6 +103,8 @@ export function subjectLabel(subject: ChangeSubject, t: Strings): string {
     case "member":
     case "memberJoined":
       return memberName(subject.member, t);
+    case "ownMoneyCost":
+      return format(t.history.ownMoneyCost.subject, { title: subject.title });
     case "holderRequest":
       return t.history.holderRequest.subject;
     case "inviteLink":

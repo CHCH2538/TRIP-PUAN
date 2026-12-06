@@ -8,7 +8,8 @@ import { getNewAdvanceFor } from "@/server/data/advances";
 import { canVoidPaymentsFor, getVoidPaymentFor } from "@/server/data/payments";
 import { canRecordPoolExpenseFor, getNewPoolExpenseFor } from "@/server/data/pool-expenses";
 import { getPoolLogFor } from "@/server/data/pool-log";
-import { recordAdvanceAction } from "../advances/actions";
+import { acceptsSlips } from "@/server/data/settlement";
+import { recordAdvanceAction, recordOwnMoneyCostAction } from "../advances/actions";
 import { AdvanceForm } from "../advances/_components/advance-form";
 import { PaidBySwitch } from "../advances/_components/advance-row";
 import { advanceHref, advancePaybackEntry } from "../advances/row-data";
@@ -43,11 +44,14 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
     getPoolLogFor(ctx, tripId, readPoolLogFilters(query)),
     canRecordPoolExpenseFor(ctx, tripId),
     isAdding ? getNewPoolExpenseFor(ctx, tripId) : null,
-    isAddingAdvance ? getNewAdvanceFor(ctx, tripId) : null,
+    // Either sheet needs it: the Money holder's "จ่ายจาก" choice on S11, and their own-money form.
+    isAdding || isAddingAdvance ? getNewAdvanceFor(ctx, tripId) : null,
     canVoidPaymentsFor(ctx, tripId),
     voiding ? getVoidPaymentFor(ctx, tripId, voiding) : null,
   ]);
   if (!view) notFound();
+  // SUC-84: once the Settlement has started, an own-money cost is paid back in it, not taken back.
+  const settlementStarted = advanceForm?.isHolder ? !(await acceptsSlips(ctx.db, tripId)) : false;
   // The search and filters stay on while a sheet is open and after it closes.
   const here = poolLogHref(basePath, view.filters);
   const withParam = (param: string) => `${here}${here.includes("?") ? "&" : "?"}${param}`;
@@ -56,7 +60,9 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
   const entries = view.entries.map((entry) =>
     entry.kind === "advanceRepayment"
       ? advancePaybackEntry(entry, advanceHref(tripId, entry.expenseId, "pool-log"))
-      : {
+      : entry.kind === "ownMoneyCost"
+        ? { ...entry, href: advanceHref(tripId, entry.expenseId, "pool-log") }
+        : {
           ...entry,
           href:
             entry.kind === "poolExpense"
@@ -96,6 +102,7 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
       <PoolLogScreen
         totals={view.totals}
         entries={entries}
+        owed={view.owed}
         filters={view.filters}
         filterOptions={view.filterOptions}
         match={view.match}
@@ -114,11 +121,11 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
           moneyHolderName={form.moneyHolderName}
           action={recordPoolExpenseAction.bind(null, tripId)}
           closeHref={here}
-          paidBySlot={<PaidBySwitch current="pool" otherHref={addAdvanceHref} />}
+          paidBySlot={<PaidBySwitch current="pool" otherHref={addAdvanceHref} holder={advanceForm?.isHolder ? { settlementStarted } : undefined} />}
           setHolder={form.askToSetHolder ? { href: `${tripPath}/members/holder` } : undefined}
         />
       ) : null}
-      {advanceForm ? (
+      {advanceForm && isAddingAdvance ? (
         <AdvanceForm
           tripId={tripId}
           payer={advanceForm.members.find((m) => m.isViewer)!}
@@ -128,9 +135,10 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
           today={advanceForm.today}
           approvers={advanceForm.approvers}
           addCategory={advanceForm.isCreatorOrHolder ? addExpenseCategoryAction.bind(null, tripId) : undefined}
-          action={recordAdvanceAction.bind(null, tripId)}
+          action={(advanceForm.isHolder ? recordOwnMoneyCostAction : recordAdvanceAction).bind(null, tripId)}
           closeHref={here}
           poolExpenseHref={advanceForm.isCreatorOrHolder ? addHref : undefined}
+          ownMoney={advanceForm.isHolder ? { settlementStarted } : undefined}
         />
       ) : null}
       {voidForm ? (

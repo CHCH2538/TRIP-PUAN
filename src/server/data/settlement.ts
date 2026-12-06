@@ -288,6 +288,10 @@ const MONEY_RECORD_ACTIONS = [
   "advance_deleted",
   "advance_approved",
   "advance_repaid",
+  // SUC-84: an own-money cost counts the moment it is saved, so all three of its actions move a Balance.
+  "own_money_cost_added",
+  "own_money_cost_edited",
+  "own_money_cost_deleted",
 ] as const satisfies readonly ChangeAction[];
 
 /** The Bangkok day of the latest money-record change after `startedAt`; null when there is none. */

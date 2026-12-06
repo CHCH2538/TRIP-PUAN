@@ -60,7 +60,8 @@ export async function moneyReply(
   if (input.audience === "group") {
     // Every entry: the card counts the Pool expenses and words the latest rows itself.
     const log = await getPoolLogFor(ctx, input.tripId, { limit: Number.MAX_SAFE_INTEGER });
-    return log && groupPool(deps, home, log.entries, today);
+    // An own-money cost never reaches a group: only the daily digest speaks to it, and only of money out.
+    return log && groupPool(deps, home, log.entries.filter((e): e is PoolLogEntry => e.kind !== "ownMoneyCost"), today);
   }
   // Money in only, as before Pool expenses: the card's expense rows are SUC-25's.
   const log = await getPoolLogFor(ctx, input.tripId, { dir: "in", limit: POOL_LOG_ROWS });

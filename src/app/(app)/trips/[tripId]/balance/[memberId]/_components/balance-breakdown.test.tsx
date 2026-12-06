@@ -84,6 +84,30 @@ describe("BalanceBreakdown", () => {
     expect(screen.queryByText("จ่ายเข้าแล้ว")).toBeNull();
   });
 
+  it("an own-money cost counts like an approved Advance, in its own words (SUC-84)", () => {
+    const mine: BalanceItem = {
+      kind: "advance",
+      itemId: "a1",
+      at: "2027-04-05T10:00:00Z",
+      satang: 600_000,
+      advance: { title: "มัดจำที่พัก", shareCount: 6, categoryName: "ที่พัก", ownMoney: true },
+      href: "/trips/t1/advances/a1",
+    };
+    const theirs = {
+      kind: "advanceShare" as const,
+      itemId: "s1",
+      at: "2027-04-05T09:00:00Z",
+      satang: 100_000,
+      advance: { title: "ค่าแท็กซี่", satang: 600_000, shareCount: 6, paidByName: "แพร", ownMoney: true as const },
+      href: "/trips/t1/advances/a-s1",
+    };
+    renderBreakdown({ items: [mine, theirs] });
+    // Her own cost: the whole amount is owed to her, called own money, not an Advance.
+    expect(screen.getByText("จ่ายเงินตัวเอง")).toBeTruthy();
+    expect(screen.getByText("แพรจ่ายเงินตัวเอง · ฿6,000 หาร 6 คน")).toBeTruthy();
+    expect(screen.queryByText(/สำรองจ่าย · /)).toBeNull();
+  });
+
   it("groups items by Bangkok day, newest first, each row linking to its record", () => {
     renderBreakdown();
     // 2027-04-06T12:30Z is 19:30 in Bangkok, still the 6th; 2027-01-03T08:15Z is the 3rd.

@@ -257,7 +257,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
     defineTool({
       ...read,
       title: "Pool log",
-      description: describe("Money into and out of the Pool wallet, newest first, with the Trip's totals. Optional filters narrow the entries; totals stay whole.", MONEY_NOTE),
+      description: describe("Money into and out of the Pool wallet, newest first, with the Trip's totals. It also lists the Money holder's own-money costs (they move no money, so no total counts them) and what the Pool wallet owes each Member for them. Optional filters narrow the entries; totals stay whole.", MONEY_NOTE),
       args: z
         .object({
           tripId: id,
@@ -603,7 +603,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       ...write("money", false, true),
       title: "Record an Advance",
       description: describeWrite(
-        "A Pool expense the signed-in Member paid with their own money, split equally. The payer is always the signed-in Member: no argument names another. It waits for the Trip creator or Money holder to approve it in the app, and counts nowhere until then. No tool changes, deletes, approves, rejects or pays back an Advance: that is done in the app.",
+        "A Pool expense the signed-in Member paid with their own money, split equally. The payer is always the signed-in Member: no argument names another. It waits for the Money holder to approve it in the app (never the payer), and counts nowhere until then. No tool changes, deletes, approves, rejects or pays back an Advance: that is done in the app. Not for the Money holder: their own costs are recorded in the app.",
         MONEY_NOTE,
         ADD_NOTE,
       ),

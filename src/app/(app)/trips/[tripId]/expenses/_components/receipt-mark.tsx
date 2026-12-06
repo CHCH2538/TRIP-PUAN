@@ -13,10 +13,11 @@ import { useLocale, useStrings } from "@/strings/use-strings";
  * "ขาดใบเสร็จ": a Pool expense with neither a Receipt nor a waiver. The unpaid pill's dashed outline
  * (something still owed) with a receipt icon; the words carry it, never the colour or the dash alone.
  */
-export function ReceiptMissingPill({ className }: { className?: string }) {
+export function ReceiptMissingPill({ className, label }: { className?: string; label?: string }) {
+  const words = useStrings().receipts.missing.pill;
   return (
     <Pill variant="unpaid" icon={ReceiptText} className={className}>
-      {useStrings().receipts.missing.pill}
+      {label ?? words}
     </Pill>
   );
 }
@@ -35,13 +36,13 @@ export function ReceiptMissingPill({ className }: { className?: string }) {
  * screen. In anything narrower the pill takes the column's width and its words wrap inside it, so it
  * never sticks out over the amount.
  */
-export function ReceiptMarkedTitle({ children, missing }: { children: ReactNode; missing: boolean }) {
+export function ReceiptMarkedTitle({ children, missing, label }: { children: ReactNode; missing: boolean; label?: string }) {
   if (!missing) return <>{children}</>;
   return (
     <>
       <span data-receipt-title>{children}</span>
       {/* A real space: where the line may break before the pill, and a pause for a screen reader. */}{" "}
-      <ReceiptMissingPill className="h-auto min-h-7 max-w-full px-2 py-1 text-left align-middle leading-[1.2] whitespace-normal [overflow-wrap:anywhere]" />
+      <ReceiptMissingPill label={label} className="h-auto min-h-7 max-w-full px-2 py-1 text-left align-middle leading-[1.2] whitespace-normal [overflow-wrap:anywhere]" />
     </>
   );
 }

@@ -304,7 +304,7 @@ async function fullTrip() {
 
   at("2027-01-03T06:00:00Z");
   const guysAdvance = await advanceBy(guy(), tripId, "ค่าแท็กซี่", "600", { chargedTo: "all" });
-  await approveAdvance.execute(ton(), { tripId, expenseId: guysAdvance, version: versionNow(guysAdvance) });
+  await approveAdvance.execute(prae(), { tripId, expenseId: guysAdvance, version: versionNow(guysAdvance) });
   at("2027-01-03T07:00:00Z");
   const { repaymentId: guyRepaid } = await repay(tripId, guysAdvance, "200");
 

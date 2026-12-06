@@ -4,8 +4,8 @@ import { z } from "zod";
 import { isPoolExpenseComplete } from "@/domain/receipts";
 import { cleanSlipImage } from "../slip-image";
 import { addChange } from "./change-history";
-import { advanceApproversOf } from "./advance-approvers";
-import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, listMemberRows, poolWalletRoles, writerMemberRow } from "./collections";
+import { seesUnapprovedAdvance } from "./advance-approvers";
+import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, poolWalletRoles, writerMemberRow } from "./collections";
 import { keptName } from "./member-name";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import type { ReceiptImages } from "./receipt-images";
@@ -37,13 +37,17 @@ type ReceiptRow = Models.Row & {
   /** SUC-22: set on an Advance; its payer and status. */
   paidByMemberId?: string | null;
   advanceStatus?: "pending" | "approved" | "rejected" | null;
+  /** SUC-84: an own-money cost (an Advance the Money holder paid), saved approved. */
+  ownMoney?: boolean | null;
 };
 
 /**
  * An approved Advance's Receipt is what it was approved on: nobody replaces or waives it after (SUC-22).
  * Nor does an Advance's payer waive their own Receipt: approval needs a Receipt or someone else's waiver.
+ * An own-money cost is the exception for attaching: nobody approved its Receipt, so one is attached after
+ * it counts (ADR 0009 section 2), by whoever may change the cost, and only while it has none. Nobody waives it.
  */
-const isLockedAdvance = (row: ReceiptRow) => row.advanceStatus === "approved";
+const isLockedAdvance = (row: ReceiptRow) => row.advanceStatus === "approved" && !row.ownMoney;
 
 export const receiptImageSrc = (tripId: string, expenseId: string) =>
   `/api/trips/${encodeURIComponent(tripId)}/expenses/${encodeURIComponent(expenseId)}/receipt`;
@@ -75,7 +79,17 @@ async function attacherOf(ctx: Ctx, tripId: string, expenseId: string) {
     getReceiptRow(ctx.db, tripId, expenseId),
   ]);
   if (!trip || !acceptsChanges(trip) || !me || !row || isLockedAdvance(row)) return null;
-  const may = row.recordedByMemberId === me.$id || me.userId === trip.creatorUserId || me.$id === holderId;
+  const isCreator = me.userId === trip.creatorUserId;
+  // An own-money cost follows its edit rule (ADR 0009 section 3): the payer alone while they hold the money,
+  // otherwise the Trip creator or the Money holder, never the payer. And a Receipt it already has is not
+  // replaced (security #292): the old photo would be deleted with no record of it. A wrong photo means
+  // deleting the cost and recording it again.
+  if (row.ownMoney) {
+    const payerHolds = row.paidByMemberId === holderId;
+    const mayChange = payerHolds ? me.$id === row.paidByMemberId : (isCreator || me.$id === holderId) && me.$id !== row.paidByMemberId;
+    return mayChange && !row.receiptFileId ? { me, row } : null;
+  }
+  const may = row.recordedByMemberId === me.$id || isCreator || me.$id === holderId;
   return may ? { me, row } : null;
 }
 
@@ -153,7 +167,8 @@ export const waiveReceipt = defineMutation({
       creatorOrMoneyHolderOfOpenTrip(ctx, input.tripId),
       getReceiptRow(ctx.db, input.tripId, input.expenseId),
     ]);
-    if (!me || managerId === null || !row || isLockedAdvance(row) || row.paidByMemberId === me.$id) throw new ForbiddenError("waiveReceipt");
+    // An approved Advance, own-money cost or not, is never waived: its Receipt, or the lack of one, stands.
+    if (!me || managerId === null || !row || row.advanceStatus === "approved" || row.paidByMemberId === me.$id) throw new ForbiddenError("waiveReceipt");
     if (row.receiptFileId) throw invalid("waiveReceipt", "attached");
     if (row.receiptWaivedAt) return;
     await inTransaction(ctx.db, async (transactionId) => {
@@ -206,17 +221,17 @@ export async function canAttachReceiptFor(ctx: Ctx, tripId: string, expenseId: s
 
 /**
  * A Receipt photo for the image route: every Member of the expense's Trip, Closed or not. An Advance
- * not yet approved follows getAdvanceFor: only its payer and its approvers (SUC-22, advance-approvers.ts).
+ * not yet approved follows getAdvanceFor: only its payer, the Money holder and the Trip creator
+ * (seesUnapprovedAdvance in advance-approvers.ts, ADR 0009 section 5).
  * Null for anyone else, another Trip's expense, and an expense with no Receipt (all the same 404).
  */
 export async function getReceiptImageFor(ctx: Ctx, images: ReceiptImages, tripId: string, expenseId: string): Promise<Uint8Array | null> {
   if (!ctx.actor || !rowId.safeParse(tripId).success || !rowId.safeParse(expenseId).success) return null;
   const [me, row] = await Promise.all([actorMemberRow(ctx, tripId), getReceiptRow(ctx.db, tripId, expenseId)]);
   if (!me || !row?.receiptFileId) return null;
-  if (row.advanceStatus && row.advanceStatus !== "approved" && row.paidByMemberId !== me.$id) {
-    const [trip, { holderId }, members] = await Promise.all([getTripRecord(ctx.db, tripId), poolWalletRoles(ctx.db, tripId), listMemberRows(ctx.db, tripId)]);
-    const { memberIds } = advanceApproversOf(row.paidByMemberId ?? "", members, { creatorUserId: trip?.creatorUserId, holderId });
-    if (!memberIds.includes(me.$id)) return null;
+  if (row.advanceStatus && row.advanceStatus !== "approved") {
+    const [trip, { holderId }] = await Promise.all([getTripRecord(ctx.db, tripId), poolWalletRoles(ctx.db, tripId)]);
+    if (!seesUnapprovedAdvance(me, row.paidByMemberId ?? "", { creatorUserId: trip?.creatorUserId, holderId })) return null;
   }
   return images.get(row.receiptFileId);
 }

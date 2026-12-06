@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
-import { advanceVersionOf, approveAdvance, recordAdvance, recordAdvanceRepayment, rejectAdvance, type AdvanceRow } from "./advances";
+import {
+  advanceVersionOf,
+  approveAdvance,
+  deleteAdvance,
+  recordAdvance,
+  recordAdvanceRepayment,
+  recordOwnMoneyCost,
+  rejectAdvance,
+  updateAdvance,
+  type AdvanceRow,
+} from "./advances";
 import { listBalancesFor } from "./balance";
 import { getPayeePromptPayFor, setMyPersonalAccount } from "./account-promptpay";
 import { createCollection } from "./collections";
@@ -90,7 +100,7 @@ async function everyRecordTrip() {
   at("2027-01-11T03:00:00Z");
   await recordPoolExpense.execute(prae(), { tripId, title: "ราเมน", amount: "1,200", spentOn: "2027-01-11", categoryId: "food", note: "", chargedTo: "all" });
   const taxi = await advanceBy(guy(), tripId, "ค่าแท็กซี่", "400");
-  await approveAdvance.execute(ton(), { tripId, expenseId: taxi, version: versionNow(taxi) });
+  await approveAdvance.execute(prae(), { tripId, expenseId: taxi, version: versionNow(taxi) });
   await recordAdvanceRepayment.execute(prae(), { tripId, expenseId: taxi, amount: "100", paidOn: "2027-01-11", method: "transfer", version: versionNow(taxi) });
   await advanceBy(guy(), tripId, "รอ", "999");
   const rejected = await advanceBy(ton(), tripId, "ไม่ผ่าน", "777");
@@ -192,7 +202,7 @@ describe("getSettlementFor", () => {
     const waiting = fake.tables("pool_expenses").find((e) => e.title === "รอ")!.$id;
     expect(before.transfers.reduce((sum, t) => sum + t.satang, 0)).toBe(100_000);
 
-    await approveAdvance.execute(ton(), { tripId, expenseId: waiting, version: versionNow(waiting) });
+    await approveAdvance.execute(prae(), { tripId, expenseId: waiting, version: versionNow(waiting) });
     const after = await viewOf(ton(), tripId);
     expect(after.transfers).not.toEqual(before.transfers);
     expect(after.version).not.toBe(before.version);
@@ -555,8 +565,26 @@ describe("recalculatedOn: the Bangkok day of the latest money-record change afte
     at("2027-01-14T03:00:00Z");
     const expenseId = await advanceBy(guy(), tripId, "ค่าเรือ", "300");
     at("2027-01-15T03:00:00Z");
-    await approveAdvance.execute(ton(), { tripId, expenseId, version: versionNow(expenseId) });
+    await approveAdvance.execute(prae(), { tripId, expenseId, version: versionNow(expenseId) });
     expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-15");
+  });
+
+  // SUC-84, ADR 0009 test 25: an own-money cost moves a Balance at once, so each of its three actions counts.
+  it("counts an own-money cost recorded, edited and deleted after the start", async () => {
+    const { tripId } = await started();
+    const cost = { tripId, title: "มัดจำ", amount: "400", spentOn: "2027-01-11", categoryId: "stay", note: "", chargedTo: "all" };
+    at("2027-01-14T03:00:00Z");
+    const { expenseId } = await recordOwnMoneyCost.execute(prae(), cost);
+    expect(actions(tripId)).toContain("own_money_cost_added");
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-14");
+    at("2027-01-15T03:00:00Z");
+    await updateAdvance.execute(prae(), { ...cost, amount: "450", expenseId, version: versionNow(expenseId) });
+    expect(actions(tripId)).toContain("own_money_cost_edited");
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-15");
+    at("2027-01-16T03:00:00Z");
+    await deleteAdvance.execute(prae(), { tripId, expenseId, version: versionNow(expenseId) });
+    expect(actions(tripId)).toContain("own_money_cost_deleted");
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-16");
   });
 
   it("counts a payment voided after the start: one that raced it moves a Balance (SUC-56 M5)", async () => {

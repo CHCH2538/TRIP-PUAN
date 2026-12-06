@@ -69,6 +69,21 @@ export const poolLog = {
     advancePaybackFor: "“{title}”",
     in: "เงินเข้า",
     out: "เงินออก",
+    /** SUC-84: an own-money cost. It is no money moving, so the end says what it is instead of in or out. */
+    ownMoneyEnd: "เงินตัวเอง",
+    /** The second line: "{name} จ่ายเงินตัวเอง". A space: {name} may carry "(ฉัน)". */
+    ownMoneyBy: "{name} จ่ายเงินตัวเอง",
+    /** The pill where a Receipt pill would be (designer, Jira SUC-84 12360). */
+    noReceipt: "ไม่มีใบเสร็จ",
+  },
+  /** SUC-84: what the Pool wallet owes a Member for their own-money costs. */
+  owed: {
+    /** Designer, Jira SUC-84 12289. */
+    title: "กองกลางติดเงิน{name}",
+    costs: "จ่ายเงินตัวเอง {count} รายการ",
+    /** Designer, Jira SUC-84 12360: a second line while any cost in the box has no Receipt. */
+    noReceipt: "ไม่มีใบเสร็จ {count} รายการ",
+    notHolder: "คืนให้ตอนเคลียร์เงิน",
   },
   method: {
     transfer: "โอน",
@@ -93,6 +108,17 @@ export const poolLog = {
       edit: "{actor} แก้ไขการจ่ายของ{member}",
       delete: "{actor} ลบการจ่ายของ{member}",
       subject: "การจ่ายของ{member} · {collection}",
+    },
+    // SUC-84. {payer}: who paid, named only when someone else added, edited or deleted it, so a reader never
+    // takes the payer for the actor (designer, PR 292).
+    ownMoneyCost: {
+      create: "{actor} เพิ่มรายจ่ายที่จ่ายเงินตัวเอง “{title}”",
+      edit: "{actor} แก้ไขรายจ่ายที่จ่ายเงินตัวเอง “{title}”",
+      delete: "{actor} ลบรายจ่ายที่จ่ายเงินตัวเอง “{title}”",
+      createFor: "{actor} เพิ่มรายจ่ายที่{payer}จ่ายเงินตัวเอง “{title}”",
+      editFor: "{actor} แก้ไขรายจ่ายที่{payer}จ่ายเงินตัวเอง “{title}”",
+      deleteFor: "{actor} ลบรายจ่ายที่{payer}จ่ายเงินตัวเอง “{title}”",
+      subject: "รายจ่ายที่จ่ายเงินตัวเอง “{title}”",
     },
     expense: {
       create: "{actor} เพิ่มรายจ่าย “{title}”",

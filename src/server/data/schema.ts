@@ -364,6 +364,10 @@ export const SCHEMA: TableSpec[] = [
           // SUC-86. A waiting Money holder request cancelled by the first money through the Pool wallet.
           // targetId and memberId: the asked Member. No fields.
           "holder_request_cancelled",
+          // SUC-84. targetId: the own-money cost. Each row keeps a `payer` field (the payer's Member ID).
+          "own_money_cost_added",
+          "own_money_cost_edited",
+          "own_money_cost_deleted",
         ],
       },
       // The Collection, payment, Pool expense or Side expense that changed; the Trip itself for trip_archived/unarchived.
@@ -636,6 +640,10 @@ export const SCHEMA: TableSpec[] = [
       { key: "decidedByName", type: "varchar", size: 80, required: false },
       { key: "decidedAt", type: "datetime", required: false },
       { key: "rejectReason", type: "varchar", size: 200, required: false },
+      // SUC-84 (ADR 0009 section 1): true on an own-money cost, an Advance the Money holder paid. It is
+      // saved approved, with no decision values, and counts at once. Only recordOwnMoneyCost sets it.
+      // Empty: not one.
+      { key: "ownMoney", type: "boolean", required: false },
       // ---- end SUC-22
       // SUC-21 Receipts. The Receipt photo: a file in the private `receipts` bucket. Empty: none yet.
       { key: "receiptFileId", type: "varchar", size: ID_SIZE, required: false },

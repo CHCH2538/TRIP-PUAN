@@ -2,7 +2,7 @@
 // pending, approved, paid back in part or in full, rejected with a reason. Modelled on S13.
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowUpRight, History, Pencil, Trash2, Wallet } from "lucide-react";
+import { ArrowUpRight, History, Pencil, ReceiptText, Trash2, Wallet } from "lucide-react";
 import { Amount, Avatar, Icon, List, ListRow, Pill, Reason, RowIcon, Section, TopBar, buttonVariants } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { formatThaiDate, formatThaiTime } from "@/domain/thai-date";
@@ -12,7 +12,7 @@ import { categoryIcon, memberLabel, perPersonText } from "../../expenses/_compon
 import { LeftPill } from "../../../_components/left-pill";
 import { AdvanceDecision } from "./advance-decision";
 import type { ApproversView } from "@/server/data/advances";
-import { advancePaidBack, advanceState, approversLine } from "./advance-format";
+import { ADVANCE_PILL, advancePaidBack, advanceState, approversLine, cantBeApproved } from "./advance-format";
 import { AdvanceStatusPill } from "./advance-row";
 import type { Advance, AdvanceFormAction } from "./types";
 
@@ -20,12 +20,12 @@ export type AdvanceDetailProps = {
   tripId: string;
   advance: Advance;
   /**
-   * Who may approve it, for "รอต้นหรือแพรอนุมัติ": the Trip creator and the Money holder, never the
-   * payer; any other Member when the payer is both; nobody in a Trip of one Member.
+   * Who approves it, for "รอแพร (คนถือเงิน) อนุมัติ": the Money holder, never the payer (ADR 0009
+   * section 5). When the payer holds the money nobody can, and the pill and the line say so.
    */
   approvers: ApproversView;
   /**
-   * One of its approvers, while it is pending and the Trip isn't Closed, and never on their
+   * Its approver (the Money holder), while it is pending and the Trip isn't Closed, and never on their
    * own Advance. `hasReceiptOrWaiver` false: approve gives way to what it needs; reject still works.
    */
   decide?: { approveAction: AdvanceFormAction; rejectHref: string; hasReceiptOrWaiver: boolean };
@@ -35,7 +35,7 @@ export type AdvanceDetailProps = {
    */
   payBackHref?: string;
   /**
-   * The payer while pending or rejected; the Trip creator and the Money holder at any time while the
+   * The payer while pending or rejected; the Money holder once it is approved, while the
    * Trip is open. Leave `deleteHref` out once it is paid back (money has moved: see the report).
    */
   manage?: { editHref?: string; deleteHref?: string };
@@ -47,6 +47,8 @@ export type AdvanceDetailProps = {
    * `attachHref`, `waive` or `undo`.
    */
   receiptSlot?: ReactNode;
+  /** SUC-84: why an own-money cost can't be edited or deleted by this viewer, when it can't. */
+  lockedLine?: string;
 };
 
 /** IDs the sheets hand focus back to. */
@@ -75,7 +77,7 @@ function DangerIcon() {
   );
 }
 
-export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref, manage, historyHref, backHref, receiptSlot }: AdvanceDetailProps) {
+export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref, manage, historyHref, backHref, receiptSlot, lockedLine }: AdvanceDetailProps) {
   const t = getStrings().advances;
   const d = t.detail;
   const state = advanceState(advance);
@@ -88,7 +90,7 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
 
   const explain = {
     pending: approversLine(approvers, { payerName: payer.displayName, mine: Boolean(payer.isViewer) }),
-    approved: format(d.explain.approved, { name: payer.displayName, amount: formatBaht(advance.satang) }),
+    approved: format(advance.ownMoney ? d.ownMoneyExplain : d.explain.approved, { name: payer.displayName, amount: formatBaht(advance.satang) }),
     partlyPaidBack: format(d.explain.partlyPaidBack, { name: payer.displayName, paid: formatBaht(paidSatang), left: formatBaht(owedSatang) }),
     paidBack: format(d.explain.paidBack, { name: payer.displayName }),
     rejected: payer.isViewer ? d.explain.rejectedMine : d.explain.rejected,
@@ -107,7 +109,13 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
         <Amount satang={advance.satang} size="lg" className={cn(state === "rejected" && "text-ink-muted line-through decoration-[3px]")} />
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1">
-        <AdvanceStatusPill state={state} />
+        {state === "pending" && cantBeApproved(approvers) ? (
+          <Pill variant={ADVANCE_PILL.pending.variant} icon={ADVANCE_PILL.pending.icon}>
+            {t.cantApprove}
+          </Pill>
+        ) : (
+          <AdvanceStatusPill state={state} ownMoney={advance.ownMoney} />
+        )}
         {/* Plain, like the status pill beside it: the History link below is the way in (SUC-73). */}
         {advance.isEdited ? <Pill icon={Pencil}>{getStrings().expenses.detail.edited}</Pill> : null}
       </div>
@@ -116,6 +124,15 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
         <Icon icon={Wallet} size={18} className="mt-0.5 shrink-0" />
         {explain}
       </p>
+
+      {/* SUC-84: visibility is the only control on an own-money cost, so no Receipt is said plainly, to everyone. */}
+      {advance.ownMoney && advance.hasNoReceipt ? (
+        <p className="m-0 mt-2 flex items-start gap-1.5 border-l-4 border-sun pl-2 text-[14px] leading-[1.45] font-semibold">
+          <Icon icon={ReceiptText} size={16} className="mt-0.5 shrink-0" />
+          {format(payer.isViewer ? d.noReceipt.mine : d.noReceipt.others, { name: payer.displayName })}
+        </p>
+      ) : null}
+      {lockedLine ? <p className="m-0 mt-2 text-small text-ink-muted">{lockedLine}</p> : null}
 
       {decision.status === "rejected" && decision.reason ? (
         <Reason
@@ -161,7 +178,8 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
       <dl className="m-0 mt-4 border-t-2 border-ink">
         <Fact label={d.paidBy}>{format(d.paidByValue, { name: memberLabel(payer) })}</Fact>
         <Fact label={d.recordedAt}>{formatThaiTime(advance.recordedAt, "")}</Fact>
-        {decision.status !== "pending" ? (
+        {/* Nobody approved an own-money cost, so there is no "approved by" row for it (ADR 0009 section 1). */}
+        {decision.status !== "pending" && !advance.ownMoney ? (
           <Fact label={decision.status === "approved" ? d.approvedBy : d.rejectedBy}>
             {format(d.byValue, { name: memberLabel(decision.decidedBy), time: formatThaiTime(decision.decidedAt, "") })}
           </Fact>

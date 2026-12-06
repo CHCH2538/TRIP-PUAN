@@ -119,21 +119,6 @@ export async function bindClaim(
   }
 }
 
-/**
- * When each claimed Member of a Trip was claimed, by Member ID (SUC-60): the claim's last write, which
- * is when it was bound (a pending claim is bound when the Trip creator approves it).
- */
-export async function listClaimedAt(db: Ctx["db"], tripId: string): Promise<Map<string, string>> {
-  const { rows } = await db.listRows<ClaimRow>({
-    databaseId: DATABASE_ID,
-    tableId: TABLES.claims,
-    queries: [Query.equal("tripId", tripId), Query.limit(500)],
-    total: false,
-  });
-  const lastWrite = (r: ClaimRow) => (r.$updatedAt && Date.parse(r.$updatedAt) > Date.parse(r.$createdAt) ? r.$updatedAt : r.$createdAt);
-  return new Map(rows.filter((r) => r.tripId === tripId).map((r) => [r.memberId, lastWrite(r)]));
-}
-
 /** Every claim in a Trip still waiting for the Trip creator. */
 export async function listPendingClaims(db: Ctx["db"], tripId: string): Promise<Array<{ id: string; memberId: string; userId: string; name: string }>> {
   const { rows } = await db.listRows<ClaimRow>({
