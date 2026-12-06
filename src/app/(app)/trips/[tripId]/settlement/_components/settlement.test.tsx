@@ -446,6 +446,44 @@ describe("the payer's cards on the Trip home (SUC-87)", () => {
     expect(screen.queryByText("บันทึก QR ไม่สำเร็จ แคปหน้าจอแทนได้เลย")).toBeNull();
   });
 
+  // The designer on #286 (comment 7448698839): each way the card's save can fail has its own line.
+  const cardWhoseQrAnswers = (answer: Awaited<ReturnType<NonNullable<PayDetails["qrAction"]>>>) =>
+    render(
+      <SettlementSection
+        started
+        transfers={[two()[0]!]}
+        listHref="#all"
+        pay={{ details: { x1: { ...PROMPTPAY_DETAILS, qrAction: async () => answer } }, version: "v7", markSentAction: sent() }}
+      />,
+    );
+  const tapSaveQr = () =>
+    act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึก QR" }));
+    });
+
+  it("the server refuses the card's QR (the transfer was received, the Trip Closed): the transfer may have changed", async () => {
+    cardWhoseQrAnswers({ ok: false, error: "forbidden" });
+    await tapSaveQr();
+    expect(await screen.findByText("บันทึก QR ไม่ได้ รายการโอนอาจเปลี่ยนไปแล้ว")).toBeTruthy();
+    expect(screen.queryByText("บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน")).toBeNull();
+    expect(saveQrImage).not.toHaveBeenCalled();
+  });
+
+  it("the card's QR could not be fetched: the line that names the QR's link", async () => {
+    cardWhoseQrAnswers({ ok: false, error: "failed" });
+    await tapSaveQr();
+    expect(await screen.findByText("บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน")).toBeTruthy();
+    expect(saveQrImage).not.toHaveBeenCalled();
+  });
+
+  it("too many taps on a card's บันทึก QR: try again in a moment", async () => {
+    cardWhoseQrAnswers({ ok: false, error: "rate_limited" });
+    await tapSaveQr();
+    expect(await screen.findByText("ลองใหม่อีกครั้งในอีกสักครู่")).toBeTruthy();
+    expect(screen.queryByText("บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน")).toBeNull();
+    expect(screen.queryByText("บันทึก QR ไม่ได้ รายการโอนอาจเปลี่ยนไปแล้ว")).toBeNull();
+  });
+
   it("a bank card: the bank, the last 4 digits and the short name, with no QR", () => {
     render(<SettlementSection started transfers={[two()[1]!]} listHref="#all" pay={{ details, version: "v7", markSentAction: sent() }} />);
     expect(screen.getByText("กสิกรไทย")).toBeTruthy();

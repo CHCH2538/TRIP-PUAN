@@ -7,7 +7,7 @@ import type { Strings } from "@/strings";
 
 export const myPromptPay = {
   title: "My receiving account",
-  lead: "Add it, and when it's time to settle up, anyone who owes you can scan a QR and pay. No asking for account numbers in chat.",
+  lead: "Add it, and when it's time to settle up, anyone who owes you sees how to pay you in the app. No asking for account numbers in chat.",
 
   /** Always on the screen, before anything is typed: who sees it, when. */
   who: {
@@ -58,6 +58,7 @@ export const myPromptPay = {
     body: "Check each digit against your passbook or bank app. If the number is wrong, money from friends goes to someone else's account, and this app can't get it back.",
     ok: "Correct, save",
     back: "Go back and edit",
+    waitsAfterRemove: "This account starts in {hours} {hours|hour|hours}. Until then, people paying you see no account.",
   },
 
   /** The account set now. */

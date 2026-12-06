@@ -75,6 +75,7 @@ export default async function MyPromptPayPage({ searchParams }: PageProps<"/acco
           removeAction={current ? removeMyPromptPayAction.bind(null, from) : undefined}
           cancelHref={back}
           waitHours={waitHours}
+          waitsAfterRemove={account?.rowWithNoMethodInUse ?? false}
         />
       )}
       {toast ? <SavedToast message={t.toast[toast]} clearHref="/account/promptpay" /> : null}

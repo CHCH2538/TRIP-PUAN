@@ -63,6 +63,16 @@ describe("MyPromptPayForm", () => {
     expect(screen.getByText("ในแอปเห็นแค่ 4 ตัวท้าย คนอื่นในทริปไม่เห็น")).toBeTruthy();
   });
 
+  // The designer's review of #286: one line for both methods, so the words above the choices stay
+  // put when the person taps a choice.
+  it("leads with one line that fits either Receiving method", () => {
+    render(<MyPromptPayForm {...base} current={null} saveAction={ok()} />);
+    const lead = "ใส่ไว้ ตอนเคลียร์เงินคนที่ต้องโอนให้คุณจะเห็นวิธีโอนในแอปเลย ไม่ต้องถามเลขบัญชีในแชต";
+    expect(screen.getByText(lead)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /บัญชีธนาคาร/ }));
+    expect(screen.getByText(lead)).toBeTruthy();
+  });
+
   it("saves a first account straight away, with no sheet", async () => {
     const save = ok();
     render(<MyPromptPayForm {...base} current={null} saveAction={save} />);
@@ -249,7 +259,36 @@ describe("MyPromptPayForm, a bank account (SUC-87)", () => {
     const sheet = screen.getByRole("dialog", { name: "เช็กบัญชีก่อนบันทึก" });
     expect(sheet.textContent).toContain("1234567890");
     expect(sheet.textContent).not.toContain("บัญชีใหม่จะเริ่มใช้ใน");
+    expect(sheet.textContent).not.toContain("บัญชีนี้จะเริ่มใช้ใน");
     expect(within(sheet).queryByRole("listitem")).toBeNull();
+  });
+
+  // The designer's review of #286: after a remove nothing is in use, yet the next account waits (the row
+  // stays: ADR 0008 §6). The page says so; the sheet only repeats it, with the wait's own hours.
+  it("a bank account set after a remove: under the read-back, the sheet says it waits and payers see no account meanwhile", () => {
+    render(<MyPromptPayForm {...base} waitHours={2} current={null} waitsAfterRemove saveAction={ok()} />);
+    chooseBank();
+    type("004", "1234567890", "บุญมา สมใจ");
+    fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชีรับเงิน" }));
+    const sheet = screen.getByRole("dialog", { name: "เช็กบัญชีก่อนบันทึก" });
+    const text = sheet.textContent ?? "";
+    const waits = "บัญชีนี้จะเริ่มใช้ใน 2 ชั่วโมง ระหว่างนี้คนที่โอนให้คุณยังไม่เห็นบัญชีของคุณ";
+    expect(within(sheet).getByText(waits)).toBeTruthy();
+    expect(text.indexOf(waits)).toBeGreaterThan(text.indexOf("บุญมา สมใจ"));
+    // No old account to still see.
+    expect(text).not.toContain("บัญชีใหม่จะเริ่มใช้ใน");
+    expect(within(sheet).getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("a PromptPay set after a remove opens no sheet, as before: the save goes straight to the server", async () => {
+    const save = ok();
+    render(<MyPromptPayForm {...base} current={null} waitsAfterRemove saveAction={save} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "0898765432" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชีรับเงิน" }));
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(save).toHaveBeenCalledTimes(1);
   });
 
   it("shows the server's answer under the field it names, and the sheet steps aside", async () => {

@@ -76,9 +76,10 @@ export function SaveQrButton({ svg, fileName, toast = "tabBar", className }: { s
       } else {
         const answer = await svg();
         if (!answer.ok) {
-          setNotice({ ok: false, message: answer.error === "rate_limited" ? strings.limits.tryLater : failed });
-          // The transfer this card shows may be gone: read the page again.
-          if (answer.error === "forbidden") router.refresh();
+          // Refused: the transfer this card shows may be gone, so it says so and reads the page again.
+          const refused = answer.error === "forbidden";
+          setNotice({ ok: false, message: answer.error === "rate_limited" ? strings.limits.tryLater : refused ? t.saveRefusedOnCard : failed });
+          if (refused) router.refresh();
           return;
         }
         picture = answer.data.svg;
@@ -120,7 +121,7 @@ async function writeClipboard(text: Promise<string>): Promise<void> {
 function Line({ label, value, mono = true, action }: { label: string; value: ReactNode; mono?: boolean; action?: ReactNode }) {
   return (
     <div className="flex min-h-11 items-center gap-3 border-t border-line py-1 first:border-t-0">
-      <dt className="w-14 shrink-0 text-small text-ink-muted">{label}</dt>
+      <dt className="w-[68px] shrink-0 text-small text-ink-muted">{label}</dt>
       <dd className={cn("m-0 min-w-0 flex-1 text-body font-semibold", mono && "font-mono whitespace-nowrap")}>{value}</dd>
       {action}
     </div>
@@ -225,7 +226,7 @@ export function ReceiverDetails({ name, satang, account, emptyNote, revealAction
 
   const copyButton = (label: string, onClick: () => void, working = false) => (
     <Button variant="secondary" size="sm" icon={Copy} aria-label={format(t.copyWhat, { what: label })} busy={working} onClick={onClick} className="shrink-0">
-      {t.copy}
+      <span className="max-[359px]:sr-only">{t.copy}</span>
     </Button>
   );
   const masked = (

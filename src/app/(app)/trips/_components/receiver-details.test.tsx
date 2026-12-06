@@ -262,6 +262,15 @@ describe("ReceiverDetails (SUC-87, ADR 0008 §7)", () => {
     });
   });
 
+  // The designer's review of #286: under 360 px the copy buttons show their icon only, so the masked
+  // number fits beside them. The word stays for a screen reader, and the name is the button's own label.
+  it("a copy button keeps its name where its word is hidden on a narrow phone", () => {
+    render(<ReceiverDetails name="บุญมา" satang={SATANG} account={BANK} revealAction={vi.fn()} />);
+    const button = copyButton("เลขบัญชี");
+    expect(button.getAttribute("aria-label")).toBe("คัดลอกเลขบัญชี");
+    expect(button.querySelector("span.max-\\[359px\\]\\:sr-only")?.textContent).toBe("คัดลอก");
+  });
+
   describe("nothing on file", () => {
     it("says so and how to pay instead, with nothing to copy", () => {
       render(<ReceiverDetails name="มิ้นท์" satang={SATANG} account={null} />);
@@ -325,7 +334,8 @@ describe("SaveQrButton", () => {
       render(<SaveQrButton svg={loader({ ok: false, error: "forbidden" })} fileName="qr.png" />);
       await tap();
       expect(saveQrImage).not.toHaveBeenCalled();
-      expect(await screen.findByText(ON_CARD)).toBeTruthy();
+      expect(await screen.findByText("บันทึก QR ไม่ได้ รายการโอนอาจเปลี่ยนไปแล้ว")).toBeTruthy();
+      expect(screen.queryByText(ON_CARD)).toBeNull();
       expect(refresh).toHaveBeenCalledTimes(1);
     });
 
