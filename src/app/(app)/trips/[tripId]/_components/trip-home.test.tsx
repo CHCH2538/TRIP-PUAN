@@ -166,7 +166,7 @@ describe("TripHome", () => {
   });
 
   it("SUC-85: the Side payment row sits under the Balance before and during the Trip; the confirm section shows while the Trip is open", () => {
-    for (const phaseInfo of [{ phase: "pre-trip" as const, startsOn: "2027-04-03", daysToGo: 10 }, { phase: "trip" as const, day: 2, days: 5 }]) {
+    for (const phaseInfo of [{ phase: "pre-trip" as const, daysToStart: 10 }, { phase: "trip" as const, day: 2, days: 5 }]) {
       const { unmount, container } = render(
         <TripHome {...homeProps({ phaseInfo, balance: { satang: -5_000, hasShares: true }, sidePaymentsOweSlot: <p>owe-row</p>, sidePaymentsAwaitingSlot: <p>awaiting</p> })} />,
       );
