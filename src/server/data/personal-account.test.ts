@@ -4,7 +4,6 @@ import { fakeTablesDb } from "@/test/fake-tables-db";
 import {
   cancelMyPersonalAccountChange,
   getMyPersonalAccountFor,
-  getMyPromptPayFor,
   getPayeeAccountChangedFor,
   getPayeePromptPayFor,
   owesInSettlement,
@@ -140,8 +139,6 @@ describe("a bank account as a Receiving method (ADR 0008 §2 and §3)", () => {
     // §7: masked for everyone, the account's owner included.
     expect(JSON.stringify(mine)).not.toContain("123456");
     expect(JSON.stringify(mine)).not.toContain("สมใจ");
-    // The screens that show only a PromptPay ID show none.
-    expect(await getMyPromptPayFor(prae())).toBeNull();
     expect(await getMyPersonalAccountFor(guy())).toEqual({ method: null, waiting: null });
     expect(await getMyPersonalAccountFor(as(null))).toBeNull();
   });

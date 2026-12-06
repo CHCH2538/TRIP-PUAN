@@ -1,9 +1,11 @@
-// A Member's own PromptPay for the Settlement (SUC-38): typed, or read from their own bank QR, the same
-// way as the Money holder's (SUC-48). One per person, used in every Trip. Only Members who owe them see
-// it, and only while a Trip is Settling, as a QR with the exact amount and the last 4 digits. The
-// picture is never kept. Only the Member themselves adds, changes or removes it.
+// A Member's own account for the Settlement (SUC-38), their Personal account (ADR 0008): PromptPay,
+// typed or read from their own bank QR the same way as the Money holder's (SUC-48), or a bank account
+// (SUC-87). One per person, used in every Trip. Only Members who owe them see it, and only while a Trip
+// is Settling: a QR with the exact amount, or the bank and the last 4 digits. The picture is never
+// kept. Only the Member themselves adds, changes or removes it.
 export const myPromptPay = {
-  title: "พร้อมเพย์รับเงินของฉัน",
+  /** SUC-87 (designer 12271): the screen holds either Receiving method. The rows that open it keep `row.title`. */
+  title: "บัญชีรับเงินของฉัน",
   lead: "ใส่ไว้ ตอนเคลียร์เงินคนที่ต้องโอนให้คุณจะสแกน QR จ่ายได้เลย ไม่ต้องถามเลขบัญชีในแชต",
 
   /** Always on the screen, before anything is typed: who sees it, when. */
@@ -14,14 +16,60 @@ export const myPromptPay = {
       "ในแอปเห็นแค่ 4 ตัวท้าย คนอื่นในทริปไม่เห็น",
       "ใช้กับทุกทริปของคุณ เปลี่ยนหรือลบได้ทุกเมื่อ",
     ],
+    /** In place of the second point while a bank account is chosen. */
+    bankPoint: "คนโอนเห็นธนาคาร 4 ตัวท้าย และชื่อย่อ เลขเต็มกับชื่อเต็มไปถึงเขาเฉพาะตอนกดคัดลอก",
+    /** Both methods. */
+    notInGroup: "ไม่ขึ้นในกลุ่ม LINE",
+  },
+
+  /** SUC-87: PromptPay or a bank account, one at a time. Choosing the other replaces the first. */
+  method: {
+    how: "รับเงินทาง",
+    promptPay: { label: "พร้อมเพย์", sub: "เบอร์มือถือหรือเลขบัตรประชาชน · คนโอนสแกน QR ได้" },
+    bank: { label: "บัญชีธนาคาร", sub: "ธนาคาร เลขบัญชี และชื่อบัญชี · คนโอนกดคัดลอก" },
+    /** A bank account on file, masked: the bank's short name (`banks`) and the last 4 digits. */
+    bankSaved: "{bank} ···· {last4}",
+    /** The same for a screen reader. */
+    bankSavedSr: "{bank} ลงท้าย {last4}",
+    /** A PromptPay on file, where a sentence names an account by its last 4 digits only. */
+    promptPaySaved: "···· {last4}",
   },
 
   label: "เบอร์มือถือหรือเลขบัตรประชาชนที่ผูกพร้อมเพย์",
   help: "เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก",
   /** The QR had an amount in it: the Settlement sets each amount. */
   hadAmount: "QR นี้มีจำนวนเงินอยู่ด้วย ใช้แค่เลขบัญชี จำนวนเงินจะเป็นยอดที่แต่ละคนต้องโอนให้คุณ",
-  save: "บันทึกพร้อมเพย์",
+  save: "บันทึกบัญชีรับเงิน",
   saving: "กำลังบันทึก…",
+
+  /** SUC-87: the bank account fields. No per-bank length is known, so none is named. */
+  bank: {
+    bankLabel: "ธนาคาร",
+    pick: "เลือกธนาคาร",
+    bankMissing: "เลือกธนาคาร",
+    numberLabel: "เลขบัญชี",
+    help: "10–15 หลัก ตามสมุดบัญชี ไม่ต้องใส่ขีด",
+    invalid: "เลขบัญชีต้องมี 10–15 หลัก",
+    nameLabel: "ชื่อบัญชี",
+    nameHelp: "ชื่อตามสมุดบัญชี คนโอนใช้เทียบกับชื่อที่แอปธนาคารขึ้นก่อนกดโอน",
+    nameMissing: "ใส่ชื่อตามสมุดบัญชี",
+    nameInvalid: "ใช้ได้เฉพาะตัวอักษร ตัวเลข เว้นวรรค และ . , ' & ( ) / - ไม่เกิน 100 ตัว",
+    remove: "ลบบัญชีธนาคาร",
+    removeTitle: "ลบบัญชีธนาคารนี้?",
+    /** In place of removeSheet's first point. */
+    removePoint: "คนที่ต้องโอนให้คุณจะไม่เห็นเลขบัญชี ต้องถามคุณเอง",
+  },
+
+  /**
+   * SUC-87 (designer 12271, security 12297): before a bank account is saved, what the person just typed
+   * is read back in full. Only their own unsaved input: nothing here comes from the server.
+   */
+  confirm: {
+    title: "เช็กบัญชีก่อนบันทึก",
+    body: "เทียบกับสมุดบัญชีหรือแอปธนาคารทีละตัว ถ้าเลขผิด เงินที่เพื่อนโอนจะเข้าบัญชีอื่น และแอปนี้ดึงคืนให้ไม่ได้",
+    ok: "ถูกต้อง บันทึก",
+    back: "กลับไปแก้",
+  },
 
   /** The account set now. */
   current: "ตอนนี้รับเงินเข้า",
@@ -30,21 +78,45 @@ export const myPromptPay = {
   newLabel: "บัญชีใหม่",
   cancel: "ยกเลิก",
 
+  /**
+   * Changing to a PromptPay (designer 12350). Every replace waits (ADR 0008 §6). `{hours}`: the Personal
+   * account's wait (receiving-account-delay.ts). The last point is for a mistyped account: a remove takes
+   * effect at once, and the account set after it waits with none shown.
+   */
   changeSheet: {
     title: "เปลี่ยนเป็นบัญชีนี้?",
     from: "จาก {masked}",
     to: "เป็น {masked}",
-    points: ["คนที่ยังไม่ได้โอนให้คุณจะเห็น QR ของบัญชีใหม่ทันที", "เงินที่คุณกดรับแล้วไม่เปลี่ยน"],
+    points: [
+      "บัญชีใหม่จะเริ่มใช้ใน {hours} ชั่วโมง ระหว่างนี้คนที่โอนให้คุณยังเห็นบัญชีเดิม",
+      "หลังจากนั้น คนที่ยังไม่ได้โอนให้คุณจะเห็น QR ของบัญชีใหม่",
+      "เงินที่คุณกดรับแล้วไม่เปลี่ยน",
+      "ถ้าบัญชีเดิมผิด กดยกเลิก ลบบัญชีเดิมก่อน แล้วค่อยใส่บัญชีใหม่ ระหว่างรอคนโอนจะไม่เห็นบัญชีไหนเลย",
+    ],
     confirm: "เปลี่ยนบัญชี",
     pending: "กำลังเปลี่ยน…",
   },
 
-  /** Not a delete of money: the normal button style, and it can be added again. */
+  /** Not a delete of money: the normal button style. It can be added again, as a replace: `{hours}` as above. */
   removeSheet: {
     title: "ลบพร้อมเพย์รับเงิน?",
-    points: ["คนที่ต้องโอนให้คุณจะไม่เห็น QR ต้องโอนให้คุณเอง", "ใส่ใหม่ได้ทุกเมื่อ"],
+    points: ["คนที่ต้องโอนให้คุณจะไม่เห็น QR ต้องโอนให้คุณเอง", "ใส่ใหม่ได้ แต่ต้องรอ {hours} ชั่วโมงกว่าจะเริ่มใช้"],
     confirm: "ลบพร้อมเพย์",
     pending: "กำลังลบ…",
+  },
+
+  /**
+   * SUC-87 (designer 12323, ADR 0008 §6): a replaced account waiting, on this screen only, for the person
+   * themselves. `{hours}` comes from PERSONAL_ACCOUNT_DELAY_MS; `{when}`: the day and Bangkok time. The
+   * cancel sheet and its toasts are the Trip account's (receivingAccount.pending).
+   */
+  wait: {
+    title: "บัญชีใหม่จะเริ่มใช้ใน {hours} ชั่วโมง",
+    starts: "บัญชีใหม่ {newMasked} จะเริ่มใช้ {when} ระหว่างนี้คนที่โอนให้คุณยังเห็นบัญชีเดิม {oldMasked}",
+    /** Nothing is in use meanwhile (the old one was removed first). */
+    startsNoOld: "บัญชีใหม่ {newMasked} จะเริ่มใช้ {when}",
+    why: "ทุกครั้งที่เปลี่ยนบัญชีต้องรอ {hours} ชั่วโมง ถ้าคุณไม่ได้ขอเปลี่ยน กดยกเลิก",
+    cancel: "ยกเลิกการเปลี่ยน",
   },
 
   /** The way in: on Members (S16), the Settlement and the website Account (S18). */
@@ -54,11 +126,12 @@ export const myPromptPay = {
     none: "ยังไม่ได้ใส่ · ใส่ไว้ คนที่โอนให้คุณจะสแกนจ่ายได้",
   },
 
+  /** Either Receiving method (SUC-87). */
   toast: {
-    saved: "บันทึกพร้อมเพย์รับเงินแล้ว",
-    changed: "เปลี่ยนพร้อมเพย์รับเงินแล้ว",
-    removed: "ลบพร้อมเพย์รับเงินแล้ว",
-    /** SUC-87: a replace that waits (someone still has to pay them). {hours} comes from PERSONAL_ACCOUNT_DELAY_MS. */
+    saved: "บันทึกช่องทางรับเงินแล้ว",
+    changed: "เปลี่ยนช่องทางรับเงินแล้ว",
+    removed: "ลบช่องทางรับเงินแล้ว",
+    /** SUC-87: a replace, which always waits (ADR 0008 §6). {hours} comes from PERSONAL_ACCOUNT_DELAY_MS. */
     waiting: "บัญชีใหม่จะเริ่มใช้ใน {hours} ชั่วโมง",
   },
 

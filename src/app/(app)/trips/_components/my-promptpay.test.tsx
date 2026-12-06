@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { MaskedBankAccount } from "@/domain/bank-account";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import type { FormAction } from "../[tripId]/collections/_components/types";
-import { MyPromptPayForm, MyPromptPayRow, type MyPromptPayCurrent } from "./my-promptpay";
+import { MyPromptPayForm, MyPromptPayRow } from "./my-promptpay";
 
 beforeAll(() => {
   window.matchMedia ??= ((query: string) => ({
@@ -25,9 +27,11 @@ beforeAll(() => {
 afterEach(cleanup);
 
 // Example value only.
-const MINE: MyPromptPayCurrent = { kind: "phone", masked: "xxx-xxx-1111" as MaskedPromptPayId, last4: "1111" };
+const MINE: MaskedReceivingMethod = { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-1111" as MaskedPromptPayId, last4: "1111" };
+// A bank account as the server hands it out: the bank, the last 4 digits and a short name. Fake values.
+const MY_BANK: MaskedReceivingMethod = { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount };
 const ok = () => vi.fn<FormAction>(async () => ({ ok: true, data: undefined }));
-const base = { readQr: vi.fn(), cancelHref: "/trips/t1/members" };
+const base = { readQr: vi.fn(), cancelHref: "/trips/t1/members", waitHours: 1 };
 
 describe("MyPromptPayRow", () => {
   it("shows the masked account on file, linking to the screen", () => {
@@ -62,18 +66,20 @@ describe("MyPromptPayForm", () => {
   it("saves a first account straight away, with no sheet", async () => {
     const save = ok();
     render(<MyPromptPayForm {...base} current={null} saveAction={save} />);
-    fireEvent.click(screen.getByRole("button", { name: "บันทึกพร้อมเพย์" }));
+    fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชีรับเงิน" }));
     expect(screen.getByText("ใช้เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก ที่ผูกพร้อมเพย์")).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "0898765432" } });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "บันทึกพร้อมเพย์" }));
+      fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชีรับเงิน" }));
     });
     expect(screen.queryByRole("dialog")).toBeNull();
     const sent = save.mock.calls[0]?.[1] as FormData;
+    expect(sent.get("receivingMethod")).toBe("promptpay");
     expect(sent.get("promptPayId")).toBe("0898765432");
     expect(sent.get("promptPayQr")).toBeNull();
+    expect(sent.get("bankAccountNumber")).toBeNull();
   });
 
   it("says to try again later when the server can't save PromptPay right now (SUC-53)", async () => {
@@ -81,12 +87,12 @@ describe("MyPromptPayForm", () => {
     render(<MyPromptPayForm {...base} current={null} saveAction={unavailable} />);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "0898765432" } });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "บันทึกพร้อมเพย์" }));
+      fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชีรับเงิน" }));
     });
     expect(screen.getByText("บันทึกพร้อมเพย์ไม่ได้ตอนนี้ ลองใหม่ภายหลัง")).toBeTruthy();
   });
 
-  it("changes through เปลี่ยน, then a sheet that says payers see the new QR", async () => {
+  it("changes through เปลี่ยน, then a sheet that says the new account waits, and what payers see until then and after", async () => {
     const save = ok();
     render(<MyPromptPayForm {...base} current={MINE} saveAction={save} removeAction={ok()} />);
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -95,7 +101,13 @@ describe("MyPromptPayForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "เปลี่ยนบัญชี" }));
     expect(screen.getByRole("heading", { name: "เปลี่ยนเป็นบัญชีนี้?" })).toBeTruthy();
     expect(screen.getByText("เป็น xxx-xxx-5432")).toBeTruthy();
-    expect(screen.getByText("คนที่ยังไม่ได้โอนให้คุณจะเห็น QR ของบัญชีใหม่ทันที")).toBeTruthy();
+    // Designer 12350, in this order: every replace waits, by the wait's own number of hours (ADR 0008 §6).
+    expect(within(screen.getByRole("dialog")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "บัญชีใหม่จะเริ่มใช้ใน 1 ชั่วโมง ระหว่างนี้คนที่โอนให้คุณยังเห็นบัญชีเดิม",
+      "หลังจากนั้น คนที่ยังไม่ได้โอนให้คุณจะเห็น QR ของบัญชีใหม่",
+      "เงินที่คุณกดรับแล้วไม่เปลี่ยน",
+      "ถ้าบัญชีเดิมผิด กดยกเลิก ลบบัญชีเดิมก่อน แล้วค่อยใส่บัญชีใหม่ ระหว่างรอคนโอนจะไม่เห็นบัญชีไหนเลย",
+    ]);
 
     await act(async () => {
       fireEvent.click(screen.getAllByRole("button", { name: "เปลี่ยนบัญชี" }).at(-1)!);
@@ -120,6 +132,9 @@ describe("MyPromptPayForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "ลบพร้อมเพย์" }));
     expect(screen.getByRole("heading", { name: "ลบพร้อมเพย์รับเงิน?" })).toBeTruthy();
     expect(screen.getByText("คนที่ต้องโอนให้คุณจะไม่เห็น QR ต้องโอนให้คุณเอง")).toBeTruthy();
+    // Adding one again is a replace: it waits, by the wait's own number of hours.
+    expect(screen.getByText("ใส่ใหม่ได้ แต่ต้องรอ 1 ชั่วโมงกว่าจะเริ่มใช้")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("{hours}");
     const confirm = screen.getAllByRole("button", { name: "ลบพร้อมเพย์" }).at(-1)!;
     expect(confirm.className).not.toContain("tomato");
     await act(async () => {
@@ -131,5 +146,152 @@ describe("MyPromptPayForm", () => {
   it("offers no remove with nothing on file", () => {
     render(<MyPromptPayForm {...base} current={null} saveAction={ok()} removeAction={ok()} />);
     expect(screen.queryByRole("button", { name: "ลบพร้อมเพย์" })).toBeNull();
+  });
+});
+
+describe("MyPromptPayForm, a bank account (SUC-87)", () => {
+  const chooseBank = () => fireEvent.click(screen.getByRole("radio", { name: /บัญชีธนาคาร/ }));
+  const type = (bankCode: string, number: string, name: string) => {
+    fireEvent.change(screen.getByRole("combobox", { name: "ธนาคาร" }), { target: { value: bankCode } });
+    fireEvent.change(screen.getByRole("textbox", { name: "เลขบัญชี" }), { target: { value: number } });
+    fireEvent.change(screen.getByRole("textbox", { name: "ชื่อบัญชี" }), { target: { value: name } });
+  };
+
+  it("offers the two Receiving methods, PromptPay first, and the bank fields only once chosen", () => {
+    render(<MyPromptPayForm {...base} current={null} saveAction={ok()} />);
+    expect(screen.getByRole("radiogroup", { name: "รับเงินทาง" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /พร้อมเพย์/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("combobox", { name: "ธนาคาร" })).toBeNull();
+    chooseBank();
+    expect(screen.getByRole("combobox", { name: "ธนาคาร" })).toBeTruthy();
+    expect(screen.getByText("10–15 หลัก ตามสมุดบัญชี ไม่ต้องใส่ขีด")).toBeTruthy();
+    expect(screen.getByText("ชื่อตามสมุดบัญชี คนโอนใช้เทียบกับชื่อที่แอปธนาคารขึ้นก่อนกดโอน")).toBeTruthy();
+    // Who sees it: the bank line, and never in a LINE group.
+    expect(screen.getByText("คนโอนเห็นธนาคาร 4 ตัวท้าย และชื่อย่อ เลขเต็มกับชื่อเต็มไปถึงเขาเฉพาะตอนกดคัดลอก")).toBeTruthy();
+    expect(screen.getByText("ไม่ขึ้นในกลุ่ม LINE")).toBeTruthy();
+    expect(screen.queryByText("ในแอปเห็นแค่ 4 ตัวท้าย คนอื่นในทริปไม่เห็น")).toBeNull();
+  });
+
+  it("says what is missing under each field, with one message for any length, and opens no sheet", () => {
+    const save = ok();
+    render(<MyPromptPayForm {...base} current={null} saveAction={save} />);
+    chooseBank();
+    fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชีรับเงิน" }));
+    expect(screen.getAllByText("เลือกธนาคาร").length).toBeGreaterThan(1);
+    expect(screen.getByText("เลขบัญชีต้องมี 10–15 หลัก")).toBeTruthy();
+    expect(screen.getByText("ใส่ชื่อตามสมุดบัญชี")).toBeTruthy();
+
+    type("004", "123456789", "บุญมา <b>");
+    fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชีรับเงิน" }));
+    expect(screen.getByText("เลขบัญชีต้องมี 10–15 หลัก")).toBeTruthy();
+    expect(screen.getByText(/ใช้ได้เฉพาะตัวอักษร/)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("reads the bank, the whole number and the whole name back before saving, a first account too", async () => {
+    const save = ok();
+    render(<MyPromptPayForm {...base} current={null} saveAction={save} />);
+    chooseBank();
+    type("004", "123-456-7890", "  บุญมา  สมใจ ");
+    fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชีรับเงิน" }));
+    const sheet = screen.getByRole("dialog", { name: "เช็กบัญชีก่อนบันทึก" });
+    expect(sheet.textContent).toContain("ถ้าเลขผิด เงินที่เพื่อนโอนจะเข้าบัญชีอื่น");
+    // As the server will keep them: digits only, the name tidied.
+    expect(sheet.textContent).toContain("กสิกรไทย");
+    expect(sheet.textContent).toContain("1234567890");
+    expect(sheet.textContent).toContain("บุญมา สมใจ");
+    expect(save).not.toHaveBeenCalled();
+
+    // Going back keeps what was typed and sends nothing.
+    fireEvent.click(screen.getByRole("button", { name: "กลับไปแก้" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((screen.getByRole("textbox", { name: "เลขบัญชี" }) as HTMLInputElement).value).toBe("123-456-7890");
+    expect(save).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชีรับเงิน" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "ถูกต้อง บันทึก" }));
+    });
+    const sent = save.mock.calls[0]?.[1] as FormData;
+    expect(sent.get("receivingMethod")).toBe("bank");
+    expect(sent.get("bankCode")).toBe("004");
+    expect(sent.get("bankAccountNumber")).toBe("123-456-7890");
+    expect(sent.get("bankAccountName")).toBe("  บุญมา  สมใจ ");
+    // One method at a time: no PromptPay field goes with it.
+    expect(sent.get("promptPayId")).toBeNull();
+    expect(sent.get("promptPayQr")).toBeNull();
+  });
+
+  it("shows the server's answer under the field it names, and the sheet steps aside", async () => {
+    const refused = vi.fn<FormAction>(async () => ({
+      ok: false,
+      error: "invalid",
+      issues: [
+        { path: "bankCode", code: "unknown" },
+        { path: "bankAccountNumber", code: "same" },
+        { path: "bankAccountName", code: "invalid" },
+      ],
+    }));
+    render(<MyPromptPayForm {...base} current={null} saveAction={refused} />);
+    chooseBank();
+    type("004", "1234567890", "บุญมา สมใจ");
+    fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชีรับเงิน" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "ถูกต้อง บันทึก" }));
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("เป็นบัญชีเดิม ใส่บัญชีใหม่ที่จะใช้แทน")).toBeTruthy();
+    expect(screen.getByText(/ใช้ได้เฉพาะตัวอักษร/)).toBeTruthy();
+    // What was typed is still there to fix.
+    expect((screen.getByRole("textbox", { name: "ชื่อบัญชี" }) as HTMLInputElement).value).toBe("บุญมา สมใจ");
+    expect((screen.getByRole("combobox", { name: "ธนาคาร" }) as HTMLSelectElement).value).toBe("004");
+  });
+
+  it("shows a bank account on file by bank, last 4 digits and short name only", () => {
+    render(<MyPromptPayForm {...base} current={MY_BANK} saveAction={ok()} removeAction={ok()} />);
+    expect(screen.getByText("กสิกรไทย ···· 7890")).toBeTruthy();
+    expect(screen.getByText("บุญมา ส.")).toBeTruthy();
+    expect(screen.getByText("กสิกรไทย ลงท้าย 7890")).toBeTruthy();
+    // เปลี่ยน opens on the method on file, with empty fields: the saved values never come back.
+    fireEvent.click(screen.getByRole("button", { name: "เปลี่ยน" }));
+    expect(screen.getByRole("radio", { name: /บัญชีธนาคาร/ }).getAttribute("aria-checked")).toBe("true");
+    expect((screen.getByRole("textbox", { name: "เลขบัญชี" }) as HTMLInputElement).value).toBe("");
+  });
+
+  it("switches from a bank account to PromptPay through the change sheet, naming both masked", async () => {
+    const save = ok();
+    render(<MyPromptPayForm {...base} current={MY_BANK} saveAction={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "เปลี่ยน" }));
+    fireEvent.click(screen.getByRole("radio", { name: /พร้อมเพย์/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "บัญชีใหม่" }), { target: { value: "0898765432" } });
+    fireEvent.click(screen.getByRole("button", { name: "เปลี่ยนบัญชี" }));
+    expect(screen.getByText("จาก กสิกรไทย ···· 7890")).toBeTruthy();
+    expect(screen.getByText("เป็น xxx-xxx-5432")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: "เปลี่ยนบัญชี" }).at(-1)!);
+    });
+    const sent = save.mock.calls[0]?.[1] as FormData;
+    expect(sent.get("receivingMethod")).toBe("promptpay");
+    expect(sent.get("bankCode")).toBeNull();
+  });
+
+  it("removes a bank account in its own words", async () => {
+    const remove = ok();
+    render(<MyPromptPayForm {...base} current={MY_BANK} saveAction={ok()} removeAction={remove} />);
+    fireEvent.click(screen.getByRole("button", { name: "ลบบัญชีธนาคาร" }));
+    expect(screen.getByRole("heading", { name: "ลบบัญชีธนาคารนี้?" })).toBeTruthy();
+    expect(screen.getByText("คนที่ต้องโอนให้คุณจะไม่เห็นเลขบัญชี ต้องถามคุณเอง")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: "ลบบัญชีธนาคาร" }).at(-1)!);
+    });
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("MyPromptPayRow, a bank account (SUC-87)", () => {
+  it("shows the bank and the last 4 digits", () => {
+    render(<MyPromptPayRow current={MY_BANK} href="/promptpay" />);
+    expect(screen.getByRole("link").textContent).toContain("กสิกรไทย ···· 7890");
   });
 });

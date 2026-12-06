@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readPromptPayQr } from "@/domain/promptpay-qr-read";
 import { as, fake, GUY, guy, memberIdOf, PRAE, resetSlipTrip, setup, TON } from "@/test/slip-trip";
-import { getMyPersonalAccountFor, getMyPromptPayFor, setMyPersonalAccount } from "./account-promptpay";
+import { getMyPersonalAccountFor, setMyPersonalAccount } from "./account-promptpay";
 import { sealBankAccountName, sealBankAccountNumber } from "../crypto/promptpay-cipher";
 import { PromptPayCipherError } from "../crypto/promptpay-envelope";
 import { InvalidInputError } from "./mutation";
@@ -81,7 +81,7 @@ describe("PromptPay IDs encrypted at rest (SUC-53)", () => {
     await setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0898765432" });
     const row = fake.tables("account_promptpay")[0]!;
     expect(row.promptPayId).toMatch(SEALED);
-    expect(await getMyPromptPayFor(guyFresh())).toMatchObject({ kind: "phone", masked: "xxx-xxx-5432", last4: "5432" });
+    expect(await getMyPersonalAccountFor(guyFresh())).toMatchObject({ method: { idKind: "phone", masked: "xxx-xxx-5432", last4: "5432" } });
     expect(await codesOf(setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0898765432" }))).toEqual(["same"]);
     // An older plain row compares the same way.
     row.promptPayId = "0898765432";
@@ -215,14 +215,14 @@ describe("PromptPay IDs encrypted at rest (SUC-53)", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const view = await getPayFor(guy(), tripId, collectionId, "2027-01-05");
     expect(readPromptPayQr((view as { payload: string }).payload)).toMatchObject({ ok: true, id: { value: "0898765432" } });
-    expect(await getMyPromptPayFor(guyFresh())).toMatchObject({ last4: "1111" });
+    expect(await getMyPersonalAccountFor(guyFresh())).toMatchObject({ method: { last4: "1111" } });
     expect(await codesOf(changeReceivingAccount.execute(praeFresh(), { tripId, promptPayId: "0898765432" }))).toEqual(["same"]);
 
     wallet().promptPayId = "0898765432";
     fake.tables("account_promptpay")[0]!.promptPayId = "0811111111";
     const refused = await getPayFor(guy(), tripId, collectionId, "2027-01-05").catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(PromptPayCipherError);
-    await expect(getMyPromptPayFor(guyFresh())).rejects.toBeInstanceOf(PromptPayCipherError);
+    await expect(getMyPersonalAccountFor(guyFresh())).rejects.toBeInstanceOf(PromptPayCipherError);
     expect((refused as Error).message).not.toMatch(/0898765432|5432/);
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/0898765432|0811111111|5432|1111/);
   });

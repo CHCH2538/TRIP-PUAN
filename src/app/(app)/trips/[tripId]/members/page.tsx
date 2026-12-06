@@ -6,7 +6,7 @@ import { freshSignInHref } from "@/server/auth/fresh-sign-in";
 import { freshSignInRetryFor } from "@/server/auth/fresh-sign-in-retry";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
-import { getMyPromptPayFor } from "@/server/data/account-promptpay";
+import { getMyPersonalAccountFor } from "@/server/data/account-promptpay";
 import { listBalancesFor } from "@/server/data/balance";
 import { listMembersFor } from "@/server/data/members";
 import { getMoneyHolderRequestFor, getReceivingAccountFor } from "@/server/data/pool-wallets";
@@ -36,14 +36,14 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   const base = `${tripPath}/members`;
   await requireActor(base);
   const ctx = await getDataContext();
-  const [page, balances, holderRequest, account, myPromptPay] = await Promise.all([
+  const [page, balances, holderRequest, account, myAccount] = await Promise.all([
     listMembersFor(ctx, tripId),
     listBalancesFor(ctx, tripId),
     getMoneyHolderRequestFor(ctx, tripId),
     // The current Money holder's way in to change where money goes (SUC-48). Null for anyone else.
     getReceivingAccountFor(ctx, tripId),
     // The viewer's own PromptPay for the Settlement (SUC-38), masked: only ever their own.
-    getMyPromptPayFor(ctx),
+    getMyPersonalAccountFor(ctx),
   ]);
   if (!page || !balances) notFound();
 
@@ -93,7 +93,7 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
           </Link>
         </div>
       ) : null}
-      <MyPromptPayRow current={myPromptPay} href={`/account/promptpay?from=${encodeURIComponent(tripId)}`} className="mb-space-4" />
+      <MyPromptPayRow current={myAccount?.method ?? null} href={`/account/promptpay?from=${encodeURIComponent(tripId)}`} className="mb-space-4" />
       <BalanceSummary
         rows={rows}
         poolSatang={balances.poolSatang}

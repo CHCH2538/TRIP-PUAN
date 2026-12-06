@@ -3,7 +3,7 @@ import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import type { BankAccount } from "@/domain/bank-account";
 import type { Satang } from "@/domain/money";
-import type { MaskedPromptPayId, PromptPayId } from "@/domain/promptpay-id";
+import type { MaskedPromptPayId } from "@/domain/promptpay-id";
 import { promptPayPayload } from "@/domain/promptpay-qr";
 import { maskReceivingMethod, sameReceivingMethod, type MaskedReceivingMethod, type ReceivingMethod } from "@/domain/receiving-method";
 import { bangkokDay } from "@/domain/thai-date";
@@ -247,15 +247,6 @@ export async function getMyPersonalAccountFor(ctx: Ctx): Promise<MyPersonalAccou
     method: inUse ? maskReceivingMethod(inUse) : null,
     waiting: waiting ? { method: maskReceivingMethod(waiting.method), effectiveAt: waiting.effectiveAt } : null,
   };
-}
-
-/**
- * The actor's own PromptPay, masked, for the screens that show only a PromptPay ID. Null when signed
- * out, when none is set, or when their Receiving method in use is a bank account.
- */
-export async function getMyPromptPayFor(ctx: Ctx): Promise<{ kind: PromptPayId["kind"]; masked: MaskedPromptPayId; last4: string } | null> {
-  const method = (await getMyPersonalAccountFor(ctx))?.method;
-  return method?.kind === "promptpay" ? { kind: method.idKind, masked: method.masked, last4: method.last4 } : null;
 }
 
 /**

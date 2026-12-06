@@ -3,7 +3,7 @@ import { parsePromptPayId } from "@/domain/promptpay-id";
 import { promptPayPayload } from "@/domain/promptpay-qr";
 import { readPromptPayQr } from "@/domain/promptpay-qr-read";
 import { fakeTablesDb } from "@/test/fake-tables-db";
-import { getMyPromptPayFor, getPayeeAccountChangedFor, getPayeePromptPayFor, removeMyPersonalAccount, setMyPersonalAccount } from "./account-promptpay";
+import { getMyPersonalAccountFor, getPayeeAccountChangedFor, getPayeePromptPayFor, removeMyPersonalAccount, setMyPersonalAccount } from "./account-promptpay";
 import { getBalanceFor, listBalancesFor } from "./balance";
 import { listMembersFor } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
@@ -202,24 +202,24 @@ describe("setMyPersonalAccount (SUC-38)", () => {
     const { tripId } = await trip();
     fake.tables("members").find((m) => m.$id === "m-prae")!.leftAt = "2027-04-04T00:00:00.000Z";
     await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
-    expect(await getMyPromptPayFor(prae())).toEqual({ kind: "phone", masked: "xxx-xxx-5432", last4: "5432" });
+    expect((await getMyPersonalAccountFor(prae()))?.method).toEqual({ kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432", last4: "5432" });
     sideExpense(tripId, "m-prae", "m-guy", 50_000);
     expect(await getPayeePromptPayFor(guy(), tripId, "m-prae", SETTLING)).not.toBeNull();
   });
 });
 
-describe("getMyPromptPayFor", () => {
+describe("getMyPersonalAccountFor, a PromptPay", () => {
   it("shows the actor their own number, masked; nothing for anyone else", async () => {
     await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
-    expect(await getMyPromptPayFor(prae())).toEqual({ kind: "phone", masked: "xxx-xxx-5432", last4: "5432" });
-    expect(await getMyPromptPayFor(guy())).toBeNull();
-    expect(await getMyPromptPayFor(as(null))).toBeNull();
+    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432", last4: "5432" }, waiting: null });
+    expect(await getMyPersonalAccountFor(guy())).toEqual({ method: null, waiting: null });
+    expect(await getMyPersonalAccountFor(as(null))).toBeNull();
   });
 
   it("shows none once the actor removed theirs", async () => {
     await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
     await removeMyPersonalAccount.execute(prae(), {});
-    expect(await getMyPromptPayFor(prae())).toBeNull();
+    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: null, waiting: null });
   });
 });
 
