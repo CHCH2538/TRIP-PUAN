@@ -36,6 +36,22 @@ async function waiting() {
 }
 
 describe("confirmSlip (S14 amount)", () => {
+  it("cancels a Money holder request still waiting, with one row (SUC-86)", async () => {
+    const { tripId, slipId } = await waiting();
+    // A confirm is refused while a request waits, so it only meets one asked in the gap between its checks
+    // and its write: made here, just as the write begins.
+    const open = fake.db.createTransaction.bind(fake.db);
+    vi.spyOn(fake.db, "createTransaction").mockImplementationOnce(async () => {
+      fake.tables("pool_wallets")[0]!.pendingHolderMemberId = memberIdOf("กาย");
+      return open();
+    });
+    await confirmSlip.execute(prae(), { tripId, slipId, amount: "10,000" });
+    expect(fake.tables("pool_wallets")[0]!.pendingHolderMemberId).toBeNull();
+    expect(fake.tables("change_history").filter((c) => c.action === "holder_request_cancelled")).toEqual([
+      expect.objectContaining({ tripId, targetId: memberIdOf("กาย"), memberId: memberIdOf("กาย") }),
+    ]);
+  });
+
   it("marks the Member paid, with who confirmed, and writes payment_confirmed to the change history", async () => {
     const { tripId, collectionId, slipId } = await waiting();
     at("2026-12-03T05:00:00.000Z");

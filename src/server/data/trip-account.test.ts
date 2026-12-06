@@ -728,6 +728,29 @@ describe("the lock cancels a waiting Money holder request (SUC-86, PM's rule)", 
     expect(await poolWallets.getHolderRequestCancelledFor(prae(), tripId, Date.now() + 25 * 60 * 60_000)).toBeNull();
   });
 
+  it("a payment the Money holder records cancels it too, with one row", async () => {
+    const tripId = await tripWith({ promptPayId: PHONE });
+    const collectionId = await collectionOf(tripId);
+    // A request is refused while one waits, so the payment only meets one when it is asked in the gap
+    // between the payment's checks and its write: made here, just as the write begins.
+    const open = fake.db.createTransaction.bind(fake.db);
+    vi.spyOn(fake.db, "createTransaction").mockImplementationOnce(async () => {
+      wallet().pendingHolderMemberId = memberIdOf("แพร");
+      return open();
+    });
+    await recordPayment.execute(ton(), { tripId, collectionId, memberId: memberIdOf("กาย"), amount: "500", receivedDate: "2026-12-01", method: "cash" });
+    expect(wallet().pendingHolderMemberId).toBeNull();
+    expect(history("holder_request_cancelled")).toEqual([expect.objectContaining({ tripId, targetId: memberIdOf("แพร"), memberId: memberIdOf("แพร") })]);
+  });
+
+  it("the Account changed notice says bank for a bank Trip account, and not for a PromptPay one", async () => {
+    const tripId = await tripWith({ promptPayId: PHONE });
+    await changeReceivingAccount.execute(fresh(ton()), { tripId, ...BANK });
+    expect(await poolWallets.getAccountChangedNotice(fake.db, tripId)).toMatchObject({ bank: true });
+    await changeReceivingAccount.execute(fresh(ton()), { tripId, promptPayId: OTHER_PHONE });
+    expect(await poolWallets.getAccountChangedNotice(fake.db, tripId)).toMatchObject({ bank: false });
+  });
+
   it("writes nothing when no request is waiting", async () => {
     const tripId = await laterTrip();
     await spend(tripId);
