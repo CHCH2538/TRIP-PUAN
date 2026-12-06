@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import { advanceVersionOf, approveAdvance, recordAdvance, recordAdvanceRepayment, rejectAdvance, type AdvanceRow } from "./advances";
 import { listBalancesFor } from "./balance";
-import { getPayeePromptPayFor, setMyPromptPay } from "./account-promptpay";
+import { getPayeePromptPayFor, setMyPersonalAccount } from "./account-promptpay";
 import { createCollection } from "./collections";
 import { dedupeReads } from "./dedupe-reads";
 import { promptPayPayload } from "@/domain/promptpay-qr";
@@ -405,7 +405,7 @@ describe("the receiver's PromptPay in the Settlement (through SUC-38's getPayeeP
   async function settlingTrip() {
     const { tripId } = await everyRecordTrip();
     settling();
-    await setMyPromptPay.execute(guy(), { promptPayId: GUY_PHONE });
+    await setMyPersonalAccount.execute(signedInJustNow(guy()), { promptPayId: GUY_PHONE });
     return { tripId };
   }
 

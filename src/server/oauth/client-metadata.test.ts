@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanClaimedName,
   clearClientMetadataCache,
+  clientIdPath,
   clientIdUrl,
   fetchClientMetadata,
   isLoopbackRedirect,
@@ -260,6 +261,8 @@ describe("an unknown app (ADR 0007 section 3)", () => {
         [async () => jsonResponse(appDocument({ client_id: "https://other.example/c" })), "document_client_id"],
         [async () => jsonResponse(appDocument({ token_endpoint_auth_method: "client_secret_basic" })), "document_auth"],
         [async () => new Response("x".repeat(11 * 1024)), "fetch_too_big"],
+        // A 3xx means the host answered: the redirect is that client ID's own, not the host's.
+        [async () => { throw new FetchRefused("redirect"); }, "fetch_redirect"],
       ];
       for (const [failing, rule] of failures) {
         clearClientMetadataCache();
@@ -277,7 +280,7 @@ describe("an unknown app (ADR 0007 section 3)", () => {
     }
   });
 
-  it.each(["dns", "address", "timeout", "network", "redirect"] as const)(
+  it.each(["dns", "address", "timeout", "network"] as const)(
     "keeps a connection failure (%s) for 10 minutes for the whole host: no other path on it is fetched meanwhile",
     async (refusal) => {
       vi.useFakeTimers();
@@ -317,6 +320,34 @@ describe("an unknown app (ADR 0007 section 3)", () => {
     await loadClient(CLAUDE_AI, USER, fetcher, mayFetch);
     expect(mayFetch).toHaveBeenCalledTimes(1);
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  describe("clientIdPath: what the unverified consent page shows under the host (ADR 0007 section 4)", () => {
+    it("is the client ID's path alone: no host, no scheme", () => {
+      expect(clientIdPath(APP)).toBe(new URL(APP).pathname);
+      expect(clientIdPath("https://files.example/u/alice/app.json")).toBe("/u/alice/app.json");
+      expect(clientIdPath("https://files.example/u/bob/app.json")).toBe("/u/bob/app.json");
+    });
+
+    it("is plain ASCII for every client ID that loads: a client ID not in normal form never gets this far", async () => {
+      for (const id of ["https://files.example/\u0e17/app.json", "https://files.example/a/../b.json", "https://files.example/a\u202eb.json", "https://files.example/a b.json"]) {
+        const fetcher = vi.fn(async () => jsonResponse(appDocument({ client_id: id })));
+        await expect(loadClient(id, USER, fetcher, allowed)).resolves.toMatchObject({ ok: false });
+        expect(fetcher).not.toHaveBeenCalled();
+      }
+      // The 512-character limit is on the client ID as sent, and a client ID must equal its own normal form:
+    // so a path can never grow past the limit when it is serialised.
+    const longest = "https://files.example/".padEnd(512, "a");
+    await expect(loadClient(longest, USER, async () => jsonResponse(appDocument({ client_id: longest, redirect_uris: ["https://files.example/cb"] })), allowed)).resolves.toMatchObject({ ok: true });
+    expect(clientIdPath(longest)).toHaveLength(512 - "https://files.example".length);
+    const tooLong = `${longest}a`;
+    const never = vi.fn(async () => jsonResponse(appDocument({ client_id: tooLong })));
+    await expect(loadClient(tooLong, USER, never, allowed)).resolves.toMatchObject({ ok: false });
+    expect(never).not.toHaveBeenCalled();
+    const encoded = "https://files.example/%E0%B8%97/app.json";
+      await expect(loadClient(encoded, USER, async () => jsonResponse(appDocument({ client_id: encoded, redirect_uris: ["https://files.example/cb"] })), allowed)).resolves.toMatchObject({ ok: true });
+      expect(clientIdPath(encoded)).toMatch(/^[\x21-\x7e]+$/);
+    });
   });
 });
 

@@ -18,10 +18,11 @@ afterEach(cleanup);
 const consent = getStrings().claudeConnection.consent;
 const t = consent.unverified;
 const HOST = "tripbot.example";
+const PATH = "/oauth/client.json";
 const ok = vi.fn(async (): Promise<ActionResult> => ({ ok: true, data: undefined }));
 
 const renderIt = (props: Partial<UnverifiedConsentProps> = {}) =>
-  render(<UnverifiedConsent host={HOST} returnsToHost={HOST} claimedName="Trip Bot" signedInAs="นุ่น" askedWrite={false} allowAction={ok} denyAction={ok} {...props} />);
+  render(<UnverifiedConsent host={HOST} path={PATH} returnsToHost={HOST} claimedName="Trip Bot" signedInAs="นุ่น" askedWrite={false} allowAction={ok} denyAction={ok} {...props} />);
 
 const allowButton = () => screen.getByRole("button", { name: t.allow }) as HTMLButtonElement;
 /** The design system's Button turns itself off with aria-disabled and type="button", so it submits nothing and keeps focus. */
@@ -42,6 +43,33 @@ describe("UnverifiedConsent (SUC-90)", () => {
     expect(container.textContent).toContain(format(t.privacy, { host: HOST }));
     expect(screen.getByText(t.lifetime)).toBeTruthy();
     expect(container.textContent).toContain(format(t.goesTo, { host: HOST }));
+  });
+
+  it("shows the client ID's path small under the host, as text and never as a link, in full", () => {
+    const { container } = renderIt();
+    const heading = screen.getByRole("heading", { level: 2 });
+    const line = heading.nextElementSibling as HTMLElement;
+    expect(line.tagName).toBe("P");
+    expect(line.textContent).toBe(PATH);
+    expect(line.className).toContain("text-small");
+    // The path is in no heading, and nothing on the page links to the app.
+    expect(heading.textContent).toBe(HOST);
+    expect(container.querySelector("a")).toBeNull();
+    cleanup();
+
+    // The longest a path can be (a client ID is 512 characters at most), percent-encoded as the server gives it.
+    const long = `/${"files/".repeat(82)}%E0%B8%97.json`.padEnd(512, "x");
+    expect(long).toHaveLength(512);
+    renderIt({ path: long });
+    const longLine = screen.getByRole("heading", { level: 2 }).nextElementSibling as HTMLElement;
+    // Whole and as given: nothing cut in the middle or at the end, nothing decoded.
+    expect(longLine.textContent).toBe(long);
+    expect(longLine.className).toContain("[overflow-wrap:anywhere]");
+    expect(longLine.className).not.toMatch(/truncate|line-clamp|text-ellipsis/);
+    // The page still works under it: the tick and the Allow button are there.
+    expect(tick()).toBeTruthy();
+    expect(allowButton()).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(HOST);
   });
 
   it("shows no claimed-name line when the app gave none, and the host still stands", () => {
@@ -166,7 +194,7 @@ describe("UnverifiedConsent (SUC-90)", () => {
 
 describe("UnverifiedLimit (SUC-90): 3 unverified apps already", () => {
   it("has no tick box and no Allow button at all: only Don't allow and the way to the AI apps page", () => {
-    const { container } = render(<UnverifiedLimit host={HOST} returnsToHost={HOST} claimedName="Trip Bot" signedInAs="นุ่น" askedWrite={false} denyAction={ok} />);
+    const { container } = render(<UnverifiedLimit host={HOST} path={PATH} returnsToHost={HOST} claimedName="Trip Bot" signedInAs="นุ่น" askedWrite={false} denyAction={ok} />);
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(HOST);
     expect(screen.getByText(t.limitTitle)).toBeTruthy();
     expect(screen.getByText(t.limitBody)).toBeTruthy();

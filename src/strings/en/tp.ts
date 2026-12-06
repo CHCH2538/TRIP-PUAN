@@ -23,7 +23,7 @@ export const tp = {
   },
   dateRange: {
     placeholder: "Pick the start and end dates",
-    value: "{range} · {days} {days|day|days}",
+    value: "{range} ·\u00A0{days}\u00A0{days|day|days}",
     start: "Start date",
     end: "End date",
     tapToPick: "Tap to pick",
@@ -32,7 +32,7 @@ export const tp = {
       start: "Tap the end date. For a one-day trip, tap the same day again.",
       range: "Tap another day to start again",
     },
-    use: "Use {range} · {days} {days|day|days}",
+    use: "Use {range} ·\u00A0{days}\u00A0{days|day|days}",
     pickEndFirst: "Pick the end date first",
     months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
     monthYear: "{month} {year}",

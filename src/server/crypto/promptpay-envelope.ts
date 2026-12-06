@@ -16,15 +16,44 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
  * The columns that hold a PromptPay ID, as `table.column`. Fixed strings, never built from the schema:
  * they are bound into every encrypted value, so renaming one would make every value unreadable.
  */
-export type PromptPayColumn = "pool_wallets.promptPayId" | "pool_wallets.pendingPromptPayId" | "account_promptpay.promptPayId";
+export type PromptPayColumn =
+  | "pool_wallets.promptPayId"
+  | "pool_wallets.pendingPromptPayId"
+  | "account_promptpay.promptPayId"
+  // ADR 0008: a replaced Personal account's PromptPay ID, waiting to take effect.
+  | "account_promptpay.pendingPromptPayId";
 
-export const PROMPTPAY_COLUMNS: readonly { tableId: string; key: "promptPayId" | "pendingPromptPayId"; column: PromptPayColumn }[] = [
-  { tableId: "pool_wallets", key: "promptPayId", column: "pool_wallets.promptPayId" },
+/** ADR 0008: the columns that hold a bank account number (digits), in use and waiting. */
+export type BankAccountNumberColumn = "account_promptpay.bankAccountNumber" | "account_promptpay.pendingBankAccountNumber";
+
+/** ADR 0008: the columns that hold a bank account name (text), in use and waiting. */
+export type BankAccountNameColumn = "account_promptpay.bankAccountName" | "account_promptpay.pendingBankAccountName";
+
+export type DigitsColumn = PromptPayColumn | BankAccountNumberColumn;
+export type SealedColumn = DigitsColumn | BankAccountNameColumn;
+
+/**
+ * Every sealed column. `holds`: digits (a PromptPay ID, an account number) or text (an account name).
+ * `alwaysSealed`: the column was added with encryption already on (ADR 0008), so it never held an older
+ * plain value: in Production a plain one is refused whatever PROMPTPAY_STRICT says (promptpay-cipher.ts).
+ */
+export const PROMPTPAY_COLUMNS: readonly { tableId: string; key: string; column: SealedColumn; holds: "digits" | "text"; alwaysSealed?: true }[] = [
+  { tableId: "pool_wallets", key: "promptPayId", column: "pool_wallets.promptPayId", holds: "digits" },
   // SUC-62: a replaced receiving account waiting to take effect. Its own column name, so it never opens
   // as the account payers pay into: it is opened and sealed again for promptPayId when it takes effect.
-  { tableId: "pool_wallets", key: "pendingPromptPayId", column: "pool_wallets.pendingPromptPayId" },
-  { tableId: "account_promptpay", key: "promptPayId", column: "account_promptpay.promptPayId" },
+  { tableId: "pool_wallets", key: "pendingPromptPayId", column: "pool_wallets.pendingPromptPayId", holds: "digits" },
+  { tableId: "account_promptpay", key: "promptPayId", column: "account_promptpay.promptPayId", holds: "digits" },
+  // ADR 0008: the Personal account's bank account, and its Receiving method waiting to take effect. Each
+  // value under its own column name: a waiting one never opens as the one in use, a number never as a name.
+  { tableId: "account_promptpay", key: "bankAccountNumber", column: "account_promptpay.bankAccountNumber", holds: "digits", alwaysSealed: true },
+  { tableId: "account_promptpay", key: "bankAccountName", column: "account_promptpay.bankAccountName", holds: "text", alwaysSealed: true },
+  { tableId: "account_promptpay", key: "pendingPromptPayId", column: "account_promptpay.pendingPromptPayId", holds: "digits", alwaysSealed: true },
+  { tableId: "account_promptpay", key: "pendingBankAccountNumber", column: "account_promptpay.pendingBankAccountNumber", holds: "digits", alwaysSealed: true },
+  { tableId: "account_promptpay", key: "pendingBankAccountName", column: "account_promptpay.pendingBankAccountName", holds: "text", alwaysSealed: true },
 ];
+
+/** True for a column that never held an older plain value (see PROMPTPAY_COLUMNS). */
+export const isAlwaysSealedColumn = (column: SealedColumn): boolean => PROMPTPAY_COLUMNS.some((c) => c.column === column && c.alwaysSealed === true);
 
 /**
  * SUC-54: what pool_wallets.promptPayId holds on a Closed Trip once its Money holder deleted their
@@ -37,6 +66,14 @@ export const PROMPTPAY_KEY_FORMAT = /^[0-9a-fA-F]{64}$/;
 
 /** The longest encrypted value: a 15-digit e-Wallet ID. Every promptPayId column must fit it. */
 export const SEALED_PROMPTPAY_ID_MAX_LENGTH = 62;
+
+/**
+ * ADR 0008: the longest text that is sealed, in UTF-8 bytes: a bank account name of 100 characters of at
+ * most 3 bytes each (domain/bank-account.ts). Sealed, it is at most SEALED_TEXT_MAX_LENGTH characters:
+ * "v1:" + 16 (the IV) + ":" + 422 (300 bytes and the 16-byte tag, base64url). Every text column must fit it.
+ */
+export const SEALED_TEXT_MAX_BYTES = 300;
+export const SEALED_TEXT_MAX_LENGTH = 442;
 
 const VERSION = "v1";
 const IV_BYTES = 12;
@@ -56,16 +93,44 @@ function checkKey(key: Buffer) {
   if (key.length !== 32) throw new PromptPayCipherError("PromptPay key must be 32 bytes");
 }
 
-/** Encrypts a PromptPay ID (digits only) for `column` with the current key version. */
-export function encryptPromptPayId(key: Buffer, column: PromptPayColumn, digits: string): string {
+/** True for a value in the encrypted form (whatever its key version). */
+export const isSealedValue = (stored: string): boolean => SEALED.test(stored);
+
+function seal(key: Buffer, column: SealedColumn, plain: string): string {
   checkKey(key);
-  // Only a whole, plain ID is encrypted: never an already-encrypted value, never anything else.
-  if (!isPlainPromptPayId(digits)) throw new PromptPayCipherError("Only a PromptPay ID of digits can be encrypted");
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength: TAG_BYTES });
   cipher.setAAD(Buffer.from(column, "utf8"));
-  const data = Buffer.concat([cipher.update(digits, "utf8"), cipher.final(), cipher.getAuthTag()]);
+  const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final(), cipher.getAuthTag()]);
   return `${VERSION}:${iv.toString("base64url")}:${data.toString("base64url")}`;
+}
+
+/** Opens a value in the encrypted form. `what` names the kind of value in errors, never the value itself. */
+function open(key: Buffer | undefined, column: SealedColumn, stored: string, what: string): string {
+  const parts = SEALED.exec(stored);
+  if (!parts) throw new PromptPayCipherError(`Stored ${what} is in no known form`);
+  const [, version, ivText, dataText] = parts as unknown as [string, string, string, string];
+  if (version !== VERSION) throw new PromptPayCipherError(`${what} uses an unknown key version (${version})`);
+  if (!key) throw new PromptPayCipherError(`${what} is encrypted but PROMPTPAY_KEY is not set`);
+  checkKey(key);
+  const iv = Buffer.from(ivText, "base64url");
+  const data = Buffer.from(dataText, "base64url");
+  if (iv.length !== IV_BYTES || data.length <= TAG_BYTES) throw new PromptPayCipherError(`Stored ${what} is damaged`);
+  try {
+    const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: TAG_BYTES });
+    decipher.setAAD(Buffer.from(column, "utf8"));
+    decipher.setAuthTag(data.subarray(data.length - TAG_BYTES));
+    return Buffer.concat([decipher.update(data.subarray(0, data.length - TAG_BYTES)), decipher.final()]).toString("utf8");
+  } catch {
+    throw new PromptPayCipherError(`${what} could not be decrypted: wrong key, or the value was changed`);
+  }
+}
+
+/** Encrypts a PromptPay ID or a bank account number (digits only) for `column` with the current key version. */
+export function encryptPromptPayId(key: Buffer, column: DigitsColumn, digits: string): string {
+  // Only a whole, plain ID is encrypted: never an already-encrypted value, never anything else.
+  if (!isPlainPromptPayId(digits)) throw new PromptPayCipherError("Only a PromptPay ID of digits can be encrypted");
+  return seal(key, column, digits);
 }
 
 /**
@@ -73,28 +138,32 @@ export function encryptPromptPayId(key: Buffer, column: PromptPayColumn, digits:
  * with `key`. Throws PromptPayCipherError for a value that can't be read: no key, a wrong key, a value
  * changed or moved from another column, an unknown key version, or anything else. Never guesses.
  */
-export function decryptPromptPayId(key: Buffer | undefined, column: PromptPayColumn, stored: string): string {
+export function decryptPromptPayId(key: Buffer | undefined, column: DigitsColumn, stored: string): string {
   if (isPlainPromptPayId(stored)) return stored;
-  const parts = SEALED.exec(stored);
-  if (!parts) throw new PromptPayCipherError("Stored PromptPay ID is in no known form");
-  const [, version, ivText, dataText] = parts as unknown as [string, string, string, string];
-  if (version !== VERSION) throw new PromptPayCipherError(`PromptPay ID uses an unknown key version (${version})`);
-  if (!key) throw new PromptPayCipherError("PromptPay ID is encrypted but PROMPTPAY_KEY is not set");
-  checkKey(key);
-  const iv = Buffer.from(ivText, "base64url");
-  const data = Buffer.from(dataText, "base64url");
-  if (iv.length !== IV_BYTES || data.length <= TAG_BYTES) throw new PromptPayCipherError("Stored PromptPay ID is damaged");
-  let digits: string;
-  try {
-    const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: TAG_BYTES });
-    decipher.setAAD(Buffer.from(column, "utf8"));
-    decipher.setAuthTag(data.subarray(data.length - TAG_BYTES));
-    digits = Buffer.concat([decipher.update(data.subarray(0, data.length - TAG_BYTES)), decipher.final()]).toString("utf8");
-  } catch {
-    throw new PromptPayCipherError("PromptPay ID could not be decrypted: wrong key, or the value was changed");
-  }
+  const digits = open(key, column, stored, "PromptPay ID");
   if (!isPlainPromptPayId(digits)) throw new PromptPayCipherError("Stored PromptPay ID is damaged");
   return digits;
+}
+
+/** Text that may be sealed: not empty, at most SEALED_TEXT_MAX_BYTES, and not itself in the encrypted form. */
+const isSealableText = (text: string): boolean => text.length > 0 && Buffer.byteLength(text, "utf8") <= SEALED_TEXT_MAX_BYTES && !isSealedValue(text);
+
+/** ADR 0008: encrypts a bank account name for `column`, in the same envelope and with the same key. */
+export function encryptText(key: Buffer, column: BankAccountNameColumn, text: string): string {
+  if (!isSealableText(text)) throw new PromptPayCipherError("Only a short plain text can be encrypted");
+  return seal(key, column, text);
+}
+
+/**
+ * The text a stored value holds: an encrypted one opened with `key`; one not in the encrypted form as
+ * is (dev and Preview with no key: promptpay-cipher.ts refuses it in Production). Throws as
+ * decryptPromptPayId does.
+ */
+export function decryptText(key: Buffer | undefined, column: BankAccountNameColumn, stored: string): string {
+  if (!isSealedValue(stored)) return stored;
+  const text = open(key, column, stored, "sealed text");
+  if (!isSealableText(text)) throw new PromptPayCipherError("Stored sealed text is damaged");
+  return text;
 }
 
 // ---------------------------------------------------------------- the conversion of older plain rows
@@ -113,7 +182,7 @@ export type PageQuery = { limit(limit: number): string; cursorAfter(rowId: strin
 
 /** Counts only: never a value. */
 export type ConversionCounts = {
-  column: PromptPayColumn;
+  column: SealedColumn;
   rows: number;
   /** No number set: a removed one, or REMOVED_PROMPTPAY_ID (SUC-54). */
   empty: number;
@@ -144,7 +213,13 @@ export async function convertPlainPromptPayIds(options: {
   const { db, query, databaseId, key, write } = options;
   if (write && !key) throw new PromptPayCipherError("Converting needs PROMPTPAY_KEY");
   const all: ConversionCounts[] = [];
-  for (const { tableId, key: field, column } of PROMPTPAY_COLUMNS) {
+  for (const { tableId, key: field, column, holds } of PROMPTPAY_COLUMNS) {
+    // A column of digits: an older plain value is digits. A column of text: anything not yet encrypted.
+    const isPlain = holds === "digits" ? isPlainPromptPayId : (value: string) => !isSealedValue(value);
+    const encrypt = (using: Buffer, value: string) =>
+      holds === "digits" ? encryptPromptPayId(using, column as DigitsColumn, value) : encryptText(using, column as BankAccountNameColumn, value);
+    const decrypt = (using: Buffer, value: string) =>
+      holds === "digits" ? decryptPromptPayId(using, column as DigitsColumn, value) : decryptText(using, column as BankAccountNameColumn, value);
     const counts: ConversionCounts = { column, rows: 0, empty: 0, plain: 0, encrypted: 0, unreadable: 0, converted: 0, changedMeanwhile: 0 };
     let cursor: string | undefined;
     for (;;) {
@@ -155,11 +230,11 @@ export async function convertPlainPromptPayIds(options: {
         const value = row[field];
         if (typeof value !== "string" || value === "" || value === REMOVED_PROMPTPAY_ID) {
           counts.empty++;
-        } else if (!isPlainPromptPayId(value)) {
+        } else if (!isPlain(value)) {
           counts.encrypted++;
           if (key) {
             try {
-              decryptPromptPayId(key, column, value);
+              decrypt(key, value);
             } catch {
               counts.unreadable++;
             }
@@ -167,8 +242,8 @@ export async function convertPlainPromptPayIds(options: {
         } else {
           counts.plain++;
           if (write && key) {
-            const sealed = encryptPromptPayId(key, column, value);
-            if (decryptPromptPayId(key, column, sealed) !== value) throw new PromptPayCipherError("Encryption check failed");
+            const sealed = encrypt(key, value);
+            if (decrypt(key, sealed) !== value) throw new PromptPayCipherError("Encryption check failed");
             const now = await db.getRow({ databaseId, tableId, rowId: row.$id });
             if (now[field] !== value) {
               counts.changedMeanwhile++;
