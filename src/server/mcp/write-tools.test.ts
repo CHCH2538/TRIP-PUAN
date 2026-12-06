@@ -36,6 +36,9 @@ const row = (table: string, id: string) => fake.tables(table).find((r) => r.$id 
  * 12303) and its hints. A new write tool must be added here with its box, or the first test fails.
  */
 const WRITE_TOOLS: Record<string, { box: Box; destructiveHint: boolean; idempotentHint: boolean }> = {
+  add_itinerary_item: { box: "itinerary", destructiveHint: false, idempotentHint: false },
+  update_itinerary_item: { box: "itinerary", destructiveHint: true, idempotentHint: true },
+  delete_itinerary_item: { box: "itinerary", destructiveHint: true, idempotentHint: true },
   add_member: { box: "members", destructiveHint: false, idempotentHint: false },
   remove_member: { box: "members", destructiveHint: true, idempotentHint: true },
   mark_member_left: { box: "members", destructiveHint: true, idempotentHint: true },
@@ -48,11 +51,20 @@ const WRITE_TOOLS: Record<string, { box: Box; destructiveHint: boolean; idempote
   reject_slip: { box: "money", destructiveHint: true, idempotentHint: true },
   record_pool_expense: { box: "money", destructiveHint: false, idempotentHint: true },
   update_pool_expense: { box: "money", destructiveHint: true, idempotentHint: true },
+  record_advance: { box: "money", destructiveHint: false, idempotentHint: true },
   record_side_expense: { box: "money", destructiveHint: false, idempotentHint: true },
   update_side_expense: { box: "money", destructiveHint: true, idempotentHint: true },
   start_settlement: { box: "money", destructiveHint: true, idempotentHint: true },
   mark_transfer_sent: { box: "money", destructiveHint: false, idempotentHint: true },
 };
+
+/**
+ * The reads that sit under a write box instead of the read scope (SUC-89). Only get_itinerary: the
+ * consent page's list of what read access sees does not name the Itinerary. A new one must be added here.
+ */
+const READS_UNDER_A_BOX: Record<string, Box> = { get_itinerary: "itinerary" };
+/** Every tool behind a box: the writes, and those reads. */
+const BOXED: Record<string, Box> = { ...Object.fromEntries(Object.entries(WRITE_TOOLS).map(([name, { box }]) => [name, box])), ...READS_UNDER_A_BOX };
 
 /** Removed in SUC-89 (owner: "Apply the new rule to all"; PM for Collections): an AI app deletes no money record. */
 const REMOVED_DELETES = ["delete_collection", "delete_pool_expense", "delete_side_expense"];
@@ -76,8 +88,16 @@ const EXCLUDED = [
   "join_trip",
   "send_slip",
   "attach_receipt",
-  "record_advance",
   "void_payment",
+  // SUC-89: an AI app adds an Advance and nothing else about one; it never moves an Itinerary item; and
+  // the Money holder's own-money cost is not built (it needs SUC-84).
+  "update_advance",
+  "delete_advance",
+  "approve_advance",
+  "reject_advance",
+  "record_advance_repayment",
+  "record_own_money_cost",
+  "move_itinerary_item",
 ];
 
 beforeEach(() => {
@@ -90,7 +110,11 @@ describe("the write tools in the registry", () => {
     expect(Object.fromEntries(writes.map(([name, tool]) => [name, { scope: tool.scope, hints: tool.hints }]))).toEqual(
       Object.fromEntries(Object.entries(WRITE_TOOLS).map(([name, { box, ...hints }]) => [name, { scope: BOX_SCOPE[box], hints: { readOnlyHint: false, ...hints } }])),
     );
-    for (const [, tool] of TOOLS) if (tool.hints.readOnlyHint) expect(tool.scope).toBe("trips:read");
+    // A read tool is on the read scope, except the ones listed as under a box.
+    const reads = [...TOOLS].filter(([, tool]) => tool.hints.readOnlyHint);
+    expect(Object.fromEntries(reads.filter(([, tool]) => tool.scope !== "trips:read").map(([name, tool]) => [name, tool.scope]))).toEqual(
+      Object.fromEntries(Object.entries(READS_UNDER_A_BOX).map(([name, box]) => [name, BOX_SCOPE[box]])),
+    );
   });
 
   it("no tool needs the single write scope of before SUC-89, so a connection that holds only it can call no write", () => {
@@ -109,9 +133,9 @@ describe("the write tools in the registry", () => {
 
   it("each write tool needs its own box: the other two boxes ticked are not enough, and nothing is written", async () => {
     const { tripId, collectionId } = await setup();
-    const snapshot = () => JSON.stringify([...["members", "collections", "change_history", "invites", "pool_expenses"].map((t) => fake.tables(t))]);
+    const snapshot = () => JSON.stringify([...["members", "collections", "change_history", "invites", "pool_expenses", "itinerary_items"].map((t) => fake.tables(t))]);
     const before = snapshot();
-    for (const [name, { box }] of Object.entries(WRITE_TOOLS)) {
+    for (const [name, box] of Object.entries(BOXED)) {
       const others = (Object.keys(BOX_SCOPE) as Box[]).filter((b) => b !== box).map((b) => BOX_SCOPE[b]);
       expect([name, await run(ton(), name, { tripId, collectionId }, ["trips:read", ...others])]).toEqual([name, { kind: "insufficient_scope" }]);
     }
@@ -125,7 +149,7 @@ describe("the write tools in the registry", () => {
   it("refuse a read-only grant before anything runs: insufficient_scope, nothing written", async () => {
     const { tripId, collectionId } = await setup();
     const before = JSON.stringify([...["members", "collections", "change_history", "invites", "pool_expenses"].map((t) => fake.tables(t))]);
-    for (const name of Object.keys(WRITE_TOOLS)) {
+    for (const name of Object.keys(BOXED)) {
       expect([name, await run(ton(), name, { tripId, collectionId }, ["trips:read"])]).toEqual([name, { kind: "insufficient_scope" }]);
     }
     expect(JSON.stringify([...["members", "collections", "change_history", "invites", "pool_expenses"].map((t) => fake.tables(t))])).toBe(before);

@@ -54,6 +54,11 @@ const WRITE_VALUES = [
   "throughAiApp",
   "asAiCall",
   "addOnce",
+  // SUC-89, the new tools: the Itinerary's add or edit and its delete (never moveItineraryItem), and an
+  // Advance's add (never its edit, delete, approve, reject or repayment).
+  "saveItineraryItem",
+  "deleteItineraryItem",
+  "recordAdvance",
 ];
 const allowedFromData = (name: string) => DATA_VALUES.test(name) || WRITE_VALUES.includes(name);
 const isData = (from: string) => /(^|\/)data\//.test(from);

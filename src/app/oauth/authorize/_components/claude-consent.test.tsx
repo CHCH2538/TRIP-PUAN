@@ -100,7 +100,7 @@ describe("ClaudeConsent (SUC-29)", () => {
     const boxes = screen.getAllByRole("checkbox");
     expect(boxes.map((box) => box.getAttribute("aria-checked"))).toEqual(["false", "false", "false"]);
     expect(boxes.map((box) => box.textContent)).toEqual([
-      "เขียนกำหนดการ" + "เพิ่ม แก้ และลบรายการในกำหนดการของทริป",
+      "เขียนกำหนดการ" + "ดู เพิ่ม แก้ และลบรายการในกำหนดการของทริป",
       "บันทึกเงิน" +
         "เพิ่มรอบเก็บเงิน รายจ่ายกองกลาง จ่ายแยก และสำรองจ่าย รวมถึงรายจ่ายที่คนถือเงินออกเอง ซึ่งนับทันทีโดยไม่ต้องอนุมัติ แก้ได้เฉพาะรายการที่ Claude เพิ่มเอง ลบไม่ได้" +
         "ติ๊กข้อนี้ Claude ยังทำ 3 อย่างนี้แทนคุณได้ด้วย" +

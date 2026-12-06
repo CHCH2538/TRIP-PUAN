@@ -338,6 +338,12 @@ export const SCHEMA: TableSpec[] = [
           "trip_renamed",
           "trip_destination_changed",
           "trip_dates_changed",
+          // SUC-89. An Itinerary item deleted through an AI app. targetId: the item, now gone. Fields:
+          // date, time, title, note and mapUrl before.
+          "itinerary_item_deleted",
+          // SUC-89. An Itinerary item edited through an AI app. targetId: the item. Fields: itemTitle
+          // before, then date, time, title and note, before and after, each only when it changed.
+          "itinerary_item_edited",
         ],
       },
       // The Collection, payment, Pool expense or Side expense that changed; the Trip itself for trip_archived/unarchived.

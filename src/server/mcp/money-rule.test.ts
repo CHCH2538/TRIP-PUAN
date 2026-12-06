@@ -232,10 +232,23 @@ describe("through an AI app, a person edits only what their own connection to th
     // Not edits of a Collection or an expense: each acts on a Slip or the Settlement by the rule it has in
     // the app, and the consent screen lists them by name. A tool goes here only on the security lead's word.
     const NOT_RECORD_EDITS = ["confirm_slip", "reject_slip", "start_settlement", "mark_transfer_sent"];
-    // Every tool under the money box that is not an add, whatever its name (approve_, delete_, void_, ...).
-    // A new one fails here until it is in `edits` above, with a refusal of its own, or in the list above.
-    const notAdds = [...TOOLS].filter(([, tool]) => tool.scope === "trips:money" && !isAdd(tool)).map(([name]) => name);
-    expect(notAdds.toSorted()).toEqual([...Object.keys(edits), ...NOT_RECORD_EDITS].toSorted());
+    // Under the Itinerary and Members boxes, by name: none of them reads or writes a money record.
+    const NO_MONEY_RECORD = [
+      "add_itinerary_item",
+      "update_itinerary_item",
+      "delete_itinerary_item",
+      "add_member",
+      "remove_member",
+      "mark_member_left",
+      "bring_back_member",
+      "create_invite_link",
+      "turn_off_invite_link",
+    ];
+    // Every tool that writes and is not an add, under any box and whatever its name (approve_, delete_,
+    // void_, ...). A new one fails here until it is in `edits` above, with a refusal of its own, or in
+    // one of the two lists above by name.
+    const notAdds = [...TOOLS].filter(([, tool]) => !tool.hints.readOnlyHint && !isAdd(tool)).map(([name]) => name);
+    expect(notAdds.toSorted()).toEqual([...Object.keys(edits), ...NOT_RECORD_EDITS, ...NO_MONEY_RECORD].toSorted());
     const money = () => JSON.stringify(["collections", "collection_amounts", "pool_expenses", "pool_expense_shares", "side_expenses", "side_expense_shares"].map((t) => fake.tables(t)));
     const before = money();
     const claude = connect(ton);
@@ -257,6 +270,14 @@ describe("a retried add stores one record", () => {
         [...expenseChanges, { memberIds: [memberIdOf("กาย")] }, { chargedTo: "some", memberIds: [memberIdOf("กาย"), memberIdOf("มิ้นท์")] }],
       ],
       ["record_side_expense", "side_expenses", sideExpense(tripId), "sideExpenseId", [...expenseChanges, { memberIds: [memberIdOf("กาย")] }, { chargedTo: "all" }]],
+      // An Advance is a pool_expenses row with its own kind of key.
+      [
+        "record_advance",
+        "pool_expenses",
+        expense(tripId, { title: "ค่าแท็กซี่" }),
+        "expenseId",
+        [...expenseChanges, { memberIds: [memberIdOf("กาย")] }, { chargedTo: "some", memberIds: [memberIdOf("กาย"), memberIdOf("มิ้นท์")] }],
+      ],
       [
         "create_collection",
         "collections",
@@ -286,7 +307,8 @@ describe("a retried add stores one record", () => {
       expect([name, fake.tables(table).length - had]).toEqual([name, 1]);
       expect([name, history(id).length]).toEqual([name, 1]);
     }
-    expect(fake.tables("pool_expense_shares").length).toBe(5);
+    // One Pool expense and one Advance, five shares each.
+    expect(fake.tables("pool_expense_shares").length).toBe(10);
     expect(fake.tables("side_expense_shares").length).toBe(2);
   });
 
