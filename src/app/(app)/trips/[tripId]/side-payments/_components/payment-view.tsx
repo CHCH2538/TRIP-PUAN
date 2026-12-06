@@ -301,7 +301,13 @@ export function PaymentView(props: {
         <Sheet
           open
           onOpenChange={(next) => !next && router.replace(props.homeHref, { scroll: false })}
-          title={asking ? format(onBehalf.confirmTitle, { name: data.receiverName }) : format(t.confirm.title, { name: data.senderName })}
+          title={
+            asking
+              ? format(onBehalf.confirmTitle, { name: data.receiverName })
+              : data.role === "on_behalf"
+                ? format(onBehalf.title, { name: data.receiverName })
+                : format(t.confirm.title, { name: data.senderName })
+          }
           footer={
             asking ? (
               <div className="grid gap-3">
@@ -319,7 +325,7 @@ export function PaymentView(props: {
               <div className="grid gap-3">
                 {data.role === "on_behalf" ? (
                   <Button block icon={Check} onClick={() => setAsking(true)}>
-                    {t.confirm.yes}
+                    {onBehalf.button}
                   </Button>
                 ) : (
                   <form action={confirm}>
@@ -344,7 +350,9 @@ export function PaymentView(props: {
           <p className="m-0 text-body text-pretty">
             {asking
               ? format(onBehalf.confirmBody, { payer: data.senderName, name: data.receiverName, amount: formatBaht(data.amountSatang) })
-              : format(t.confirm.description, { n, name: data.senderName })}
+              : data.role === "on_behalf"
+                ? format(onBehalf.body, { name: data.receiverName })
+                : format(t.confirm.description, { n, name: data.senderName })}
           </p>
           <Amount satang={data.amountSatang} size="lg" className="mt-3" />
           {line ? <Banner live="alert" title={line} className="mt-3" /> : null}
