@@ -369,6 +369,9 @@ export const SCHEMA: TableSpec[] = [
           "own_money_cost_added",
           "own_money_cost_edited",
           "own_money_cost_deleted",
+          // SUC-84. targetId: the take-back's ID (the takeBackId of its advance_repayments rows). Fields:
+          // the amount (memberId: the payer) and `covered`, the cost IDs it covered, oldest first.
+          "pool_take_back",
         ],
       },
       // The Collection, payment, Pool expense or Side expense that changed; the Trip itself for trip_archived/unarchived.
@@ -737,6 +740,9 @@ export const SCHEMA: TableSpec[] = [
       // 200 characters. Every write sets `method`; rows from before it have neither.
       { key: "method", type: "enum", required: false, elements: ["transfer", "cash"] },
       { key: "note", type: "varchar", size: 200, required: false },
+      // SUC-84 (additive, optional): set on the rows of one take-back by the Money holder (ADR 0009 section 4);
+      // the rows of one take-back share it. Empty: an ordinary pay-back of another Member's Advance.
+      { key: "takeBackId", type: "varchar", size: ID_SIZE, required: false },
     ],
     indexes: [
       { key: "trip", type: "key", columns: ["tripId"] },

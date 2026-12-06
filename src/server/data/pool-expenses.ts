@@ -253,7 +253,7 @@ export async function listCategories(db: Db, tripId: string): Promise<ExpenseCat
 type CountedRow = Models.Row & { amountSatang: number; status: "confirmed"; voidedAt?: string | null };
 
 /** Confirmed money in; Pool expenses and (SUC-22) Advance repayments out, as the Pool log totals them. */
-async function poolSatangOf(db: Db, tripId: string, expenses: readonly ExpenseRow[]): Promise<Satang> {
+export async function poolSatangOf(db: Db, tripId: string, expenses: readonly ExpenseRow[]): Promise<Satang> {
   const [{ rows: payments }, repayments] = await Promise.all([
     db.listRows<CountedRow>({
       databaseId: DATABASE_ID,

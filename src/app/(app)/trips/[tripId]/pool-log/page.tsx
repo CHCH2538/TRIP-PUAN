@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { buttonVariants, Icon, TopBar } from "@/components/tp";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
-import { getNewAdvanceFor } from "@/server/data/advances";
+import { getNewAdvanceFor, getTakeBackFor } from "@/server/data/advances";
 import { canVoidPaymentsFor, getVoidPaymentFor } from "@/server/data/payments";
 import { canRecordPoolExpenseFor, getNewPoolExpenseFor } from "@/server/data/pool-expenses";
 import { getPoolLogFor } from "@/server/data/pool-log";
@@ -19,8 +19,10 @@ import { PoolExpenseForm } from "../expenses/_components/pool-expense-form";
 import { POOL_LOG_LIMIT, poolLogHref, poolLogMoreHref, readPoolLogFilters } from "./_components/pool-log-href";
 import { PoolLogScreen } from "./_components/pool-log-screen";
 import { getLocale, getRequestStrings } from "@/server/locale";
+import type { TakeBackBox } from "./_components/pool-owed-box";
+import { TakeBackSheet } from "./_components/take-back-sheet";
 import { VoidPaymentSheet } from "./_components/void-payment-sheet";
-import { voidPaymentAction } from "./actions";
+import { takeBackFromPoolAction, voidPaymentAction } from "./actions";
 
 // S12 Pool log: every Member of the Trip sees the same list; anyone else gets "not found". Search,
 // filters and paging come in the URL; the data layer drops a Member, Collection or category not in the
@@ -40,7 +42,8 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
   const isAdding = query.expense === "new";
   const isAddingAdvance = !isAdding && query.advance === "new";
   const voiding = !isAdding && !isAddingAdvance && typeof query.void === "string" ? query.void : null;
-  const [view, canRecord, form, advanceForm, canVoid, voidForm] = await Promise.all([
+  const isTakingBack = !isAdding && !isAddingAdvance && !voiding && query.takeback === "1";
+  const [view, canRecord, form, advanceForm, canVoid, voidForm, take] = await Promise.all([
     getPoolLogFor(ctx, tripId, readPoolLogFilters(query)),
     canRecordPoolExpenseFor(ctx, tripId),
     isAdding ? getNewPoolExpenseFor(ctx, tripId) : null,
@@ -48,13 +51,22 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
     isAdding || isAddingAdvance ? getNewAdvanceFor(ctx, tripId) : null,
     canVoidPaymentsFor(ctx, tripId),
     voiding ? getVoidPaymentFor(ctx, tripId, voiding) : null,
+    // SUC-84: null for everyone but the Money holder, and while the Pool wallet owes nothing.
+    getTakeBackFor(ctx, tripId),
   ]);
   if (!view) notFound();
   // SUC-84: once the Settlement has started, an own-money cost is paid back in it, not taken back.
-  const settlementStarted = advanceForm?.isHolder ? !(await acceptsSlips(ctx.db, tripId)) : false;
+  const settlementStarted = advanceForm?.isHolder || take ? !(await acceptsSlips(ctx.db, tripId)) : false;
   // The search and filters stay on while a sheet is open and after it closes.
   const here = poolLogHref(basePath, view.filters);
   const withParam = (param: string) => `${here}${here.includes("?") ? "&" : "?"}${param}`;
+  const takeBack: TakeBackBox | undefined = !take
+    ? undefined
+    : settlementStarted
+      ? { state: "started" }
+      : take.mostSatang > 0
+        ? { state: "ready", href: withParam("takeback=1") }
+        : { state: "empty" };
   const collectionHref = (collectionId: string) => `${tripPath}/collections/${encodeURIComponent(collectionId)}`;
 
   const entries = view.entries.map((entry) =>
@@ -62,15 +74,18 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
       ? advancePaybackEntry(entry, advanceHref(tripId, entry.expenseId, "pool-log"))
       : entry.kind === "ownMoneyCost"
         ? { ...entry, href: advanceHref(tripId, entry.expenseId, "pool-log") }
-        : {
-          ...entry,
-          href:
-            entry.kind === "poolExpense"
-              ? `${tripPath}/expenses/${encodeURIComponent(entry.expenseId)}`
-              : canVoid && entry.isVoidable
-                ? withParam(`void=${encodeURIComponent(entry.entryId)}`)
-                : collectionHref(entry.collection.collectionId),
-        },
+        : entry.kind === "takeBack"
+          ? // SUC-84: one row per take-back, whatever its costs; it opens nothing.
+            entry
+          : {
+              ...entry,
+              href:
+                entry.kind === "poolExpense"
+                  ? `${tripPath}/expenses/${encodeURIComponent(entry.expenseId)}`
+                  : canVoid && entry.isVoidable
+                    ? withParam(`void=${encodeURIComponent(entry.entryId)}`)
+                    : collectionHref(entry.collection.collectionId),
+            },
   );
 
   const canShowMore = view.hasMore && (view.filters.limit ?? POOL_LOG_LIMIT.start) < POOL_LOG_LIMIT.max;
@@ -84,7 +99,9 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
         ? t.expenses.toast.deleted
         : query.voided === "1"
           ? t.voidPayment.toast
-          : null;
+          : query.takenBack === "1"
+            ? t.poolLog.takeBack.saved
+            : null;
 
   return (
     <main className="flex flex-1 flex-col pb-8">
@@ -103,6 +120,7 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
         totals={view.totals}
         entries={entries}
         owed={view.owed}
+        takeBack={takeBack}
         filters={view.filters}
         filterOptions={view.filterOptions}
         match={view.match}
@@ -149,6 +167,9 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
           closeHref={here}
           collectionHref={collectionHref(voidForm.collectionId)}
         />
+      ) : null}
+      {isTakingBack && take && takeBack?.state === "ready" ? (
+        <TakeBackSheet take={take} action={takeBackFromPoolAction.bind(null, tripId, take.version)} closeHref={here} />
       ) : null}
       {toast ? <SavedToast message={toast} clearHref={here} /> : null}
     </main>

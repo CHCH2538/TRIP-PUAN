@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { BalanceBreakdown } from "./balance-breakdown";
-import { advance, breakdownProps, ITEMS, payment, share } from "./balance-fixtures";
+import { advance, breakdownProps, ITEMS, payment, share, takeBack } from "./balance-fixtures";
 import { balanceWord } from "./balance-word";
 import { BALANCE_EFFECT, type BalanceBreakdownProps, type BalanceItem } from "./types";
 
@@ -82,6 +82,14 @@ describe("BalanceBreakdown", () => {
     renderBreakdown({ items: [advance("a1", "2027-04-05T10:00:00Z", "ค่าแท็กซี่", 120_000, 1, "เดินทาง")] });
     expect(screen.getByText("ได้คืน")).toBeTruthy();
     expect(screen.queryByText("จ่ายเข้าแล้ว")).toBeNull();
+  });
+
+  it("a take-back is one row of its own, taking from the Balance and opening the Pool log (SUC-84)", () => {
+    renderBreakdown({ items: [takeBack("tb1", "2027-04-05T12:00:00Z", 25_000)] });
+    const row = screen.getByText("เอาเงินคืนจากกองกลาง").closest("a")!;
+    expect(row.getAttribute("href")).toBe("/trips/t1/pool-log");
+    expect(row.textContent).toContain("คืนก่อนเคลียร์");
+    expect(row.textContent).toContain("฿250");
   });
 
   it("an own-money cost counts like an approved Advance, in its own words (SUC-84)", () => {
@@ -254,13 +262,14 @@ describe("BALANCE_EFFECT and balanceWord", () => {
       advance: "plus",
       advanceShare: "minus",
       payback: "minus",
+      takeBack: "minus",
       sideExpensePaid: "plus",
       sideExpenseShare: "minus",
     });
   });
 
   it("the fixtures' items cover every kind", () => {
-    const kinds = new Set(ITEMS.map((i) => i.kind));
+    const kinds = new Set([...ITEMS, takeBack("tb1", "2027-04-05T12:00:00Z", 25_000)].map((i) => i.kind));
     expect([...kinds].sort()).toEqual(Object.keys(BALANCE_EFFECT).sort());
     expect(share("x", "2027-04-04T00:00:00Z", "x", 100, 3, "อื่นๆ").satang).toBe(
       34,

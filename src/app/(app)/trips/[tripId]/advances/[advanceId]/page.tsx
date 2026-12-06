@@ -186,6 +186,7 @@ function toUiAdvance({ advance }: AdvanceView): Advance {
             recordedBy: r.recordedBy,
             ...(r.method && { method: r.method }),
             ...(r.note && { note: r.note }),
+            ...(r.takeBack && { takeBack: true as const }),
           })),
         }
       : advance.status === "rejected"

@@ -35,6 +35,8 @@ export default async function BalancePage({ params, searchParams }: PageProps<"/
       case "advanceShare":
       case "payback":
         return { ...item, href: `${tripPath}/advances/${encodeURIComponent(item.advance.expenseId)}` };
+      case "takeBack":
+        return { ...item, href: `${tripPath}/pool-log` };
       case "sideExpensePaid":
       case "sideExpenseShare":
         return { ...item, href: `${tripPath}/side-expenses/${encodeURIComponent(item.sideExpense.sideExpenseId)}` };

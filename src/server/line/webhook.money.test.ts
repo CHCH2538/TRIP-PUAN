@@ -764,6 +764,23 @@ describe("the group Pool card (SUC-67, SUC-77)", () => {
     expect(altText()).toContain("รายจ่าย 1 รายการ");
   });
 
+  it("leaves a take-back out of the group's card: the Money holder's own money coming back, no row, no figure (SUC-84)", async () => {
+    const { tripId } = await paidTrip(3);
+    await spend(tripId, "150");
+    await say("กองกลาง", { userId: MINT.userId, groupId: GROUP });
+    const before = json();
+    // The Money holder took ฿200 back (written straight in: the sheet is in the app, never in the chat).
+    await fake.db.createRow({
+      databaseId: "tp",
+      tableId: "advance_repayments",
+      rowId: "t-0",
+      data: { tripId, expenseId: "own-cost", memberId: memberIdOf(tripId, "ต้น"), amountSatang: 20_000, paidOn: "2027-01-10", recordedByMemberId: memberIdOf(tripId, "ต้น"), takeBackId: "t-0" },
+    });
+    await say("กองกลาง", { userId: MINT.userId, groupId: GROUP });
+    expect(json()).toBe(before);
+    expect(json()).not.toMatch(/฿|คืนเงิน|เอาเงินคืน/);
+  });
+
   it.each([2, 3] as const)("%i Members, Pool short: said in words, no ฿ anywhere in the card or its alt text", async (size) => {
     const { tripId } = await paidTrip(size);
     await spend(tripId, "4,000");

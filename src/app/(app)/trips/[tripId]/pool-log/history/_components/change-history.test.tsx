@@ -498,6 +498,33 @@ describe("ChangeHistory: confirming for a Name-only Member, and \"sent\" taken b
   });
 });
 
+describe("ChangeHistory: a take-back (SUC-84)", () => {
+  const takeBack: ChangeEntry = {
+    changeId: "m-t0",
+    at: "2027-01-15T07:32:00Z",
+    actor: PRAE,
+    action: "create",
+    subject: { kind: "takeBack", recordId: "m-t0", satang: 25_050 },
+    fields: [],
+  };
+
+  it("reads who took how much back from the pool, with no field lines", () => {
+    render(<ChangeHistory changes={[takeBack]} />);
+    const row = within(screen.getByRole("list")).getByRole("listitem");
+    expect(row.querySelector("p")?.textContent).toBe("แพร เอาเงินคืนจากกองกลาง ฿250.50");
+    expect(row.querySelectorAll("li")).toHaveLength(0);
+  });
+
+  it("in English", () => {
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <ChangeHistory changes={[takeBack]} />
+      </StringsProvider>,
+    );
+    expect(within(screen.getByRole("list")).getByRole("listitem").querySelector("p")?.textContent).toBe("แพร took ฿250.50 back from the Pool wallet");
+  });
+});
+
 describe("ChangeHistory: own-money costs (SUC-84)", () => {
   const cost = (changeId: string, action: ChangeEntry["action"], actor: ChangeEntry["actor"], payer?: ChangeEntry["actor"]): ChangeEntry => ({
     changeId,

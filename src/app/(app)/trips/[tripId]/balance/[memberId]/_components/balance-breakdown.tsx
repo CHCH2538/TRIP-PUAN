@@ -226,6 +226,11 @@ function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
       sub = item.advance.title;
       word = t.row.paidBack;
       break;
+    case "takeBack":
+      title = t.row.takeBack;
+      sub = t.row.takeBackSub;
+      word = t.row.paidBack;
+      break;
     case "sideExpensePaid":
       title = item.sideExpense.title;
       sub = format(t.row.sideExpenseSub, { count: item.sideExpense.shareCount, total: formatBaht(item.sideExpense.satang) });
