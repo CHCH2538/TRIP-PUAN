@@ -5,9 +5,10 @@ import type { ReactNode } from "react";
 import { ArrowUpRight, History, Pencil, ReceiptText, Trash2, Wallet } from "lucide-react";
 import { Amount, Avatar, Icon, List, ListRow, Pill, Reason, RowIcon, Section, TopBar, buttonVariants } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
-import { formatThaiDate, formatThaiTime } from "@/domain/thai-date";
+import { formatDate, formatDayTime } from "@/domain/dates";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
+import { useLocale, useStrings } from "@/strings/use-strings";
 import { categoryIcon, memberLabel, perPersonText } from "../../expenses/_components/expense-format";
 import { LeftPill } from "../../../_components/left-pill";
 import { AdvanceDecision } from "./advance-decision";
@@ -78,7 +79,9 @@ function DangerIcon() {
 }
 
 export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref, manage, historyHref, backHref, receiptSlot, lockedLine }: AdvanceDetailProps) {
-  const t = getStrings().advances;
+  const locale = useLocale();
+  const strings = useStrings();
+  const t = strings.advances;
   const d = t.detail;
   const state = advanceState(advance);
   const { paidSatang, owedSatang } = advancePaidBack(advance);
@@ -89,7 +92,7 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
   const perPerson = count > 0 ? perPersonText(advance.shares.map((s) => ({ memberId: s.member.memberId, satang: s.satang }))) : null;
 
   const explain = {
-    pending: approversLine(approvers, { payerName: payer.displayName, mine: Boolean(payer.isViewer) }),
+    pending: approversLine(t, approvers, { payerName: payer.displayName, mine: Boolean(payer.isViewer) }),
     approved: format(advance.ownMoney ? d.ownMoneyExplain : d.explain.approved, { name: payer.displayName, amount: formatBaht(advance.satang) }),
     // An own-money cost is taken back by its payer from the Pool wallet, not paid back to them (SUC-84).
     partlyPaidBack: format(advance.ownMoney ? d.ownMoneyTakenPart : d.explain.partlyPaidBack, { name: payer.displayName, paid: formatBaht(paidSatang), left: formatBaht(owedSatang) }),
@@ -118,7 +121,7 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
           <AdvanceStatusPill state={state} ownMoney={advance.ownMoney} />
         )}
         {/* Plain, like the status pill beside it: the History link below is the way in (SUC-73). */}
-        {advance.isEdited ? <Pill icon={Pencil}>{getStrings().expenses.detail.edited}</Pill> : null}
+        {advance.isEdited ? <Pill icon={Pencil}>{strings.expenses.detail.edited}</Pill> : null}
       </div>
       {/* What the state means, in one line: the pill is the word, this is the consequence. */}
       <p className="m-0 mt-1 flex items-start gap-1.5 text-[15px] leading-[1.45] font-semibold">
@@ -179,15 +182,15 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
       ) : null}
 
       <dl className="m-0 mt-4 border-t-2 border-ink">
-        <Fact label={d.paidBy}>{format(d.paidByValue, { name: memberLabel(payer) })}</Fact>
-        <Fact label={d.recordedAt}>{formatThaiTime(advance.recordedAt, "")}</Fact>
+        <Fact label={d.paidBy}>{format(d.paidByValue, { name: memberLabel(payer, strings.expenses) })}</Fact>
+        <Fact label={d.recordedAt}>{formatDayTime(advance.recordedAt, locale)}</Fact>
         {/* Nobody approved an own-money cost, so there is no "approved by" row for it (ADR 0009 section 1). */}
         {decision.status !== "pending" && !advance.ownMoney ? (
           <Fact label={decision.status === "approved" ? d.approvedBy : d.rejectedBy}>
-            {format(d.byValue, { name: memberLabel(decision.decidedBy), time: formatThaiTime(decision.decidedAt, "") })}
+            {format(d.byValue, { name: memberLabel(decision.decidedBy, strings.expenses), time: formatDayTime(decision.decidedAt, locale) })}
           </Fact>
         ) : null}
-        <Fact label={d.spentOn}>{formatThaiDate(advance.spentOn)}</Fact>
+        <Fact label={d.spentOn}>{formatDate(advance.spentOn, locale)}</Fact>
         <Fact label={d.category}>{advance.category.name}</Fact>
         <Fact label={d.split}>
           {advance.chargedToAll ? format(d.splitAll, { count }) : advance.shares.map((s) => s.member.displayName).join(d.nameSeparator)}
@@ -205,7 +208,7 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
               <ListRow
                 key={p.paybackId}
                 lead={<RowIcon icon={ArrowUpRight} />}
-                title={formatThaiDate(p.paidOn)}
+                title={formatDate(p.paidOn, locale)}
                 sub={[
                   p.takeBack
                     ? format(d.takeBackBy, { name: p.recordedBy.displayName })
@@ -233,11 +236,11 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
               title={
                 member.isLeft ? (
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    {memberLabel(member)}{" "}
+                    {memberLabel(member, strings.expenses)}{" "}
                     <LeftPill />
                   </span>
                 ) : (
-                  memberLabel(member)
+                  memberLabel(member, strings.expenses)
                 )
               }
               end={<Amount satang={satang} size="sm" />}

@@ -29,6 +29,12 @@ import { botLocale, botStrings, inLanguage } from "./reply-language";
  * - A new Money holder accepting: the same, with no wait.
  * - Someone replacing their own Personal account (not the first save): 1:1 to them only (ADR 0008 §6),
  *   saying it changed, or that the new one waits.
+ * - SUC-96: the same person's waiting change cancelled, or the Personal account removed: 1:1 to them only,
+ *   so someone holding their unlocked phone can't do either unseen. No group message, no account named.
+ *
+ * Every notice here is the one push type "receiving-account" (toPerson / toGroup), so a rule about
+ * receiving-account notices (SUC-95's reserve above 250) is one test on that type, and they all share
+ * its quota check and push_log row.
  *
  * What never goes in one: more than the last 4 digits of any account and, for a bank account, the bank's
  * short name (none of it in the group), the account's name or its owner's, a QR, an amount, a payment
@@ -55,7 +61,9 @@ function tripCard(deps: NoticeDeps, facts: ReceivingAccountNoticeFacts, lines: {
 
 async function toPerson(deps: NoticeDeps, to: NoticeSent["to"], userId: string, build: () => LineMessage): Promise<NoticeSent> {
   const message = inLanguage(await deps.localeOf(userId), build);
-  return { to, result: await sendDirectPush(deps, { to: userId, type: "receiving-account", messages: [message] }) };
+  // SUC-95: "me" is a person's own Personal account notice, capped per person per day (push.ts). Every
+  // own-account notice goes through here, so the cap holds for each one. Trip account notices are not capped.
+  return { to, result: await sendDirectPush(deps, { to: userId, type: "receiving-account", messages: [message], ownAccount: to === "me" }) };
 }
 
 async function toGroup(deps: NoticeDeps, tripId: string, build: () => LineMessage): Promise<NoticeSent> {
@@ -172,6 +180,31 @@ export async function noticeOwnAccountChanged(deps: NoticeDeps, lineUserId: stri
   ];
 }
 
+/**
+ * SUC-96: after cancelMyPersonalAccountChange cancelled a waiting change: to that person only. It names no
+ * account (the one in use carries on), only that the waiting change is gone.
+ */
+export const noticeOwnAccountCancelled = (deps: NoticeDeps, lineUserId: string) => ownAccountNotice(deps, lineUserId, "cancelled");
+
+/** SUC-96: after removeMyPersonalAccount removed the account (and any waiting one): to that person only. */
+export const noticeOwnAccountRemoved = (deps: NoticeDeps, lineUserId: string) => ownAccountNotice(deps, lineUserId, "removed");
+
+async function ownAccountNotice(deps: NoticeDeps, lineUserId: string, which: "cancelled" | "removed"): Promise<NoticeSent[]> {
+  return [
+    await toPerson(deps, "me", lineUserId, () => {
+      const t = botStrings();
+      const n = t.botReceivingAccount;
+      return receivingAccountNoticeCard({
+        kicker: t.app.name,
+        themeKey: "",
+        ...n.ownAccount[which],
+        altTextIsTitle: true,
+        button: { label: n.open, uri: deps.links.myPromptPay() },
+      });
+    }),
+  ];
+}
+
 // ---------------------------------------------------------------- from the server actions
 
 function defaultDeps(): NoticeDeps {
@@ -195,3 +228,5 @@ async function quietly(what: string, send: (deps: NoticeDeps) => Promise<unknown
 export const afterReceivingAccountChange = (tripId: string) => quietly("change", (deps) => noticeReceivingAccountChange(deps, tripId));
 export const afterMoneyHolderAccepted = (tripId: string) => quietly("holder", (deps) => noticeMoneyHolderAccepted(deps, tripId));
 export const afterOwnAccountChanged = (lineUserId: string) => quietly("own", (deps) => noticeOwnAccountChanged(deps, lineUserId));
+export const afterOwnAccountCancelled = (lineUserId: string) => quietly("cancelled", (deps) => noticeOwnAccountCancelled(deps, lineUserId));
+export const afterOwnAccountRemoved = (lineUserId: string) => quietly("removed", (deps) => noticeOwnAccountRemoved(deps, lineUserId));

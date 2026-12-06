@@ -12,7 +12,7 @@ const reader = vi.hoisted(() => ({ locale: "th" as Locale }));
 vi.mock("@/strings/use-strings", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/strings/use-strings")>();
   const { getStrings } = await import("@/strings");
-  return { ...actual, getRequestStrings: () => getStrings(reader.locale) };
+  return { ...actual, getRequestStrings: () => getStrings(reader.locale), getRawRequestStrings: () => getStrings(reader.locale) };
 });
 
 const { createCollection } = await import("./collections");

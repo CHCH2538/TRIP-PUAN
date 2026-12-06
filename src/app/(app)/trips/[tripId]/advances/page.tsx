@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { canRecordAdvanceFor, listMyAdvancesFor } from "@/server/data/advances";
+import { getLocale } from "@/server/locale";
 import { MyAdvancesScreen } from "./_components/my-advances";
 import { advanceHref, myAdvanceRowData, myAdvancesPath } from "./row-data";
 
@@ -9,6 +10,7 @@ import { advanceHref, myAdvanceRowData, myAdvancesPath } from "./row-data";
 // Only their own, whoever they are. Anyone who isn't a Member gets "not found". Recording one opens the
 // Advance sheet on the Pool log, for any Member of a Trip that takes changes (not Closed, not archived).
 export default async function MyAdvancesPage({ params }: PageProps<"/trips/[tripId]/advances">) {
+  await getLocale();
   const { tripId } = await params;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
   await requireActor(myAdvancesPath(tripId));

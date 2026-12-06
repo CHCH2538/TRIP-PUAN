@@ -187,21 +187,23 @@ export const setMyPersonalAccount = defineMutation({
 /**
  * Removes the actor's own Receiving method, and any waiting one: every value is blanked and the row
  * kept, with only `userId` and `changedAt`, so a method added later is a replace (setMyPersonalAccount)
- * and can't skip the wait. Nothing to remove is fine.
+ * and can't skip the wait. Nothing to remove is fine: `nothing` (SUC-96: the bot tells the person only
+ * when something went).
  */
 export const removeMyPersonalAccount = defineMutation({
   name: "removeMyPersonalAccount",
   input: z.object({}),
   authorize: (ctx) => ctx.actor !== null,
-  run: async ({ actor, db }) => {
+  run: async ({ actor, db }): Promise<"removed" | "nothing"> => {
     const row = await rowOf(db, actor!.userId);
     const blank = { ...noReceivingMethod(PERSONAL_ACCOUNT_COLUMNS), ...NO_WAITING };
-    if (!row || Object.keys(blank).every((key) => ((row as Record<string, unknown>)[key] ?? null) === null)) return;
+    if (!row || Object.keys(blank).every((key) => ((row as Record<string, unknown>)[key] ?? null) === null)) return "nothing";
     try {
       await writeRow(db, row, blank);
     } catch (error) {
       if (!isGone(error)) throw error;
     }
+    return "removed";
   },
 });
 
