@@ -117,6 +117,13 @@ export type FieldChange = {
 /** The `fields` column's size (about 50 Members' own amounts). */
 const FIELDS_MAX = 4000;
 
+/**
+ * True when a row's fields fit the column whole. addChange cuts fields off the end when they don't; a
+ * change that must keep every field (SUC-89: an Itinerary item changed through an AI app) asks first
+ * and refuses instead.
+ */
+export const fieldsFit = (fields: readonly FieldChange[]): boolean => JSON.stringify(fields).length <= FIELDS_MAX;
+
 /** The `memberName` column's size: a Member's name. */
 const NAME_MAX = 80;
 

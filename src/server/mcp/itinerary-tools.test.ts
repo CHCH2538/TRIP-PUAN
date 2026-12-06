@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { fake, guy, memberIdOf, mint, prae, resetSlipTrip, setup, stranger, ton } from "@/test/slip-trip";
-import { saveItineraryItem } from "../data/itinerary";
+import { deleteItineraryItem, saveItineraryItem } from "../data/itinerary";
 import type { MutationContext } from "../data/mutation";
 import { getChangeHistoryFor } from "../data/pool-log";
 import { throughAiApp } from "../data/record-origin";
@@ -130,6 +130,29 @@ describe("update_itinerary_item", () => {
     expect(items()).toHaveLength(1);
   });
 
+  it("never writes the map link: one a Member changes in the app while the edit runs is not put back", async () => {
+    const { tripId } = await setup();
+    const itemId = await inApp(tripId);
+    const CHANGED = "https://maps.example/new-place";
+    // The app's change lands after the tool has read the item and before it writes.
+    const db = new Proxy(fake.db, {
+      get(target, key) {
+        if (key === "updateRow") {
+          return (params: { tableId: string }) => {
+            if (params.tableId === "itinerary_items") item(itemId)!.mapUrl = CHANGED;
+            return (target.updateRow as (params: unknown) => Promise<unknown>)(params);
+          };
+        }
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const grantId = randomUUID();
+    const caller = { ctx: { ...ton(), db: throughAiApp(db, { host: "claude.ai", grantId }) }, grantId, scopes: ITINERARY, app: KNOWN };
+    expect(await callTool(TOOLS, "update_itinerary_item", ramen(tripId, { itemId }), caller)).toEqual({ kind: "ok", data: { done: true } });
+    expect(item(itemId)).toMatchObject({ title: "ราเมน", mapUrl: CHANGED });
+  });
+
   it("takes no map link, and needs every field: one left out is refused, so nothing is cleared by accident", async () => {
     const { tripId } = await setup();
     const itemId = await inApp(tripId);
@@ -187,6 +210,41 @@ describe("delete_itinerary_item", () => {
     });
     // And by the record's own history.
     expect((await getChangeHistoryFor(guy(), tripId, { record: itemId }))!.changes).toHaveLength(1);
+  });
+
+  it("is refused when the item is too long for its Change history row to keep whole: nothing is deleted, and the person deletes it in the app", async () => {
+    const { tripId } = await setup();
+    // A link the app accepts, at its 2,000 characters: stored as JSON, each quote takes two.
+    const longLink = `https://maps.example/?q=${'"'.repeat(1976)}`;
+    const itemId = await inApp(tripId, { mapUrl: longLink });
+    const before = JSON.stringify(items());
+    expect(await connect(ton)("delete_itinerary_item", { tripId, itemId })).toEqual({
+      kind: "tool_error",
+      code: "invalid_input",
+      issues: [{ path: "item", code: "too_long_for_history" }],
+    });
+    expect(JSON.stringify(items())).toBe(before);
+    expect(history()).toEqual([]);
+    expect(fake.openTransactions()).toBe(0);
+    // In the app a delete records nothing, so it goes through.
+    await deleteItineraryItem.execute(ton(), { tripId, itemId });
+    expect(items()).toEqual([]);
+  });
+
+  it("the row keeps the title and note without control characters (a note's line breaks stay), so they can't crowd the link out", async () => {
+    const { tripId } = await setup();
+    const link = `https://maps.example/${"a".repeat(1900)}`;
+    // 250 control characters in the note: as JSON, six characters each.
+    const itemId = await inApp(tripId, { title: "ซู\u0000ชิ\u0007", note: `บรรทัดแรก\nบรรทัดสอง${"\u0001".repeat(250)}\u001b`, mapUrl: link });
+    expect(await connect(ton)("delete_itinerary_item", { tripId, itemId })).toEqual({ kind: "ok", data: { done: true } });
+    expect(items()).toEqual([]);
+    expect(JSON.parse(history()[0]!.fields as string)).toEqual([
+      { field: "date", before: "2027-04-04" },
+      { field: "time", before: "19:00" },
+      { field: "title", before: "ซูชิ" },
+      { field: "note", before: "บรรทัดแรก\nบรรทัดสอง" },
+      { field: "mapUrl", before: link },
+    ]);
   });
 
   it("the same call again is refused and writes nothing more; so is anyone but the Trip creator", async () => {

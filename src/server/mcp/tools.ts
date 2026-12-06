@@ -409,7 +409,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       ...write("itinerary", true, true),
       title: "Delete an Itinerary item",
       description: describeWrite(
-        "For the Trip creator: deletes a planned item at once. There is no confirm step here, so ask the person first. The Change history keeps what the item held, so the person can add it back by hand in the app; no tool brings it back.",
+        "For the Trip creator: deletes a planned item at once. There is no confirm step here, so ask the person first. The Change history in the app keeps what the item held, so the person can add it back by hand there; no tool brings it back or reads it. Refused as invalid_input (item: too_long_for_history) when the item is too long to keep whole: the person deletes that one in the app.",
       ),
       args: z.object({ tripId: id, itemId: id.describe("From get_itinerary.") }).strict(),
       handler: async (ctx, args) => (await deleteItineraryItem.execute(ctx, args), done),
