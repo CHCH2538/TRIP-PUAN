@@ -1,5 +1,5 @@
 import type { Satang } from "@/domain/money";
-import { sidePaymentsPath } from "../side-payments/paths";
+import { sidePaymentsPath, sidePaymentsPayeePath } from "../side-payments/paths";
 import { isMine, type SettlementTransfer } from "../settlement/_components/types";
 import type { HomeCollection, HomePhase } from "./types";
 
@@ -118,7 +118,7 @@ export function payItems(input: PayItemsInput): PayItems {
         // Bills already in a Side payment on its way have no tick box on the choose screen: nothing to pay.
         const bills = g.bills.filter((b) => b.paymentId === null);
         if (bills.length === 0) continue;
-        rows.push({ kind: "side", id: g.payee.memberId, payee: g.payee, count: bills.length, satang: sum(bills), waiting: false, href: sidePaymentsPath(tripId) });
+        rows.push({ kind: "side", id: g.payee.memberId, payee: g.payee, count: bills.length, satang: sum(bills), waiting: false, href: sidePaymentsPayeePath(tripId, g.payee.memberId) });
       }
     }
     waiting.push(...input.collections.filter((c) => c.viewer.status === "waiting").map(collectionRow));

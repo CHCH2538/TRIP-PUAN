@@ -24,7 +24,7 @@ export default async function PoolLogPreview({ searchParams }: { searchParams: P
   const { entries, match, total } = filterPoolLog(filters, STAGE2_ENTRIES);
   return (
     <main className="pb-24" style={tripStyle("tomato")}>
-      <TopBar title="บันทึกกองกลาง" backHref="/dev/preview#poollog" />
+      <TopBar title="กองกลาง" backHref="/dev/preview#poollog" />
       <PoolLogScreen
         totals={STAGE2_TOTALS}
         entries={entries}

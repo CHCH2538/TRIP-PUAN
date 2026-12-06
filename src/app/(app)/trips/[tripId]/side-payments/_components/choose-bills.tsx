@@ -34,11 +34,11 @@ function RefusalLine({ result }: { result: SidePaymentActionResult | null }) {
  * total. The total on the button is for the eye: the form sends only the ticked IDs and the server works the
  * amount out again from its own share rows.
  */
-function PayerBox({ group, action }: { group: ChooseGroup; action: SidePaymentAction }) {
+function PayerBox({ group, action, preselected }: { group: ChooseGroup; action: SidePaymentAction; preselected: boolean }) {
   const t = useStrings().sidePayments.choose;
   const locale = useLocale();
   const tickable = group.bills.filter((b) => !b.inPayment);
-  const [ticked, setTicked] = useState<string[]>([]);
+  const [ticked, setTicked] = useState<string[]>(() => (preselected ? tickable.map((b) => b.sideExpenseId) : []));
   const [state, submit, pending] = useActionState(action, null);
   const pickedSatang = tickable.filter((b) => ticked.includes(b.sideExpenseId)).reduce((sum, b) => sum + b.satang, 0);
   const allTicked = tickable.length > 0 && ticked.length === tickable.length;
@@ -91,7 +91,7 @@ function PayerBox({ group, action }: { group: ChooseGroup; action: SidePaymentAc
  * "จ่ายแยกที่ฉันต้องคืน" (SUC-85): one box per payer. Where the Settlement has started, or the Trip takes no
  * changes, only the line that says so.
  */
-export function ChooseBills({ groups, canPay, settlementStarted, createAction }: { groups: ChooseGroup[]; canPay: boolean; settlementStarted: boolean; createAction: SidePaymentAction }) {
+export function ChooseBills({ groups, preselectPayeeId, canPay, settlementStarted, createAction }: { groups: ChooseGroup[]; preselectPayeeId?: string; canPay: boolean; settlementStarted: boolean; createAction: SidePaymentAction }) {
   const t = useStrings().sidePayments.choose;
   return (
     <div>
@@ -101,7 +101,8 @@ export function ChooseBills({ groups, canPay, settlementStarted, createAction }:
           <Banner variant="info" title={t.settlementStarted} className="mt-3" />
         ) : null
       ) : (
-        groups.map((g) => <PayerBox key={g.payeeId} group={g} action={createAction} />)
+        // The payee you came for goes first, with their free bills already ticked.
+        [...groups].sort((a, b) => Number(b.payeeId === preselectPayeeId) - Number(a.payeeId === preselectPayeeId)).map((g) => <PayerBox key={g.payeeId} group={g} action={createAction} preselected={g.payeeId === preselectPayeeId} />)
       )}
     </div>
   );

@@ -33,6 +33,17 @@ describe("ChooseBills", () => {
     expect(screen.getByText(format(t.choose.selected, { k: 0, n: 3 }))).toBeTruthy();
   });
 
+  it("starts the preselected payee's free bills ticked, lists them first, and leaves the others empty", () => {
+    const other: ChooseGroup = { ...group(), payeeId: "m5", payeeName: "ต้น" };
+    const { container } = render(<ChooseBills groups={[other, group()]} preselectPayeeId="m2" canPay settlementStarted={false} createAction={vi.fn()} />);
+    const names = [...container.querySelectorAll("h2")].map((h) => h.textContent);
+    expect(names).toEqual([format(t.choose.groupName, { name: "แพร" }), format(t.choose.groupName, { name: "ต้น" })]);
+    expect(screen.getAllByText(format(t.choose.selected, { k: 2, n: 3 })).length).toBe(1);
+    expect(screen.getAllByText(format(t.choose.selected, { k: 0, n: 3 })).length).toBe(1);
+    const sent = [...container.querySelectorAll<HTMLInputElement>('input[type="hidden"][name]')].map((i) => i.value);
+    expect(sent).toEqual(["s1", "s2"]);
+  });
+
   it("totals the ticked bills on the button and sends only their IDs", async () => {
     const action = vi.fn(async () => ({ ok: true as const, data: undefined }));
     const { container } = render(<ChooseBills groups={[group()]} canPay settlementStarted={false} createAction={action} />);
