@@ -65,6 +65,9 @@ export const sidePayments = {
     paid: "This bill is paid, so its amount and split can't change.",
   },
 
+  /** The Side expense detail, under the amount of a share whose payment is confirmed (in place of "Owes you"). */
+  sharePaid: "Paid back",
+
   confirm: {
     section: "Waiting for you to confirm",
     rowTitle: "{name} says they paid you",

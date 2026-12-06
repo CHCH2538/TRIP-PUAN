@@ -84,6 +84,9 @@ export const sidePayments = {
     paid: "รายการนี้จ่ายกันแล้ว แก้จำนวนเงินหรือคนที่หารไม่ได้",
   },
 
+  /** The Side expense detail, under the amount of a share whose payment is confirmed (in place of "ต้องคืนคุณ"). */
+  sharePaid: "คืนแล้ว",
+
   /** The receiver's confirm sheet, and the Trip home section "รอคุณยืนยัน". */
   confirm: {
     section: "รอคุณยืนยัน",

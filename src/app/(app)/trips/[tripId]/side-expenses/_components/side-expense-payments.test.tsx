@@ -67,6 +67,17 @@ describe("SideExpenseDetail: Side payments (SUC-85)", () => {
   });
 });
 
+describe("SideExpenseDetail: a confirmed share (designer, #304)", () => {
+  it("says it is paid back, not that it owes, and the other shares still owe", () => {
+    render(<SideExpenseDetail sideExpense={detail} backHref="/b" payments={{ lock: "paid", shares: [{ memberId: "m4", state: "confirmed" }] }} />);
+    const confirmed = screen.getByText("จ่ายแล้ว").closest("li")!;
+    expect(confirmed.textContent).toContain("คืนแล้ว");
+    expect(confirmed.textContent).not.toContain("ต้องคืนคุณ");
+    // ต้น's share is not paid, so it still reads as owed.
+    expect(screen.getAllByText("ต้องคืนคุณ")).toHaveLength(1);
+  });
+});
+
 describe("CancelOnDetail", () => {
   it("says who chose it, cancels with the payment and step it was shown with, and shows a refusal", async () => {
     const seen: FormData[] = [];

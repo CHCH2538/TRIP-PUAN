@@ -162,7 +162,14 @@ export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref,
                 <>
                   <Amount satang={satang} size="sm" />
                   {/* "ต้องคืนบีม": the direction in words, never colour alone. */}
-                  <span className="text-small font-semibold text-ink">{e.paidBy.isViewer ? t.owesViewer : format(t.owes, { name: payerName })}</span>
+                  {/* SUC-85: a confirmed share is paid back, so it no longer "owes". */}
+                  <span className="text-small font-semibold text-ink">
+                    {payments?.shares.some((s) => s.memberId === member.memberId && s.state === "confirmed")
+                      ? pay.sharePaid
+                      : e.paidBy.isViewer
+                        ? t.owesViewer
+                        : format(t.owes, { name: payerName })}
+                  </span>
                 </>
               }
             />

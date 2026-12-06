@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { getStrings } from "@/strings";
+import { StringsProvider } from "@/strings/client";
 import { SidePaymentsAwaiting, SidePaymentsOweRow } from "./home-sections";
 
 afterEach(cleanup);
@@ -35,6 +37,16 @@ describe("SidePaymentsAwaiting", () => {
     expect(screen.queryByText("รอคุณยืนยัน")).toBeNull();
     expect(screen.getByText("รอคุณยืนยันแทน")).toBeTruthy();
     expect(screen.getByRole("link").textContent).toContain("กาย → น้อง");
+  });
+
+  it("English: the two sections have different headings (designer, #304)", () => {
+    render(
+      <StringsProvider locale="en" strings={getStrings("en")}>
+        <SidePaymentsAwaiting mine={[row]} onBehalf={[{ ...row, receiverName: "Nong" }]} />
+      </StringsProvider>,
+    );
+    expect(screen.getByText("Waiting for you to confirm")).toBeTruthy();
+    expect(screen.getByText("Waiting for you to confirm for others")).toBeTruthy();
   });
 
   it("shows nothing when nothing waits", () => {

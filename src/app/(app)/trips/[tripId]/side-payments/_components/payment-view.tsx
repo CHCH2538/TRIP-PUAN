@@ -195,7 +195,7 @@ export function PaymentView(props: {
             <ReceiverDetails name={data.receiverName} satang={data.amountSatang} account={details.account} revealAction={details.revealAction} className={details.qr ? "mt-3" : undefined} />
           </div>
         ) : null}
-        <Items data={data} line={data.status === "sent" ? format(t.pay.itemsLineWaiting, { n }) : t.pay.itemsLine} />
+        <Items data={data} line={data.status === "sent" ? format(t.pay.itemsLineWaiting, { n }) : data.status === "to_pay" ? t.pay.itemsLine : null} />
         {soloOpen ? (
           <>
             <p className="m-0 mt-4 flex items-start gap-2 text-[14px] leading-normal font-medium">

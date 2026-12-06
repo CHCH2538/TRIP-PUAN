@@ -229,6 +229,14 @@ describe.each([["th" as const], ["en" as const]])("PaymentView by role (%s)", (l
     expect(screen.queryByText(itemsLine)).toBeNull();
   });
 
+  it("a cancelled payment shows no 'from the bills you ticked' line to anyone", () => {
+    for (const role of ["sender", "receiver", "on_behalf"] as const) {
+      show({ role, mayConfirm: role !== "sender", status: "cancelled" });
+      expect(screen.queryByText(itemsLine)).toBeNull();
+      cleanup();
+    }
+  });
+
   it("bill amounts are inline amounts, not the mono font", () => {
     const { container } = render(
       <StringsProvider locale={locale} strings={s}>
