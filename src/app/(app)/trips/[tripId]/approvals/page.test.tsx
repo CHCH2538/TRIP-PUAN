@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOAST_ANNOUNCE_DELAY } from "@/components/tp/toast";
+import { locales } from "@/strings";
+import { StringsProvider } from "@/strings/client";
 import type { ActionResult } from "@/lib/action-result";
 import type { AdvanceView, PendingAdvance } from "@/server/data/advances";
 import type { SlipDecision, SlipToReview } from "@/server/data/slip-review";
@@ -14,6 +16,12 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
+// The session's language, as getLocale() sets it for a page (SUC-100).
+let sessionLocale: "th" | "en" | undefined;
+vi.mock("@/server/locale", async () => {
+  const { locales } = await import("@/strings");
+  return { getLocale: async () => sessionLocale ?? "th", getRequestStrings: () => locales[sessionLocale ?? "th"] };
+});
 vi.mock("@/server/auth/session", () => ({ requireActor: vi.fn(async () => ({ userId: "U1", name: "แพร" })) }));
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 type Queue = { slips: SlipToReview[]; isHolderChanging: boolean; holderName: string } | null;
@@ -92,6 +100,7 @@ const queue = (slips: SlipToReview[], isHolderChanging = false): Queue => ({ sli
 const text = () => document.body.textContent ?? "";
 
 afterEach(() => {
+  sessionLocale = undefined;
   cleanup();
   vi.clearAllMocks();
 });
@@ -381,5 +390,62 @@ describe("Approvals page (S14)", () => {
       await expect(ApprovalsPage(props({ confirmed: "s1" }))).rejects.toThrow("/trips/t1");
       expect(getSlipDecisionFor).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("in an English session (SUC-100)", () => {
+  // Thai letters and marks except the baht sign.
+  const THAI = new RegExp(`[${String.fromCharCode(0x0e01)}-${String.fromCharCode(0x0e3e)}${String.fromCharCode(0x0e40)}-${String.fromCharCode(0x0e7f)}]`);
+  const english = async (query: Record<string, string> = {}) => {
+    sessionLocale = "en";
+    const page = await ApprovalsPage(props(query));
+    render(<StringsProvider locale="en" strings={locales.en}>{page}</StringsProvider>);
+  };
+  const heard = () =>
+    [text(), ...[...document.querySelectorAll("[alt], [aria-label]")].map((e) => `${e.getAttribute("alt")} ${e.getAttribute("aria-label")}`)].join(" ");
+
+  it("the Slip card and the Advance Receipt picture are English", async () => {
+    listSlipsToReviewFor.mockResolvedValueOnce(queue([slip({ memberName: "Noon" })]));
+    listPendingAdvancesFor.mockResolvedValueOnce([pendingAdvance({ title: "Ice", category: { categoryId: "drinks", name: "Drinks" }, paidBy: { memberId: "m3", displayName: "Beam" } })]);
+    await english();
+    expect(screen.getByRole("img", { name: "Noon's Slip" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Money received" })).toBeTruthy();
+    // The Receipt thumbnail's alt text is read in the full-screen viewer it opens.
+    fireEvent.click(screen.getByRole("button", { name: locales.en.receipts.field.view }));
+    expect(await screen.findByRole("img", { name: "Receipt photo for Ice" })).toBeTruthy();
+    expect(THAI.test(heard())).toBe(false);
+  });
+
+  it("the confirm and reject Slip sheets are English", async () => {
+    listSlipsToReviewFor.mockResolvedValueOnce(queue([slip({ memberName: "Noon" })]));
+    await english({ confirm: "s1" });
+    expect(screen.getByRole("dialog", { name: "Confirm the amount received" })).toBeTruthy();
+    cleanup();
+    listSlipsToReviewFor.mockResolvedValueOnce(queue([slip({ memberName: "Noon" })]));
+    await english({ reject: "s1" });
+    expect(screen.getByRole("dialog", { name: "Slip didn't pass" })).toBeTruthy();
+  });
+
+  it("the banner about a new Money holder is English", async () => {
+    listSlipsToReviewFor.mockResolvedValueOnce(queue([slip({ memberName: "Noon" })], true));
+    await english();
+    expect(text()).toContain(locales.en.approvals.holderChangingTitle);
+    expect(THAI.test(heard())).toBe(false);
+  });
+
+  it("the one-time toast is English", async () => {
+    listSlipsToReviewFor.mockResolvedValueOnce(queue([]));
+    getSlipDecisionFor.mockResolvedValueOnce({ status: "rejected", memberName: "Noon" });
+    await english({ rejected: "s1" });
+    await act(() => new Promise((resolve) => setTimeout(resolve, TOAST_ANNOUNCE_DELAY + 50)));
+    expect(screen.getByRole("status").textContent).toBe("Reason sent to Noon");
+  });
+});
+
+describe("the Thai session is unchanged (SUC-100)", () => {
+  it("the banner about a new Money holder is Thai", async () => {
+    listSlipsToReviewFor.mockResolvedValueOnce(queue([slip()], true));
+    render(await ApprovalsPage(props()));
+    expect(text()).toContain("รอคนถือเงินคนใหม่ตอบรับก่อน");
   });
 });
