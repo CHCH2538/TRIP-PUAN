@@ -9,7 +9,7 @@ import { formatBaht } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import type { SlipToReview } from "@/server/data/slip-review";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
+import { useStrings } from "@/strings/use-strings";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { FormAction } from "../../collections/_components/types";
@@ -36,13 +36,14 @@ const REASON_MAX = 200;
  * editable sentence in the field; the preview shows it as the Member will.
  */
 export function RejectSlipSheet({ slip, holderName, action, closeHref, openerId, sentTime }: RejectSlipSheetProps) {
-  const t = getStrings().approvals;
+  const strings = useStrings();
+  const t = strings.approvals;
   const r = t.rejectSheet;
   const router = useRouter();
   useReturnFocus(openerId);
   const [state, formAction, isPending] = useActionState(action, null);
   const [reason, setReason] = useState("");
-  const errors = formErrors(state, r.issues, t.failed);
+  const errors = formErrors(state, r.issues, t.failed, undefined, strings.limits.tryLater);
   const formId = useId();
   const picksLabelId = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -51,7 +52,7 @@ export function RejectSlipSheet({ slip, holderName, action, closeHref, openerId,
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [state]);
 
-  const name = slipSenderName(slip);
+  const name = slipSenderName(slip, t);
   const values = { holder: holderName, amount: formatBaht(slip.owedSatang) };
   // "จำนวนไม่ตรง" compares with what is owed: a Slip with no Collection has nothing to compare with.
   const picks = r.picks
@@ -84,7 +85,7 @@ export function RejectSlipSheet({ slip, holderName, action, closeHref, openerId,
           <SlipZoom src={slip.imageSrc} alt={format(t.slipAlt, { name })} size="sm" />
           <div className="min-w-0">
             <p className="m-0 [overflow-wrap:anywhere]">
-              <b>{name}</b> · {slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined) : t.noCollection}
+              <b>{name}</b> · {slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined, strings.slip) : t.noCollection}
             </p>
             {slip.collection ? <p className="m-0 text-small text-ink-muted">{format(t.confirm.owes, { amount: formatBaht(slip.owedSatang) })}</p> : null}
             <p className="m-0 text-small text-ink-muted">{format(t.sent, { time: sentTime })}</p>

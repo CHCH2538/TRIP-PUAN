@@ -516,7 +516,7 @@ export function AdvancesDemos() {
         <ul className="m-0 grid list-none gap-2 p-0">
           {([[2, 0], [0, 1], [2, 1]] as const).map(([slips, advances]) => (
             <li key={`${slips}-${advances}`} className="flex flex-wrap items-center gap-3">
-              <span className={buttonVariants({ size: "sm" })}>{approvalsReviewLabel(slips, advances)}</span>
+              <span className={buttonVariants({ size: "sm" })}>{approvalsReviewLabel(getStrings().approvals, slips, advances)}</span>
               <span className="text-small text-ink-muted" lang="en">
                 {slips} Slips, {advances} Advances
               </span>

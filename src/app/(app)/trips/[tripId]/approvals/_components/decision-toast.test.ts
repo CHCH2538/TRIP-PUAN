@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { decisionToastText } from "./decision-toast";
+import { locales } from "@/strings";
+import { decisionToastText as toastText } from "./decision-toast";
+
+const decisionToastText = (decision: Parameters<typeof toastText>[0]) => toastText(decision, locales.th.approvals);
 
 describe("decisionToastText for a rejected Slip", () => {
   it("names the Member who gets the reason", () => {

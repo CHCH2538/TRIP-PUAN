@@ -7,6 +7,7 @@ import type { Satang } from "@/domain/money";
 import { formatThaiTime } from "@/domain/thai-date";
 import type { SlipToReview } from "@/server/data/slip-review";
 import { format, getStrings } from "@/strings";
+import { useStrings } from "@/strings/use-strings";
 import { collectionLabel } from "../../collections/[collectionId]/slip/_components/slip-status";
 import { slipSenderName } from "./slip-blocker";
 import { approvalsReviewLabel } from "./review-label";
@@ -40,8 +41,8 @@ export function ApprovalsBlock({ slips, advances = [], today, href }: ApprovalsB
         {slips.map((slip) => (
           <ListRow
             key={slip.slipId}
-            lead={<Avatar name={slipSenderName(slip)} />}
-            title={format(t.homeRow, { name: slipSenderName(slip) })}
+            lead={<Avatar name={slipSenderName(slip, t)} />}
+            title={format(t.homeRow, { name: slipSenderName(slip, t) })}
             sub={`${slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined) : t.noCollection} · ${formatThaiTime(slip.sentAt, today)}`}
             end={slip.collection ? <Amount satang={slip.owedSatang} size="inline" /> : undefined}
           />
@@ -58,7 +59,7 @@ export function ApprovalsBlock({ slips, advances = [], today, href }: ApprovalsB
       </List>
       <div className="mt-3.5">
         <Link href={href} className={buttonVariants({ block: true })}>
-          {approvalsReviewLabel(slips.length, advances.length)}
+          {approvalsReviewLabel(useStrings().approvals, slips.length, advances.length)}
         </Link>
       </div>
     </Section>
