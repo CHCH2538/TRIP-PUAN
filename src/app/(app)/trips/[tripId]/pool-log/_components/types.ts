@@ -176,7 +176,9 @@ export type ChangeSubject =
    */
   | { kind: "settlementReceivedOnBehalf"; recordId: string; member: PoolLogMemberRef; payer: PoolLogMemberRef; satang: Satang; sole: boolean }
   /** SUC-79: the Trip's name, destination or dates changed (edit). The title says old and new; no fields. */
-  | { kind: "tripDetails"; recordId: string; change: TripDetailsChange };
+  | { kind: "tripDetails"; recordId: string; change: TripDetailsChange }
+  /** SUC-89: an Itinerary item deleted through an AI app (delete), by the title it had; its fields keep the rest. */
+  | { kind: "itineraryItem"; recordId: string; title: string };
 
 type TripDates = { startDate: string; endDate: string };
 
@@ -194,10 +196,11 @@ export type ChangeField =
   | { field: "amount"; before?: Satang; after?: Satang }
   /** A Collection: one Member's owed amount. */
   | { field: "memberAmount"; member: PoolLogMemberRef; before?: Satang; after?: Satang }
-  /** "YYYY-MM-DD". */
-  | { field: "receivedDate" | "dueDate" | "spentOn"; before?: string; after?: string }
+  /** "YYYY-MM-DD". itemDate: a deleted Itinerary item's day (SUC-89). */
+  | { field: "receivedDate" | "dueDate" | "spentOn" | "itemDate"; before?: string; after?: string }
   | { field: "method"; before?: "transfer" | "cash"; after?: "transfer" | "cash" }
-  | { field: "name" | "note" | "title"; before?: string; after?: string }
+  /** itemTime ("HH:MM") and mapUrl: a deleted Itinerary item's (SUC-89). The link is text here, never pressable. */
+  | { field: "name" | "note" | "title" | "itemTime" | "mapUrl"; before?: string; after?: string }
   /** A Pool expense's category, by name. */
   | { field: "category"; before?: string; after?: string }
   /**

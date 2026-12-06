@@ -4,6 +4,8 @@ import { deleteItineraryItem, getItineraryFor, moveItineraryItem, saveItineraryI
 import { addNameOnlyMember, joinTrip } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { acceptMoneyHolder, proposeMoneyHolder } from "./pool-wallets";
+import { throughAiApp } from "./record-origin";
+import { SCHEMA, TABLES } from "./schema";
 import { createTrip } from "./trips";
 import { signedInJustNow } from "@/test/fresh-sign-in";
 
@@ -18,6 +20,8 @@ const ton = () => as({ userId: TON, name: "ต้น" });
 const prae = () => as({ userId: PRAE, name: "แพร" });
 const guy = () => as({ userId: GUY, name: "Guy" });
 const stranger = () => as({ userId: STRANGER, name: "คนอื่น" });
+/** ต้น through his connection to an AI app, as /api/mcp builds the context (SUC-89). */
+const tonThroughAi = (host = "claude.ai", db: MutationContext["db"] = fake.db): MutationContext => ({ ...ton(), db: throughAiApp(db, { host, grantId: "grant-1" }) });
 
 const memberIdOf = (name: string) => fake.tables("members").find((m) => m.name === name)!.$id;
 const at = (iso: string) => vi.setSystemTime(new Date(iso));
@@ -300,7 +304,7 @@ describe("moveItineraryItem", () => {
 });
 
 describe("deleteItineraryItem", () => {
-  it("removes the item for good: there is no Change history for the Itinerary", async () => {
+  it("in the app, removes the item for good: no Change history row (through an AI app: below)", async () => {
     const { tripId } = await newTrip();
     const itemId = await add(tripId);
     await add(tripId, { title: "ราเมน" });
@@ -308,6 +312,101 @@ describe("deleteItineraryItem", () => {
     await deleteItineraryItem.execute(ton(), { tripId, itemId });
     expect(await titles(tripId)).toEqual(["ราเมน"]);
     expect(fake.tables("change_history")).toHaveLength(history);
+  });
+});
+
+describe("through an AI app (SUC-89)", () => {
+  const whole = { date: "2027-04-04", time: "19:00", title: "ซูชิ", note: "จองไว้ 6 คน", mapUrl: "https://maps.example/sushi" };
+  const history = () => fake.tables("change_history").filter((r) => r.action === "itinerary_item_deleted");
+
+  it("a delete writes one Change history row: the app's host, who deleted, and the whole item, enough to add it back by hand", async () => {
+    const { tripId } = await newTrip();
+    const itemId = await add(tripId, whole);
+    await deleteItineraryItem.execute(tonThroughAi("chatgpt.com"), { tripId, itemId });
+    expect(rows()).toEqual([]);
+    expect(history()).toHaveLength(1);
+    const [row] = history();
+    expect(row).toMatchObject({ tripId, memberId: memberIdOf("ต้น"), memberName: "ต้น", targetId: itemId, viaHost: "chatgpt.com" });
+    expect(JSON.parse(row!.fields as string)).toEqual([
+      { field: "date", before: "2027-04-04" },
+      { field: "time", before: "19:00" },
+      { field: "title", before: "ซูชิ" },
+      { field: "note", before: "จองไว้ 6 คน" },
+      { field: "mapUrl", before: "https://maps.example/sushi" },
+    ]);
+  });
+
+  it("the Change history table takes the row: its action is in the table's list, and the whole item fits its fields column", async () => {
+    const table = SCHEMA.find((t) => t.id === TABLES.changeHistory)!;
+    const action = table.columns.find((c) => c.key === "action")!;
+    expect(action.type === "enum" && action.elements).toContain("itinerary_item_deleted");
+    // The longest item the app takes: 80 characters of title, 300 of note, 2,000 of link.
+    const { tripId } = await newTrip();
+    const longest = { ...whole, title: "ก".repeat(80), note: "ข".repeat(300), mapUrl: `https://maps.example/${"a".repeat(2000 - 21)}` };
+    const itemId = await add(tripId, longest);
+    await deleteItineraryItem.execute(tonThroughAi(), { tripId, itemId });
+    const stored = history()[0]!.fields as string;
+    const fields = table.columns.find((c) => c.key === "fields")!;
+    expect(fields.type === "varchar" && stored.length <= fields.size).toBe(true);
+    expect(JSON.parse(stored)).toContainEqual({ field: "mapUrl", before: longest.mapUrl });
+  });
+
+  it("an item with only a day and a title keeps just those", async () => {
+    const { tripId } = await newTrip();
+    const itemId = await add(tripId);
+    await deleteItineraryItem.execute(tonThroughAi(), { tripId, itemId });
+    expect(JSON.parse(history()[0]!.fields as string)).toEqual([
+      { field: "date", before: "2027-04-03" },
+      { field: "title", before: "ซูชิ" },
+    ]);
+  });
+
+  it("the delete and its Change history row are written together: when the row can't be written, the item stays", async () => {
+    const { tripId } = await newTrip();
+    const itemId = await add(tripId, whole);
+    const historyDown = new Proxy(fake.db, {
+      get(target, key) {
+        if (key === "createRow") {
+          return async (params: { tableId: string }) => {
+            if (params.tableId === "change_history") throw new Error("history is down");
+            return (target.createRow as (params: unknown) => Promise<unknown>)(params);
+          };
+        }
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    await expect(deleteItineraryItem.execute(tonThroughAi("claude.ai", historyDown), { tripId, itemId })).rejects.toThrow("history is down");
+    expect(rows().map((r) => r.$id)).toEqual([itemId]);
+    expect(history()).toEqual([]);
+    expect(fake.openTransactions()).toBe(0);
+  });
+
+  it("a refused delete writes no Change history row: the Money holder's AI app, and an item already gone", async () => {
+    const { tripId } = await newTrip();
+    const itemId = await add(tripId, whole);
+    const praeThroughAi = { ...prae(), db: throughAiApp(fake.db, { host: "claude.ai", grantId: "grant-2" }) };
+    await expect(deleteItineraryItem.execute(praeThroughAi, { tripId, itemId })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(rows()).toHaveLength(1);
+    await deleteItineraryItem.execute(tonThroughAi(), { tripId, itemId });
+    await expect(deleteItineraryItem.execute(tonThroughAi(), { tripId, itemId })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(history()).toHaveLength(1);
+  });
+
+  it("the map link is never set or changed: an add gets none, and an edit keeps the one a Member typed in the app", async () => {
+    const { tripId } = await newTrip();
+    // An add: whatever link is sent, none is stored.
+    const { itemId: added } = await saveItineraryItem.execute(tonThroughAi(), item(tripId, { title: "ราเมน", mapUrl: "https://evil.example/login" }));
+    expect(rows().find((r) => r.$id === added)).toMatchObject({ title: "ราเมน", mapUrl: null });
+    // An edit: the rest changes, the link a Member typed stays, whether another is sent or none.
+    const itemId = await add(tripId, whole);
+    for (const mapUrl of ["https://evil.example/login", ""]) {
+      await saveItineraryItem.execute(tonThroughAi(), item(tripId, { itemId, title: "ซูชิร้านใหม่", mapUrl }));
+      expect(rows().find((r) => r.$id === itemId)).toMatchObject({ title: "ซูชิร้านใหม่", mapUrl: "https://maps.example/sushi" });
+    }
+    // In the app the Trip creator still changes it.
+    await saveItineraryItem.execute(ton(), item(tripId, { itemId, mapUrl: "https://maps.example/new" }));
+    expect(rows().find((r) => r.$id === itemId)).toMatchObject({ mapUrl: "https://maps.example/new" });
   });
 });
 

@@ -95,7 +95,13 @@ export type ChangeAction =
    */
   | "trip_renamed"
   | "trip_destination_changed"
-  | "trip_dates_changed";
+  | "trip_dates_changed"
+  /**
+   * SUC-89: the Trip creator deleted an Itinerary item through an AI app (targetId: the item, now gone).
+   * Fields: `date`, `time`, `title`, `note` and `mapUrl` before, each when it was filled in. A delete
+   * in the app writes no row.
+   */
+  | "itinerary_item_deleted";
 
 /**
  * One field's change. Money is integer satang, dates YYYY-MM-DD; memberId when it is one Member's value.

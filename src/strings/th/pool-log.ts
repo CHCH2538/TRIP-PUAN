@@ -136,6 +136,11 @@ export const poolLog = {
       dates: "{actor} เปลี่ยนวันที่ทริปจาก {old} เป็น {new}",
       subject: "รายละเอียดทริป",
     },
+    // SUC-89: an Itinerary item deleted through an AI app. The fields under it keep what it held.
+    itineraryItem: {
+      delete: "{actor} ลบกำหนดการ “{title}”",
+      subject: "กำหนดการ “{title}”",
+    },
     fields: {
       amount: "จำนวนเงิน",
       amountPerMember: "เงินต่อคน",
@@ -149,6 +154,10 @@ export const poolLog = {
       spentOn: "วันที่จ่าย",
       category: "หมวด",
       chargedTo: "หารกับ",
+      // SUC-89: a deleted Itinerary item's day, time and map link.
+      itemDate: "วัน",
+      itemTime: "เวลา",
+      mapUrl: "ลิงก์แผนที่",
     },
     /** A chargedTo side that is every Member, and the separator between names: "หารกับ: ทุกคน → นุ่น, บอม, กาย". */
     chargedAll: "ทุกคน",

@@ -138,6 +138,10 @@ export const poolLog = {
       dates: "{actor} changed the trip dates from {old} to {new}",
       subject: "Trip details",
     },
+    itineraryItem: {
+      delete: "{actor} deleted the Itinerary item “{title}”",
+      subject: "Itinerary item “{title}”",
+    },
     fields: {
       amount: "Amount",
       amountPerMember: "Amount per person",
@@ -151,6 +155,9 @@ export const poolLog = {
       spentOn: "Date paid",
       category: "Category",
       chargedTo: "Split with",
+      itemDate: "Day",
+      itemTime: "Time",
+      mapUrl: "Map link",
     },
     /** A chargedTo side that is every Member, and the separator between names: "Split with: Everyone → Noon, Bom, Guy". */
     chargedAll: "Everyone",

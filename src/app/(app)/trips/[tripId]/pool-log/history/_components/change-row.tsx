@@ -79,6 +79,8 @@ export function changeTitle(change: ChangeEntry, t: Strings, v: AllStrings["void
       if (changed.detail === "dates") return format(t.history.tripDetails.dates, { actor, ...tripDatesSides(changed, locale) });
       return format(t.history.tripDetails[changed.detail], { actor, old: changed.before, new: changed.after });
     }
+    case "itineraryItem":
+      return format(t.history.itineraryItem.delete, { actor, title: subject.title });
   }
 }
 
@@ -103,6 +105,8 @@ export function subjectLabel(subject: ChangeSubject, t: Strings): string {
       return format(t.history.transfer.subject, { member: memberName(subject.member, t) });
     case "tripDetails":
       return t.history.tripDetails.subject;
+    case "itineraryItem":
+      return format(t.history.itineraryItem.subject, { title: subject.title });
   }
 }
 
@@ -128,7 +132,8 @@ function side(field: ChangeField, value: "before" | "after", t: Strings, locale:
     }
     case "receivedDate":
     case "dueDate":
-    case "spentOn": {
+    case "spentOn":
+    case "itemDate": {
       const day = field[value];
       if (!day) return null;
       const text = formatDate(day, locale);
@@ -143,6 +148,8 @@ function side(field: ChangeField, value: "before" | "after", t: Strings, locale:
     case "name":
     case "note":
     case "title":
+    case "itemTime":
+    case "mapUrl":
     case "category": {
       const text = field[value];
       if (!text) return null;

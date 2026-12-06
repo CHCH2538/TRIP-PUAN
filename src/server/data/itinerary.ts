@@ -3,16 +3,25 @@ import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import { isMapUrl, MAP_URL_MAX, moveItem, NOTE_MAX, TITLE_MAX, type ItineraryEntry } from "@/domain/itinerary";
 import { bangkokToday, isCalendarDate } from "@/domain/trip-phase";
+import { addChange, type FieldChange } from "./change-history";
+import { actorMemberRow } from "./collections";
 import { choice, optionalName, requiredText } from "./fields";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { inTransaction } from "./pool-expenses";
+import { isThroughAiApp } from "./record-origin";
 import { DATABASE_ID, TABLES } from "./schema";
 import { acceptsChanges, creatorOfOpenTrip, getTripRecord, isMember, rowId, type TripRecord } from "./trips";
 
 /**
  * The Itinerary (SUC-19): a Trip's day-by-day list of planned items. Every Member reads it; only the
  * Trip creator adds, edits, moves or deletes an item, and only while the Trip is not Closed or archived.
- * No Change history: a deleted item is gone.
+ * In the app, no Change history: a deleted item is gone.
+ *
+ * Through an AI app (SUC-89), under the same rules, with two more:
+ * - a delete writes a Change history row that names the app's host and keeps the whole item, so a
+ *   person can add it back by hand (deleteItineraryItem);
+ * - the map link is never set or changed. It is the one thing here every Member can press, so it is
+ *   typed by a Member, in the app (saveItineraryItem).
  *
  * Order: each item has a stored position, across the whole Trip. The screen shows each day with timed
  * items first by time, then untimed ones in saved order (sortDay), so a move only ever swaps an item
@@ -181,7 +190,10 @@ export const saveItineraryItem = defineMutation({
     const inTrip = input.date >= trip.startDate && input.date <= trip.endDate;
     if (!inTrip && input.date !== before?.date) throw new InvalidInputError(saveItineraryItem.name, [{ path: "date", code: "out_of_range" }]);
 
-    const data = { date: input.date, time: input.time, title: input.title, note: input.note, mapUrl: input.mapUrl };
+    // SUC-89: through an AI app the map link is never set or changed. An add gets none; an edit keeps
+    // the one the item has, whatever was sent.
+    const mapUrl = isThroughAiApp(ctx) ? (before?.mapUrl ?? null) : input.mapUrl;
+    const data = { date: input.date, time: input.time, title: input.title, note: input.note, mapUrl };
     if (!before) {
       const itemId = ID.unique();
       await db.createRow({
@@ -225,13 +237,38 @@ export const moveItineraryItem = defineMutation({
   },
 });
 
-/** The Trip creator deletes an item. It can't be brought back. */
+/** What a deleted item held, as its Change history row keeps it: every field that was filled in. */
+const deletedItemFields = (row: ItineraryItemRow): FieldChange[] =>
+  (["date", "time", "title", "note", "mapUrl"] as const).flatMap((field) => (row[field] ? [{ field, before: row[field] }] : []));
+
+/**
+ * The Trip creator deletes an item. In the app it can't be brought back, and nothing records it.
+ * Through an AI app (SUC-89) the delete and a Change history row are written together: the row names
+ * the app's host (withChangeSource) and keeps the item, so a person can add it back by hand.
+ */
 export const deleteItineraryItem = defineMutation({
   name: "deleteItineraryItem",
   input: z.object(itemInput),
   authorize: async (ctx, input) => (await creatorOfOpenTripItem(ctx, input.tripId, input.itemId)) !== null,
   run: async (ctx, input) => {
-    if (!(await creatorOfOpenTripItem(ctx, input.tripId, input.itemId))) throw new ForbiddenError(deleteItineraryItem.name);
-    await ctx.db.deleteRow({ databaseId: DATABASE_ID, tableId: TABLES.itineraryItems, rowId: input.itemId });
+    const { db } = ctx;
+    const found = await creatorOfOpenTripItem(ctx, input.tripId, input.itemId);
+    if (!found?.row) throw new ForbiddenError(deleteItineraryItem.name);
+    const item = { databaseId: DATABASE_ID, tableId: TABLES.itineraryItems, rowId: input.itemId };
+    if (!isThroughAiApp(ctx)) {
+      await db.deleteRow(item);
+      return;
+    }
+    const me = await actorMemberRow(ctx, input.tripId);
+    if (!me) throw new ForbiddenError(deleteItineraryItem.name);
+    const fields = deletedItemFields(found.row);
+    await inTransaction(db, async (transactionId) => {
+      await db.deleteRow({ ...item, transactionId });
+      await addChange(
+        db,
+        { tripId: input.tripId, memberId: me.$id, memberName: me.name, action: "itinerary_item_deleted", targetId: input.itemId, fields },
+        transactionId,
+      );
+    });
   },
 });

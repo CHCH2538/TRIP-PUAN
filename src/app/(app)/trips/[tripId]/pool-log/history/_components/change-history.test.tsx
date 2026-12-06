@@ -102,6 +102,23 @@ const datesChanged = tripDetails("d3", {
   after: { startDate: "2027-04-02", endDate: "2027-04-02" },
 });
 
+/** SUC-89: an Itinerary item ต้น's AI app deleted, with everything it held. */
+const itineraryDeleted: ChangeEntry = {
+  changeId: "i1",
+  at: "2027-01-07T05:00:00Z",
+  actor: TON,
+  action: "delete",
+  subject: { kind: "itineraryItem", recordId: "it1", title: "ซูชิ" },
+  fields: [
+    { field: "itemDate", before: "2027-04-04" },
+    { field: "itemTime", before: "19:00" },
+    { field: "title", before: "ซูชิ" },
+    { field: "note", before: "จองไว้ 6 คน" },
+    { field: "mapUrl", before: "https://maps.example/sushi" },
+  ],
+  via: "claude.ai",
+};
+
 const items = () => screen.getAllByRole("listitem").filter((li) => li.querySelector("p"));
 
 describe("ChangeHistory", () => {
@@ -134,6 +151,28 @@ describe("ChangeHistory", () => {
     render(<ChangeHistory changes={[{ ...manual, via: "chatgpt.com" }, slipConfirmed]} />);
     expect(items()[0]?.textContent).toContain("น.ผ่าน chatgpt.com");
     expect(items()[1]?.textContent).not.toContain("ผ่าน");
+  });
+
+  it("an Itinerary item deleted through an AI app: who, the app, and all it held, so a person can add it back; its link is text, never pressable (SUC-89)", () => {
+    render(<ChangeHistory changes={[itineraryDeleted]} recordFilter={{ subject: itineraryDeleted.subject, clearHref: "/trips/t1/pool-log/history" }} />);
+    const row = items()[0]!;
+    expect(row.querySelector("p")?.textContent).toBe("ต้น (ฉัน) ลบกำหนดการ “ซูชิ”");
+    expect(within(row).getByText("ลบแล้ว")).toBeTruthy();
+    expect(row.textContent).toContain("น.ผ่าน claude.ai");
+    for (const line of ["วัน ก่อนลบ 4 เม.ย.", "เวลา ก่อนลบ 19:00", "รายการ ก่อนลบ ซูชิ", "หมายเหตุ ก่อนลบ จองไว้ 6 คน", "ลิงก์แผนที่ ก่อนลบ https://maps.example/sushi"]) {
+      expect(within(row).getByText(line).classList.contains("sr-only")).toBe(true);
+    }
+    expect(row.querySelector("a")).toBeNull();
+    expect(screen.getByText("เฉพาะ: กำหนดการ “ซูชิ”")).toBeTruthy();
+    cleanup();
+
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <ChangeHistory changes={[itineraryDeleted]} />
+      </StringsProvider>,
+    );
+    expect(items()[0]?.querySelector("p")?.textContent).toBe("ต้น (you) deleted the Itinerary item “ซูชิ”");
+    expect(screen.getByText("Map link before it was deleted: https://maps.example/sushi")).toBeTruthy();
   });
 
   it("reads each edited field as a sentence for screen readers: from, to", () => {

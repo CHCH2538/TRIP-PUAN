@@ -225,8 +225,9 @@ describe("through an AI app, a person edits only what their own connection to th
       update_pool_expense: poolUpdate(tripId, expenseId),
       update_side_expense: sideUpdate(tripId, sideExpenseId),
     };
-    // A new tool that edits a money record must be added above, with a refusal of its own.
-    const editTools = [...TOOLS.keys()].filter((name) => /^(update|edit|change)_/.test(name));
+    // A new tool that edits a money record must be added above, with a refusal of its own. Every tool
+    // under the money box: update_itinerary_item is under the Itinerary box, and no money record.
+    const editTools = [...TOOLS].filter(([name, tool]) => tool.scope === "trips:money" && /^(update|edit|change)_/.test(name)).map(([name]) => name);
     expect(editTools.toSorted()).toEqual(Object.keys(edits).toSorted());
     const money = () => JSON.stringify(["collections", "collection_amounts", "pool_expenses", "pool_expense_shares", "side_expenses", "side_expense_shares"].map((t) => fake.tables(t)));
     const before = money();
@@ -241,6 +242,8 @@ describe("a retried add stores one record", () => {
     ["record_pool_expense", "pool_expenses", expense(tripId), "expenseId"],
     ["record_side_expense", "side_expenses", sideExpense(tripId), "sideExpenseId"],
     ["create_collection", "collections", collection(tripId), "collectionId"],
+    // An Advance is a pool_expenses row with its own kind of key.
+    ["record_advance", "pool_expenses", expense(tripId, { title: "ค่าแท็กซี่" }), "expenseId"],
   ];
 
   it("the same key twice: one record, one Change history row, and the second answer is the first record, marked as already added", async () => {
@@ -257,7 +260,8 @@ describe("a retried add stores one record", () => {
       expect([name, fake.tables(table).length - had]).toEqual([name, 1]);
       expect([name, history(id).length]).toEqual([name, 1]);
     }
-    expect(fake.tables("pool_expense_shares").length).toBe(5);
+    // One Pool expense and one Advance, five shares each.
+    expect(fake.tables("pool_expense_shares").length).toBe(10);
     expect(fake.tables("side_expense_shares").length).toBe(2);
   });
 
