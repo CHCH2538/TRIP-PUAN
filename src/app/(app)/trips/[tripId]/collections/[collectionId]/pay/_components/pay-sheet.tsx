@@ -106,7 +106,7 @@ export function PaySheet({
           : part.error === "failed"
             ? strings.errors.failed.title
             : part.error === "owed_changed"
-              ? amountErrors.owedChanged
+              ? format(amountErrors.owedChanged, { owed: formatBaht(part.owedSatang ?? satang) })
               : part.error === "not_number"
                 ? amountErrors.notNumber
                 : part.error === "too_small"
@@ -190,11 +190,11 @@ export function PaySheet({
               className="mt-0"
               autoFocus
             />
-            <div className="flex gap-3">
-              <Button type="submit" busy={making} className="min-w-0 flex-1">
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" busy={making} className="min-w-0 flex-1 whitespace-nowrap">
                 {t.makeQr}
               </Button>
-              <Button variant="secondary" onClick={payFull} className="shrink-0 px-4">
+              <Button variant="secondary" onClick={payFull} className="shrink-0 whitespace-nowrap px-4">
                 {format(t.payFull, { owed: formatBaht(satang) })}
               </Button>
             </div>

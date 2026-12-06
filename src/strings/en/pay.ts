@@ -37,7 +37,7 @@ export const pay = {
     notNumber: "Enter a number, e.g. 500",
     tooSmall: "Enter an amount above ฿0",
     over: "You can pay up to the {owed} you owe",
-    owedChanged: "What you owe has changed. See the new amount above.",
+    owedChanged: "What you owe is now {owed}. Enter the amount again.",
   },
   holderChangingTitle: "The Money holder is changing",
   holderChangingBody: "Wait for the new Money holder to accept, then come back to pay. No QR until then.",

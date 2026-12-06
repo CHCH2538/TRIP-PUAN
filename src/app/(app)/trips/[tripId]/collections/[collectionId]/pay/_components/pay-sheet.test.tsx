@@ -293,7 +293,7 @@ describe("PaySheet: part payment (SUC-105)", () => {
     });
 
     it.each([
-      [{ ok: false, text: "500", error: "owed_changed", owedSatang: 75_000 }, "ยอดที่ต้องจ่ายเปลี่ยนแล้ว ดูยอดใหม่ด้านบน", true],
+      [{ ok: false, text: "500", error: "owed_changed", owedSatang: 75_000 }, "ยอดที่ต้องจ่ายเปลี่ยนเป็น ฿750 แล้ว ใส่จำนวนอีกครั้ง", true],
       [{ ok: false, text: "500", error: "rate_limited" }, "ลองใหม่อีกครั้งในอีกสักครู่", false],
       [{ ok: false, text: "500", error: "failed" }, "มีบางอย่างผิดพลาด", false],
     ])("the server says %j: shows its line, keeps what was typed, reads the page again only when what is owed changed", async (answer, message, refreshes) => {
