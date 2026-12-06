@@ -137,6 +137,9 @@ describe("read tools", () => {
     expect(dataOf(await run(guy(), "list_collections", { tripId })).collections).toEqual([expect.objectContaining({ id: collectionId })]);
     expect(dataOf(await run(guy(), "get_collection", { tripId, collectionId }))).toMatchObject({ id: collectionId });
     expect(dataOf(await run(guy(), "get_pool_log", { tripId, direction: "out", limit: 5 })).entries).toEqual([expect.objectContaining({ title: "ราเมน" })]);
+    // The Trip bar's phase is for the app's screens, not AI apps.
+    expect(dataOf(await run(guy(), "list_members", { tripId }))).not.toHaveProperty("phase");
+    expect(dataOf(await run(guy(), "get_pool_log", { tripId }))).not.toHaveProperty("phase");
     expect(dataOf(await run(guy(), "get_change_history", { tripId, recordId: expenseId })).changes).not.toHaveLength(0);
     expect(dataOf(await run(guy(), "list_side_expenses", { tripId }))).toMatchObject({ sideExpenses: [] });
 

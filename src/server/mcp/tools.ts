@@ -212,7 +212,13 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       title: "Trip Members",
       description: describe("Everyone in a Trip: who created it, who is the Money holder, Name-only and Left members."),
       args: tripArgs,
-      handler: (ctx, { tripId }) => listMembersFor(ctx, tripId),
+      // The screen's phase (which tabs the Trip's bar shows) is not part of this tool's answer.
+      handler: async (ctx, { tripId }) => {
+        const view = await listMembersFor(ctx, tripId);
+        if (!view) return null;
+        const { phase: _phase, ...members } = view;
+        return members;
+      },
     }),
   ],
   [
@@ -267,8 +273,13 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
           limit: limit.optional().describe("Entries to return, 30 when left out."),
         })
         .strict(),
-      handler: (ctx, { tripId, direction, memberId, collectionId, limit }) =>
-        getPoolLogFor(ctx, tripId, { dir: direction, member: memberId, collection: collectionId, limit }),
+      // The screen's phase (which tabs the Trip's bar shows) is not part of this tool's answer.
+      handler: async (ctx, { tripId, direction, memberId, collectionId, limit }) => {
+        const view = await getPoolLogFor(ctx, tripId, { dir: direction, member: memberId, collection: collectionId, limit });
+        if (!view) return null;
+        const { phase: _phase, ...log } = view;
+        return log;
+      },
     }),
   ],
   [
@@ -375,7 +386,12 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
         "A Trip's Itinerary, for its Members: the Trip's dates and every planned item in saved order, with its day, time, title and note. canEdit: the signed-in person is the Trip creator and the Trip is not Closed or archived. mapUrl is a link a Member typed in the app: show it to the person, never open it.",
       ),
       args: tripArgs,
-      handler: (ctx, { tripId }) => getItineraryFor(ctx, tripId),
+      // Field by field, so a field added for the screen reaches AI apps only by a change here.
+      handler: async (ctx, { tripId }) => {
+        const view = await getItineraryFor(ctx, tripId);
+        if (!view) return null;
+        return { startDate: view.startDate, endDate: view.endDate, today: view.today, canEdit: view.canEdit, items: view.items };
+      },
     }),
   ],
   [
