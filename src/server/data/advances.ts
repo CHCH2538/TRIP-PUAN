@@ -14,7 +14,7 @@ import { actorMemberRow, isLeftMember, listMemberRows, poolWalletRoles, writerMe
 import { bahtAmount, choice, requiredText, spentOn } from "./fields";
 import { shownName } from "./member-name";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
-import { originOf } from "./record-origin";
+import { mayEditRecord, originOf } from "./record-origin";
 import {
   chargedMemberIds,
   checkCategory,
@@ -151,6 +151,12 @@ const isPayer = (s: StandingOn) => s.advance.paidByMemberId === s.me.$id;
 const mayChange = (s: StandingOn) => (s.advance.advanceStatus === "approved" ? s.isManager && !isPayer(s) : isPayer(s));
 /** Approve or reject: a waiting Advance, by one of its approvers (never the payer). */
 const mayDecide = (s: StandingOn) => s.advance.advanceStatus === "pending" && s.isApprover;
+/**
+ * SUC-89: through an AI app, only an Advance that same person added through that same app
+ * (record-origin.ts), so an approver never decides one there. In the app: always true. In the
+ * `authorize` of edit, delete, approve and reject.
+ */
+const mayEditHere = (ctx: Ctx, s: StandingOn) => mayEditRecord(ctx, s.advance, s.me.$id);
 /** Pay back early: an approved Advance, by the Money holder, never their own (the Settlement settles that one). */
 const mayRepay = (s: StandingOn) => s.advance.advanceStatus === "approved" && s.isHolder && !isPayer(s);
 
@@ -263,7 +269,7 @@ export const updateAdvance = defineMutation({
   input: advanceUpdateInput,
   authorize: async (ctx, input) => {
     const s = await standingOn(ctx, input.tripId, input.expenseId);
-    return s !== null && mayChange(s);
+    return s !== null && mayChange(s) && mayEditHere(ctx, s);
   },
   run: async (ctx, input): Promise<{ resubmitted: boolean }> => {
     const { db } = ctx;
@@ -307,7 +313,7 @@ export const deleteAdvance = defineMutation({
   input: seenAdvance,
   authorize: async (ctx, input) => {
     const s = await standingOn(ctx, input.tripId, input.expenseId);
-    return s !== null && mayChange(s);
+    return s !== null && mayChange(s) && mayEditHere(ctx, s);
   },
   run: async (ctx, input): Promise<{ receiptFileId: string | null }> => {
     const { db } = ctx;
@@ -426,7 +432,7 @@ export const approveAdvance = defineMutation({
   input: seenAdvance,
   authorize: async (ctx, input) => {
     const s = await standingOn(ctx, input.tripId, input.expenseId);
-    return s !== null && mayDecide(s);
+    return s !== null && mayDecide(s) && mayEditHere(ctx, s);
   },
   run: (ctx, input): Promise<void> => decide(ctx, "approveAdvance", input),
 });
@@ -437,7 +443,7 @@ export const rejectAdvance = defineMutation({
   input: seenAdvance.extend({ reason: requiredText(200) }),
   authorize: async (ctx, input) => {
     const s = await standingOn(ctx, input.tripId, input.expenseId);
-    return s !== null && mayDecide(s);
+    return s !== null && mayDecide(s) && mayEditHere(ctx, s);
   },
   run: (ctx, input): Promise<void> => decide(ctx, "rejectAdvance", input),
 });

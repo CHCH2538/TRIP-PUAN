@@ -75,15 +75,17 @@ const bahtText = (amount: Satang): string => {
 const done = { done: true };
 
 /**
- * SUC-89, ADR 0007 section 6: every tool that adds a money record takes this key, and the same key
- * again adds nothing (addOnce). Said in each of those tools' descriptions.
+ * SUC-89, ADR 0007 section 6: every tool that adds a money record takes this key, and the same call
+ * again with the same key adds nothing (addOnce). Said in each of those tools' descriptions. Each
+ * handler gives addOnce all its other arguments as `call`, so none can be left out of what makes two
+ * calls the same.
  */
 const idempotencyKey = z
   .string()
   .regex(/^[A-Za-z0-9._:-]{8,100}$/)
   .describe("A new random key for each new record (a UUID is fine), 8 to 100 letters, digits, . _ : or -. Send the same key again only to retry the same call.");
 const ADD_NOTE =
-  "Needs idempotencyKey: the same key again adds nothing and answers with the first record and alreadyAdded true, so use a new key for every new record.";
+  "Needs idempotencyKey: the same call again with the same key adds nothing and answers with the first record and alreadyAdded true. A key sent with anything changed is a new record, so use a new key for every new record.";
 /** Said by the tools that change a money record. */
 const OWN_ONLY_NOTE =
   "Only a record that this same person added through this same connected app: one made in the Trip Puan app, by someone else or through another app is refused as forbidden, and the person changes it in the app. No tool deletes a money record.";
@@ -428,10 +430,11 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
           idempotencyKey,
         })
         .strict(),
-      handler: async (ctx, { tripId, name, amountSatang, dueDate, memberAmountsSatang = {}, idempotencyKey: key }) =>
+      handler: async (ctx, { idempotencyKey: key, ...call }) =>
         added(
           "collectionId",
-          await addOnce(ctx, "collection", key, async (once) => {
+          await addOnce(ctx, "collection", key, call, async (once) => {
+            const { tripId, name, amountSatang, dueDate, memberAmountsSatang = {} } = call;
             const { collectionId } = await createCollection.execute(once, {
               tripId,
               name: name ?? "",
@@ -483,8 +486,11 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
         ADD_NOTE,
       ),
       args: z.object({ ...expenseArgs, idempotencyKey }).strict(),
-      handler: async (ctx, { tripId, idempotencyKey: key, ...expense }) =>
-        added("expenseId", await addOnce(ctx, "poolExpense", key, async (once) => (await recordPoolExpense.execute(once, { tripId, ...expenseInput(expense) })).expenseId)),
+      handler: async (ctx, { idempotencyKey: key, ...call }) =>
+        added(
+          "expenseId",
+          await addOnce(ctx, "poolExpense", key, call, async (once) => (await recordPoolExpense.execute(once, { tripId: call.tripId, ...expenseInput(call) })).expenseId),
+        ),
     }),
   ],
   [
@@ -517,8 +523,11 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       title: "Record a Side expense",
       description: describeWrite("Money the signed-in Member paid for others outside the Pool wallet, split equally. Not for themselves alone.", MONEY_NOTE, ADD_NOTE),
       args: z.object({ ...expenseArgs, idempotencyKey }).strict(),
-      handler: async (ctx, { tripId, idempotencyKey: key, ...expense }) =>
-        added("sideExpenseId", await addOnce(ctx, "sideExpense", key, async (once) => (await recordSideExpense.execute(once, { tripId, ...expenseInput(expense) })).sideExpenseId)),
+      handler: async (ctx, { idempotencyKey: key, ...call }) =>
+        added(
+          "sideExpenseId",
+          await addOnce(ctx, "sideExpense", key, call, async (once) => (await recordSideExpense.execute(once, { tripId: call.tripId, ...expenseInput(call) })).sideExpenseId),
+        ),
     }),
   ],
   [
