@@ -17,6 +17,7 @@ const UNIQUE: Record<string, string[][]> = {
   slips: [["qrKey"]],
   unlinked_notices: [["groupId"]],
   reminders_sent: [["collectionId", "kind", "date"]],
+  digests_sent: [["tripId", "date"]],
   slip_picks: [["memberId"]],
   pool_expenses: [["originKey"]],
   side_expenses: [["originKey"]],

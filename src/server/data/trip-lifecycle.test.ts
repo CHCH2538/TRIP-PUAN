@@ -75,6 +75,7 @@ async function fullTrip() {
   fake.tables("pool_expenses").find((row) => row.tripId === tripId)!.receiptFileId = "receipt1";
   await bucket.images.put("receipt1", new Uint8Array([2]));
   fake.tables("reminders_sent").push({ $id: "rem1", tripId, collectionId, kind: "3-days", date: "2027-01-12", result: "sent" });
+  fake.tables("digests_sent").push({ $id: "dig1", tripId, date: "2027-01-12", expenseCount: 1, payBackCount: 0, takeBackCount: 0, result: "sent" });
   fake.tables("celebrations_sent").push({ $id: `${collectionId}-paid`, tripId, collectionId, kind: "collection", paymentId: "p", result: "sent" });
   // SUC-85, ADR 0010 test 34: a Side payment and its item are cleared with the Trip.
   fake.tables("side_expense_payments").push({ $id: "sp1", tripId, fromMemberId: memberIdOf("กาย"), toMemberId: memberIdOf("แพร"), amountSatang: 5000, itemCount: 1, status: "to_pay", step: 0 });

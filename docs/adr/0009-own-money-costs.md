@@ -9,7 +9,7 @@ Changes after review (6 Dec). Lines 1 to 8 are security's 8 changes, with securi
 4. Section 3 and test 35: "never the payer" wins over "the Trip creator".
 5. Section 2 and test 34: an own-money cost with no Receipt says so, on the Pool log row, the Advance detail and the box.
 6. Sections 2 and 4, and test 38: both new mutations come under the write limits a Pool expense has today, per person. The build PR names the numbers.
-7. Section 7 and test 39: the digest is refused once the month has used 200 pushes, a digest to a group counts once per Member, and the digest is the first push type to stop.
+7. Section 7 and test 39: the digest is refused once the month has used 250 pushes, a digest to a group counts once per Member, and the digest is the first push type to stop.
 8. The "Open points" section now says "None". Every point is decided in the Decision text.
 9. PM's rulings on the 22 open points (Jira 12352), and security's answers to points 2, 3, 7, 10, 14 and 17 (Jira 12355), are written into sections 1 to 8 as decisions. Test 40 covers point 1.
 10. The screen words that changed are the designer's (Jira 12353): who holds the money on a "decide later" Trip (sections 2 and 5), and the digest card (section 7).
@@ -20,7 +20,7 @@ Second round (6 Dec). Lines 1 to 7 are security's 7 changes, with security's num
 3. Section 4 and test 11: a take-back never makes a Shortfall "by itself", and test 11 runs its actions one at a time.
 4. The owner decisions and section 4: the take-back is open until the Settlement starts. The Decision text wins over "at any time", pending the owner's confirmation.
 5. Consequences: a take-back saved in the same instant as the Settlement's start is not put in order.
-6. Section 7 and test 39: a digest that would take the month past 200 is refused. That is the rule, with its edge cases in the test.
+6. Section 7 and test 39: a digest that would take the month past 250 is refused. That is the rule, with its edge cases in the test.
 7. Small fixes. Context names the commit its facts were checked at. Section 1 and Rejected options count the same readers. Section 9 says `digests_sent` has no permissions.
 8. The designer's remaining words are in (Jira 12360): the "no Receipt" marker and the form's take-back lines (section 2), the deleted own-money cost row (section 3), the lines once the Settlement has started (section 4), and the pending Advance whose payer holds the money (section 5).
 9. Security's answers to dev's four points (Jira 12364, a to d) are in: section 7 (a), the owner decisions and section 4 (b), "What it replaces" (c), and section 4 with Consequences (d).
@@ -388,12 +388,12 @@ The designer's earlier line that an Advance waits until a Money holder can appro
 **The LINE quota** (PM, Jira 12352 point 18; security, Jira 12355 change 7).
 - The digest shares LINE's free 300 pushes a month with every other push type and every Trip.
 - A digest to a group counts once per Member, as every group push does (`sendPush`).
-- **The digest is refused once the month has used 200.** So 100 stay for reminders and receiving-account notices.
-- **A digest that would take the month past 200 is refused too** (security, Jira 12364 change 6). With 198 used, a digest to a group of 5 is refused. With 195 used, it is sent, and the month stands at 200.
-- **The digest is the first push type to stop.** At 200 it stops, while every other type goes on to 300.
-- How it is checked: as the monthly quota is today, with 200 for this push type. The push is logged, the month is summed, and over 200 the entry is taken back and nothing is sent.
+- **The digest is refused once the month has used 250.** So 50 stay for reminders and receiving-account notices.
+- **A digest that would take the month past 250 is refused too** (security, Jira 12364 change 6). With 248 used, a digest to a group of 5 is refused. With 245 used, it is sent, and the month stands at 250.
+- **The digest is the first push type to stop.** At 250 it stops, while every other type goes on to 300.
+- How it is checked: as the monthly quota is today, with 250 for this push type. The push is logged, the month is summed, and over 250 the entry is taken back and nothing is sent.
 - A refused digest keeps its `digests_sent` row with the result `quota`, and is not tried again that day.
-- 200 is PM's pick. PM asks the owner later whether to stay inside the free 300 or pay for more. Until then 200 stands.
+- 250 is PM's pick. PM asks the owner later whether to stay inside the free 300 or pay for more. Until then 250 stands. Owner, 6 Dec: a reserve of 50 for the 1:1 receiving-account notices (SUC-95).
 
 ### 8. AI apps
 
@@ -476,15 +476,15 @@ The designer's earlier line that an Advance waits until a Money holder can appro
     - the limit of 49: one cost at minus ฿500 and 49 newer costs of ฿100 give a `most` of ฿4,400, and ฿4,401 is refused. With more than 49 costs still owed, `most` is never more than the oldest 49 are owed.
 37. (Section 4.) A take-back is refused once the Settlement has started, also when the Settlement starts between `authorize` and `run`. Nothing is written.
 38. (Sections 2 and 4.) Past the per-person write limit, `recordOwnMoneyCost` and `takeBackFromPool` are refused and nothing is written.
-39. (Section 7.) The quota: a digest is refused once the month has used 200, and a reminder is still sent then. The edge: with 198 used, a digest to a group of 5 is refused; with 195 used, it is sent. A digest to a group counts once per Member. A refused digest keeps its row with `quota` and is not retried that day.
+39. (Section 7.) The quota: a digest is refused once the month has used 250, and a reminder is still sent then. The edge: with 248 used, a digest to a group of 5 is refused; with 245 used, it is sent. A digest to a group counts once per Member. A refused digest keeps its row with `quota` and is not retried that day.
 40. (Sections 2 and 5.) On a "decide later" Trip: the Trip creator's own-money cost counts at once; the Trip creator approves another Member's Advance; no screen says that no Money holder is set, and the lines name the creator.
 
 ## Consequences
 
 - The Money holder can create a debt the Pool owes them, and take it out, with nobody agreeing. Visibility in the app is the only control: every Member sees the cost, its Receipt or the lack of one, the take-back and the Change history.
 - On a "decide later" Trip the Trip creator's own costs count with no approval, before anyone has accepted the role. That is accepted on purpose (PM, Jira 12352 point 1). The screens say the creator holds the money for now.
-- The digest is a nudge, not a control. It carries no amount, it can be stopped by the LINE quota, and a refused push is not retried. It is the first push type to stop, at 200 of the month's 300.
-- The cap at 200 gives the receiving-account notices no reserve of their own: reminders can still use the last 100. Security raised that for PM as a finding outside this ADR (Jira 12355).
+- The digest is a nudge, not a control. It carries no amount, it can be stopped by the LINE quota, and a refused push is not retried. It is the first push type to stop, at 250 of the month's 300.
+- The cap at 250 gives the receiving-account notices no reserve of their own: reminders can still use the last 50. Security raised that for PM as a finding outside this ADR (Jira 12355).
 - The card says "in the last 24 hours". When the cron starts late, the card arrives up to an hour after the window closed. The count is the same.
 - An edit that raises a Pool expense on a later day reaches no digest. The Change history shows it.
 - A take-back saved in the same instant as the Settlement's start is not put in order: it can land just after the start. There is no money error. The Settlement works out the same transfers from the records, and shows its "worked out again" notice (test 25).

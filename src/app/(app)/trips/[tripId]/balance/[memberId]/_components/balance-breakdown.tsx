@@ -87,7 +87,7 @@ function BalanceHero({
   // it shows no sign and no "ได้คืน", so it never reads as a refund. An Advance or a Side expense
   // paid for others is money owed back, so it reads as ได้คืน.
   const beyondPaidIn =
-    totals.sharesSatang + totals.advancesSatang + totals.sideExpensesPaidSatang + totals.repaidSatang > 0;
+    totals.sharesSatang + totals.advancesSatang + totals.sideExpensesPaidSatang + totals.repaidSatang + Math.abs(totals.sidePaymentsSatang ?? 0) > 0;
   const paidOnly = balanceSatang > 0 && !beyondPaidIn;
   // Nothing recorded yet: say so, rather than "ลงตัวแล้ว" over an equation of zeros.
   const nothing = balanceSatang === 0 && totals.paidInSatang === 0 && !beyondPaidIn;
@@ -158,6 +158,16 @@ function BalanceHero({
                 {t.hero.shares}{" "}
                 <Amount satang={totals.sharesSatang} size="inline" />
               </Term>{" "}
+              {/* TODO(designer): the Side payments term, signed, until PR 2 draws it. */}
+              {totals.sidePaymentsSatang ? (
+                <>
+                  {totals.sidePaymentsSatang > 0 ? "+" : "−"}{" "}
+                  <Term>
+                    {t.hero.sidePayments}{" "}
+                    <Amount satang={Math.abs(totals.sidePaymentsSatang)} size="inline" />
+                  </Term>{" "}
+                </>
+              ) : null}
               {totals.repaidSatang > 0 ? (
                 <>
                   −{" "}
@@ -238,6 +248,11 @@ function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
         count: item.sideExpense.shareCount,
         total: formatBaht(item.sideExpense.satang),
       });
+      break;
+    case "sidePaymentSent":
+    case "sidePaymentReceived":
+      title = item.kind === "sidePaymentSent" ? format(t.row.sidePaymentSent, { name: item.otherName }) : format(t.row.sidePaymentReceived, { name: item.otherName });
+      sub = format(t.row.sidePaymentSub, { count: item.itemCount });
       break;
     default: {
       // A new kind must be drawn here before it compiles.

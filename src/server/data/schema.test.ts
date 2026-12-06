@@ -112,4 +112,20 @@ describe("schema", () => {
       "side_payments_cancelled",
     ]);
   });
+
+  // SUC-84, ADR 0009 section 9 and test 33: the digest's table is new, so nothing existing changes.
+  it("the push log's type enum only gains pool-digest, at the end", () => {
+    const type = SCHEMA.find((t) => t.id === "push_log")!.columns.find((c) => c.key === "messageType")!;
+    expect(type.type === "enum" && type.elements).toEqual(["reminder", "slip-confirmed", "slip-rejected", "celebration", "receiving-account", "pool-digest"]);
+  });
+
+  it("digests_sent holds counts and a result only, one row per Trip and Bangkok day", () => {
+    const table = SCHEMA.find((t) => t.id === "digests_sent")!;
+    expect(table.columns.map((c) => c.key)).toEqual(["tripId", "date", "expenseCount", "payBackCount", "takeBackCount", "result"]);
+    // The result is empty while the push is under way; the rest is written with the row.
+    expect(table.columns.filter((c) => !c.required).map((c) => c.key)).toEqual(["result"]);
+    const counts = table.columns.filter((c) => c.key.endsWith("Count"));
+    for (const c of counts) expect(c.type === "integer" && c.min).toBe(0);
+    expect(table.indexes).toContainEqual({ key: "trip_date", type: "unique", columns: ["tripId", "date"] });
+  });
 });

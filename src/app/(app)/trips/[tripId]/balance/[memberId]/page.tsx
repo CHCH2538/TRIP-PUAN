@@ -38,6 +38,12 @@ export default async function BalancePage({ params, searchParams }: PageProps<"/
       case "sideExpensePaid":
       case "sideExpenseShare":
         return { ...item, href: `${tripPath}/side-expenses/${encodeURIComponent(item.sideExpense.sideExpenseId)}` };
+      // TODO(designer): a Side payment has no screen yet (SUC-85 PR 2), so its row has no link. One kind per
+      // direction: the sign of a Balance row is fixed per kind.
+      case "sidePayment": {
+        const { sidePayment, ...rest } = item;
+        return { ...rest, kind: sidePayment.direction === "sent" ? "sidePaymentSent" : "sidePaymentReceived", otherName: sidePayment.otherName, itemCount: sidePayment.itemCount };
+      }
     }
   });
 

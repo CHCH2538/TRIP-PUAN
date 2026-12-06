@@ -70,6 +70,36 @@ describe("PoolLogFilterBar", () => {
   });
 });
 
+// SUC-84: the digest card opens the Pool log on its window; the chip says so, and one tap clears it.
+describe("PoolLogFilterBar, the digest window", () => {
+  const WINDOW = "14 ม.ค. 20:00 – 15 ม.ค. 20:00";
+
+  it("shows a chip with the 20:00 to 20:00 dates, first in the chip row, as on", () => {
+    render(<PoolLogFilterBar basePath={BASE} filters={{ window: "2027-01-15" }} options={options} />);
+    const chip = screen.getByRole("link", { name: `ช่วงเวลา: ${WINDOW} กดเพื่อล้าง` });
+    expect(chip.textContent).toBe(WINDOW);
+    expect(chip.getAttribute("aria-current")).toBe("true");
+    // First in its row, before สมาชิก.
+    expect(chip.parentElement!.firstElementChild).toBe(chip);
+    expect(screen.getByRole("button", { name: "สมาชิก" })).toBeTruthy();
+  });
+
+  it("one tap clears the window and keeps the other filters", () => {
+    render(<PoolLogFilterBar basePath={BASE} filters={{ window: "2027-01-15", dir: "out" }} options={options} />);
+    expect(screen.getByRole("link", { name: /^ช่วงเวลา:/ }).getAttribute("href")).toBe(`${BASE}?dir=out`);
+  });
+
+  it("shows even when there is nothing else to filter by", () => {
+    render(<PoolLogFilterBar basePath={BASE} filters={{ window: "2027-01-15" }} options={{ members: [], collections: [], days: [] }} />);
+    expect(screen.getByRole("link", { name: /^ช่วงเวลา:/ }).getAttribute("href")).toBe(BASE);
+  });
+
+  it("is not there without a window", () => {
+    render(<PoolLogFilterBar basePath={BASE} filters={{}} options={options} />);
+    expect(screen.queryByRole("link", { name: /^ช่วงเวลา:/ })).toBeNull();
+  });
+});
+
 describe("PoolLogFilterBar, Stage 2", () => {
   const stage2: PoolLogFilterOptions = {
     ...options,

@@ -3,6 +3,7 @@ import { Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import type { Satang } from "@/domain/money";
 import { isCountedPayment, isVoidedPayment } from "@/domain/payments";
+import { inDigestWindow } from "@/domain/pool-digest";
 import { poolWalletFigures } from "@/domain/pool-wallet";
 import { isPoolExpenseComplete } from "@/domain/receipts";
 import { collectionName } from "@/domain/collection-name";
@@ -196,6 +197,8 @@ export type PoolLogQuery = {
   member?: string;
   collection?: string;
   date?: string;
+  /** SUC-84: a digest window, by the Bangkok day it ends: 20:00 the day before to 20:00 on it. */
+  window?: string;
   dir?: "in" | "out";
   category?: string;
   limit?: number;
@@ -463,6 +466,7 @@ export async function getPoolLogFor(ctx: Ctx, tripId: string, query: PoolLogQuer
   const matches = all.filter((e) => {
     if (filters.dir && direction(e) !== filters.dir) return false;
     if (filters.date && bangkokDay(e.at) !== filters.date) return false;
+    if (filters.window && !inDigestWindow(e.at, filters.window)) return false;
     if (e.kind === "collectionPayment") {
       return (
         !filters.category &&
@@ -496,7 +500,7 @@ export async function getPoolLogFor(ctx: Ctx, tripId: string, query: PoolLogQuer
       (!q || folded(e.title).includes(q) || folded(e.category.name).includes(q))
     );
   });
-  const isFiltered = Boolean(q || filters.member || filters.collection || filters.date || filters.dir || filters.category);
+  const isFiltered = Boolean(q || filters.member || filters.collection || filters.date || filters.window || filters.dir || filters.category);
   const limit = filters.limit ?? DEFAULT_LIMIT;
 
   const inSatang = payments.filter(isCountedPayment).reduce((total, p) => total + p.amountSatang, 0);

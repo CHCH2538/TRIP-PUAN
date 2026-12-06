@@ -11,6 +11,7 @@ import { bot } from "./bot";
 import { botCelebration } from "./bot-celebration";
 import { botMoney } from "./bot-money";
 import { botReceivingAccount } from "./bot-receiving-account";
+import { botDigest } from "./bot-digest";
 import { botReminder } from "./bot-reminder";
 import { botSlip } from "./bot-slip";
 import { claudeConnection } from "./claude-connection";
@@ -93,6 +94,7 @@ export const th = {
   botReceivingAccount,
   botSlip,
   botReminder,
+  botDigest,
   botCelebration,
   lineGroup,
   share,
