@@ -9,6 +9,7 @@ import { isPoolExpenseComplete } from "@/domain/receipts";
 import { collectionName } from "@/domain/collection-name";
 import { bangkokDay } from "@/domain/thai-date";
 import { getStrings } from "@/strings";
+import { stripJoiners } from "@/strings/keep-together";
 import { getRawRequestStrings } from "@/strings/use-strings";
 import { listRepaymentRows, repaidSatangOf, type RepaymentRow } from "./advance-repayments";
 import { changeViaHost, type ChangeAction as StoredAction } from "./change-history";
@@ -505,7 +506,8 @@ export async function getPoolLogFor(ctx: Ctx, tripId: string, query: PoolLogQuer
   if (filters.member && !refs.members.has(filters.member)) delete filters.member;
   if (filters.collection && !refs.collections.has(filters.collection)) delete filters.collection;
   if (filters.category && !categoryRefs.some((c) => c.categoryId === filters.category)) delete filters.category;
-  const q = filters.q ? folded(filters.q) : "";
+  // SUC-99: a term copied from a screen carries U+2060; the stored text has none.
+  const q = filters.q ? folded(stripJoiners(filters.q)) : "";
   const sharesIn = (expenseId: string, memberId: string) => allShares.some((s) => s.expenseId === expenseId && s.memberId === memberId);
   const matches = all.filter((e) => {
     if (filters.dir && direction(e) !== filters.dir) return false;
