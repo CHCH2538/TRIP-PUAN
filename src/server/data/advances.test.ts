@@ -2045,6 +2045,8 @@ describe("takeBackFromPool", () => {
       // Still shown as its row in the Pool log, and in the box: the costs less every take-back row.
       expect(log!.entries.filter((e) => e.kind === "takeBack")).toEqual([expect.objectContaining({ satang: 20_000 })]);
       expect(log!.owed).toEqual([expect.objectContaining({ satang: 80_000 })]);
+      // The Balance row says its cost is gone (SUC-97); a take-back whose cost exists does not.
+      expect((await getBalanceFor(prae(), tripId, memberIdOf("แพร")))!.items.find((i) => i.kind === "takeBack")).toMatchObject({ satang: 20_000, costGone: true });
     });
 
     it("keeps `most` to the oldest 49 costs still owed: one cost at minus ฿500 and 49 newer of ฿100 give ฿4,400, and ฿4,401 is refused", async () => {
@@ -2196,5 +2198,8 @@ describe("a pay-back whose Advance was deleted at the same moment (SUC-97)", () 
     expect(balances!.poolSatang).toBe(970_000);
     const sum = [...balances!.balances.values()].reduce((total, b) => total + (b.balanceSatang ?? 0), 0);
     expect(sum).toBe(balances!.poolSatang - balances!.shortfallSatang);
+    // Its row in the Member's Balance keeps its amount; the title is empty, so the screen shows the fallback.
+    const row = (await getBalanceFor(guy(), tripId, memberIdOf("Guy")))!.items.find((i) => i.kind === "payback" || i.kind === "takeBack");
+    expect(row).toMatchObject({ kind: "payback", satang: 30_000, advance: { title: "" } });
   });
 });

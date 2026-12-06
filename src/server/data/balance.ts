@@ -135,6 +135,8 @@ export type BalanceItemView =
       itemId: string;
       at: string;
       satang: Satang;
+      /** SUC-97: a cost this take-back covered was deleted. */
+      costGone?: true;
     }
   | {
       /** A Side expense they paid: what the others owe them, their own share left out. */
@@ -299,7 +301,7 @@ export async function getBalanceFor(ctx: Ctx, tripId: string, memberId: string, 
   const takenBack = [...new Set(repayments.filter((r) => r.memberId === member.$id && r.takeBackId).map((r) => r.takeBackId!))].map((takeBackId): BalanceItemView => {
     const rowsOf = repayments.filter((r) => r.takeBackId === takeBackId);
     const first = rowsOf.toSorted((a, b) => a.$createdAt.localeCompare(b.$createdAt) || a.$id.localeCompare(b.$id))[0]!;
-    return { kind: "takeBack", itemId: takeBackId, at: expenseAt({ $createdAt: first.$createdAt, spentOn: first.paidOn }), satang: repaidSatangOf(rowsOf) };
+    return { kind: "takeBack", itemId: takeBackId, at: expenseAt({ $createdAt: first.$createdAt, spentOn: first.paidOn }), satang: repaidSatangOf(rowsOf), ...(rowsOf.some((r) => !advances.some((a) => a.$id === r.expenseId)) && { costGone: true as const }) };
   });
 
   const sideSharesOf = (sideExpenseId: string) => rows.sideShares.filter((s) => s.sideExpenseId === sideExpenseId);
