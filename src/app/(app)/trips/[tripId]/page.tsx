@@ -12,6 +12,7 @@ import { isClosedTripFor } from "@/server/data/pool-expenses";
 import { getSettlementFor, isTryAgain } from "@/server/data/settlement";
 import { getMoneyHolderRequestFor, getReceivingAccountStatusFor } from "@/server/data/pool-wallets";
 import { listSideExpensesFor } from "@/server/data/side-expenses";
+import { getSidePaymentChoicesFor } from "@/server/data/side-payment-views";
 import { listSlipsToReviewFor } from "@/server/data/slip-review";
 import { myRejectionsFor } from "@/server/data/slips";
 import { getTripHomeFor } from "@/server/data/trip-home";
@@ -33,6 +34,8 @@ import { ShareToGroupButton } from "./_components/share-to-group-button";
 import { PoolLogList } from "./pool-log/_components/pool-log-list";
 import { itineraryDayAnchor, nextItinerary } from "./itinerary/_components/itinerary-order";
 import { SideExpensesSection } from "./side-expenses/_components/side-expense-list";
+import { SidePaymentsAwaiting, SidePaymentsOweRow } from "./side-payments/_components/home-sections";
+import { paymentPath, sidePaymentsPath } from "./side-payments/paths";
 import { sideExpenseRowData, sideExpensesPath } from "./side-expenses/row-data";
 import { SpendingSection } from "./_components/spending/spending-section";
 import { CloseTripSection, CloseTripSheet } from "./_components/close-trip";
@@ -65,7 +68,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const ctx = await getReadContext();
   const today = bangkokToday();
   // The queue is the Money holder's only (null for anyone else); rejections are the viewer's own only.
-  const [home, holderRequest, queue, rejections, side, pendingAdvances, myAdvances, canRecordAdvance, plan, accountStatus] = await Promise.all([
+  const [home, holderRequest, queue, rejections, side, pendingAdvances, myAdvances, canRecordAdvance, plan, accountStatus, sidePayments] = await Promise.all([
     getTripHomeFor(ctx, tripId, today),
     getMoneyHolderRequestFor(ctx, tripId),
     listSlipsToReviewFor(ctx, tripId),
@@ -79,6 +82,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     getItineraryFor(ctx, tripId, today),
     // SUC-62 §4: a new receiving account waiting, or one changed in the last 24 hours.
     getReceivingAccountStatusFor(ctx, tripId),
+    // SUC-85: what the viewer owes in Side expenses, and sent Side payments waiting on them.
+    getSidePaymentChoicesFor(ctx, tripId, { forTripHome: true }),
   ]);
   if (!home) notFound();
   // SUC-27: the Settlement, in the Settling phase (TripHome places it there); SUC-28: a Closed Trip's, read-only.
@@ -133,6 +138,27 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
       addHref={canRecordAdvance ? `${tripPath}/pool-log?advance=new` : undefined}
     />
   ) : undefined;
+  // SUC-85: the row shows while the viewer can still pay (before the Settlement); the confirm sections show
+  // whatever waits on them. Names and amounts come from the stored rows, never the URL.
+  const awaitingRow = (p: NonNullable<typeof sidePayments>["awaitingMe"][number]) => ({
+    paymentId: p.paymentId,
+    href: paymentPath(tripId, p.paymentId),
+    senderName: p.sender.displayName,
+    receiverName: p.forNameOnly ? p.receiver.displayName : undefined,
+    itemCount: p.itemCount,
+    satang: p.satang,
+  });
+  const sidePaymentsOweSlot =
+    sidePayments && sidePayments.canPay && sidePayments.unpaidCount > 0 && (phase === "pre-trip" || phase === "trip") ? (
+      <SidePaymentsOweRow count={sidePayments.unpaidCount} satang={sidePayments.unpaidSatang} href={sidePaymentsPath(tripId)} />
+    ) : undefined;
+  const sidePaymentsAwaitingSlot =
+    sidePayments && sidePayments.awaitingMe.length > 0 ? (
+      <SidePaymentsAwaiting
+        mine={sidePayments.awaitingMe.filter((p) => !p.forNameOnly).map(awaitingRow)}
+        onBehalf={sidePayments.awaitingMe.filter((p) => p.forNameOnly).map(awaitingRow)}
+      />
+    ) : undefined;
   // SUC-19: the next three items. With a plan but nothing left from today on, the section goes.
   const itineraryPath = `${tripPath}/itinerary`;
   const nextItems = plan ? nextItinerary(plan.items, plan.startDate, plan.endDate, plan.today) : [];
@@ -247,6 +273,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         recentPoolLog={recent.length > 0 ? <PoolLogList entries={recent} grouping="none" /> : null}
         spendingSlot={<SpendingSection {...spending} today={today} poolLogHref={`${tripPath}/pool-log?dir=out`} />}
         sideExpensesSlot={sideExpensesSlot}
+        sidePaymentsOweSlot={sidePaymentsOweSlot}
+        sidePaymentsAwaitingSlot={sidePaymentsAwaitingSlot}
         myAdvancesSlot={myAdvancesSlot}
         settlementSlot={settlementSlot}
         closedSettlement={phase === "closed" ? closedSettlement : undefined}

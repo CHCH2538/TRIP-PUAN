@@ -246,6 +246,7 @@ export function TripHome(props: TripHomeProps) {
         <>
           {none ? holderRow : dues(collections)}
           {balanceRow}
+          {props.sidePaymentsOweSlot}
           {poolLog}
           {props.myAdvancesSlot}
           {props.sideExpensesSlot}
@@ -257,6 +258,7 @@ export function TripHome(props: TripHomeProps) {
       body = (
         <>
           {balanceRow}
+          {props.sidePaymentsOweSlot}
           {none ? holderRow : owedOrNew(stillOwed)}
           {props.spendingSlot}
           {poolLog}
@@ -306,6 +308,7 @@ export function TripHome(props: TripHomeProps) {
         addExpenseHref={(viewer.isCreator || viewer.isMoneyHolder) && phase !== "closed" && !trip.archived ? hrefs.newExpense : undefined}
       />
       {open ? props.approvalsSlot : null}
+      {open ? props.sidePaymentsAwaitingSlot : null}
       {props.receivingAccountSlot}
       {banner}
       {body}
