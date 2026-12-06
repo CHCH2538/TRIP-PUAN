@@ -58,6 +58,11 @@ export const members = {
   },
   // The Member the Trip creator asked to become Money holder.
   request: {
+    cancelled: {
+      title: "The request for you to be Money holder was cancelled",
+      body: "The Money holder can't change now, because money has gone through the Pool wallet. {holder} stays the Money holder.",
+      close: "Close",
+    },
     title: "{name} asked you to be Money holder",
     body: "The Money holder takes the Pool wallet money into the account chosen for this Trip, and checks everyone's Slips. {holder} is the Money holder now.",
     note: "Once you accept, everyone in the Trip sees you as the Money holder. Every pay QR will use this account.",

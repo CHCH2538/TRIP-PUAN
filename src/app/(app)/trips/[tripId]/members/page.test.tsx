@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BalancesView } from "@/server/data/balance";
 import type { MembersPage as MembersData, MemberView } from "@/server/data/members";
+import { format } from "@/strings/format";
 import { getStrings } from "@/strings";
 import type { MaskedBankAccount } from "@/domain/bank-account";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
@@ -41,7 +42,12 @@ const balances = vi.fn(
 vi.mock("@/server/data/balance", () => ({ listBalancesFor: () => balances() }));
 const tripAccount = vi.fn(async (): Promise<{ method: MaskedReceivingMethod | null } | null> => null);
 const holderRequest = vi.fn(async (): Promise<{ requestedBy: string; currentHolder: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getMoneyHolderRequestFor: () => holderRequest(), getTripAccountFor: () => tripAccount() }));
+const cancelled = vi.fn(async (): Promise<{ holder: string } | null> => null);
+vi.mock("@/server/data/pool-wallets", () => ({
+  getMoneyHolderRequestFor: () => holderRequest(),
+  getHolderRequestCancelledFor: () => cancelled(),
+  getTripAccountFor: () => tripAccount(),
+}));
 type MyAccount = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").getMyPersonalAccountFor>>;
 const myAccount = vi.fn(async (): Promise<MyAccount> => ({ method: null, waiting: null, rowWithNoMethodInUse: false }));
 vi.mock("@/server/data/account-promptpay", () => ({ getMyPersonalAccountFor: () => myAccount() }));
@@ -242,6 +248,17 @@ describe("Members page (S16)", () => {
     render(await MembersPage(props));
     expect(screen.queryByRole("link", { name: t.pick.open })).toBeNull();
     expect(screen.getByText(t.sheet.holderLockedReason)).toBeTruthy();
+  });
+
+  it("a request the lock cancelled: the asked Member reads why, with one close button and no accept or decline", async () => {
+    listMembers.mockResolvedValueOnce(data(false));
+    cancelled.mockResolvedValueOnce({ holder: "ต้น" });
+    render(await MembersPage(props));
+    expect(screen.getByText(t.request.cancelled.title)).toBeTruthy();
+    expect(screen.getByText(format(t.request.cancelled.body, { holder: "ต้น" }))).toBeTruthy();
+    expect(screen.getByRole("link", { name: t.request.cancelled.close }).getAttribute("href")).toBe("/trips/t1");
+    expect(screen.queryByRole("button", { name: t.request.accept })).toBeNull();
+    expect(screen.queryByRole("button", { name: t.request.decline })).toBeNull();
   });
 
   it("shows no such row to anyone else", async () => {

@@ -691,3 +691,46 @@ describe("security LOW 4: a Member who has left is not the Money holder for the 
     expect(wallet().promptPayId).toBe(NOT_SET);
   });
 });
+
+describe("the lock cancels a waiting Money holder request (SUC-86, PM's rule)", () => {
+  const spend = (tripId: string) =>
+    recordPoolExpense.execute(ton(), { tripId, title: "ที่พัก", amount: "900", spentOn: "2026-12-01", categoryId: "other", note: "", chargedTo: "all" });
+
+  it("the first money through the Pool wallet cancels it, with one Change history row, and sends nothing to LINE", async () => {
+    const tripId = await laterTrip();
+    await proposeMoneyHolder.execute(ton(), { tripId, memberId: memberIdOf("แพร") });
+    expect(wallet().pendingHolderMemberId).toBe(memberIdOf("แพร"));
+    const sent = vi.spyOn(globalThis, "fetch");
+    await spend(tripId);
+    expect(wallet().pendingHolderMemberId).toBeNull();
+    const rows = history("holder_request_cancelled");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tripId, targetId: memberIdOf("แพร"), memberId: memberIdOf("แพร") });
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("accepting after the lock is refused, even from a page opened before", async () => {
+    const tripId = await laterTrip();
+    await proposeMoneyHolder.execute(ton(), { tripId, memberId: memberIdOf("แพร") });
+    await spend(tripId);
+    await expect(acceptMoneyHolder.execute(fresh(prae()), { tripId, promptPayId: OTHER_PHONE })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(wallet().moneyHolderMemberId).toBe(memberIdOf("ต้น"));
+    expect(wallet().promptPayId).toBe(NOT_SET);
+  });
+
+  it("the asked Member sees on their next visit that it was cancelled, and who stays Money holder; nobody else does", async () => {
+    const tripId = await laterTrip();
+    await proposeMoneyHolder.execute(ton(), { tripId, memberId: memberIdOf("แพร") });
+    await spend(tripId);
+    expect(await poolWallets.getHolderRequestCancelledFor(prae(), tripId)).toEqual({ holder: "ต้น" });
+    expect(await poolWallets.getHolderRequestCancelledFor(guy(), tripId)).toBeNull();
+    expect(await poolWallets.getHolderRequestCancelledFor(ton(), tripId)).toBeNull();
+    expect(await poolWallets.getHolderRequestCancelledFor(prae(), tripId, Date.now() + 25 * 60 * 60_000)).toBeNull();
+  });
+
+  it("writes nothing when no request is waiting", async () => {
+    const tripId = await laterTrip();
+    await spend(tripId);
+    expect(history("holder_request_cancelled")).toHaveLength(0);
+  });
+});

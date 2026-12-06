@@ -60,6 +60,8 @@ export function changeTitle(change: ChangeEntry, t: Strings, v: AllStrings["void
       return format(t.history.member[action === "delete" ? "delete" : "create"], { actor, member: memberName(subject.member, t) });
     case "memberJoined":
       return format(t.history.member.joined, { member: memberName(subject.member, t) });
+    case "holderRequest":
+      return format(t.history.holderRequest.cancelled, { member: memberName(subject.member, t) });
     case "inviteLink":
       return format(action === "create" ? t.history.inviteLink.create : t.history.inviteLink.turnOff, { actor });
     case "slip":
@@ -96,6 +98,8 @@ export function subjectLabel(subject: ChangeSubject, t: Strings): string {
     case "member":
     case "memberJoined":
       return memberName(subject.member, t);
+    case "holderRequest":
+      return t.history.holderRequest.subject;
     case "inviteLink":
       return t.history.inviteLink.subject;
     case "slip":

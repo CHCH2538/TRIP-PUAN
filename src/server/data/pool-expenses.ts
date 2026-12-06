@@ -20,6 +20,7 @@ import { getStrings, locales } from "@/strings";
 import { getRequestStrings } from "@/strings/use-strings";
 import { listRepaymentRows, repaidSatangOf } from "./advance-repayments";
 import { addChange, type FieldChange } from "./change-history";
+import { cancelHolderRequestOnLock } from "./holder-request-lock";
 import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, isLeftMember, listMemberRows, poolWalletRoles } from "./collections";
 import { bahtAmount, choice, optionalName, requiredText, spentOn } from "./fields";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
@@ -588,6 +589,7 @@ export const recordPoolExpense = defineMutation({
         { tripId: input.tripId, memberId: me.$id, memberName: me.name, action: "pool_expense_created", targetId: expenseId, fields },
         transactionId,
       );
+      await cancelHolderRequestOnLock(db, input.tripId, transactionId);
     });
     return { expenseId };
   },

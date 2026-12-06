@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Link as LinkIcon, Lock, UserRoundPlus } from "lucide-react";
-import { buttonVariants, Icon, List, ListRow, RowIcon, Section, TopBar } from "@/components/tp";
+import { Banner, buttonVariants, Icon, List, ListRow, RowIcon, Section, TopBar } from "@/components/tp";
 import { freshSignInHref } from "@/server/auth/fresh-sign-in";
 import { freshSignInRetryFor } from "@/server/auth/fresh-sign-in-retry";
 import { requireActor } from "@/server/auth/session";
@@ -9,7 +9,7 @@ import { getDataContext } from "@/server/data";
 import { getMyPersonalAccountFor } from "@/server/data/account-promptpay";
 import { listBalancesFor } from "@/server/data/balance";
 import { listMembersFor } from "@/server/data/members";
-import { getMoneyHolderRequestFor, getTripAccountFor } from "@/server/data/pool-wallets";
+import { getHolderRequestCancelledFor, getMoneyHolderRequestFor, getTripAccountFor } from "@/server/data/pool-wallets";
 import { format } from "@/strings";
 import { toastOf } from "../../../account/promptpay/hrefs";
 import { MyPromptPayRow } from "../../_components/my-promptpay";
@@ -39,10 +39,12 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   const base = `${tripPath}/members`;
   await requireActor(base);
   const ctx = await getDataContext();
-  const [page, balances, holderRequest, account, myAccount] = await Promise.all([
+  const [page, balances, holderRequest, cancelledRequest, account, myAccount] = await Promise.all([
     listMembersFor(ctx, tripId),
     listBalancesFor(ctx, tripId),
     getMoneyHolderRequestFor(ctx, tripId),
+    // SUC-86: the request was cancelled by the lock; shown in place of the accept prompt.
+    getHolderRequestCancelledFor(ctx, tripId),
     // The current Money holder's way in to the Trip account (SUC-48, SUC-86). Null for anyone else.
     getTripAccountFor(ctx, tripId),
     // The viewer's own Personal account, masked: only ever their own.
@@ -86,6 +88,14 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
         reauthHref={freshSignInHref(base)}
         notProven={holderRequest ? await freshSignInRetryFor(base) : undefined}
       />
+      {cancelledRequest && !holderRequest ? (
+        <div className="mb-space-4">
+          <Banner variant="info" title={t.request.cancelled.title} body={format(t.request.cancelled.body, { holder: cancelledRequest.holder })} />
+          <Link href={tripPath} className={buttonVariants({ variant: "secondary", block: true, className: "mt-3" })}>
+            {t.request.cancelled.close}
+          </Link>
+        </div>
+      ) : null}
       {account ? (
         <Section title={t.list.poolSection} className="mt-0 mb-space-4">
           <ReceivingAccountRow method={account.method} href={`${tripPath}/promptpay`} />

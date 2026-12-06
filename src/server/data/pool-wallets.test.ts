@@ -431,7 +431,7 @@ describe("changeReceivingAccount (SUC-48)", () => {
       expect(await getAccountChangedNotice(fake.db, tripId)).toBeNull();
       await changeReceivingAccount.execute(ton(), { tripId, promptPayId: "0898765432" });
       const notice = await getAccountChangedNotice(fake.db, tripId);
-      expect(notice).toEqual({ holderName: "ต้น", changedOn: "2027-04-01" });
+      expect(notice).toEqual({ holderName: "ต้น", changedOn: "2027-04-01", bank: false });
       const later = Date.parse("2027-04-01T03:00:00.000Z") + ACCOUNT_CHANGED_NOTICE_MS;
       expect(await getAccountChangedNotice(fake.db, tripId, later - 1)).not.toBeNull();
       expect(await getAccountChangedNotice(fake.db, tripId, later)).toBeNull();

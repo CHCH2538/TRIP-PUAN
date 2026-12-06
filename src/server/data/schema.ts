@@ -361,6 +361,9 @@ export const SCHEMA: TableSpec[] = [
           // SUC-89. An Itinerary item edited through an AI app. targetId: the item. Fields: itemTitle
           // before, then date, time, title and note, before and after, each only when it changed.
           "itinerary_item_edited",
+          // SUC-86. A waiting Money holder request cancelled by the first money through the Pool wallet.
+          // targetId and memberId: the asked Member. No fields.
+          "holder_request_cancelled",
         ],
       },
       // The Collection, payment, Pool expense or Side expense that changed; the Trip itself for trip_archived/unarchived.

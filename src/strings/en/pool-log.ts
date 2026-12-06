@@ -114,6 +114,11 @@ export const poolLog = {
       /** No actor: the person who joined is the subject. */
       joined: "{member} joined with the Invite link",
     },
+    /** No actor: the app cancelled it, like `member.joined`. No fields. */
+    holderRequest: {
+      cancelled: "The request for {member} to be Money holder was cancelled: money has gone through the Pool wallet",
+      subject: "Money holder",
+    },
     inviteLink: {
       create: "{actor} made a new Invite link",
       turnOff: "{actor} turned off the Invite link",

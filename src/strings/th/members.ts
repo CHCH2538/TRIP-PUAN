@@ -57,6 +57,12 @@ export const members = {
   },
   // The Member the Trip creator asked to become Money holder.
   request: {
+    /** SUC-86 (designer): in place of the accept prompt, once money has gone through the Pool wallet. {holder}: who stays the Money holder. */
+    cancelled: {
+      title: "คำขอให้คุณเป็นคนถือเงินถูกยกเลิกแล้ว",
+      body: "เปลี่ยนคนถือเงินไม่ได้แล้ว เพราะมีเงินผ่านกองกลางแล้ว {holder}เป็นคนถือเงินต่อ",
+      close: "ปิด",
+    },
     title: "{name}ขอให้คุณเป็นคนถือเงิน",
     body: "คนถือเงินรับเงินกองกลางเข้าบัญชีที่เลือกให้ทริปนี้ และตรวจสลิปของทุกคน ตอนนี้{holder}เป็นคนถือเงิน",
     /** SUC-86 (designer 12288): above the buttons, once the account is chosen. */

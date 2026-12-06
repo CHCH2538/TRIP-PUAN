@@ -33,6 +33,8 @@ export type ChangeAction =
   | "advance_rejected"
   | "advance_repaid"
   /** SUC-21: a Pool expense's Receipt attached (or replaced), or waived. No fields; the target is the expense. */
+  /** SUC-86: a hand-over request cancelled because money moved through the Pool wallet. targetId and memberId: the asked Member. No fields. */
+  | "holder_request_cancelled"
   | "receipt_attached"
   | "receipt_waived"
   /** SUC-23: Side expenses, written like a Pool expense's rows. The Pool log does not show them. */
