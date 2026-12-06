@@ -71,6 +71,33 @@ export const claudeConnection = {
     /** Allow refused: the 10 live connections are used up. (Rate limits use `limits.tryLater`.) */
     tooMany: "You have 10 AI app connections already. Disconnect one you don't use on the AI apps page first.",
     failed: "Couldn't connect. Try again.",
+
+    /** An unverified app (SUC-90). English: the designer's drafts where comments 12304 and 12325 give one. */
+    unverified: {
+      bannerTitle: "Unverified app",
+      bannerBody: "Trip Puan has not checked who runs this app. Allow it only if you know it and just started this yourself.",
+      asks: "The app asking to see your Trips",
+      callsItself: "Calls itself “{name}”",
+      ownName: "the app chose this name",
+      readTitle: "Read only",
+      readIncludes: "With Members' names, amounts, Balances and expenses",
+      neverTitle: "Never gets",
+      never: "account and PromptPay numbers (not even partly hidden), Slip images, the Change history or Slips waiting for review",
+      cannotTitle: "No changes",
+      cannot: "It can't add, edit or delete anything in a Trip",
+      askedWrite: "This app also asked to make changes. Trip Puan doesn't allow that: an unverified app is read only.",
+      privacy: "The Trip data you can see, including other Members' names and amounts, will be sent to {host}",
+      lifetime: "The connection lasts 30 days, then you allow it again. Disconnect sooner on the AI apps page.",
+      trust: "I know and trust {host}",
+      goesTo: "After you answer, you go to {host}",
+      allow: "Allow viewing",
+      tickFirst: "Tick the box above before you can allow",
+      limitTitle: "You already have 3 unverified apps connected",
+      limitBody: "Disconnect one you don't use on the AI apps page, then connect from this app again.",
+      openApps: "Open AI apps",
+      freshBody: "{host} is an app Trip Puan has not checked. Before it can see your Trips, sign in with LINE again.",
+      freshDeny: "Don't allow, back to {host}",
+    },
   },
 
   settings: {
@@ -79,6 +106,8 @@ export const claudeConnection = {
     /** The scope pill on each row. */
     readOnly: "View only",
     readWrite: "View and edit",
+    unverified: "Unverified",
+    expires: "Expires {date}",
     connectedOn: "Connected {date}",
     lastUsed: "Last used {date}",
     neverUsed: "Not used yet",

@@ -59,6 +59,24 @@ describe("ClaudeConnections: connected AI apps (SUC-29, SUC-90)", () => {
     await waitFor(() => expect(screen.getByText(t.disconnected)).toBeTruthy());
   });
 
+  it("an unverified app's row is its host alone, the unverified pill before the access pill, and the day it ends (SUC-90)", async () => {
+    const row: ClaudeConnectionItem = { id: "c".repeat(32), name: null, host: "tripbot.example", connectedOn: "1 ธ.ค.", lastUsed: "4 ธ.ค.", scope: "read", unverified: true, expires: "31 ธ.ค." };
+    const { container } = render(<ClaudeConnections connections={[row, CONNECTIONS[0]!]} disconnectAction={vi.fn()} />);
+    expect(screen.getByText("tripbot.example")).toBeTruthy();
+    expect(container.textContent).toContain(format(t.expires, { date: "31 ธ.ค." }));
+    // One unverified pill, on that row only, and it comes before the row's access pill.
+    const pill = screen.getByText(t.unverified);
+    const access = screen.getAllByText(t.readOnly)[0]!;
+    expect(pill.compareDocumentPosition(access) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText(t.unverified)).toHaveLength(1);
+    // A known app's row has no end date.
+    expect(container.textContent!.match(/หมดอายุ/g)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: `${t.disconnect} tripbot.example` }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("tripbot.example");
+    expect(dialog.textContent).toContain(t.unverified);
+  });
+
   it("with no connection, says how to add one", () => {
     render(<ClaudeConnections connections={[]} disconnectAction={vi.fn()} />);
     expect(screen.getByText(t.empty.title)).toBeTruthy();

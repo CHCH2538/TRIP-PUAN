@@ -5,7 +5,7 @@ import { withChangeSource } from "../data/change-history";
 import { resolveBearerGrant } from "../oauth/bearer";
 import { issuer } from "../oauth/config";
 import type { OAuthDeps } from "../oauth/token-endpoint";
-import { callTool, describeTool, type ToolOutcome } from "./registry";
+import { callTool, describeTool, toolOpenTo, type ToolOutcome } from "./registry";
 import { TOOLS } from "./tools";
 
 /**
@@ -186,7 +186,8 @@ export async function handleMcp(request: Request, deps: OAuthDeps): Promise<Resp
     case "server/discover":
       return result({ supportedVersions: SUPPORTED_VERSIONS, capabilities: { tools: {} }, instructions: INSTRUCTIONS });
     case "tools/list":
-      return result({ tools: [...TOOLS].map(([name, tool]) => describeTool(name, tool)) });
+      // An unverified app is shown only the tools it may call (ADR 0007 section 3).
+      return result({ tools: [...TOOLS].filter(([name, tool]) => toolOpenTo(grant.app, name, tool)).map(([name, tool]) => describeTool(name, tool)) });
     case "tools/call": {
       const call = callParams.safeParse(params);
       if (!call.success) return rpcError(id, INVALID_PARAMS, "Invalid params", 400);
@@ -199,7 +200,7 @@ export async function handleMcp(request: Request, deps: OAuthDeps): Promise<Resp
       try {
         // Every Change history row a tool writes names the connected app's host (SUC-90); nothing else changes.
         const ctx = { actor: grant.actor, db: withChangeSource(deps.db, grant.clientHost) };
-        outcome = await callTool(TOOLS, name, args, { ctx, grantId: grant.grantId, scopes: grant.scopes });
+        outcome = await callTool(TOOLS, name, args, { ctx, grantId: grant.grantId, scopes: grant.scopes, app: grant.app });
       } catch (error) {
         console.error("mcp tools/call failed", { tool: known, error: error instanceof Error ? error.name : "unknown error", grant: grantHash(grant.grantId) });
         return rpcError(id, INTERNAL_ERROR, "Internal error", 500);

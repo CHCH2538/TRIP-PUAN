@@ -1,5 +1,5 @@
 import "server-only";
-import { fetchClientMetadata, redirectUriAllowed, type ClientMetadata } from "./client-metadata";
+import { clientIdHostForLog, loadClient, redirectUriAllowed, type ClientMetadata, type ClientRule, type Fetcher, type MayFetchUnknown } from "./client-metadata";
 import { mcpResource, SCOPES, type Scope } from "./config";
 
 /** The query of /oauth/authorize as Next gives it (or the same names bound into the Allow action). */
@@ -22,19 +22,30 @@ export type AuthorizationRequest = {
   redirectUri: string;
   state: string;
   codeChallenge: string;
-  /** Asked for, in SCOPES order. What is granted is decided on Allow. */
+  /** Asked for, in SCOPES order. What is granted is decided on Allow (an unknown app never gets more than read). */
   scopes: Scope[];
   resource: string;
 };
 
 /**
- * client: not a known app's client (or its document can't be read). redirect_uri: not one its
- * document lists and its KNOWN_CLIENTS entry allows. Neither may redirect anywhere. invalid_request: anything else wrong; this server shows a page
- * for it too, rather than redirect.
+ * client: not a client we take (not a known app's, not an unknown app that passes the rules, or its
+ * document can't be read). redirect_uri: not one the client may use. Neither may redirect anywhere, and
+ * both get the same refused page. invalid_request: anything else wrong; this server shows a page for it
+ * too, rather than redirect.
  */
 export type AuthorizationRequestError = "client" | "redirect_uri" | "invalid_request";
 
-export type CheckedAuthorizationRequest = { ok: true; request: AuthorizationRequest } | { ok: false; error: AuthorizationRequestError };
+/**
+ * A refused request. `refused` is for the server log only (ADR 0007, security condition 4): the
+ * client ID's host as sent (null when it is not an https URL) and the rule that failed. Never shown.
+ */
+export type RefusedAuthorizationRequest = {
+  ok: false;
+  error: AuthorizationRequestError;
+  refused?: { host: string | null; rule: ClientRule | "redirect_uri" };
+};
+
+export type CheckedAuthorizationRequest = { ok: true; request: AuthorizationRequest } | RefusedAuthorizationRequest;
 
 /** An S256 challenge: base64url of a sha256, 43 characters. */
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
@@ -56,18 +67,23 @@ function scopesOf(value: string | undefined): Scope[] | null {
 /**
  * Checks an authorization request on the server: the page runs it before showing consent, and the
  * Allow and Deny actions run it again rather than trust anything the browser sends back. The client
- * and redirect URI come first, so nothing redirects before they are known to be a known app's.
+ * and redirect URI come first, so nothing redirects before they are known to be the client's own.
  */
 export async function checkAuthorizationRequest(
   params: RawParams,
-  fetcher?: Parameters<typeof fetchClientMetadata>[1],
+  userId: string,
+  fetcher?: Fetcher,
+  mayFetchUnknown?: MayFetchUnknown,
 ): Promise<CheckedAuthorizationRequest> {
   const clientId = single(params, "client_id");
-  const client = clientId ? await fetchClientMetadata(clientId, fetcher) : null;
-  if (!client) return { ok: false, error: "client" };
+  const loaded = clientId ? await loadClient(clientId, userId, fetcher, mayFetchUnknown) : ({ ok: false, rule: "client_id_shape" } as const);
+  if (!loaded.ok) return { ok: false, error: "client", refused: { host: clientIdHostForLog(clientId), rule: loaded.rule } };
+  const { client } = loaded;
 
   const redirectUri = single(params, "redirect_uri");
-  if (!redirectUri || !redirectUriAllowed(redirectUri, client)) return { ok: false, error: "redirect_uri" };
+  if (!redirectUri || !redirectUriAllowed(redirectUri, client)) {
+    return { ok: false, error: "redirect_uri", refused: { host: client.host, rule: "redirect_uri" } };
+  }
 
   const invalid = { ok: false, error: "invalid_request" } as const;
   if (AUTHORIZATION_PARAMS.some((name) => Array.isArray(params[name]))) return invalid;

@@ -97,14 +97,17 @@ describe("ClaudeConsent (SUC-29)", () => {
 });
 
 describe("ClaudeConsentError (SUC-29)", () => {
-  it("is the screen's h1 with one way on, to My Trips, and no link back to the client", () => {
+  it("refused names no app and has no link and no button at all (SUC-90): no way on, and none back to the client", () => {
     const { container } = render(<ClaudeConsentError kind="refused" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("แอปนี้เชื่อมกับทริปป่วนไม่ได้");
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("แอปนี้เชื่อมกับทริปป่วนไม่ได้");
     expect(container.textContent).not.toContain("Claude");
-    const links = screen.getAllByRole("link");
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/"]);
-    cleanup();
+    expect(screen.queryAllByRole("link")).toEqual([]);
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  it("invalid is the screen's h1 with one way on, to My Trips, and no link back to the client", () => {
     render(<ClaudeConsentError kind="invalid" />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(t.invalid.title);
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/"]);
   });
 });
