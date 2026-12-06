@@ -48,9 +48,9 @@ describe("TripHomeHero", () => {
     expect(document.body.textContent).not.toContain("฿");
   });
 
-  it("closed: the chip says so and the gear is gone", () => {
+  it("closed: the chip says when it closed and the gear is gone", () => {
     renderHero({ phaseInfo: { phase: "closed", closedOn: "2027-04-12" }, isCreator: true });
-    expect(screen.getByText("ปิดทริปแล้ว")).toBeTruthy();
+    expect(screen.getByText(/^ปิดทริปแล้ว 12/)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "ตั้งค่าทริป" })).toBeNull();
   });
 

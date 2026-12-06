@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Archive, CalendarDays, ChevronDown, Clock, Lock, Plus, Settings } from "lucide-react";
 import { buttonVariants, Icon, IconButton, LinkPendingTurn, Pill, Sticker, tripStyle } from "@/components/tp";
-import { formatDateRange } from "@/domain/dates";
+import { formatDate, formatDateRange } from "@/domain/dates";
 import { resolveTripColors, switcherLens } from "@/domain/trip-theme";
 import { format, getStrings } from "@/strings";
 import type { HomeTrip, PhaseInfo } from "./types";
@@ -28,7 +28,7 @@ type Strings = ReturnType<typeof getStrings>["tripHome"];
 /** A solid pill in the Trip's own text colour, so it never sinks into a dark Trip colour (ink on navy). */
 const onTripSolid = "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]";
 
-function PhaseChip({ info, t }: { info: PhaseInfo; t: Strings }) {
+function PhaseChip({ info, t, locale }: { info: PhaseInfo; t: Strings; locale: Locale }) {
   switch (info.phase) {
     case "pre-trip":
       return (
@@ -51,7 +51,8 @@ function PhaseChip({ info, t }: { info: PhaseInfo; t: Strings }) {
     case "closed":
       return (
         <Pill variant="paid" icon={Lock} className={onTripSolid}>
-          {t.chip.closed}
+          {/* With the Pool figures off the hero (SUC-102), the chip carries the date the Trip closed. */}
+          {format(t.hero.closed, { date: formatDate(info.closedOn, locale) })}
         </Pill>
       );
   }
@@ -150,7 +151,7 @@ export function TripHomeHero({
               {strings.tripLifecycle.archived.pill}
             </Pill>
           ) : (
-            <PhaseChip info={phaseInfo} t={t} />
+            <PhaseChip info={phaseInfo} t={t} locale={locale} />
           )}
           {isMoneyHolder ? (
             <Pill variant="paid" icon={null} className={onTripSolid}>

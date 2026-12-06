@@ -38,9 +38,10 @@ const box = () => screen.getByRole("region", { name: /ที่ต้อง/ });
 const button = (name: RegExp | string) => screen.queryByRole("link", { name });
 
 describe("PayBox", () => {
-  it("one Collection: a straight 2px ink box, the title, the total, the row and one primary to that Collection's pay screen", () => {
+  it("one Collection: a straight box ruled 2px ink top and bottom, rows full width, the title, the total, the row and one primary to that Collection's pay screen", () => {
     renderBox({ collections: [collection(1)] });
-    expect(box().className).toContain("border-2");
+    expect(box().className).toContain("border-y-2");
+    expect(box().className).not.toMatch(/\bpx-|\bp-\d|border-x/);
     expect(box().className).toContain("border-ink");
     expect(within(box()).getByRole("heading", { level: 2, name: "ที่ต้องจ่าย" })).toBeTruthy();
     expect(box().textContent).toContain("฿10,000");

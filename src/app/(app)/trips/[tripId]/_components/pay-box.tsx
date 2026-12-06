@@ -32,7 +32,7 @@ export function PayBox({ items, phase, tripId, moneyHolderName, waitForCollectio
   const label = resend ? strings.tripHome.collections.resend : format(settling ? t.box.transfer : t.box.pay, { amount });
 
   return (
-    <section aria-labelledby="pay-box-title" className="mt-space-5 border-2 border-ink bg-surface-raised p-4">
+    <section aria-labelledby="pay-box-title" className="mt-space-5 border-y-2 border-ink bg-surface-raised py-4">
       <h2 id="pay-box-title" className="m-0 text-[16px] leading-[1.35] font-bold">
         {settling ? t.box.titleSettling : t.box.title}
       </h2>
