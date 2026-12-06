@@ -5,6 +5,7 @@ import { getDataContext } from "@/server/data";
 import { getItineraryFor } from "@/server/data/itinerary";
 import { deleteItineraryItemAction, moveItineraryItemAction, saveItineraryItemAction } from "./actions";
 import { DeleteItinerarySheet } from "./_components/delete-itinerary-sheet";
+import { TripTabs } from "../_components/trip-tabs";
 import { ItineraryItemSheet } from "./_components/itinerary-item-sheet";
 import { ItineraryList } from "./_components/itinerary-list";
 import { itineraryHref, itineraryOpenerId, readItineraryTarget } from "./_components/itinerary-order";
@@ -33,7 +34,7 @@ export default async function ItineraryPage({ params, searchParams }: PageProps<
   const duringTrip = today >= startDate && today <= endDate;
 
   return (
-    <main className="flex flex-1 flex-col pb-8">
+    <main className="flex flex-1 flex-col pb-28">
       <TopBar title={getRequestStrings().itinerary.title} backHref={tripPath} />
       <ItineraryList
         tripId={tripId}
@@ -75,6 +76,7 @@ export default async function ItineraryPage({ params, searchParams }: PageProps<
           listHref={basePath}
         />
       ) : null}
+      <TripTabs tripId={tripId} phase={view.phase} current="plan" />
     </main>
   );
 }

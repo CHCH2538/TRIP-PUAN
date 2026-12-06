@@ -78,9 +78,9 @@ const CREATOR = { memberId: "m0", displayName: "ต้น", isCreator: true, isM
 const HOLDER = { memberId: "m5", displayName: "แพร", isCreator: false, isMoneyHolder: true, canCreateCollection: true };
 const TWENTY = ["ต้น", "กาย", "นุ่น", "มิ้นท์", "บอม", "แพร", "จูน", "ฟ้า", "เบียร์", "ปอนด์", "ข้าวฟ่าง", "ชมพู่", "โอ๊ต", "แนน", "พลอย", "ภูมิ", "กอล์ฟ", "เฟิร์น", "ไอซ์", "วรรณวิสาข์"];
 const ITINERARY_TODAY = [
-  { itemId: "i1", date: "2027-04-04", time: "09:00", title: "teamLab Planets", note: "ตั๋วอยู่ในกลุ่ม LINE", isToday: true },
-  { itemId: "i2", date: "2027-04-04", time: "13:30", title: "ราเมนอิจิรันที่ชิบูย่า", isToday: true },
-  { itemId: "i3", date: "2027-04-05", time: "07:00", title: "ตลาดปลาสึกิจิ", note: "นั่งรถไฟสาย Hibiya", isToday: false },
+  { itemId: "i1", time: "09:00", title: "teamLab Planets" },
+  { itemId: "i2", time: "13:30", title: "ราเมนอิจิรันที่ชิบูย่า" },
+  { itemId: "i3", time: "19:00", title: "อาหารเย็น" },
 ];
 
 export function TripHomeDemos() {
@@ -106,8 +106,8 @@ export function TripHomeDemos() {
       <State id="no-account-asked" label="SUC-86 no Trip account yet · แพร was asked and has not answered">
         {Home({ pool: NONE, collections: [], noTripAccount: { creatorName: "ต้น", askedName: "แพร" } })}
       </State>
-      <State id="owe" label="you owe · Collection 2 payable early · recent Pool log · Itinerary">
-        {Home({ recentPoolLog: RECENT_IN, itinerary: ITINERARY_TODAY.map((i) => ({ ...i, date: "2027-04-03", isToday: false })), hrefs: { ...homeProps().hrefs, itinerary: "#" } })}
+      <State id="owe" label="you owe · Collection 2 payable early · recent Pool log">
+        {Home({ recentPoolLog: RECENT_IN })}
       </State>
       <State id="waiting" label="Slip waiting for the Money holder · กาย part paid (C-23)">
         {Home({
@@ -168,7 +168,6 @@ export function TripHomeDemos() {
           collections: [
             collection(1, {}, { name: "ค่ามัดจำที่พักเรียวกังกับตั๋วรถไฟชินคันเซ็นทั้งทริป", paidCount: 12, memberCount: 20, members: whoPaid(TWENTY.slice(0, 12), TWENTY) }),
           ],
-          itinerary: [{ itemId: "x", date: "2027-04-03", time: "06:45", title: "เช็กอินที่สนามบินสุวรรณภูมิ เคาน์เตอร์ M ประตูทางออก 7 ชั้น 4", note: "เจอกันหน้าร้านกาแฟก่อนเช็กอินอย่างน้อยสองชั่วโมงครึ่ง เผื่อรถติด", isToday: false }],
         })}
       </State>
 
@@ -176,7 +175,7 @@ export function TripHomeDemos() {
       <State id="trip-none" label="no expenses yet (Stage 1 today): Balance null, everyone paid">
         {Home({ phaseInfo: { phase: "trip", day: 1, days: 5 }, pool: FULL, collections: [collection(1, { status: "paid", paidSatang: 1_000_000, remainingSatang: 0 }, { paidCount: 6 })] })}
       </State>
-      <State id="trip-recent" label="Balance, a Collection still unpaid, spending slot, Itinerary today">
+      <State id="trip-recent" label="Balance, a Collection still unpaid, spending slot, วันนี้ row (the first two of today's items)">
         {Home({
           phaseInfo: { phase: "trip", day: 2, days: 5 },
           pool: { ...FULL, walletSatang: 1_842_000, spentSatang: 4_158_000 },

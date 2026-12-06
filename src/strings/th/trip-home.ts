@@ -116,14 +116,11 @@ export const tripHome = {
     empty: "ยังไม่มีรายการในกองกลาง",
   },
 
-  itinerary: {
-    title: "กำหนดการ",
-    all: "ดูทั้งหมด",
-    empty: "ยังไม่มีกำหนดการ",
-    /** The Trip creator, nothing planned yet (SUC-19). */
-    emptyCreator: "ยังไม่มีกำหนดการ ใส่แผนแต่ละวันไว้ให้ทุกคนดู",
-    add: "เพิ่มกำหนดการ",
-    today: "วันนี้",
+  /** The "วันนี้" row on ของฉัน (Trip phase, when today has Itinerary items). A time stays with its title. */
+  today: {
+    title: "วันนี้",
+    item: "{title}\u00a0{time}",
+    join: " · ",
   },
 
   closed: {
@@ -137,8 +134,9 @@ export const tripHome = {
   },
 
   tabs: {
-    home: "หน้าทริป",
-    poolLog: "กองกลาง",
+    mine: "ของฉัน",
+    pool: "กองกลาง",
+    plan: "แผน",
     members: "สมาชิก",
   },
 };

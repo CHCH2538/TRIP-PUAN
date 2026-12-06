@@ -392,6 +392,21 @@ describe("listMembersFor", () => {
     expect((await listMembersFor(ton(), tripId))?.isViewerCreator).toBe(true);
   });
 
+  it("says which phase the Trip is in for the tab bar: by its dates, and Closed beats them (SUC-102)", async () => {
+    const { tripId } = await tripWithLink();
+    const trip = fake.tables("trips")[0]!;
+    trip.startDate = "2027-04-03";
+    trip.endDate = "2027-04-07";
+    const phaseOn = async (day: string) => {
+      vi.setSystemTime(new Date(`${day}T03:00:00Z`));
+      return (await listMembersFor(ton(), tripId))!.phase;
+    };
+    expect([await phaseOn("2027-04-02"), await phaseOn("2027-04-05"), await phaseOn("2027-04-08")]).toEqual(["pre-trip", "trip", "settling"]);
+    trip.closedAt = "2027-05-01T00:00:00.000Z";
+    expect(await phaseOn("2027-04-05")).toBe("closed");
+    vi.useRealTimers();
+  });
+
   it("shows claims waiting for an OK to the Trip creator only, by name", async () => {
     const { tripId, token } = await tripWithLink();
     await joinTrip.execute(guy(), { token });

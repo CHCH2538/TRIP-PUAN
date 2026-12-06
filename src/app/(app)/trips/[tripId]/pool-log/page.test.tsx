@@ -63,6 +63,7 @@ const entry = (n: number): PoolLogView["entries"][number] => ({
 });
 
 const view = (overrides: Partial<PoolLogView> = {}): PoolLogView => ({
+  phase: "trip",
   totals: { inSatang: 300_000, outSatang: 0, poolSatang: 300_000, shortfallSatang: 0 },
   entries: [entry(1), entry(2)],
   filters: {},
@@ -71,6 +72,10 @@ const view = (overrides: Partial<PoolLogView> = {}): PoolLogView => ({
   hasMore: false,
   ...overrides,
 });
+
+/** The Trip menu's links in order: [href, aria-current]. Independent of the labels' catalogue joiners. */
+const tabLinks = () =>
+  [...screen.getByRole("navigation", { name: "เมนูทริป" }).querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.getAttribute("aria-current")]);
 
 const props = (query: Record<string, string> = {}) =>
   ({ params: Promise.resolve({ tripId: "t1" }), searchParams: Promise.resolve(query) }) as PageProps<"/trips/[tripId]/pool-log">;
@@ -100,6 +105,21 @@ describe("Pool log page (S12)", () => {
   it("asks for sign-in back to the Pool log, and is not found for anyone who isn't a Member", async () => {
     await expect(PoolLogPage(props())).rejects.toBeInstanceOf(NotFound);
     expect(requireActor).toHaveBeenCalledWith("/trips/t1/pool-log");
+  });
+
+  it("shows the Trip's tabs with กองกลาง the current one, and no แผน once settling", async () => {
+    getPoolLogFor.mockResolvedValueOnce(view());
+    render(await PoolLogPage(props()));
+    expect(tabLinks()).toEqual([
+      ["/trips/t1", null],
+      ["/trips/t1/pool-log", "page"],
+      ["/trips/t1/itinerary", null],
+      ["/trips/t1/members", null],
+    ]);
+    cleanup();
+    getPoolLogFor.mockResolvedValueOnce(view({ phase: "settling" }));
+    render(await PoolLogPage(props()));
+    expect(tabLinks().map(([href]) => href)).toEqual(["/trips/t1", "/trips/t1/pool-log", "/trips/t1/members"]);
   });
 
   it("reads the filters from the URL, shape-checked", async () => {

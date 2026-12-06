@@ -1,15 +1,15 @@
 // A server component (client leaves only: Avatar). Slots are rendered by the page.
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Clock, Handshake, Home, List as ListIcon, Lock, Plus, UserRoundCheck, UserRoundPlus, Users, Wallet } from "lucide-react";
-import { Amount, Avatar, Banner, buttonVariants, Icon, List, ListRow, RowIcon, Section, TabBar } from "@/components/tp";
+import { CalendarDays, Clock, Handshake, List as ListIcon, Lock, Plus, UserRoundCheck, UserRoundPlus, Users, Wallet } from "lucide-react";
+import { Amount, Avatar, Banner, buttonVariants, Icon, List, ListRow, RowIcon, Section } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { format, getStrings } from "@/strings";
 import { BalanceRow } from "./balance-row";
 import { CollectionDues } from "./collection-dues";
-import { ItineraryNext } from "./itinerary-next";
 import { TripHomeHero } from "./trip-home-hero";
-import type { HomePhase, TripHomeProps } from "./types";
+import { TripTabs } from "./trip-tabs";
+import type { HomePhase, ItineraryItem, TripHomeProps } from "./types";
 import { useStrings } from "@/strings/use-strings";
 
 export type { TripHomeProps } from "./types";
@@ -38,6 +38,19 @@ function PoolLogSection({
         slot
       )}
     </Section>
+  );
+}
+
+/** "วันนี้": up to two of today's Itinerary items, a time kept with its title. Opens today's day on the Itinerary. */
+function TodayRow({ items, href, t }: { items: ItineraryItem[]; href: string; t: Strings["today"] }) {
+  const sub = items
+    .slice(0, 2)
+    .map((item) => (item.time ? format(t.item, { title: item.title, time: item.time }) : item.title))
+    .join(t.join);
+  return (
+    <List className="mt-space-4">
+      <ListRow href={href} lead={<RowIcon icon={CalendarDays} />} title={t.title} sub={<span className="block truncate">{sub}</span>} />
+    </List>
   );
 }
 
@@ -228,9 +241,7 @@ export function TripHome(props: TripHomeProps) {
   ) : null;
   const balanceRow = balance ? <BalanceRow balance={balance} displayName={viewer.displayName} href={hrefs.balance} /> : null;
   const poolLog = <PoolLogSection slot={props.recentPoolLog} href={hrefs.poolLog} phase={phase} t={t} />;
-  const itineraryNext = itinerary ? (
-    <ItineraryNext items={itinerary} href={hrefs.itinerary} addHref={viewer.isCreator ? hrefs.newItinerary : undefined} />
-  ) : null;
+  const today = phase === "trip" && itinerary?.length && hrefs.itinerary ? <TodayRow items={itinerary} href={hrefs.itinerary} t={t.today} /> : null;
   // During the Trip, only Collections someone still owes stay on the home.
   const stillOwed = collections.filter((c) => c.paidCount < c.memberCount);
   // The Trip creator and the Money holder always keep a way into a new Collection (the section head
@@ -250,7 +261,6 @@ export function TripHome(props: TripHomeProps) {
           {poolLog}
           {props.myAdvancesSlot}
           {props.sideExpensesSlot}
-          {itineraryNext}
         </>
       );
       break;
@@ -264,7 +274,7 @@ export function TripHome(props: TripHomeProps) {
           {poolLog}
           {props.myAdvancesSlot}
           {props.sideExpensesSlot}
-          {itineraryNext}
+          {today}
         </>
       );
       break;
@@ -312,14 +322,7 @@ export function TripHome(props: TripHomeProps) {
       {props.receivingAccountSlot}
       {banner}
       {body}
-      <TabBar
-        className="fixed inset-x-0 bottom-[calc(var(--tab-bar-gap)+env(safe-area-inset-bottom))] z-20 mx-auto w-[min(398px,calc(100%-32px))]"
-        items={[
-          { href: `/trips/${encodeURIComponent(trip.tripId)}`, label: t.tabs.home, icon: Home, current: true, count: props.approvalsCount },
-          { href: hrefs.poolLog, label: t.tabs.poolLog, icon: Wallet },
-          { href: hrefs.members, label: t.tabs.members, icon: Users },
-        ]}
-      />
+      <TripTabs tripId={trip.tripId} phase={phase} current="mine" approvalsCount={props.approvalsCount} />
     </div>
   );
 }

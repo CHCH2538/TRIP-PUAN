@@ -76,15 +76,9 @@ export function groupItinerary(items: ItineraryEntry[], startDate: string, endDa
   return days;
 }
 
-/**
- * The Trip home's next items: up to three from `today` on, in the order the Itinerary shows them,
- * today's marked. Only the Trip's own days: an item dated outside them is never "next".
- */
-export function nextItinerary(items: ItineraryEntry[], startDate: string, endDate: string, today: string) {
-  return groupItinerary(items, startDate, endDate)
-    .filter((day) => day.dayNumber !== null && day.date >= today)
-    .flatMap((day) => day.items.map((item) => ({ ...item, isToday: day.date === today })))
-    .slice(0, 3);
+/** The Trip home's "วันนี้" row: today's items in the order the Itinerary shows them. Only the Trip's own days. */
+export function todayItinerary(items: ItineraryEntry[], startDate: string, endDate: string, today: string): ItineraryEntry[] {
+  return groupItinerary(items, startDate, endDate).find((day) => day.dayNumber !== null && day.date === today)?.items ?? [];
 }
 
 /** Where an item sits among the items it can swap with. count 1: it can't move (its time places it). */

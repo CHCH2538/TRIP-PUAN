@@ -119,14 +119,11 @@ export const tripHome = {
     empty: "Nothing in the Pool log yet",
   },
 
-  itinerary: {
-    title: "Itinerary",
-    all: "See all",
-    empty: "No Itinerary yet",
-    /** The Trip creator, nothing planned yet (SUC-19). */
-    emptyCreator: "No Itinerary yet. Add each day's plan for everyone to see.",
-    add: "Add to Itinerary",
-    today: "Today",
+  /** The "Today" row on Mine (Trip phase, when today has Itinerary items). A time stays with its title. */
+  today: {
+    title: "Today",
+    item: "{title}\u00a0{time}",
+    join: " · ",
   },
 
   closed: {
@@ -140,8 +137,9 @@ export const tripHome = {
   },
 
   tabs: {
-    home: "Trip",
-    poolLog: "Pool wallet",
+    mine: "Mine",
+    pool: "Pool wallet",
+    plan: "Plan",
     members: "Members",
   },
 } as const satisfies Strings["tripHome"];
