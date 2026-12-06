@@ -19,6 +19,8 @@ export type AccountOverviewProps = {
   promptPayHref: string;
   /** The person's own Personal account, masked. null: none on file yet. */
   personalAccount: MaskedReceivingMethod | null;
+  /** SUC-95: a replaced account still waiting (getMyPersonalAccountFor), masked. null: none. */
+  personalAccountWaiting?: { method: MaskedReceivingMethod; effectiveAt: string } | null;
   /** Claude connections (`/account/claude`, SUC-29). */
   claudeHref: string;
   /**
@@ -37,7 +39,7 @@ export type AccountOverviewProps = {
  * language, My PromptPay, Claude connections, a download of the person's own data, and at the foot, set apart and quiet,
  * the way to delete the account: its danger style waits for the confirm sheet.
  */
-export function AccountOverview({ me, language, promptPayHref, personalAccount, claudeHref, exportHref, deleteHref }: AccountOverviewProps) {
+export function AccountOverview({ me, language, promptPayHref, personalAccount, personalAccountWaiting, claudeHref, exportHref, deleteHref }: AccountOverviewProps) {
   const strings = useStrings();
   const t = strings.account;
   return (
@@ -57,7 +59,7 @@ export function AccountOverview({ me, language, promptPayHref, personalAccount, 
 
       <Section title={t.settlement}>
         {/* SUC-86 (designer 12326): the same row and sub-line as on Members. */}
-        <MyPromptPayRow current={personalAccount} name={me.name} href={promptPayHref} className="mt-1" />
+        <MyPromptPayRow current={personalAccount} name={me.name} href={promptPayHref} waiting={personalAccountWaiting} className="mt-1" />
       </Section>
 
       {/* SUC-63: designer to review (section, icon and its RowIcon style). Shown in LINE and on the website. */}

@@ -135,6 +135,19 @@ export const myPromptPay = {
     title: "บัญชีส่วนตัวของฉัน",
     set: "{account} · เพื่อนโอนคืนให้คุณเข้าบัญชีนี้ ทุกทริป",
     none: "ยังไม่ได้ใส่ · ใส่ไว้ เพื่อนที่โอนคืนให้คุณจะสแกนจ่ายได้",
+    /** SUC-95 (designer 7455160405): a change waits. `{newMasked}`: the new account, last 4 only. `{when}`: day and time. */
+    waiting: "บัญชีใหม่ {newMasked} จะเริ่มใช้ {when} · กดเพื่อดูหรือยกเลิก",
+    waitingPill: "รอเปลี่ยนบัญชี",
+  },
+
+  /**
+   * SUC-95 (designer 7455160405): the Trip home, to the person whose Personal account change waits, and
+   * nobody else. No account digits (it gets screenshotted into the group); `{when}` is the day and time.
+   */
+  homeWaiting: {
+    title: "คุณขอเปลี่ยนบัญชีส่วนตัว",
+    body: "บัญชีใหม่จะเริ่มใช้ {when} ถ้าไม่ได้ขอเปลี่ยน กดยกเลิกก่อนเวลานั้น",
+    action: "ดูหรือยกเลิก",
   },
 
   /** Either Receiving method (SUC-87). */

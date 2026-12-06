@@ -10,6 +10,9 @@ vi.mock("@/server/auth/session", () => ({
   requireActor: async () => ({ userId: "U1", name: "แพร", signedInAt: new Date(Date.now() - signedInMinutesAgo * 60_000).toISOString() }),
 }));
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
+type MyAccount = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").getMyPersonalAccountFor>>;
+const getMyPersonalAccountFor = vi.fn(async (): Promise<MyAccount> => null);
+vi.mock("@/server/data/account-promptpay", () => ({ getMyPersonalAccountFor: () => getMyPersonalAccountFor() }));
 vi.mock("@/server/data/account-delete", () => ({ getDeleteBlockersFor: async () => [] }));
 vi.mock("./actions", () => ({ deleteAccountAction: vi.fn() }));
 vi.mock("@/app/locale-action", () => ({ setLocaleAction: vi.fn() }));
@@ -68,5 +71,25 @@ describe("Account page: the way in to Claude connections (SUC-63)", () => {
     render(await AccountPage(props()));
     const row = screen.getByRole("link", { name: new RegExp(getStrings().claudeConnection.settings.title) });
     expect(row.getAttribute("href")).toBe("/account/claude");
+  });
+});
+
+// SUC-95: the row shows a waiting change from the same masked view /account/promptpay reads.
+describe("Account page: a Personal account change that waits (SUC-95)", () => {
+  it("shows the pill and the masked new account on the row, and nothing when none waits", async () => {
+    getMyPersonalAccountFor.mockResolvedValueOnce({
+      method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432", last4: "5432" } as never,
+      // Example values only.
+      waiting: { method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as never }, effectiveAt: new Date(Date.now() + 3_600_000).toISOString() },
+      rowWithNoMethodInUse: false,
+    });
+    render(await AccountPage(props()));
+    const row = screen.getByRole("link", { name: /บัญชีส่วนตัวของฉัน/ });
+    expect(row.textContent).toContain("รอเปลี่ยนบัญชี");
+    expect(row.textContent).toContain("กสิกรไทย ···· 7890");
+    expect(row.textContent).not.toContain("บุญมา");
+    cleanup();
+    render(await AccountPage(props()));
+    expect(screen.getByRole("link", { name: /บัญชีส่วนตัวของฉัน/ }).textContent).not.toContain("รอเปลี่ยนบัญชี");
   });
 });
