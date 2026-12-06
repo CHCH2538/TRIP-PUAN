@@ -423,8 +423,14 @@ export const SCHEMA: TableSpec[] = [
       // How many people the push reached: LINE counts a push to a group once per person in it.
       { key: "recipientCount", type: "integer", required: true, min: 1, max: 100000 },
       { key: "messageType", type: "enum", required: true, elements: ["reminder", "slip-confirmed", "slip-rejected", "celebration", "receiving-account", "pool-digest"] },
+      // SUC-95: own-account (Personal account) 1:1 notices only: `<Bangkok day YYYY-MM-DD>:<sha256 hex of the
+      // LINE user ID>`, to cap them at 5 a person a day. No LINE ID is stored. Unset on every other row.
+      { key: "ownAccountKey", type: "varchar", size: 80, required: false },
     ],
-    indexes: [{ key: "month", type: "key", columns: ["month"] }],
+    indexes: [
+      { key: "month", type: "key", columns: ["month"] },
+      { key: "ownAccountKey", type: "key", columns: ["ownAccountKey"] },
+    ],
   },
   {
     // A person claiming a Name-only Member as themselves (SUC-9). The unique memberId index makes the

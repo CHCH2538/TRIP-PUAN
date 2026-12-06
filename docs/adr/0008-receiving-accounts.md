@@ -125,6 +125,7 @@ The notices in section 6 are the controls that make the 1-hour wait safe, so the
 - **A group push that would pass 250 is refused whole,** never sent to part of the group. A notice is refused only when it would pass 300.
 - The rule lives in one place, the quota check in `src/server/line/push.ts` (`MONTHLY_PUSH_CAP`, `PUSH_RESERVE`), so no caller can skip it.
 - The app stays on the free plan (300).
+- **A per-person cap on own-account notices (SUC-95, security's MEDIUM on PR #297):** at most 5 a day per person, by the Bangkok calendar day. Past it the change still saves and the wait still applies; only the notice is skipped that day. It covers every Personal account notice (they all go through `toPerson` with `to` "me"). Trip account notices are not under it, so one person's own-account notices can't use up the reserve. Counted from `push_log.ownAccountKey` (`<day>:<sha256 of the LINE user ID>`, no LINE ID stored).
 
 ### 7. Who sees what
 

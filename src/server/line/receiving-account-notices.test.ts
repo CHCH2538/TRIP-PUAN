@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import { PERSONAL_ACCOUNT_DELAY_MS } from "../data/receiving-account-delay";
-import { setMyPersonalAccount } from "../data/account-promptpay";
+import { getMyPersonalAccountFor, setMyPersonalAccount } from "../data/account-promptpay";
 import type { MutationContext } from "../data/mutation";
 import { acceptMoneyHolder, changeReceivingAccount, proposeMoneyHolder } from "../data/pool-wallets";
 import { createTrip } from "../data/trips";
@@ -14,6 +14,7 @@ import {
   noticeOwnAccountChanged,
   noticeReceivingAccountChange,
   type NoticeDeps,
+  type NoticeSent,
 } from "./receiving-account-notices";
 
 const TON = "U0123456789abcdef0123456789abcdef"; // Trip creator
@@ -298,6 +299,83 @@ describe("replacing one's own Personal account (ADR 0008 §6 and §8)", () => {
   it("says nothing when there is no account to name", async () => {
     expect(await noticeOwnAccountChanged(deps(), PRAE)).toEqual([]);
     expect(pushed).toEqual([]);
+  });
+});
+
+// SUC-95 (security's MEDIUM on #297): at most 5 own-account notices a person a Bangkok day.
+describe("the per-person cap on own-account notices (SUC-95)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const waitingAccount = async (as: () => MutationContext) => {
+    await setMyPersonalAccount.execute(as(), { promptPayId: OLD });
+    expect(await setMyPersonalAccount.execute(as(), { promptPayId: NEW })).toBe("waiting");
+  };
+  const noticesTo = async (userId: string, n: number) => {
+    const results: NoticeSent[] = [];
+    for (let i = 0; i < n; i++) results.push(...(await noticeOwnAccountChanged(deps(), userId)));
+    return results;
+  };
+
+  it("(a) the 6th notice to one person in a day is not sent, and the change is saved and still waits", async () => {
+    await waitingAccount(prae);
+    const results = await noticesTo(PRAE, 6);
+    expect(results.map((r) => r.result)).toEqual([
+      { sent: true }, { sent: true }, { sent: true }, { sent: true }, { sent: true },
+      { sent: false, reason: "quota" },
+    ]);
+    expect(pushed).toHaveLength(5);
+    const mine = await getMyPersonalAccountFor(prae());
+    expect(mine?.waiting).not.toBeNull();
+  });
+
+  it("(b) the next Bangkok day the count starts again", async () => {
+    await waitingAccount(prae);
+    await noticesTo(PRAE, 6);
+    vi.setSystemTime(new Date(Date.parse(NOW) + DAY));
+    expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: true });
+    expect(pushed).toHaveLength(6);
+  });
+
+  it("the day is the Bangkok day: 16:59 UTC and 17:01 UTC fall on different days", async () => {
+    await waitingAccount(prae);
+    vi.setSystemTime(new Date("2026-12-06T16:59:00.000Z"));
+    await noticesTo(PRAE, 6);
+    expect(pushed).toHaveLength(5);
+    vi.setSystemTime(new Date("2026-12-06T17:01:00.000Z"));
+    expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: true });
+  });
+
+  it("(c) after one person hits 5, a Trip account notice to that person and to others is still sent", async () => {
+    const tripId = await trip();
+    fake.tables("pool_wallets")[0]!.moneyHolderMemberId = "m-prae";
+    someSlip(tripId);
+    await waitingAccount(prae);
+    await noticesTo(PRAE, 6);
+    pushed = [];
+    await changeReceivingAccount.execute(prae(), { tripId, promptPayId: NEW });
+    const sent = await noticeReceivingAccountChange(deps(), tripId);
+    expect(sent.map((s) => [s.to, s.result])).toEqual([
+      ["holder", { sent: true }],
+      ["creator", { sent: true }],
+      ["group", { sent: true }],
+    ]);
+    expect(pushed.map((p) => p.to).sort()).toEqual([GROUP, PRAE, TON].sort());
+  });
+
+  it("(d) one person's notices don't use up another person's cap", async () => {
+    await waitingAccount(prae);
+    await waitingAccount(ton);
+    await noticesTo(PRAE, 6);
+    const results = await noticesTo(TON, 5);
+    expect(results.map((r) => r.result)).toEqual(Array(5).fill({ sent: true }));
+    expect(pushed.filter((p) => p.to === TON)).toHaveLength(5);
+  });
+
+  it("stores no LINE user ID in the log", async () => {
+    await waitingAccount(prae);
+    await noticesTo(PRAE, 1);
+    const key = fake.tables("push_log")[0]!.ownAccountKey as string;
+    expect(key).toMatch(/^2026-12-06:[0-9a-f]{64}$/);
+    expect(JSON.stringify(fake.tables("push_log"))).not.toContain(PRAE);
   });
 });
 
