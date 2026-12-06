@@ -28,6 +28,7 @@ import { members } from "./members";
 import { myPromptPay } from "./my-promptpay";
 import { account } from "./account";
 import { pay } from "./pay";
+import { payScreen } from "./pay-screen";
 import { poolLog } from "./pool-log";
 import { share } from "./share";
 import { sideExpenses } from "./side-expenses";
@@ -67,6 +68,7 @@ export const en = {
   stickers,
   collections,
   pay,
+  payScreen,
   slip,
   approvals,
   poolLog,

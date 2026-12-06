@@ -12,6 +12,7 @@ import { getAccountChangedNotice } from "@/server/data/pool-wallets";
 import { getSettlementFor, isTryAgain } from "@/server/data/settlement";
 import { getTripFor } from "@/server/data/trips";
 import { themeKey } from "../../_components/look-draft";
+import { backFromPay } from "../_components/pay-items";
 import { ShareToGroupButton } from "../_components/share-to-group-button";
 import { markTransferSentAction, receiveTransferAction, undoTransferSentAction } from "./actions";
 import { SettlementList } from "./_components/settlement-list";
@@ -38,7 +39,9 @@ export default async function SettlementPage({ params, searchParams }: PageProps
   if (!view || !trip) notFound();
 
   const t = getRequestStrings().settlement;
-  const top = <TopBar title={t.list.screenTitle} backHref={tripPath} />;
+  // SUC-102: a transfer opened from the pay screen (`?from=pay`, that word only) goes back there.
+  const backHref = backFromPay(query.from, tripId, tripPath);
+  const top = <TopBar title={t.list.screenTitle} backHref={backHref} />;
   if (isTryAgain(view)) {
     return (
       <main className="flex flex-1 flex-col pb-8">
@@ -103,7 +106,7 @@ export default async function SettlementPage({ params, searchParams }: PageProps
         shareSlot={transfer.status === "received" ? shareSlot : undefined}
         // Only straight after "ได้รับแล้ว" (receiveTransferAction): once, for the receiver who tapped.
         celebrate={query.celebrate === "1" && role === "receiver" && transfer.status === "received"}
-        closeHref={listPath}
+        closeHref={backFromPay(query.from, tripId, listPath)}
       />
     );
   }

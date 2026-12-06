@@ -184,3 +184,50 @@ describe("Pay page (S09)", () => {
     expect(sheet).not.toMatch(/\d{5,}/);
   });
 });
+
+describe("Pay page: opened from the pay screen (SUC-102, ?from=pay)", () => {
+  const withFrom = (from: string | string[]) =>
+    ({ params: Promise.resolve({ tripId: "t1", collectionId: "c1" }), searchParams: Promise.resolve({ from }) }) as PageProps<"/trips/[tripId]/collections/[collectionId]/pay">;
+  const owes = () => {
+    const id = { kind: "phone", value: RAW_ID } as const;
+    return {
+      state: "owes" as const,
+      satang: 750000,
+      payload: promptPayPayload(id, 750000),
+      holder: { displayName: "แพร", maskedPromptPayId: maskPromptPayId(id) },
+      collection: { number: 1, name: null, dueDate: "2027-01-15" },
+      isEarly: false,
+    };
+  };
+  // Every anchor, not the accessible links: an open sheet hides the page behind it from the tree.
+  const hrefs = () => [...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
+
+  it("goes back to the pay screen, and the sheet closes onto it", async () => {
+    getPayFor.mockResolvedValueOnce(owes());
+    render(await PayPage(withFrom("pay")));
+    expect(hrefs()).toContain("/trips/t1/pay");
+    expect(hrefs()).not.toContain("/trips/t1/collections/c1");
+  });
+
+  it("goes back to the Collection without it", async () => {
+    getPayFor.mockResolvedValueOnce(owes());
+    render(await PayPage(props));
+    expect(hrefs()).toContain("/trips/t1/collections/c1");
+    expect(hrefs()).not.toContain("/trips/t1/pay");
+  });
+
+  it("takes only the word 'pay': a link or a list is never followed", async () => {
+    for (const from of ["https://evil.example", "//evil.example", "/trips/t1/pay", ["pay", "x"]]) {
+      cleanup();
+      getPayFor.mockResolvedValueOnce({ state: "holder_changing" });
+      render(await PayPage(withFrom(from)));
+      expect(hrefs()).toEqual(["/trips/t1/collections/c1"]);
+    }
+  });
+
+  it("the pages that show a notice go back there too", async () => {
+    getPayFor.mockResolvedValueOnce({ state: "holder_changing" });
+    render(await PayPage(withFrom("pay")));
+    expect(hrefs()).toEqual(["/trips/t1/pay"]);
+  });
+});

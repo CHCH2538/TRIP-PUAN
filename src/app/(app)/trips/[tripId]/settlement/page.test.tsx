@@ -153,6 +153,27 @@ describe("Settlement page (S06c progress, S15)", () => {
     for (const name of ["ต้น", "กาย", "แพร", "มิ้นท์"]) expect(json).not.toContain(name);
   });
 
+  describe("opened from the pay screen (SUC-102, ?from=pay)", () => {
+    // Every anchor, not the accessible links: an open sheet hides the page behind it from the tree.
+  const hrefs = () => [...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
+
+    it("the back link returns to the pay screen, the sheet closes onto it", async () => {
+      render(await SettlementPage(props({ transfer: T1, from: "pay" })));
+      expect(hrefs()).toContain("/trips/t1/pay");
+      expect(hrefs()).not.toContain("/trips/t1");
+    });
+
+    it("goes to the Trip home without it, and ignores any word but 'pay'", async () => {
+      for (const from of [undefined, "https://evil.example", "//evil.example", "Pay"]) {
+        cleanup();
+        render(await SettlementPage(props(from ? { transfer: T1, from } : { transfer: T1 })));
+        expect(hrefs()).toContain("/trips/t1");
+        expect(hrefs()).not.toContain("/trips/t1/pay");
+        expect(hrefs().join(" ")).not.toContain("evil");
+      }
+    });
+  });
+
   it("the payer's sheet gets the QR made from the data layer's payload, with the exact amount in it", async () => {
     render(await SettlementPage(props({ transfer: T1 })));
     expect(qrSvg).toHaveBeenCalledExactlyOnceWith("PAYLOAD-T1");
