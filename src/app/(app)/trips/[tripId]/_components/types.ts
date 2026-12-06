@@ -142,8 +142,8 @@ export type TripHomeHrefs = {
   newCollection: string;
   /** S04. */
   invite: string;
-  /** S11 on the Pool log (`pool-log?expense=new`). The hero shows it to the Trip creator and Money holder only. */
-  newExpense?: string;
+  /** The "เพิ่มรายจ่าย" button's link: the Trip home with `?add=1`, which opens the sheet. */
+  addExpense?: string;
   /** The "วันนี้" row's link: the Itinerary at today's day. With `itinerary` only. */
   itinerary?: string;
 };

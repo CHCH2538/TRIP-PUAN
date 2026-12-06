@@ -31,6 +31,8 @@ import { SidePaymentsAwaiting } from "./side-payments/_components/home-sections"
 import { paymentPath } from "./side-payments/paths";
 import { CloseTripSection, CloseTripSheet } from "./_components/close-trip";
 import { PersonalAccountWaitingBanner } from "./_components/personal-account-waiting-banner";
+import { addExpenseOptions, ADD_EXPENSE_OPENER_ID, anyAddExpense } from "./_components/add-expense";
+import { AddExpenseSheet } from "./_components/add-expense-sheet";
 import { TripHome } from "./_components/trip-home";
 import { ReceivingAccountStatus } from "../_components/receiving-account-status";
 import { getLocale, getRequestStrings } from "@/server/locale";
@@ -52,7 +54,7 @@ export const unstable_dynamicStaleTime = 30;
 export default async function TripPage({ params, searchParams }: PageProps<"/trips/[tripId]">) {
   await getLocale();
   const { tripId } = await params;
-  const { deleted, deletedAdvance, close, closed } = await searchParams;
+  const { deleted, deletedAdvance, close, closed, add } = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
   await requireActor(tripPath);
   const ctx = await getReadContext();
@@ -189,6 +191,20 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   // One banner per screen: not on a Closed or Archived Trip, and the Left-member banner wins. /account still shows it.
   const personalWaiting = myAccount?.waiting && phase !== "closed" && !home.trip.archived && !home.viewer.isLeft ? myAccount.waiting : null;
 
+  // SUC-102: the "เพิ่มรายจ่าย" sheet (`?add=1`). Only the options the viewer's forms would accept (addExpenseOptions).
+  const addOptions = addExpenseOptions({ viewer: home.viewer, phase, archived: home.trip.archived });
+  const addSheet =
+    add === "1" && anyAddExpense(addOptions) ? (
+      <AddExpenseSheet
+        options={addOptions}
+        hrefs={{ pool: `${tripPath}/pool-log?expense=new`, advance: `${tripPath}/pool-log?advance=new`, side: `${tripPath}/side-expenses?side=new` }}
+        // SUC-86: with no Trip account the Trip creator holds the money meanwhile.
+        holderName={home.noTripAccount?.creatorName ?? home.moneyHolderName}
+        closeHref={tripPath}
+        openerId={ADD_EXPENSE_OPENER_ID}
+      />
+    ) : null;
+
   return (
     <main className="flex flex-1 flex-col">
       <TripHome
@@ -239,12 +255,13 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           balance: `${tripPath}/balance/${encodeURIComponent(home.viewer.memberId)}`,
           poolLog: `${tripPath}/pool-log`,
           newCollection: `${tripPath}/collections/new`,
-          newExpense: `${tripPath}/pool-log?expense=new`,
+          addExpense: `${tripPath}?add=1`,
           invite: `${tripPath}/invite`,
           itinerary: plan ? `${itineraryPath}#${itineraryDayAnchor(plan.today)}` : itineraryPath,
         }}
       />
       {closeSheet}
+      {addSheet}
       {closed === "1" && phase === "closed" ? (
         <SavedToast message={strings.closeTrip.toast} clearHref={tripPath} aboveTabBar />
       ) : deletedNumber !== null ? (

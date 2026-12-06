@@ -20,20 +20,43 @@ vi.mock("@/strings/keep-together", async (original) => ({
 const payBox = () => screen.queryByRole("region", { name: /ที่ต้อง/ });
 
 describe("TripHome (ของฉัน)", () => {
-  it("shows เพิ่มรายจ่าย under the header to the Trip creator and Money holder only, never on a Closed Trip", () => {
+  // Role × phase: the button shows when the sheet has at least one option (add-expense.test.ts has the options).
+  describe("เพิ่มรายจ่าย button", () => {
     const addExpense = () => screen.queryByRole("link", { name: "เพิ่มรายจ่าย" });
+    const phases = [
+      ["pre-trip", { phase: "pre-trip", daysToStart: 120 }],
+      ["trip", { phase: "trip", day: 2, days: 5 }],
+      ["settling", { phase: "settling" }],
+    ] as const;
+    const roles = [
+      ["the Trip creator", { isCreator: true }],
+      ["the Money holder", { isMoneyHolder: true }],
+      ["a plain Member", {}],
+    ] as const;
     const viewer = homeProps().viewer;
-    renderHome();
-    expect(addExpense()).toBeNull();
-    cleanup();
-    renderHome({ viewer: { ...viewer, isCreator: true } });
-    expect(addExpense()?.getAttribute("href")).toBe("/trips/t1/pool-log?expense=new");
-    cleanup();
-    renderHome({ viewer: { ...viewer, isMoneyHolder: true }, phaseInfo: { phase: "trip", day: 2, days: 5 } });
-    expect(addExpense()).toBeTruthy();
-    cleanup();
-    renderHome({ viewer: { ...viewer, isCreator: true, isMoneyHolder: true }, phaseInfo: { phase: "closed", closedOn: "2027-04-12" } });
-    expect(addExpense()).toBeNull();
+
+    it.each(roles.flatMap(([who, v]) => phases.map(([name, phaseInfo]) => [who, v, name, phaseInfo] as const)))(
+      "%s, %s phase: a link to ?add=1",
+      (_who, v, _name, phaseInfo) => {
+        renderHome({ viewer: { ...viewer, ...v }, phaseInfo });
+        expect(addExpense()?.getAttribute("href")).toBe("/trips/t1?add=1");
+      },
+    );
+
+    it("never on a Closed Trip", () => {
+      renderHome({ viewer: { ...viewer, isCreator: true, isMoneyHolder: true }, phaseInfo: { phase: "closed", closedOn: "2027-04-12" } });
+      expect(addExpense()).toBeNull();
+    });
+
+    it("never on an archived Trip", () => {
+      renderHome({ viewer: { ...viewer, isCreator: true }, trip: { ...homeProps().trip, archived: true } });
+      expect(addExpense()).toBeNull();
+    });
+
+    it("never for a Left member", () => {
+      renderHome({ viewer: { ...viewer, isCreator: true, isLeft: true } });
+      expect(addExpense()).toBeNull();
+    });
   });
 
   it("pre-trip: the pay box, then ยอดของฉัน, and nothing of the Pool wallet, the Collections' who-paid grid or the log", () => {

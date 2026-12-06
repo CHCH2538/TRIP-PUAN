@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CalendarDays, Clock, Handshake, List as ListIcon, Lock, UserRoundCheck, UserRoundPlus, Users, Wallet } from "lucide-react";
 import { Amount, Avatar, Banner, buttonVariants, Icon, List, ListRow, RowIcon, Section } from "@/components/tp";
 import { format, getStrings } from "@/strings";
+import { addExpenseOptions, anyAddExpense } from "./add-expense";
 import { BalanceRow } from "./balance-row";
 import { CollectionsEmpty } from "./collections-empty";
 import { PayBox } from "./pay-box";
@@ -248,7 +249,7 @@ export function TripHome(props: TripHomeProps) {
         tripsHref={hrefs.trips}
         settingsHref={hrefs.settings}
         archived={trip.archived ?? false}
-        addExpenseHref={(viewer.isCreator || viewer.isMoneyHolder) && phase !== "closed" && !trip.archived ? hrefs.newExpense : undefined}
+        addExpenseHref={anyAddExpense(addExpenseOptions({ viewer, phase, archived: trip.archived })) ? hrefs.addExpense : undefined}
       />
       {open ? props.approvalsSlot : null}
       {open ? props.sidePaymentsAwaitingSlot : null}

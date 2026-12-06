@@ -123,6 +123,17 @@ export const tripHome = {
     join: " · ",
   },
 
+  /** The "เพิ่มรายจ่าย" button on ของฉัน and its sheet (`?add=1`). Each option shows only when its own flag allows it. */
+  addExpense: {
+    button: "เพิ่มรายจ่าย",
+    title: "เพิ่มรายจ่าย",
+    pool: { title: "จ่ายจากกองกลาง", sub: "ใช้เงินกองกลางจ่าย หารทุกคนหรือบางคน" },
+    advance: { title: "ฉันออกเงินให้กองกลางไปก่อน", sub: "สำรองจ่าย · กองกลางคืนให้ทีหลัง" },
+    side: { title: "จ่ายแยก ไม่ผ่านกองกลาง", sub: "เช่น ฉันจ่ายค่าแท็กซี่ให้ 3 คน" },
+    /** Shown when the Pool option is hidden. {holder}: the Money holder, or the Trip creator while there is no Trip account. */
+    poolByHolder: "จ่ายจากกองกลาง: {holder} (คนถือเงิน) เป็นคนเพิ่ม",
+  },
+
   closed: {
     collected: "เก็บเข้ากองกลาง",
     spent: "ใช้ไปทั้งหมด",

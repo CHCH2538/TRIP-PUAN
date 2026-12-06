@@ -54,10 +54,13 @@ describe("TripHomeHero", () => {
     expect(screen.queryByRole("link", { name: "ตั้งค่าทริป" })).toBeNull();
   });
 
-  it("keeps today's add-expense link, a round-cornered secondary under the header, when it is given an href (slice 5 replaces it)", () => {
-    renderHero({ addExpenseHref: "/trips/t1/pool-log?expense=new" });
+  it("the เพิ่มรายจ่าย button is a round secondary link to ?add=1 under the header, shown when it is given an href", () => {
+    renderHero({ addExpenseHref: "/trips/t1?add=1" });
     const add = screen.getByRole("link", { name: "เพิ่มรายจ่าย" });
-    expect(add.getAttribute("href")).toBe("/trips/t1/pool-log?expense=new");
+    expect(add.getAttribute("href")).toBe("/trips/t1?add=1");
+    // The id is where focus comes back to when the sheet closes.
+    expect(add.id).toBe("add-expense");
+    expect(add.querySelector("svg")).toBeTruthy();
     expect(add.className).not.toContain("shadow-offset");
     cleanup();
     renderHero();
