@@ -84,7 +84,7 @@ export function TripHomeSkeleton() {
 export function PoolLogSkeleton() {
   return (
     <>
-      <SkeletonTopBar title={useStrings().poolLog.title} />
+      <SkeletonTopBar title={useStrings().tripHome.tabs.pool} />
       <SkeletonStatus>
         <div className="grid grid-cols-3 gap-2">
           {[0, 1, 2].map((i) => (

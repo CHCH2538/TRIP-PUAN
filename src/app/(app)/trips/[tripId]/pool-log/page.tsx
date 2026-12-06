@@ -138,7 +138,7 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
 
   return (
     <main className="flex flex-1 flex-col pb-28">
-      <TopBar title={t.poolLog.title} backHref={tripPath} />
+      <TopBar title={t.tripHome.tabs.pool} backHref={tripPath} />
       {tab ? (
         <>
           <PoolHero

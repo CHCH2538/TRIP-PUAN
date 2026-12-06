@@ -58,8 +58,8 @@ describe("payItems: Side payments owed", () => {
   it("is one row per person, with how many bills and what they add up to, linking to the choose screen", () => {
     const items = payItems(input({ sidePayments: side([group("m3", "บอม", [bill(30_000), bill(20_000)]), group("m4", "ต้น", [bill(5_000)])]) }));
     expect(items.rows).toMatchObject([
-      { kind: "side", id: "m3", payee: { displayName: "บอม" }, count: 2, satang: 50_000, href: "/trips/t1/side-payments" },
-      { kind: "side", id: "m4", payee: { displayName: "ต้น" }, count: 1, satang: 5_000 },
+      { kind: "side", id: "m3", payee: { displayName: "บอม" }, count: 2, satang: 50_000, href: "/trips/t1/side-payments?payee=m3" },
+      { kind: "side", id: "m4", payee: { displayName: "ต้น" }, count: 1, satang: 5_000, href: "/trips/t1/side-payments?payee=m4" },
     ]);
     expect(items.totalSatang).toBe(55_000);
   });
@@ -98,13 +98,13 @@ describe("payItems: order, total and the primary target", () => {
 
   it("with one row to pay opens that item's own screen", () => {
     const one = payItems(input({ sidePayments: { canPay: true, groups: [group("m3", "บอม", [bill(30_000)])] } }));
-    expect(one.target).toBe("/trips/t1/side-payments");
+    expect(one.target).toBe("/trips/t1/side-payments?payee=m3");
     expect(payItems(input({ collections: [collection(1)] })).target).toBe("/trips/t1/collections/c1/pay");
   });
 
   it("a waiting row beside one row to pay still counts as one", () => {
     const items = payItems(input({ collections: [collection(1, { status: "waiting" }, { isEarly: false })], sidePayments: { canPay: true, groups: [group("m3", "บอม", [bill(30_000)])] } }));
-    expect(items.target).toBe("/trips/t1/side-payments");
+    expect(items.target).toBe("/trips/t1/side-payments?payee=m3");
   });
 
   it("with two or more rows to pay opens the pay screen", () => {
@@ -211,7 +211,7 @@ describe("payItems: a Left member and a changing Money holder", () => {
     expect(items.holderChanging).toBe(true);
     expect(items.rows.map((r) => r.id)).toEqual(["m3"]);
     expect(items.later.rows).toEqual([]);
-    expect(items.target).toBe("/trips/t1/side-payments");
+    expect(items.target).toBe("/trips/t1/side-payments?payee=m3");
   });
 
   it("is not changing by default", () => {
@@ -226,6 +226,7 @@ describe("the ?from=pay link", () => {
   });
 
   it("adds from=pay to a link, after any query it already has", () => {
+    expect(fromPayHref("/trips/t1/side-payments?payee=m3")).toBe("/trips/t1/side-payments?payee=m3&from=pay");
     expect(fromPayHref("/trips/t1/side-payments")).toBe("/trips/t1/side-payments?from=pay");
     expect(fromPayHref("/trips/t1/settlement?transfer=x1")).toBe("/trips/t1/settlement?transfer=x1&from=pay");
   });

@@ -49,7 +49,7 @@ function Screen({ title, back, children }: { title: string; back: string; childr
 function Log({ filters = {}, more, stage2 }: { filters?: PoolLogFilters; more?: boolean; stage2?: boolean }) {
   const { entries, match } = filterPoolLog(filters, stage2 ? STAGE2_ENTRIES : POOL_ENTRIES);
   return (
-    <Screen title="บันทึกกองกลาง" back="#poollog">
+    <Screen title="กองกลาง" back="#poollog">
       <PoolLogScreen
         totals={stage2 ? STAGE2_TOTALS : POOL_TOTALS}
         entries={more ? entries.slice(0, 4) : entries}
@@ -74,7 +74,7 @@ export function PoolLogDemos() {
         <Log more />
       </State>
       <State label="S12 empty: totals at ฿0, no search or filters, history link stays">
-        <Screen title="บันทึกกองกลาง" back="#poollog">
+        <Screen title="กองกลาง" back="#poollog">
           <PoolLogScreen
             totals={{ inSatang: 0, outSatang: 0, poolSatang: 0, shortfallSatang: 0 }}
             entries={[]}
@@ -98,7 +98,7 @@ export function PoolLogDemos() {
         <Log filters={{ q: "บอล" }} />
       </State>
       <State label="Stage 2 look-ahead: Shortfall in the totals (ขาด, tomato, alert icon)">
-        <Screen title="บันทึกกองกลาง" back="#poollog">
+        <Screen title="กองกลาง" back="#poollog">
           <PoolLogScreen
             totals={{ inSatang: 6_000_000, outSatang: 6_324_000, poolSatang: 0, shortfallSatang: 324_000 }}
             entries={POOL_ENTRIES.slice(0, 2)}
@@ -111,7 +111,7 @@ export function PoolLogDemos() {
       </State>
 
       <State label="SUC-20 Pool expenses in the log: square out tiles, “อาหาร · หาร 6 คน”, เงินเข้า / เงินออก and หมวด filters (first 6)">
-        <Screen title="บันทึกกองกลาง" back="#poollog">
+        <Screen title="กองกลาง" back="#poollog">
           <PoolLogScreen
             totals={STAGE2_TOTALS}
             entries={STAGE2_ENTRIES.slice(0, 6)}
@@ -124,7 +124,7 @@ export function PoolLogDemos() {
         </Screen>
       </State>
       <State label="SUC-63 no Receipt: a short title stays whole, the pill wraps under it">
-        <Screen title="บันทึกกองกลาง" back="#poollog">
+        <Screen title="กองกลาง" back="#poollog">
           <PoolLogScreen
             totals={STAGE2_TOTALS}
             entries={RECEIPT_MISSING_ENTRIES}
@@ -137,7 +137,7 @@ export function PoolLogDemos() {
         </Screen>
       </State>
       <State label="SUC-84 own-money costs: a row each (no Receipt pill while it has none, no money in or out), and the box of what the Pool owes แพร. The totals are the same as without them">
-        <Screen title="บันทึกกองกลาง" back="#poollog">
+        <Screen title="กองกลาง" back="#poollog">
           <PoolLogScreen
             totals={STAGE2_TOTALS}
             entries={OWN_MONEY_ENTRIES}

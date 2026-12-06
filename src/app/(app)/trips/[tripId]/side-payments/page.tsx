@@ -14,7 +14,7 @@ import { sidePaymentsPath } from "./paths";
 export default async function SidePaymentsPage({ params, searchParams }: PageProps<"/trips/[tripId]/side-payments">) {
   await getLocale();
   const { tripId } = await params;
-  const { from } = await searchParams;
+  const { from, payee } = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
   await requireActor(sidePaymentsPath(tripId));
   const ctx = await getDataContext();
@@ -29,10 +29,13 @@ export default async function SidePaymentsPage({ params, searchParams }: PagePro
     bills: g.bills.map((b) => ({ sideExpenseId: b.sideExpenseId, title: b.title, spentOn: b.spentOn, shareCount: b.shareCount, satang: b.satang, inPayment: b.paymentId !== null })),
   }));
 
+  // The payee comes from the URL: only a plain string that is one of this Member's payees counts.
+  const preselectPayeeId = typeof payee === "string" && groups.some((g) => g.payeeId === payee) ? payee : undefined;
+
   return (
     <main className="flex flex-1 flex-col pb-8">
       <TopBar title={getRequestStrings().sidePayments.title} backHref={backFromPay(from, tripId, tripPath)} />
-      <ChooseBills groups={groups} canPay={choices.canPay} settlementStarted={choices.settlementStarted} createAction={createSidePaymentAction.bind(null, tripId)} />
+      <ChooseBills groups={groups} preselectPayeeId={preselectPayeeId} canPay={choices.canPay} settlementStarted={choices.settlementStarted} createAction={createSidePaymentAction.bind(null, tripId)} />
     </main>
   );
 }
