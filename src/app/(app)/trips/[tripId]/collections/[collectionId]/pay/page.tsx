@@ -8,6 +8,7 @@ import { formatDayTime } from "@/domain/dates";
 import { getAccountChangedNotice, getWaitingReceivingAccountFor } from "@/server/data/pool-wallets";
 import { qrSvg } from "@/server/qr-svg";
 import { format } from "@/strings";
+import { backFromPay } from "../../../_components/pay-items";
 import { revealTripAccountAction } from "../../actions";
 import { PayBankSheet } from "./_components/pay-bank-sheet";
 import { PaySheet } from "./_components/pay-sheet";
@@ -20,10 +21,13 @@ import { getLocale, getRequestStrings } from "@/server/locale";
 // Slip waits for the Money holder, the Member is not asked to pay again: S10 shows the Slip instead.
 // SUC-86: a Trip with no Trip account (an old link) says so, with no QR, no number and no placeholder.
 // A Trip account that is a bank account has no QR: its masked details, with a copy button on the number.
-export default async function PayPage({ params }: PageProps<"/trips/[tripId]/collections/[collectionId]/pay">) {
+export default async function PayPage({ params, searchParams }: PageProps<"/trips/[tripId]/collections/[collectionId]/pay">) {
   const locale = await getLocale();
   const { tripId, collectionId } = await params;
+  const { from } = await searchParams;
   const collectionPath = `/trips/${encodeURIComponent(tripId)}/collections/${encodeURIComponent(collectionId)}`;
+  // SUC-102: opened from the pay screen (`?from=pay`, that word only), back goes there, not to the Collection.
+  const backHref = backFromPay(from, tripId, collectionPath);
   await requireActor(`${collectionPath}/pay`);
   const ctx = await getDataContext();
   const view = await getPayFor(ctx, tripId, collectionId);
@@ -37,7 +41,7 @@ export default async function PayPage({ params }: PageProps<"/trips/[tripId]/col
     const n = strings.noTripAccount;
     return (
       <main className="flex flex-1 flex-col">
-        <TopBar title={strings.pay.title} backHref={collectionPath} />
+        <TopBar title={strings.pay.title} backHref={backHref} />
         <Banner
           variant="info"
           icon={Wallet}
@@ -52,7 +56,7 @@ export default async function PayPage({ params }: PageProps<"/trips/[tripId]/col
     const t = getRequestStrings().pay;
     return (
       <main className="flex flex-1 flex-col">
-        <TopBar title={t.title} backHref={collectionPath} />
+        <TopBar title={t.title} backHref={backHref} />
         <Banner variant="info" title={t.holderChangingTitle} body={t.holderChangingBody} className="mt-2" />
       </main>
     );
@@ -72,7 +76,7 @@ export default async function PayPage({ params }: PageProps<"/trips/[tripId]/col
     const { bankCode, last4, shortName } = view.holder.account;
     return (
       <main className="flex flex-1 flex-col">
-        <TopBar title={title} backHref={collectionPath} />
+        <TopBar title={title} backHref={backHref} />
         <PayBankSheet
           satang={view.satang}
           collectionNumber={view.collection.number}
@@ -82,7 +86,7 @@ export default async function PayPage({ params }: PageProps<"/trips/[tripId]/col
           holder={{ displayName: view.holder.displayName, account: { kind: "bank", bankCode, last4, shortName } }}
           revealAction={revealTripAccountAction.bind(null, tripId, collectionId)}
           slipHref={`${collectionPath}/slip?new=1`}
-          closeHref={collectionPath}
+          closeHref={backHref}
           accountChanged={accountChanged ?? undefined}
           accountChanging={accountChanging}
         />
@@ -91,7 +95,7 @@ export default async function PayPage({ params }: PageProps<"/trips/[tripId]/col
   }
   return (
     <main className="flex flex-1 flex-col">
-      <TopBar title={title} backHref={collectionPath} />
+      <TopBar title={title} backHref={backHref} />
       <PaySheet
         qrSvg={qrSvg(view.payload)}
         satang={view.satang}
@@ -101,7 +105,7 @@ export default async function PayPage({ params }: PageProps<"/trips/[tripId]/col
         isEarly={view.isEarly}
         holder={view.holder}
         slipHref={`${collectionPath}/slip?new=1`}
-        closeHref={collectionPath}
+        closeHref={backHref}
         accountChanged={accountChanged ?? undefined}
         accountChanging={accountChanging}
       />

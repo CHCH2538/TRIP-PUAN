@@ -4,15 +4,17 @@ import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getSidePaymentChoicesFor } from "@/server/data/side-payment-views";
 import { getLocale, getRequestStrings } from "@/server/locale";
+import { backFromPay } from "../_components/pay-items";
 import { createSidePaymentAction } from "./actions";
 import { ChooseBills, type ChooseGroup } from "./_components/choose-bills";
 import { sidePaymentsPath } from "./paths";
 
 // SUC-85 "จ่ายแยกที่ฉันต้องคืน": the Side expenses I owe, by payer, ticked and paid now. For Members only (anyone
 // else gets "not found"). With nothing to pay, and the Settlement not started, it goes back to the Trip home.
-export default async function SidePaymentsPage({ params }: PageProps<"/trips/[tripId]/side-payments">) {
+export default async function SidePaymentsPage({ params, searchParams }: PageProps<"/trips/[tripId]/side-payments">) {
   await getLocale();
   const { tripId } = await params;
+  const { from } = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
   await requireActor(sidePaymentsPath(tripId));
   const ctx = await getDataContext();
@@ -29,7 +31,7 @@ export default async function SidePaymentsPage({ params }: PageProps<"/trips/[tr
 
   return (
     <main className="flex flex-1 flex-col pb-8">
-      <TopBar title={getRequestStrings().sidePayments.title} backHref={tripPath} />
+      <TopBar title={getRequestStrings().sidePayments.title} backHref={backFromPay(from, tripId, tripPath)} />
       <ChooseBills groups={groups} canPay={choices.canPay} settlementStarted={choices.settlementStarted} createAction={createSidePaymentAction.bind(null, tripId)} />
     </main>
   );
