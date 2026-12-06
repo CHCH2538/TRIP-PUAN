@@ -9,6 +9,10 @@
       "schedule": "0 2 * * *"
     },
     {
+      "path": "/api/cron/pool-digest",
+      "schedule": "0 13 * * *"
+    },
+    {
       "path": "/api/cron/slip-drafts",
       "schedule": "0 20 * * *"
     }

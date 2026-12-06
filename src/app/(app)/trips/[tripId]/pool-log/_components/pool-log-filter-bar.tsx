@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { Icon, Sheet } from "@/components/tp";
 import { formatDate } from "@/domain/dates";
+import { digestWindow } from "@/domain/pool-digest";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { poolLogHref } from "./pool-log-href";
@@ -163,13 +164,31 @@ export function PoolLogFilterBar({ basePath, filters, options, className }: Pool
   const shown = chips.filter((c) => c.options.length >= 2 || filters[c.key]);
   const directions = options.directions ?? [];
   const showDirection = (directions.includes("in") && directions.includes("out")) || Boolean(filters.dir);
-  if (shown.length === 0 && !showDirection) return null;
+  if (shown.length === 0 && !showDirection && !filters.window) return null;
+  // SUC-84: the digest card's window, in the date chip's short dates ("14 ม.ค. 20:00 – 15 ม.ค. 20:00").
+  const windowChip = filters.window
+    ? format(t.filters.window.chip, {
+        from: formatDate(digestWindow(filters.window).start.toISOString().slice(0, 10), locale),
+        to: formatDate(filters.window, locale),
+      })
+    : null;
 
   return (
     <div role="group" aria-label={t.filters.label} className={cn("grid gap-2", className)}>
       {showDirection ? <DirectionChips basePath={basePath} filters={filters} /> : null}
-      {shown.length > 0 ? (
+      {shown.length > 0 || windowChip ? (
         <div className="flex flex-wrap gap-2">
+          {windowChip ? (
+            <Link
+              href={poolLogHref(basePath, filters, { window: undefined, limit: undefined })}
+              aria-current="true"
+              aria-label={format(t.filters.window.clear, { value: windowChip })}
+              className={cn(chipClass, "bg-ink text-surface no-underline")}
+            >
+              <Icon icon={Check} size={16} strokeWidth={3} />
+              <span>{windowChip}</span>
+            </Link>
+          ) : null}
           {shown.map((c) => (
             <FilterChip
               key={c.key}
