@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+const redirect = vi.fn((url: string) => {
+  throw new Error(`redirect ${url}`);
+});
+vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
+const runAction = vi.fn();
+vi.mock("@/server/data", () => ({ runAction: (...args: unknown[]) => runAction(...args) }));
+vi.mock("@/server/data/side-payments", () => ({
+  createSideExpensePayment: { name: "create" },
+  markSideExpensePaymentSent: { name: "sent" },
+  undoSideExpensePaymentSent: { name: "undo" },
+  markSideExpensePaymentNotReceived: { name: "notReceived" },
+  confirmSideExpensePayment: { name: "confirm" },
+  cancelSideExpensePayment: { name: "cancel" },
+}));
+
+const { cancelSidePaymentAction, confirmSidePaymentAction, createSidePaymentAction, markSentAction, notReceivedAction, undoSentAction } = await import("./actions");
+
+const form = (entries: Array<[string, string]>) => {
+  const data = new FormData();
+  for (const [k, v] of entries) data.append(k, v);
+  return data;
+};
+const refusedWith = (path: string, code: string) => ({ ok: false, error: "invalid", issues: [{ path, code }] });
+
+beforeEach(() => {
+  runAction.mockReset();
+  redirect.mockClear();
+});
+
+describe("createSidePaymentAction", () => {
+  it("sends only the Trip and the ticked Side expense IDs, whatever else the form carries", async () => {
+    runAction.mockResolvedValue({ ok: true, data: { paymentId: "p1" } });
+    await expect(
+      createSidePaymentAction("t1", null, form([["sideExpenseId", "s1"], ["sideExpenseId", "s2"], ["amount", "1"], ["toMemberId", "m9"], ["status", "confirmed"]])),
+    ).rejects.toThrow("redirect /trips/t1/side-payments/p1");
+    expect(runAction).toHaveBeenCalledWith({ name: "create" }, { tripId: "t1", sideExpenseIds: ["s1", "s2"] });
+  });
+
+  it.each([
+    [refusedWith("settlement", "settlement_started"), "settlement_started"],
+    [refusedWith("total", "too_big"), "too_big"],
+    [refusedWith("sideExpenseIds", "in_payment"), "in_payment"],
+    [refusedWith("sideExpenseIds", "too_big"), "too_big"],
+  ])("answers %j as %s", async (result, error) => {
+    runAction.mockResolvedValue(result);
+    await expect(createSidePaymentAction("t1", null, form([["sideExpenseId", "s1"]]))).resolves.toEqual({ ok: false, error });
+  });
+
+  it("passes forbidden and rate_limited through", async () => {
+    runAction.mockResolvedValue({ ok: false, error: "forbidden" });
+    await expect(createSidePaymentAction("t1", null, form([]))).resolves.toEqual({ ok: false, error: "forbidden" });
+    runAction.mockResolvedValue({ ok: false, error: "rate_limited" });
+    await expect(createSidePaymentAction("t1", null, form([]))).resolves.toEqual({ ok: false, error: "rate_limited" });
+  });
+});
+
+describe("the moves", () => {
+  const move = form([["paymentId", "p1"], ["step", "2"], ["amount", "9"]]);
+
+  it("send the Trip, the payment and its step as a number, and nothing else", async () => {
+    runAction.mockResolvedValue({ ok: true, data: undefined });
+    await markSentAction("t1", null, move);
+    expect(runAction).toHaveBeenLastCalledWith({ name: "sent" }, { tripId: "t1", paymentId: "p1", step: 2 });
+    await undoSentAction("t1", null, move);
+    expect(runAction).toHaveBeenLastCalledWith({ name: "undo" }, { tripId: "t1", paymentId: "p1", step: 2 });
+    await notReceivedAction("t1", null, move);
+    expect(runAction).toHaveBeenLastCalledWith({ name: "notReceived" }, { tripId: "t1", paymentId: "p1", step: 2 });
+  });
+
+  it("confirm opens the payment with confirmed=1, cancel with cancelled=1", async () => {
+    runAction.mockResolvedValue({ ok: true, data: undefined });
+    await expect(confirmSidePaymentAction("t1", null, move)).rejects.toThrow("redirect /trips/t1/side-payments/p1?confirmed=1");
+    await expect(cancelSidePaymentAction("t1", null, move)).rejects.toThrow("redirect /trips/t1/side-payments/p1?cancelled=1");
+  });
+
+  it.each([
+    [refusedWith("step", "changed"), "changed"],
+    [refusedWith("settlement", "settlement_started"), "settlement_started"],
+    [refusedWith("payment", "sent"), "sent"],
+    [refusedWith("payment", "confirmed"), "confirmed"],
+  ])("answers %j as %s", async (result, error) => {
+    runAction.mockResolvedValue(result);
+    await expect(cancelSidePaymentAction("t1", null, move)).resolves.toEqual({ ok: false, error });
+  });
+
+  it("a step that is not a number never reaches the data layer as one", async () => {
+    runAction.mockResolvedValue({ ok: false, error: "invalid", issues: [] });
+    await markSentAction("t1", null, form([["paymentId", "p1"], ["step", "abc"]]));
+    expect(runAction).toHaveBeenLastCalledWith({ name: "sent" }, { tripId: "t1", paymentId: "p1", step: Number.NaN });
+  });
+});

@@ -1,0 +1,94 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import type { ActionResult } from "@/lib/action-result";
+import { runAction } from "@/server/data";
+import {
+  cancelSideExpensePayment,
+  confirmSideExpensePayment,
+  createSideExpensePayment,
+  markSideExpensePaymentNotReceived,
+  markSideExpensePaymentSent,
+  undoSideExpensePaymentSent,
+} from "@/server/data/side-payments";
+import { paymentPath } from "./paths";
+
+// SUC-85 Side payments (ADR 0010). The page binds tripId; bound values come back from the browser, so the data
+// layer checks them like any other input. The forms send only IDs: which Side expenses were ticked, or which
+// payment and the step the screen showed. The receiver, every amount and the total come from the server's own
+// working out, never the form (security: the server sets the amount).
+
+/** A refusal a screen has its own line for. Anything else is passed on as `invalid`, `forbidden` or `failed`. */
+export type SidePaymentRefusal = "settlement_started" | "too_big" | "in_payment" | "changed" | "sent" | "confirmed";
+export type SidePaymentActionResult = ActionResult | { ok: false; error: SidePaymentRefusal };
+export type SidePaymentAction = (state: SidePaymentActionResult | null, formData: FormData) => Promise<SidePaymentActionResult>;
+
+const REFUSALS: ReadonlyArray<{ code: string; error: SidePaymentRefusal }> = [
+  { code: "settlement_started", error: "settlement_started" },
+  { code: "too_big", error: "too_big" },
+  { code: "in_payment", error: "in_payment" },
+  { code: "changed", error: "changed" },
+  { code: "sent", error: "sent" },
+  { code: "confirmed", error: "confirmed" },
+];
+
+function refused(result: Exclude<ActionResult<unknown>, { ok: true }>): SidePaymentActionResult {
+  if (result.error !== "invalid") return result;
+  const hit = REFUSALS.find((r) => result.issues.some((i) => i.code === r.code));
+  return hit ? { ok: false, error: hit.error } : result;
+}
+
+const text = (formData: FormData, key: string) => {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : "";
+};
+
+const saved = () => revalidatePath("/trips/[tripId]", "layout");
+
+/** "จ่าย{name}ตอนนี้": FormData `sideExpenseId` once per ticked bill. On success the payment's own screen opens. */
+export async function createSidePaymentAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
+  const sideExpenseIds = formData.getAll("sideExpenseId").filter((v): v is string => typeof v === "string");
+  const result = await runAction(createSideExpensePayment, { tripId, sideExpenseIds });
+  if (!result.ok) return refused(result);
+  saved();
+  redirect(paymentPath(tripId, result.data.paymentId));
+}
+
+const moveInput = (tripId: string, formData: FormData) => ({ tripId, paymentId: text(formData, "paymentId"), step: Number(text(formData, "step")) });
+
+type Move = Parameters<typeof runAction<void>>[0];
+
+async function move(mutation: Move, tripId: string, formData: FormData, then?: string): Promise<SidePaymentActionResult> {
+  const input = moveInput(tripId, formData);
+  const result = await runAction(mutation, input);
+  if (!result.ok) return refused(result);
+  saved();
+  if (then) redirect(`${paymentPath(tripId, input.paymentId)}?${then}=1`);
+  return { ok: true, data: undefined };
+}
+
+/** "โอนให้{name}แล้ว": the sender's heads-up. FormData `paymentId`, `step`. */
+export async function markSentAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
+  return move(markSideExpensePaymentSent, tripId, formData);
+}
+
+/** "ยกเลิก “โอนแล้ว”": the sender takes it back until it is confirmed. */
+export async function undoSentAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
+  return move(undoSideExpensePaymentSent, tripId, formData);
+}
+
+/** "ยังไม่เข้า": the receiver (or whoever confirms for a Name-only receiver) sends it back to "ยังไม่โอน". */
+export async function notReceivedAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
+  return move(markSideExpensePaymentNotReceived, tripId, formData);
+}
+
+/** "เงินเข้าแล้ว ยืนยัน": opens the payment with `confirmed=1`, for the toast. */
+export async function confirmSidePaymentAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
+  return move(confirmSideExpensePayment, tripId, formData, "confirmed");
+}
+
+/** "ยกเลิกการโอนนี้": either side, while it is not sent. Opens the payment with `cancelled=1`, for the toast. */
+export async function cancelSidePaymentAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
+  return move(cancelSideExpensePayment, tripId, formData, "cancelled");
+}

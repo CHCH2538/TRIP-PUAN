@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { as, guy, moveOf, newTrip, payOf, prae, resetWorld, sideExpenseOf, startTheSettlement, stranger, ton } from "@/test/side-payment-trip";
+import { getSidePaymentChoicesFor, getSidePaymentFor } from "./side-payment-views";
+import { cancelSideExpensePayment, confirmSideExpensePayment, markSideExpensePaymentSent } from "./side-payments";
+
+beforeEach(resetWorld);
+
+/** Records made in the same millisecond have no order of their own: compare by ID. */
+const byId = <T extends { sideExpenseId: string }>(list: T[]) => list.toSorted((x, y) => x.sideExpenseId.localeCompare(y.sideExpenseId));
+
+/** Guy owes แพร ฿50 and ฿15 (two Side expenses she paid); แพร owes Guy ฿40 (one he paid). */
+async function world() {
+  const w = await newTrip();
+  const a = await sideExpenseOf(prae(), w.tripId, "100", [w.ids.prae, w.ids.guy], "ค่านวด");
+  const b = await sideExpenseOf(prae(), w.tripId, "30", [w.ids.prae, w.ids.guy], "ค่ากาแฟ");
+  const c = await sideExpenseOf(guy(), w.tripId, "80", [w.ids.prae, w.ids.guy], "ค่าแท็กซี่");
+  return { ...w, a, b, c };
+}
+
+describe("getSidePaymentChoicesFor", () => {
+  it("lists what the viewer owes by payer, newest first, with what that payer owes back and no netting", async () => {
+    const { tripId, ids, a, b } = await world();
+    const choices = (await getSidePaymentChoicesFor(guy(), tripId))!;
+    expect(choices.canPay).toBe(true);
+    expect(choices.groups).toHaveLength(1);
+    const group = choices.groups[0]!;
+    expect(group.payee).toMatchObject({ memberId: ids.prae, displayName: "แพร" });
+    expect(byId(group.bills).map((x) => [x.sideExpenseId, x.satang, x.paymentId, x.shareCount])).toEqual(
+      byId([
+        { sideExpenseId: b, satang: 1_500, paymentId: null, shareCount: 2 },
+        { sideExpenseId: a, satang: 5_000, paymentId: null, shareCount: 2 },
+      ]).map((x) => [x.sideExpenseId, x.satang, x.paymentId, x.shareCount]),
+    );
+    expect(group.alsoOwesMeSatang).toBe(4_000);
+    expect([choices.unpaidCount, choices.unpaidSatang]).toEqual([2, 6_500]);
+  });
+
+  it("shows a bill in a live payment without a tick, and a paid one nowhere", async () => {
+    const { tripId, a, b } = await world();
+    const sent = await payOf(guy(), tripId, [a]);
+    let group = (await getSidePaymentChoicesFor(guy(), tripId))!.groups[0]!;
+    expect(byId(group.bills).map((x) => [x.sideExpenseId, x.paymentId])).toEqual(
+      [...[[b, null], [a, sent]]].sort((x, y) => String(x[0]).localeCompare(String(y[0]))),
+    );
+    await markSideExpensePaymentSent.execute(guy(), moveOf(tripId, sent));
+    await confirmSideExpensePayment.execute(prae(), moveOf(tripId, sent));
+    const choices = (await getSidePaymentChoicesFor(guy(), tripId))!;
+    group = choices.groups[0]!;
+    expect(group.bills.map((x) => x.sideExpenseId)).toEqual([b]);
+    expect([choices.unpaidCount, choices.unpaidSatang]).toEqual([1, 1_500]);
+  });
+
+  it("puts a cancelled payment's bills back, and the payer's own view lists nothing they owe", async () => {
+    const { tripId, a } = await world();
+    const paymentId = await payOf(guy(), tripId, [a]);
+    await cancelSideExpensePayment.execute(guy(), moveOf(tripId, paymentId));
+    expect((await getSidePaymentChoicesFor(guy(), tripId))!.groups[0]!.bills.every((x) => x.paymentId === null)).toBe(true);
+    const prae$ = (await getSidePaymentChoicesFor(prae(), tripId))!;
+    expect(prae$.groups.map((g) => g.payee.displayName)).toEqual(["กาย"]);
+    expect(prae$.groups[0]!.bills.map((x) => x.satang)).toEqual([4_000]);
+    expect(prae$.groups[0]!.alsoOwesMeSatang).toBe(6_500);
+  });
+
+  it("cannot pay once the Settlement has started, and is null for a stranger or a signed-out visitor", async () => {
+    const { tripId } = await world();
+    expect(await getSidePaymentChoicesFor(stranger(), tripId)).toBeNull();
+    expect(await getSidePaymentChoicesFor(as(null), tripId)).toBeNull();
+    await startTheSettlement(tripId);
+    const after = (await getSidePaymentChoicesFor(guy(), tripId))!;
+    expect([after.canPay, after.settlementStarted]).toEqual([false, true]);
+  });
+});
+
+describe("getSidePaymentFor", () => {
+  it("is for the sender and the receiver only, with the stored total and the bills", async () => {
+    const { tripId, ids, a, b } = await world();
+    const paymentId = await payOf(guy(), tripId, [a, b]);
+    const asSender = (await getSidePaymentFor(guy(), tripId, paymentId))!;
+    expect(asSender).toMatchObject({ viewerRole: "sender", status: "to_pay", amountSatang: 6_500, step: 0, canAct: true, mayConfirm: false, solo: false });
+    expect(asSender.sender.memberId).toBe(ids.guy);
+    expect(asSender.items.map((i) => [i.title, i.satang]).sort()).toEqual([["ค่ากาแฟ", 1_500], ["ค่านวด", 5_000]].sort());
+    expect(await getSidePaymentFor(prae(), tripId, paymentId)).toMatchObject({ viewerRole: "receiver", mayConfirm: true });
+    expect(await getSidePaymentFor(ton(), tripId, paymentId)).toBeNull();
+    expect(await getSidePaymentFor(stranger(), tripId, paymentId)).toBeNull();
+    expect(await getSidePaymentFor(guy(), "nope", paymentId)).toBeNull();
+  });
+
+  it("names whoever confirms for a Name-only receiver", async () => {
+    const { tripId, ids } = await newTrip();
+    const owed = await sideExpenseOf(ton(), tripId, "60", [ids.ton, ids.guy], "ของต้น");
+    // A Name-only Member paid: น้อง, recorded by ต้น? A Side expense is paid by who records it, so seed น้อง as payer.
+    const { tables } = await import("@/test/side-payment-trip");
+    const expense = tables("side_expenses").find((e) => e.$id === owed)!;
+    expense.paidByMemberId = ids.nong;
+    const paymentId = await payOf(guy(), tripId, [owed]);
+    const asCreator = (await getSidePaymentFor(ton(), tripId, paymentId))!;
+    expect(asCreator).toMatchObject({ viewerRole: "on_behalf", mayConfirm: true, receiverIsNameOnly: true });
+    expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ viewerRole: "sender", mayConfirm: false, solo: false });
+    expect(await getSidePaymentFor(prae(), tripId, paymentId)).toBeNull();
+  });
+
+  it("reads an unconfirmed payment as cancelled once the Settlement has started, and stops the moves", async () => {
+    const { tripId, a } = await world();
+    const paymentId = await payOf(guy(), tripId, [a]);
+    await startTheSettlement(tripId);
+    expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ status: "cancelled", canAct: false });
+  });
+});
