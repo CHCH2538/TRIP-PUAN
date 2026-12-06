@@ -109,7 +109,8 @@ export const tripHome = {
 
   tabs: {
     mine: "Mine",
-    pool: "Pool wallet",
+    // Tab bar only (SUC-104): "Pool wallet" wraps out of its pill at 360px. The term stays Pool wallet elsewhere.
+    pool: "Pool",
     plan: "Plan",
     members: "Members",
   },
