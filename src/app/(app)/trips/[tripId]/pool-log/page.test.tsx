@@ -30,7 +30,9 @@ vi.mock("../expenses/actions", () => ({ recordPoolExpenseAction: async () => nul
 type NewAdvance = Awaited<ReturnType<typeof import("@/server/data/advances").getNewAdvanceFor>>;
 const getNewAdvanceFor = vi.fn<() => Promise<NewAdvance>>(async () => null);
 vi.mock("@/server/data/advances", () => ({ getNewAdvanceFor: () => getNewAdvanceFor() }));
-vi.mock("../advances/actions", () => ({ recordAdvanceAction: async () => null }));
+vi.mock("../advances/actions", () => ({ recordAdvanceAction: async () => null, recordOwnMoneyCostAction: async () => null }));
+const acceptsSlips = vi.fn(async () => true);
+vi.mock("@/server/data/settlement", () => ({ acceptsSlips: () => acceptsSlips() }));
 type VoidView = Awaited<ReturnType<typeof import("@/server/data/payments").getVoidPaymentFor>>;
 const canVoid = vi.fn(async () => false);
 const getVoidPaymentFor = vi.fn<(ctx: unknown, tripId: string, paymentId: string) => Promise<VoidView>>(async () => null);
@@ -61,6 +63,7 @@ const view = (overrides: Partial<PoolLogView> = {}): PoolLogView => ({
   entries: [entry(1), entry(2)],
   filters: {},
   filterOptions: { members: [], collections: [], days: ["2027-01-03"], directions: ["in"], categories: [] },
+  owed: [],
   hasMore: false,
   ...overrides,
 });
@@ -239,6 +242,7 @@ describe("Pool log page (S12)", () => {
       today: "2027-01-03",
       approvers: { kind: "holder", name: "แพร" },
       isCreatorOrHolder: false,
+      isHolder: false,
     });
     render(await PoolLogPage(props({ advance: "new" })));
     const sheet = screen.getByRole("dialog", { name: "บันทึกสำรองจ่าย" });
@@ -261,6 +265,84 @@ describe("Pool log page (S12)", () => {
     expect(screen.getByRole("link", { name: "ฉันจ่ายเงินตัวเองไปก่อน" }).getAttribute("href")).toBe("/trips/t1/pool-log?advance=new");
     canRecord.mockResolvedValue(false);
     getPoolLogFor.mockReset();
+  });
+
+  it("gives the Money holder the own-money form, with the take-back line for before or after the Settlement (SUC-84)", async () => {
+    const holderForm = {
+      members: [{ memberId: "m1", displayName: "แพร", isViewer: true }],
+      categories: [{ categoryId: "food", name: "อาหาร", defaultKey: "food" as const }],
+      defaultCategoryId: "food",
+      today: "2027-01-03",
+      approvers: { kind: "payerHoldsMoney" as const },
+      isCreatorOrHolder: true,
+      isHolder: true,
+    };
+    getPoolLogFor.mockResolvedValue(view());
+    getNewAdvanceFor.mockResolvedValueOnce(holderForm);
+    render(await PoolLogPage(props({ advance: "new" })));
+    const sheet = screen.getByRole("dialog", { name: "บันทึกจ่ายเงินตัวเอง" });
+    expect(sheet.textContent).toContain("นับทันที ไม่ต้องรออนุมัติ");
+    expect(sheet.textContent).toContain("กองกลางติดเงินคุณ เอาคืนได้ก่อนเริ่มเคลียร์เงิน");
+    expect(sheet.textContent).not.toContain("เอาคืนได้ทุกเมื่อ");
+    expect(sheet.textContent).not.toContain("อนุมัติ แล้วกองกลางจะติดเงินคุณ");
+    expect(screen.getByRole("group", { name: "จ่ายจาก" })).toBeTruthy();
+    cleanup();
+
+    // The Settlement has started: it is paid back in the Settlement.
+    acceptsSlips.mockResolvedValueOnce(false);
+    getNewAdvanceFor.mockResolvedValueOnce(holderForm);
+    render(await PoolLogPage(props({ advance: "new" })));
+    expect(screen.getByRole("dialog", { name: "บันทึกจ่ายเงินตัวเอง" }).textContent).toContain("กองกลางติดเงินคุณ คืนให้ในรายการเคลียร์เงิน");
+    cleanup();
+
+    // S11 for the holder says "จ่ายจาก: กองกลาง / เงินตัวเอง".
+    canRecord.mockResolvedValue(true);
+    getNewPoolExpenseFor.mockResolvedValueOnce({
+      members: [{ memberId: "m1", displayName: "แพร" }],
+      categories: [{ categoryId: "food", name: "อาหาร", defaultKey: "food" }],
+      defaultCategoryId: "food",
+      today: "2027-01-03",
+      poolSatang: 300_000,
+      moneyHolderName: "แพร",
+      canAddCategory: false,
+    });
+    getNewAdvanceFor.mockResolvedValueOnce(holderForm);
+    render(await PoolLogPage(props({ expense: "new" })));
+    expect(screen.getByRole("link", { name: "เงินตัวเอง" }).getAttribute("href")).toBe("/trips/t1/pool-log?advance=new");
+    canRecord.mockResolvedValue(false);
+    getPoolLogFor.mockReset();
+  });
+
+  it("lists an own-money cost with its no-Receipt pill, and the box of what the Pool owes (SUC-84)", async () => {
+    getPoolLogFor.mockResolvedValueOnce(
+      view({
+        entries: [
+          {
+            kind: "ownMoneyCost",
+            entryId: "x7",
+            at: "2027-01-03T02:00:00.000Z",
+            satang: 60_000,
+            expenseId: "x7",
+            title: "มัดจำที่พัก",
+            category: { categoryId: "stay", name: "ที่พัก" },
+            shareCount: 4,
+            payer: { memberId: "m1", displayName: "แพร", isViewer: false },
+            hasNoReceipt: true,
+            isEdited: false,
+          },
+        ],
+        owed: [{ member: { memberId: "m1", displayName: "แพร", isViewer: false }, satang: 60_000, costCount: 1, noReceiptCount: 1, isHolder: true }],
+      }),
+    );
+    render(await PoolLogPage(props()));
+    const row = screen.getByRole("link", { name: /มัดจำที่พัก/ });
+    expect(row.getAttribute("href")).toBe("/trips/t1/advances/x7?from=pool-log");
+    expect(row.textContent).toContain("ไม่มีใบเสร็จ");
+    expect(row.textContent).toContain("แพร จ่ายเงินตัวเอง");
+    // Neither money in nor out: the row has no "เงินเข้า" or "เงินออก".
+    expect(row.textContent).not.toContain("เงินออก");
+    expect(screen.getByText("กองกลางติดเงินแพร")).toBeTruthy();
+    expect(screen.getByText("ไม่มีใบเสร็จ 1 รายการ")).toBeTruthy();
   });
 
   it("opens the void sheet from a payment recorded by hand, for the Money holder only, keeping the filters (SUC-56 M5)", async () => {

@@ -44,6 +44,14 @@ export const advances = {
     own: "I paid with my own money",
   },
 
+  paidFrom: {
+    label: "Paid from",
+    pool: "Pool wallet",
+    own: "Own money",
+    ownSubBefore: "The Pool wallet owes you. Take it back until the Settlement starts",
+    ownSubAfter: "The Pool wallet owes you. It's paid back in the Settlement",
+  },
+
   form: {
     titleNew: "Record Advance",
     titleEdit: "Edit Advance",
@@ -62,6 +70,16 @@ export const advances = {
     footnoteEdit: "Edits show in the Change history, which everyone can see.",
     submitNew: "Send for approval",
     submitEdit: "Save changes",
+    titleOwn: "Record own-money cost",
+    submitOwn: "Save",
+    footnoteOwn: "Everyone in the Trip sees this cost, and whether it has a Receipt.",
+    ownNote: {
+      title: "Counts right away, no approval",
+      bodyBefore: "The Pool wallet will owe you {amount}. Take it back from the Pool wallet until the Settlement starts. The rest is paid back in the Settlement.",
+      bodyAfter: "The Pool wallet will owe you {amount}. The Settlement has started, so it's paid back in the Settlement.",
+      bodyNoAmount: "The Pool wallet will owe you what you enter.",
+    },
+    holderRefused: "You hold the Trip's money now. Choose “Own money” instead.",
     submitResend: "Save and resend",
   },
 
@@ -114,6 +132,13 @@ export const advances = {
     shares: "Each person's share",
     /** Pending or rejected: the shares are what it will be, not what counts. */
     sharesNotCounted: "Not counted yet. Comes off each person's Balance once approved.",
+    noReceipt: {
+      others: "No Receipt · {name} hasn't attached one. This cost already counts.",
+      mine: "No Receipt · everyone in the Trip can see this cost has none. You can attach one any time.",
+    },
+    ownMoneyExplain: "Counts, no approval needed. The Pool wallet owes {name} {amount}, paid back in the Settlement.",
+    ownMoneyLocked: "Only {name}, who holds the Trip's money, can edit or delete this.",
+    ownMoneyLockedManagers: "Only the Money holder and the Trip creator can edit or delete this.",
     history: "See this item's Change history",
 
     decide: {

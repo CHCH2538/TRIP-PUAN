@@ -20,7 +20,7 @@ import {
   updateAdvance as updateAdvanceMutation,
   type AdvanceRow,
 } from "./advances";
-import { listBalancesFor } from "./balance";
+import { getBalanceFor, listBalancesFor } from "./balance";
 import { createCollection } from "./collections";
 import { addNameOnlyMember, joinTrip, moneyRecords, removeMember } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
@@ -1338,6 +1338,21 @@ const holderIs = (name: string) => {
 
 describe("recordOwnMoneyCost", () => {
   // Tests 1, 3 and 4.
+  // Balance breakdown: the cost reads as the Member's own money, for the payer and for each Member who shares it.
+  it("is named own money in the Balance breakdown, for the payer and for those who share it, and an Advance is not", async () => {
+    const { tripId } = await newTrip();
+    const expenseId = await praesCost(tripId);
+    const own = (await getBalanceFor(prae(), tripId, memberIdOf("แพร")))!.items.find((i) => i.kind === "advance");
+    expect(own).toMatchObject({ kind: "advance", satang: 60_000, advance: { expenseId, ownMoney: true, shareCount: 5 } });
+    const share = (await getBalanceFor(guy(), tripId, memberIdOf("Guy")))!.items.find((i) => i.kind === "advanceShare");
+    expect(share).toMatchObject({ kind: "advanceShare", satang: 12_000, advance: { expenseId, ownMoney: true, paidByName: "แพร" } });
+    // An ordinary approved Advance keeps its Advance words: no flag.
+    const plain = await approvedAdvance(tripId);
+    const item = (await getBalanceFor(guy(), tripId, memberIdOf("Guy")))!.items.find((i) => i.kind === "advanceShare" && i.advance.expenseId === plain);
+    expect(item).toBeTruthy();
+    expect(item!.kind === "advanceShare" && item!.advance.ownMoney).toBeUndefined();
+  });
+
   it("records the Money holder's own-money cost as theirs; it counts at once, with nobody to approve it", async () => {
     const { tripId } = await newTrip();
     const poolBefore = await poolFigures(tripId);
@@ -1361,7 +1376,10 @@ describe("recordOwnMoneyCost", () => {
     expect(sharesOf(expenseId)).toEqual({ ต้น: 12_000, แพร: 12_000, Guy: 12_000, มิ้นท์: 12_000, น้อง: 12_000 });
     // Counts at once: the payer is owed it, each Member owes a share. The Pool wallet doesn't move.
     expect(await balanceByName(tripId)).toEqual({ ต้น: 988_000, แพร: 48_000, Guy: -12_000, มิ้นท์: -12_000, น้อง: -12_000 });
-    expect(await poolFigures(tripId)).toEqual(poolBefore);
+    // The Pool log lists it as a row, which adds to no total and to neither direction; the Trip home shows nothing new.
+    const after = await poolFigures(tripId);
+    expect(after.entries).toEqual(["ownMoneyCost", ...poolBefore.entries]);
+    expect({ ...after, entries: poolBefore.entries }).toEqual(poolBefore);
     expect(ownChanges()).toEqual([expect.objectContaining({ action: "own_money_cost_added", targetId: expenseId, memberId: memberIdOf("แพร") })]);
     expect(fake.openTransactions()).toBe(0);
   });

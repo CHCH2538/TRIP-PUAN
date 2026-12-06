@@ -66,6 +66,8 @@ export const balance = {
     advance: "Advance",
     /** Their share of an approved Advance: "Ton's Advance · ฿600 split 6 ways". */
     advanceShareSub: "{name}'s Advance · {total} split {count} {count|way|ways}",
+    ownMoney: "Own money",
+    ownMoneyShareSub: "{name}'s own money · {total} split {count} {count|way|ways}",
     /** The Money holder paid them back early; the sub is the Advance's title. */
     payback: "Advance paid back",
     paidBack: "Paid back early",

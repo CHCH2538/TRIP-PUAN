@@ -42,6 +42,19 @@ export const advances = {
     own: "ฉันจ่ายเงินตัวเองไปก่อน",
   },
 
+  /**
+   * SUC-84: the "who paid" switch for the Money holder, whose own costs count at once (designer, Jira
+   * SUC-84 12289 and 12360). The sub line says what taking it back looks like before and after the
+   * Settlement starts.
+   */
+  paidFrom: {
+    label: "จ่ายจาก",
+    pool: "กองกลาง",
+    own: "เงินตัวเอง",
+    ownSubBefore: "กองกลางติดเงินคุณ เอาคืนได้ก่อนเริ่มเคลียร์เงิน",
+    ownSubAfter: "กองกลางติดเงินคุณ คืนให้ในรายการเคลียร์เงิน",
+  },
+
   form: {
     titleNew: "บันทึกสำรองจ่าย",
     titleEdit: "แก้ไขสำรองจ่าย",
@@ -61,6 +74,20 @@ export const advances = {
     submitNew: "ส่งให้อนุมัติ",
     submitEdit: "บันทึกการแก้ไข",
     submitResend: "บันทึกและส่งให้อนุมัติอีกครั้ง",
+    // SUC-84, the Money holder's own-money cost. TODO(designer): the title, button and footnote are placeholders.
+    titleOwn: "บันทึกจ่ายเงินตัวเอง",
+    submitOwn: "บันทึก",
+    footnoteOwn: "ทุกคนในทริปเห็นรายจ่ายนี้ และเห็นว่ามีใบเสร็จหรือไม่",
+    /** The note under the form (designer, Jira SUC-84 12289 and 12360). {amount}: what it will owe them. */
+    ownNote: {
+      title: "นับทันที ไม่ต้องรออนุมัติ",
+      bodyBefore: "กองกลางจะติดเงินคุณ {amount} เอาคืนจากกองกลางได้จนกว่าจะเริ่มเคลียร์เงิน ที่เหลือคืนให้ตอนเคลียร์เงิน",
+      bodyAfter: "กองกลางจะติดเงินคุณ {amount} เริ่มเคลียร์เงินแล้ว จึงคืนให้ในรายการเคลียร์เงิน",
+      /** Before an amount is typed. */
+      bodyNoAmount: "กองกลางจะติดเงินคุณเท่าที่ใส่",
+    },
+    /** `recordAdvance` refused the Money holder (they hold the money, so nobody could approve it). */
+    holderRefused: "ตอนนี้คุณถือเงินของทริปเอง ให้เลือกจ่ายจาก “เงินตัวเอง” แทน",
   },
 
   row: {
@@ -112,6 +139,15 @@ export const advances = {
     shares: "ส่วนของแต่ละคน",
     /** Pending or rejected: the shares are what it will be, not what counts. */
     sharesNotCounted: "ยังไม่นับ จะหักจากยอดของแต่ละคนเมื่ออนุมัติ",
+    /** SUC-84, an own-money cost with no Receipt (designer, Jira SUC-84 12360). Only while there is none. */
+    noReceipt: {
+      others: "ไม่มีใบเสร็จ · {name}ยังไม่ได้แนบใบเสร็จ รายจ่ายนี้นับแล้ว",
+      mine: "ไม่มีใบเสร็จ · ทุกคนในทริปเห็นว่ารายจ่ายนี้ไม่มีใบเสร็จ แนบได้ทุกเมื่อ",
+    },
+    // TODO(designer): an own-money cost's explain line and what a viewer who may not change it sees.
+    ownMoneyExplain: "นับแล้ว ไม่ต้องรออนุมัติ กองกลางติดเงิน{name} {amount} คืนให้ตอนเคลียร์เงิน",
+    ownMoneyLocked: "แก้หรือลบได้เฉพาะ{name}ที่ถือเงินของทริปอยู่",
+    ownMoneyLockedManagers: "แก้หรือลบได้เฉพาะคนถือเงินและคนสร้างทริป",
     history: "ดูประวัติการแก้ไขของรายการนี้",
 
     decide: {

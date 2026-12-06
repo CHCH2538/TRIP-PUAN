@@ -84,6 +84,39 @@ export type AdvancePaybackEntry = PoolLogEntryBase & {
 /** Every movement into or out of the Pool wallet. Renderers switch on `kind` exhaustively. */
 export type PoolLogEntry = CollectionPaymentEntry | PoolExpenseEntry | AdvancePaybackEntry;
 
+/**
+ * SUC-84 (ADR 0009): a cost the Money holder paid with their own money. It is no money moving in or out
+ * of the Pool wallet, so it is in no total and no direction: a row every Member sees, with a "no Receipt"
+ * pill while it has none.
+ */
+export type OwnMoneyCostEntry = PoolLogEntryBase & {
+  kind: "ownMoneyCost";
+  /** Where the page points the row: the Advance detail. */
+  expenseId: string;
+  title: string;
+  category: PoolLogCategoryRef;
+  shareCount: number;
+  /** Who paid: the Money holder when it was recorded. */
+  payer: PoolLogMemberRef;
+  /** No Receipt photo: the row says so plainly. */
+  hasNoReceipt: boolean;
+};
+
+/** What the Pool log screen lists: money moving, and an own-money cost, which moves none. */
+export type PoolLogRowEntry = PoolLogEntry | OwnMoneyCostEntry;
+
+/** What the Pool wallet owes one Member for their own-money costs: the "กองกลางติดเงิน{name}" box. No button yet. */
+export type PoolOwedBox = {
+  member: PoolLogMemberRef;
+  /** Still owed, above 0. */
+  satang: Satang;
+  costCount: number;
+  /** Of those costs, how many have no Receipt. */
+  noReceiptCount: number;
+  /** They hold the money now. False: the role has moved on, and the debt stays theirs. */
+  isHolder: boolean;
+};
+
 export type PoolLogDirection = "in" | "out";
 
 /** Direction per kind, so totals and rows never read a flag. */
@@ -156,6 +189,11 @@ export type ChangeSubject =
   | { kind: "collection"; recordId: string; collection: PoolLogCollectionRef }
   /** A Pool expense, by its title now (a deleted one: its title when deleted). */
   | { kind: "poolExpense"; recordId: string; title: string }
+  /**
+   * SUC-84: an own-money cost, by its title and amount now (a deleted one: when deleted). `payer` only
+   * when someone other than the payer added, edited or deleted it, so a reader never takes them for it.
+   */
+  | { kind: "ownMoneyCost"; recordId: string; title: string; satang: Satang; was?: Satang; payer?: PoolLogMemberRef }
   /** SUC-61: a Member added (create) or removed (delete). */
   | { kind: "member"; recordId: string; member: PoolLogMemberRef }
   /** SUC-61: someone joined by the Invite link (create). No actor in the title: they are the subject. */

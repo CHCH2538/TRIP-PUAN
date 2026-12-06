@@ -151,6 +151,8 @@ type SheetState =
   | "new"
   | "new-creator-for-now"
   | "new-payer-holds-money"
+  | "new-own-money"
+  | "new-own-money-settling"
   | "new-switch"
   | "errors"
   | "edit-pending"
@@ -171,7 +173,9 @@ type SheetState =
 const LABELS: Record<SheetState, string> = {
   new: "New Advance, a Member: payer fixed to the viewer, approval line names แพร (คนถือเงิน)",
   "new-creator-for-now": "New Advance on a Trip with no Trip account yet: the Trip creator holds the money for now and approves it (ADR 0009 section 5)",
-  "new-payer-holds-money": "New Advance by the Money holder: nobody can approve it (the own-money path arrives in SUC-84 PR 2)",
+  "new-payer-holds-money": "New Advance by the Money holder, before the own-money path (what recordAdvance now refuses)",
+  "new-own-money": "SUC-84 own-money cost by the Money holder: counts at once, take-back line before the Settlement",
+  "new-own-money-settling": "SUC-84 own-money cost once the Settlement has started: paid back in the Settlement",
   "new-switch": "New Advance by the Trip creator: the ใครจ่าย switch first; it waits for the Money holder, never self-approved",
   errors: "Errors: summary and messages under the fields (submits on open)",
   "edit-pending": "Edit by the payer while pending",
@@ -243,6 +247,19 @@ function SheetFromQuery() {
     case "new-payer-holds-money":
       return (
         <AdvanceForm key={state} {...formBase} payer={{ ...M.prae, isViewer: true }} approvers={{ kind: "payerHoldsMoney" }} poolExpenseHref={`${HERE}?expense-sheet=pool#expenses`} action={okAction} />
+      );
+    case "new-own-money":
+    case "new-own-money-settling":
+      return (
+        <AdvanceForm
+          key={state}
+          {...formBase}
+          payer={{ ...M.prae, isViewer: true }}
+          approvers={{ kind: "payerHoldsMoney" }}
+          poolExpenseHref={`${HERE}?expense-sheet=pool#expenses`}
+          ownMoney={{ settlementStarted: state === "new-own-money-settling" }}
+          action={okAction}
+        />
       );
     case "new-switch":
       return (
@@ -657,6 +674,32 @@ export function AdvancesDemos() {
             tripId="t1"
             advance={{ ...ICE, decision: { status: "pending" } }}
             approvers={{ kind: "creatorForNow", name: "ต้น" }}
+            historyHref={`${HERE}/pool-log/history`}
+            backHref={CLOSE}
+          />
+        </Screen>
+      </State>
+
+      <State label="SUC-84 Detail, an own-money cost with no Receipt, as another Member sees it: counted, no approver, and plainly no Receipt">
+        <Screen>
+          <AdvanceDetail
+            tripId="t1"
+            advance={{ ...ICE, paidBy: M.prae, ownMoney: true, hasNoReceipt: true, decision: { status: "approved", decidedBy: M.prae, decidedAt: ICE.recordedAt, paybacks: [] } }}
+            approvers={{ kind: "payerHoldsMoney" }}
+            lockedLine="แก้หรือลบได้เฉพาะแพรที่ถือเงินของทริปอยู่"
+            historyHref={`${HERE}/pool-log/history`}
+            backHref={CLOSE}
+          />
+        </Screen>
+      </State>
+
+      <State label="SUC-84 Detail, the same one as its payer sees it (can edit and delete it)">
+        <Screen>
+          <AdvanceDetail
+            tripId="t1"
+            advance={{ ...ICE, paidBy: { ...M.prae, isViewer: true }, ownMoney: true, hasNoReceipt: true, decision: { status: "approved", decidedBy: M.prae, decidedAt: ICE.recordedAt, paybacks: [] } }}
+            approvers={{ kind: "payerHoldsMoney" }}
+            manage={{ editHref: "#edit", deleteHref: "#delete" }}
             historyHref={`${HERE}/pool-log/history`}
             backHref={CLOSE}
           />

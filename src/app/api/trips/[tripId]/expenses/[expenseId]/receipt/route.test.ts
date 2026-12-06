@@ -44,6 +44,28 @@ describe("GET a Receipt photo", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(JPEG);
   });
 
+  it("serves an own-money cost's Receipt to any Member, a plain one included (SUC-84: it counts at once, so it is not an unapproved Advance)", async () => {
+    const PLAIN = "U33333333333333333333333333333333";
+    fake.tables("members").push({ $id: "m3", tripId: "t1", userId: PLAIN, name: "Bee" });
+    fake.tables("pool_expenses").push({
+      $id: "e4",
+      tripId: "t1",
+      recordedByMemberId: "m1",
+      paidByMemberId: "m1",
+      advanceStatus: "approved",
+      ownMoney: true,
+      receiptFileId: "f1",
+    });
+    actor = { userId: PLAIN, name: "Bee" };
+    const response = await get("t1", "e4");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(JPEG);
+    // Still private to the Trip: a stranger gets the bare 404.
+    actor = { userId: OTHER, name: "x" };
+    expect((await get("t1", "e4")).status).toBe(404);
+  });
+
   it("is a bare 404 while the Trip is being deleted", async () => {
     actor = { userId: MEMBER, name: "Guy" };
     fake.tables("trips")[0]!.deletingAt = "2027-01-01T00:00:00.000Z";

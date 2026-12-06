@@ -214,4 +214,55 @@ describe("Advance page (SUC-22)", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, TOAST_ANNOUNCE_DELAY + 50)));
     expect(screen.getByRole("status").textContent).toBe("บันทึกแล้ว คืนเงินให้ Guy ฿100");
   });
+
+  describe("an own-money cost (SUC-84)", () => {
+    const own: Partial<AdvanceView["advance"]> = {
+      status: "approved",
+      ownMoney: true,
+      ownMoneyChange: "payer",
+      decision: undefined,
+      receipt: null,
+      receiptWaiver: null,
+      isIncomplete: true,
+    };
+
+    it("says plainly it has no Receipt: to the others that the payer hasn't attached one, to the payer that everyone can see", async () => {
+      // Another Member.
+      getAdvanceFor.mockResolvedValue(view(TON, own));
+      render(await AdvancePage(props()));
+      expect(screen.getByText("ไม่มีใบเสร็จ · Guy ยังไม่ได้แนบใบเสร็จ รายจ่ายนี้นับแล้ว")).toBeTruthy();
+      // Counted at once: the explain line names no approver.
+      expect(screen.getByText("นับแล้ว ไม่ต้องรออนุมัติ กองกลางติดเงิน Guy ฿500 คืนให้ตอนเคลียร์เงิน")).toBeTruthy();
+      expect(screen.queryByText(/รอ.*อนุมัติ$/)).toBeNull();
+      cleanup();
+
+      // The payer.
+      getAdvanceFor.mockResolvedValue(view(GUY, own, { canEdit: true, canDelete: true }));
+      render(await AdvancePage(props()));
+      expect(screen.getByText("ไม่มีใบเสร็จ · ทุกคนในทริปเห็นว่ารายจ่ายนี้ไม่มีใบเสร็จ แนบได้ทุกเมื่อ")).toBeTruthy();
+    });
+
+    it("stops saying it once a Receipt is attached, and lets the Receipt be attached after it counts, never waived", async () => {
+      getAdvanceFor.mockResolvedValue(view(GUY, { ...own, receipt: { imageSrc: "/api/trips/t1/expenses/x1/receipt" } }));
+      render(await AdvancePage(props()));
+      expect(screen.queryByText(/^ไม่มีใบเสร็จ ·/)).toBeNull();
+      cleanup();
+
+      getAdvanceFor.mockResolvedValue(view(GUY, own, { canAttachReceipt: true, canWaiveReceipt: true }));
+      render(await AdvancePage(props({ receipt: "1", waive: "1" })));
+      expect(screen.getByRole("dialog", { name: /ใบเสร็จ/ })).toBeTruthy();
+      expect(screen.queryByRole("link", { name: /ยกเว้นใบเสร็จ/ })).toBeNull();
+    });
+
+    it("tells whoever can't change it who can", async () => {
+      getAdvanceFor.mockResolvedValue(view(TON, own));
+      render(await AdvancePage(props()));
+      expect(screen.getByText("แก้หรือลบได้เฉพาะ Guy ที่ถือเงินของทริปอยู่")).toBeTruthy();
+      cleanup();
+
+      getAdvanceFor.mockResolvedValue(view(GUY, { ...own, ownMoneyChange: "managers" }));
+      render(await AdvancePage(props()));
+      expect(screen.getByText("แก้หรือลบได้เฉพาะคนถือเงินและคนสร้างทริป")).toBeTruthy();
+    });
+  });
 });

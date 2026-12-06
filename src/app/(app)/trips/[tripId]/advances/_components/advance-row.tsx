@@ -61,8 +61,21 @@ export function AdvanceRow({ advance, href, id }: AdvanceRowProps) {
  * Money holder (anyone else records only Advances). Two links, because each choice is its own sheet:
  * the current one is filled ink with a tick and `aria-current`, so it is never colour alone.
  */
-export function PaidBySwitch({ current, otherHref }: { current: "pool" | "own"; otherHref: string }) {
-  const t = getStrings().advances.paidBySwitch;
+export function PaidBySwitch({
+  current,
+  otherHref,
+  holder,
+}: {
+  current: "pool" | "own";
+  otherHref: string;
+  /**
+   * SUC-84: the viewer is the Money holder, whose own costs count at once. The choice reads "จ่ายจาก:
+   * กองกลาง / เงินตัวเอง", and the own choice says what taking it back looks like for now.
+   */
+  holder?: { settlementStarted: boolean };
+}) {
+  const s = getStrings().advances;
+  const t = holder ? s.paidFrom : s.paidBySwitch;
   const chip =
     "inline-flex min-h-11 items-center justify-center gap-1.5 border-2 border-ink px-3 text-center text-[14px] leading-[1.25] font-semibold no-underline";
   const option = (value: "pool" | "own") => {
@@ -88,6 +101,9 @@ export function PaidBySwitch({ current, otherHref }: { current: "pool" | "own"; 
         {option("pool")}
         {option("own")}
       </div>
+      {holder && current === "own" ? (
+        <p className="m-0 text-small text-ink-muted">{holder.settlementStarted ? s.paidFrom.ownSubAfter : s.paidFrom.ownSubBefore}</p>
+      ) : null}
     </div>
   );
 }

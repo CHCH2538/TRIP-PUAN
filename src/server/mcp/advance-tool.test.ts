@@ -82,12 +82,17 @@ describe("record_advance", () => {
     expect(advances()).toEqual([]);
   });
 
-  it("nothing more than the app gives: the Money holder's and the Trip creator's Advance waits for approval too, and is counted nowhere yet", async () => {
+  it("nothing more than the app gives: the Trip creator's Advance waits for approval too, the Money holder's is refused (their own money counts at once, SUC-84), and none is counted anywhere yet", async () => {
     const { tripId } = await setup();
-    for (const person of [prae, ton]) {
-      const { expenseId } = dataOf(await connect(person)("record_advance", advance(tripId))) as { expenseId: string };
-      expect(advances().find((r) => r.$id === expenseId)).toMatchObject({ advanceStatus: "pending" });
-    }
+    const { expenseId } = dataOf(await connect(ton)("record_advance", advance(tripId))) as { expenseId: string };
+    expect(advances().find((r) => r.$id === expenseId)).toMatchObject({ advanceStatus: "pending" });
+    // The Money holder holds the money, so nobody could approve it: refused, with the app's own code, and nothing stored.
+    expect(await connect(prae)("record_advance", advance(tripId))).toEqual({
+      kind: "tool_error",
+      code: "invalid_input",
+      issues: [{ path: "paidBy", code: "money_holder" }],
+    });
+    expect(advances()).toHaveLength(1);
     // Not money out of the Pool wallet: the Pool log has no entry for either.
     const log = dataOf(await connect(prae)("get_pool_log", { tripId })) as { entries: unknown[] };
     expect(log.entries).toEqual([]);
@@ -120,6 +125,10 @@ describe("record_advance", () => {
       look: { code: "CNX", theme: { kind: "preset", id: "tomato" }, sticker: "tokyo_tower" },
       promptPayId: "0812345678",
     });
+    // The creator holds the money of a Trip they just made, and the Money holder's Advance is refused (SUC-84):
+    // someone else holds this Trip's money for the test.
+    const otherWallet = fake.tables("pool_wallets").find((w) => w.tripId === otherTripId)!;
+    otherWallet.moneyHolderMemberId = null;
     const claude = connect(ton);
     const idempotencyKey = "advance-0001";
     const inFirstTrip = advance(tripId, { idempotencyKey });

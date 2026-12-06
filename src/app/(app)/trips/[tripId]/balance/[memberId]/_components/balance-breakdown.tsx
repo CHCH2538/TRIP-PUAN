@@ -211,11 +211,11 @@ function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
     case "advance":
       title = item.advance.title;
       sub = format(t.row.advanceSub, { category: item.advance.categoryName, count: item.advance.shareCount });
-      word = t.row.advance;
+      word = item.advance.ownMoney ? t.row.ownMoney : t.row.advance;
       break;
     case "advanceShare":
       title = item.advance.title;
-      sub = format(t.row.advanceShareSub, {
+      sub = format(item.advance.ownMoney ? t.row.ownMoneyShareSub : t.row.advanceShareSub, {
         name: item.advance.paidByName,
         count: item.advance.shareCount,
         total: formatBaht(item.advance.satang),

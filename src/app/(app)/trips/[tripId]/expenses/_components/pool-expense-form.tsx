@@ -87,6 +87,8 @@ export type ExpenseSheetCopy = {
   titlePlaceholder: string;
   /** The line for `forbidden`, instead of the generic failure. */
   forbidden?: string;
+  /** SUC-84: a note under the amount that follows it, as an own-money cost's "กองกลางจะติดเงินคุณ {amount}". */
+  amountNote?: (satang: Satang | null) => ReactNode;
 };
 
 /** The S11 sheet for a Pool expense, or (with `copy`) for an Advance, which has no Pool wallet note. */
@@ -251,6 +253,7 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
       <span className={cn("block", shares && "text-[14px] leading-[1.45] font-semibold text-ink")}>
         {shares ? splitLine(shares, t) : t.form.amountHelp}
       </span>
+      {copy?.amountNote ? copy.amountNote(satang !== null && satang > 0 ? satang : null) : null}
       {pool && overSatang > 0 ? (
         <span className="mt-1.5 flex items-start gap-1.5 border-l-4 border-sun pl-2 text-[14px] leading-[1.45] font-semibold text-ink">
           <Icon icon={Wallet} size={16} className="mt-0.5" />

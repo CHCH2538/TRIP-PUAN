@@ -2,7 +2,7 @@
 // pending, approved, paid back in part or in full, rejected with a reason. Modelled on S13.
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowUpRight, History, Pencil, Trash2, Wallet } from "lucide-react";
+import { ArrowUpRight, History, Pencil, ReceiptText, Trash2, Wallet } from "lucide-react";
 import { Amount, Avatar, Icon, List, ListRow, Pill, Reason, RowIcon, Section, TopBar, buttonVariants } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { formatThaiDate, formatThaiTime } from "@/domain/thai-date";
@@ -47,6 +47,8 @@ export type AdvanceDetailProps = {
    * `attachHref`, `waive` or `undo`.
    */
   receiptSlot?: ReactNode;
+  /** SUC-84: why an own-money cost can't be edited or deleted by this viewer, when it can't. */
+  lockedLine?: string;
 };
 
 /** IDs the sheets hand focus back to. */
@@ -75,7 +77,7 @@ function DangerIcon() {
   );
 }
 
-export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref, manage, historyHref, backHref, receiptSlot }: AdvanceDetailProps) {
+export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref, manage, historyHref, backHref, receiptSlot, lockedLine }: AdvanceDetailProps) {
   const t = getStrings().advances;
   const d = t.detail;
   const state = advanceState(advance);
@@ -88,7 +90,7 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
 
   const explain = {
     pending: approversLine(approvers, { payerName: payer.displayName, mine: Boolean(payer.isViewer) }),
-    approved: format(d.explain.approved, { name: payer.displayName, amount: formatBaht(advance.satang) }),
+    approved: format(advance.ownMoney ? d.ownMoneyExplain : d.explain.approved, { name: payer.displayName, amount: formatBaht(advance.satang) }),
     partlyPaidBack: format(d.explain.partlyPaidBack, { name: payer.displayName, paid: formatBaht(paidSatang), left: formatBaht(owedSatang) }),
     paidBack: format(d.explain.paidBack, { name: payer.displayName }),
     rejected: payer.isViewer ? d.explain.rejectedMine : d.explain.rejected,
@@ -122,6 +124,15 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
         <Icon icon={Wallet} size={18} className="mt-0.5 shrink-0" />
         {explain}
       </p>
+
+      {/* SUC-84: visibility is the only control on an own-money cost, so no Receipt is said plainly, to everyone. */}
+      {advance.ownMoney && advance.hasNoReceipt ? (
+        <p className="m-0 mt-2 flex items-start gap-1.5 border-l-4 border-sun pl-2 text-[14px] leading-[1.45] font-semibold">
+          <Icon icon={ReceiptText} size={16} className="mt-0.5 shrink-0" />
+          {format(payer.isViewer ? d.noReceipt.mine : d.noReceipt.others, { name: payer.displayName })}
+        </p>
+      ) : null}
+      {lockedLine ? <p className="m-0 mt-2 text-small text-ink-muted">{lockedLine}</p> : null}
 
       {decision.status === "rejected" && decision.reason ? (
         <Reason

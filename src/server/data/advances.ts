@@ -631,6 +631,8 @@ export type NewAdvanceForm = {
   approvers: ApproversView;
   /** The Trip creator or the Money holder: the "who paid" switch to S11, and "เพิ่มหมวด". */
   isCreatorOrHolder: boolean;
+  /** SUC-84: the viewer is the current Money holder, so this sheet records an own-money cost, not an Advance. */
+  isHolder: boolean;
 };
 
 /** S11 "I paid with my own money": the form's props, for any Member of an open Trip (null otherwise). */
@@ -646,6 +648,7 @@ export async function getNewAdvanceFor(ctx: Ctx, tripId: string): Promise<NewAdv
     today: bangkokToday(),
     approvers: approversViewOf(now.me.$id, members, now.roles),
     isCreatorOrHolder: now.isManager,
+    isHolder: now.isHolder,
   };
 }
 
@@ -807,6 +810,11 @@ export type AdvanceView = {
     status: AdvanceStatus;
     /** SUC-84: the Money holder's own-money cost: counts at once, nobody approved it. */
     ownMoney?: boolean;
+    /**
+     * An own-money cost only: who may edit or delete it now. `payer` while its payer still holds the
+     * money; `managers` (the Trip creator and the Money holder, never the payer) once they don't.
+     */
+    ownMoneyChange?: "payer" | "managers";
     /** Current Members in Trip order, then any Left member in the split. */
     shares: Array<{ member: ExpenseMember; satang: Satang }>;
     chargedToAll: boolean;
@@ -928,6 +936,7 @@ export async function getAdvanceFor(ctx: Ctx, tripId: string, expenseId: string)
       recordedAt: advance.$createdAt,
       status: advance.advanceStatus,
       ownMoney: Boolean(advance.ownMoney),
+      ...(advance.ownMoney ? { ownMoneyChange: advance.paidByMemberId === roles.holderId ? ("payer" as const) : ("managers" as const) } : {}),
       shares: order.map((memberId) => ({ member: memberRef(memberId, members, me.$id), satang: satangOf.get(memberId)! })),
       chargedToAll,
       ...(decided && {

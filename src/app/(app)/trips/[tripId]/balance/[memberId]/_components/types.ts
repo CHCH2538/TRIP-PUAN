@@ -57,7 +57,7 @@ export type BalanceItem =
       itemId: string;
       at: string;
       satang: Satang;
-      advance: { title: string; shareCount: number; categoryName: string };
+      advance: { title: string; shareCount: number; categoryName: string; ownMoney?: true };
       /** The Advance's detail. */
       href: string;
     }
@@ -67,7 +67,7 @@ export type BalanceItem =
       itemId: string;
       at: string;
       satang: Satang;
-      advance: { title: string; satang: Satang; shareCount: number; paidByName: string };
+      advance: { title: string; satang: Satang; shareCount: number; paidByName: string; ownMoney?: true };
       /** The Advance's detail. */
       href: string;
     }

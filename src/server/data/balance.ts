@@ -107,7 +107,8 @@ export type BalanceItemView =
       itemId: string;
       at: string;
       satang: Satang;
-      advance: { expenseId: string; title: string; shareCount: number; categoryName: string };
+      /** `ownMoney` (SUC-84): the Money holder's own-money cost, which counted at once. */
+      advance: { expenseId: string; title: string; shareCount: number; categoryName: string; ownMoney?: true };
     }
   | {
       /** Their share of an approved Advance (theirs or another Member's). */
@@ -115,7 +116,7 @@ export type BalanceItemView =
       itemId: string;
       at: string;
       satang: Satang;
-      advance: { expenseId: string; title: string; satang: Satang; shareCount: number; paidByName: string };
+      advance: { expenseId: string; title: string; satang: Satang; shareCount: number; paidByName: string; ownMoney?: true };
     }
   | {
       /** The Money holder paid them back early on their Advance: Pool money they have back. */
@@ -253,7 +254,7 @@ export async function getBalanceFor(ctx: Ctx, tripId: string, memberId: string, 
         itemId: a.$id,
         at: expenseAt(a),
         satang: a.amountSatang,
-        advance: { expenseId: a.$id, title: a.title, shareCount: shareCountOf(a.$id), categoryName: categoryOf(a.categoryId) },
+        advance: { expenseId: a.$id, title: a.title, shareCount: shareCountOf(a.$id), categoryName: categoryOf(a.categoryId), ...(a.ownMoney && { ownMoney: true as const }) },
       }),
     );
   const advanceOwed = advanceShares
@@ -267,7 +268,7 @@ export async function getBalanceFor(ctx: Ctx, tripId: string, memberId: string, 
           itemId: s.$id,
           at: expenseAt(a),
           satang: s.amountSatang,
-          advance: { expenseId: a.$id, title: a.title, satang: a.amountSatang, shareCount: shareCountOf(a.$id), paidByName: nameOf(a.paidByMemberId) },
+          advance: { expenseId: a.$id, title: a.title, satang: a.amountSatang, shareCount: shareCountOf(a.$id), paidByName: nameOf(a.paidByMemberId), ...(a.ownMoney && { ownMoney: true as const }) },
         },
       ];
     });

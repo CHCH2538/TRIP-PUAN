@@ -71,6 +71,15 @@ export const poolLog = {
     advancePaybackFor: "“{title}”",
     in: "Money in",
     out: "Money out",
+    ownMoneyEnd: "Own money",
+    ownMoneyBy: "{name} paid with their own money",
+    noReceipt: "No Receipt",
+  },
+  owed: {
+    title: "The Pool wallet owes {name}",
+    costs: "For {count} own-money costs",
+    noReceipt: "{count} with no Receipt",
+    notHolder: "No longer holds the money",
   },
   method: {
     transfer: "Transfer",
@@ -95,6 +104,15 @@ export const poolLog = {
       edit: "{actor} edited {member}'s Payment",
       delete: "{actor} deleted {member}'s Payment",
       subject: "{member}'s Payment · {collection}",
+    },
+    ownMoneyCost: {
+      create: "{actor} added own-money cost “{title}”",
+      edit: "{actor} edited own-money cost “{title}”",
+      delete: "{actor} deleted own-money cost “{title}”",
+      createFor: "{actor} added {payer}'s own-money cost “{title}”",
+      editFor: "{actor} edited {payer}'s own-money cost “{title}”",
+      deleteFor: "{actor} deleted {payer}'s own-money cost “{title}”",
+      subject: "Own-money cost “{title}”",
     },
     expense: {
       create: "{actor} added the expense “{title}”",

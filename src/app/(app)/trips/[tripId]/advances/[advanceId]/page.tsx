@@ -51,7 +51,8 @@ export default async function AdvancePage({ params, searchParams }: PageProps<"/
   const isRejecting = view.canDecide && asked("reject");
   const isPayingBack = view.canRepay && asked("payBack");
   // An approved Advance's Receipt is what it was approved on: nothing to attach or waive.
-  const canAttach = view.canAttachReceipt && !approved;
+  // SUC-84: an own-money cost's Receipt can be attached after it counts; nobody waives an approved one's.
+  const canAttach = view.canAttachReceipt && (!approved || Boolean(advance.ownMoney));
   const canWaive = view.canWaiveReceipt && !approved;
   const isAttaching = canAttach && asked("receipt");
   const isWaiving = canWaive && asked("waive");
@@ -85,6 +86,7 @@ export default async function AdvancePage({ params, searchParams }: PageProps<"/
         }
         historyHref={`${tripPath}/pool-log/history?record=${encodeURIComponent(id)}`}
         backHref={back.href}
+        lockedLine={lockedLineOf(view)}
         receiptSlot={
           <ExpenseReceipt
             receipt={receiptState(advance)}
@@ -202,7 +204,15 @@ function toUiAdvance({ advance }: AdvanceView): Advance {
     shares: advance.shares,
     chargedToAll: advance.chargedToAll,
     decision,
+    ...(advance.ownMoney ? { ownMoney: true, hasNoReceipt: !advance.receipt } : {}),
   };
+}
+
+/** An own-money cost this viewer can't change: who can (SUC-84, ADR 0009 section 3). */
+function lockedLineOf({ advance, canEdit }: AdvanceView): string | undefined {
+  if (!advance.ownMoney || canEdit) return undefined;
+  const d = getStrings().advances.detail;
+  return advance.ownMoneyChange === "payer" ? format(d.ownMoneyLocked, { name: advance.paidBy.displayName }) : d.ownMoneyLockedManagers;
 }
 
 function editingOf({ advance }: AdvanceView): AdvanceFormProps["editing"] {

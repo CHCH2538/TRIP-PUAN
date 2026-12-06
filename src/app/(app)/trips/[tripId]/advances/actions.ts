@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ActionResult } from "@/lib/action-result";
 import { getDataContext, runAction } from "@/server/data";
-import { approveAdvance, deleteAdvance, recordAdvance, recordAdvanceRepayment, rejectAdvance, updateAdvance } from "@/server/data/advances";
+import { approveAdvance, deleteAdvance, recordAdvance, recordAdvanceRepayment, recordOwnMoneyCost, rejectAdvance, updateAdvance } from "@/server/data/advances";
 import { isClosedTripFor } from "@/server/data/pool-expenses";
 import { appwriteReceiptImages } from "@/server/data/receipt-images";
 import { poolExpenseInput } from "../expenses/form-data";
@@ -44,6 +44,17 @@ export async function recordAdvanceAction(tripId: string, _state: AdvanceActionR
   if (!result.ok) return refused(tripId, result);
   // The Receipt is attached on the Advance's own screen, which this opens.
   saved(`${advancePath(tripId, result.data.expenseId)}?sent=1`);
+}
+
+/**
+ * SUC-84: the Money holder's own-money cost. The same FormData as an Advance. It counts at once, so it
+ * goes to the detail with the "counted" toast. `runAction` puts the per-person write limit on it (a
+ * Pool expense has the same one: WRITES_PER_MINUTE), and the data layer checks the holder again.
+ */
+export async function recordOwnMoneyCostAction(tripId: string, _state: AdvanceActionResult | null, formData: FormData): Promise<AdvanceActionResult> {
+  const result = await runAction(recordOwnMoneyCost, poolExpenseInput(tripId, formData));
+  if (!result.ok) return refused(tripId, result);
+  saved(`${advancePath(tripId, result.data.expenseId)}?approved=1`);
 }
 
 /** Edit an Advance. The same FormData as recording one. A rejected one goes back to wait: "resent". */
