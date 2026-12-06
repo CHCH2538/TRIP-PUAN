@@ -57,12 +57,19 @@ describe("UnverifiedConsent (SUC-90)", () => {
     expect(container.querySelector("a")).toBeNull();
     cleanup();
 
-    const long = `/${"files/".repeat(40)}%E0%B8%97client.json`;
+    // The longest a path can be (a client ID is 512 characters at most), percent-encoded as the server gives it.
+    const long = `/${"files/".repeat(82)}%E0%B8%97.json`.padEnd(512, "x");
+    expect(long).toHaveLength(512);
     renderIt({ path: long });
     const longLine = screen.getByRole("heading", { level: 2 }).nextElementSibling as HTMLElement;
+    // Whole and as given: nothing cut in the middle or at the end, nothing decoded.
     expect(longLine.textContent).toBe(long);
     expect(longLine.className).toContain("[overflow-wrap:anywhere]");
     expect(longLine.className).not.toMatch(/truncate|line-clamp|text-ellipsis/);
+    // The page still works under it: the tick and the Allow button are there.
+    expect(tick()).toBeTruthy();
+    expect(allowButton()).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(HOST);
   });
 
   it("shows no claimed-name line when the app gave none, and the host still stands", () => {

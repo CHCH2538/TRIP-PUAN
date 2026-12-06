@@ -335,7 +335,16 @@ describe("an unknown app (ADR 0007 section 3)", () => {
         await expect(loadClient(id, USER, fetcher, allowed)).resolves.toMatchObject({ ok: false });
         expect(fetcher).not.toHaveBeenCalled();
       }
-      const encoded = "https://files.example/%E0%B8%97/app.json";
+      // The 512-character limit is on the client ID as sent, and a client ID must equal its own normal form:
+    // so a path can never grow past the limit when it is serialised.
+    const longest = "https://files.example/".padEnd(512, "a");
+    await expect(loadClient(longest, USER, async () => jsonResponse(appDocument({ client_id: longest, redirect_uris: ["https://files.example/cb"] })), allowed)).resolves.toMatchObject({ ok: true });
+    expect(clientIdPath(longest)).toHaveLength(512 - "https://files.example".length);
+    const tooLong = `${longest}a`;
+    const never = vi.fn(async () => jsonResponse(appDocument({ client_id: tooLong })));
+    await expect(loadClient(tooLong, USER, never, allowed)).resolves.toMatchObject({ ok: false });
+    expect(never).not.toHaveBeenCalled();
+    const encoded = "https://files.example/%E0%B8%97/app.json";
       await expect(loadClient(encoded, USER, async () => jsonResponse(appDocument({ client_id: encoded, redirect_uris: ["https://files.example/cb"] })), allowed)).resolves.toMatchObject({ ok: true });
       expect(clientIdPath(encoded)).toMatch(/^[\x21-\x7e]+$/);
     });
