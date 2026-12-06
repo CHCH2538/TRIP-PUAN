@@ -61,7 +61,9 @@ function tripCard(deps: NoticeDeps, facts: ReceivingAccountNoticeFacts, lines: {
 
 async function toPerson(deps: NoticeDeps, to: NoticeSent["to"], userId: string, build: () => LineMessage): Promise<NoticeSent> {
   const message = inLanguage(await deps.localeOf(userId), build);
-  return { to, result: await sendDirectPush(deps, { to: userId, type: "receiving-account", messages: [message] }) };
+  // SUC-95: "me" is a person's own Personal account notice, capped per person per day (push.ts). Every
+  // own-account notice goes through here, so the cap holds for each one. Trip account notices are not capped.
+  return { to, result: await sendDirectPush(deps, { to: userId, type: "receiving-account", messages: [message], ownAccount: to === "me" }) };
 }
 
 async function toGroup(deps: NoticeDeps, tripId: string, build: () => LineMessage): Promise<NoticeSent> {

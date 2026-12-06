@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import { PERSONAL_ACCOUNT_DELAY_MS } from "../data/receiving-account-delay";
-import { cancelMyPersonalAccountChange, removeMyPersonalAccount, setMyPersonalAccount } from "../data/account-promptpay";
+import { cancelMyPersonalAccountChange, getMyPersonalAccountFor, removeMyPersonalAccount, setMyPersonalAccount } from "../data/account-promptpay";
 import type { MutationContext } from "../data/mutation";
 import { acceptMoneyHolder, changeReceivingAccount, proposeMoneyHolder } from "../data/pool-wallets";
 import { createTrip } from "../data/trips";
@@ -18,6 +18,7 @@ import {
   noticeOwnAccountRemoved,
   noticeReceivingAccountChange,
   type NoticeDeps,
+  type NoticeSent,
 } from "./receiving-account-notices";
 
 const TON = "U0123456789abcdef0123456789abcdef"; // Trip creator
@@ -302,6 +303,169 @@ describe("replacing one's own Personal account (ADR 0008 §6 and §8)", () => {
   it("says nothing when there is no account to name", async () => {
     expect(await noticeOwnAccountChanged(deps(), PRAE)).toEqual([]);
     expect(pushed).toEqual([]);
+  });
+});
+
+// SUC-95 (security's MEDIUM on #297): at most 5 own-account notices a person a Bangkok day.
+describe("the per-person cap on own-account notices (SUC-95)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const waitingAccount = async (as: () => MutationContext) => {
+    await setMyPersonalAccount.execute(as(), { promptPayId: OLD });
+    expect(await setMyPersonalAccount.execute(as(), { promptPayId: NEW })).toBe("waiting");
+  };
+  const noticesTo = async (userId: string, n: number) => {
+    const results: NoticeSent[] = [];
+    for (let i = 0; i < n; i++) results.push(...(await noticeOwnAccountChanged(deps(), userId)));
+    return results;
+  };
+
+  it("(a) the 6th notice to one person in a day is not sent, and the change is saved and still waits", async () => {
+    await waitingAccount(prae);
+    const results = await noticesTo(PRAE, 6);
+    expect(results.map((r) => r.result)).toEqual([
+      { sent: true }, { sent: true }, { sent: true }, { sent: true }, { sent: true },
+      { sent: false, reason: "quota" },
+    ]);
+    expect(pushed).toHaveLength(5);
+    const mine = await getMyPersonalAccountFor(prae());
+    expect(mine?.waiting).not.toBeNull();
+  });
+
+  it("(b) the next Bangkok day the count starts again", async () => {
+    await waitingAccount(prae);
+    await noticesTo(PRAE, 6);
+    vi.setSystemTime(new Date(Date.parse(NOW) + DAY));
+    expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: true });
+    expect(pushed).toHaveLength(6);
+  });
+
+  it("the day is the Bangkok day: 16:59 UTC and 17:01 UTC fall on different days", async () => {
+    await waitingAccount(prae);
+    vi.setSystemTime(new Date("2026-12-06T16:59:00.000Z"));
+    await noticesTo(PRAE, 6);
+    expect(pushed).toHaveLength(5);
+    vi.setSystemTime(new Date("2026-12-06T17:01:00.000Z"));
+    expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: true });
+  });
+
+  it("(c) after one person hits 5, a Trip account notice to that person and to others is still sent", async () => {
+    const tripId = await trip();
+    fake.tables("pool_wallets")[0]!.moneyHolderMemberId = "m-prae";
+    someSlip(tripId);
+    await waitingAccount(prae);
+    await noticesTo(PRAE, 6);
+    pushed = [];
+    await changeReceivingAccount.execute(prae(), { tripId, promptPayId: NEW });
+    const sent = await noticeReceivingAccountChange(deps(), tripId);
+    expect(sent.map((s) => [s.to, s.result])).toEqual([
+      ["holder", { sent: true }],
+      ["creator", { sent: true }],
+      ["group", { sent: true }],
+    ]);
+    expect(pushed.map((p) => p.to).sort()).toEqual([GROUP, PRAE, TON].sort());
+  });
+
+  it("(d) one person's notices don't use up another person's cap", async () => {
+    await waitingAccount(prae);
+    await waitingAccount(ton);
+    await noticesTo(PRAE, 6);
+    const results = await noticesTo(TON, 5);
+    expect(results.map((r) => r.result)).toEqual(Array(5).fill({ sent: true }));
+    expect(pushed.filter((p) => p.to === TON)).toHaveLength(5);
+  });
+
+  it("the cancelled and removed notices (SUC-96) count toward the 5 a day with the replaced one; the 6th of any kind is skipped and the change still saves", async () => {
+    await setMyPersonalAccount.execute(prae(), { promptPayId: OLD });
+    const replace = async () => {
+      expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NEW })).toBe("waiting");
+      return noticeOwnAccountChanged(deps(), PRAE);
+    };
+    const cancel = async () => {
+      expect(await cancelMyPersonalAccountChange.execute(prae(), {})).toBe("cancelled");
+      return noticeOwnAccountCancelled(deps(), PRAE);
+    };
+    const sent = [
+      ...(await replace()), // 1 replaced
+      ...(await cancel()), // 2 cancelled
+      ...(await replace()), // 3 replaced
+      ...(await cancel()), // 4 cancelled
+      ...(await replace()), // 5 replaced
+    ];
+    expect(sent.map((r) => r.result)).toEqual(Array(5).fill({ sent: true }));
+
+    // The 6th, whichever kind: skipped. The change itself is saved each time.
+    expect((await cancel())[0]!.result).toEqual({ sent: false, reason: "quota" });
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NEW })).toBe("waiting");
+    expect((await noticeOwnAccountChanged(deps(), PRAE))[0]!.result).toEqual({ sent: false, reason: "quota" });
+    expect(await removeMyPersonalAccount.execute(prae(), {})).toBe("removed");
+    expect((await noticeOwnAccountRemoved(deps(), PRAE))[0]!.result).toEqual({ sent: false, reason: "quota" });
+    expect(pushed).toHaveLength(5);
+    expect(await getMyPersonalAccountFor(prae())).toMatchObject({ method: null, waiting: null });
+  });
+
+  describe("and 20 a month per person (security's residual LOW)", () => {
+    const at = (iso: string) => vi.setSystemTime(new Date(iso));
+    /** 5 a day on 6, 7, 8 and 9 Dec: 20 in the month, each day at its own daily cap. */
+    const fourFullDays = async (userId: string) => {
+      for (const day of ["06", "07", "08", "09"]) {
+        at(`2026-12-${day}T07:30:00.000Z`);
+        expect((await noticesTo(userId, 5)).map((r) => r.result)).toEqual(Array(5).fill({ sent: true }));
+      }
+    };
+
+    it("the 21st notice in a month is skipped even though that day's count is low; the change still saves", async () => {
+      await waitingAccount(prae);
+      await fourFullDays(PRAE);
+      at("2026-12-10T07:30:00.000Z");
+      expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: false, reason: "quota" });
+      expect(pushed).toHaveLength(20);
+      // Its hour has passed by day 10: the new account is the one in use.
+      expect((await getMyPersonalAccountFor(prae()))?.method).not.toBeNull();
+    });
+
+    it("a skipped notice spends nothing: no log row, no push quota, and it counts toward neither cap", async () => {
+      await waitingAccount(prae);
+      await fourFullDays(PRAE);
+      at("2026-12-10T07:30:00.000Z");
+      const recipients = () => fake.tables("push_log").reduce((sum, row) => sum + (row.recipientCount as number), 0);
+      expect(fake.tables("push_log")).toHaveLength(20);
+      expect(recipients()).toBe(20);
+      for (let i = 0; i < 10; i++) expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: false, reason: "quota" });
+      expect(fake.tables("push_log")).toHaveLength(20);
+      expect(recipients()).toBe(20);
+      // Nothing the skipped ones did carries over: in the next month the day starts from 0, so all 5 go.
+      at("2027-01-01T07:30:00.000Z");
+      expect((await noticesTo(PRAE, 5)).map((r) => r.result)).toEqual(Array(5).fill({ sent: true }));
+      expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: false, reason: "quota" });
+    });
+
+    it("the month starts again at 17:00 UTC on the last day: 16:59 UTC is 23:59 and 17:01 UTC is 00:01 in Bangkok", async () => {
+      await waitingAccount(prae);
+      await fourFullDays(PRAE);
+      at("2026-12-31T16:59:00.000Z"); // 23:59 on 31 Dec in Bangkok
+      expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: false, reason: "quota" });
+      at("2026-12-31T17:01:00.000Z"); // 00:01 on 1 Jan in Bangkok
+      expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: true });
+    });
+
+    it("the two caps are independent per person: one person at 20 or at 5 today leaves another's untouched", async () => {
+      await waitingAccount(prae);
+      await waitingAccount(ton);
+      await fourFullDays(PRAE);
+      at("2026-12-10T07:30:00.000Z");
+      expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: false, reason: "quota" });
+      // TON has used none this month: all 5 of the day go, then the 6th stops on the daily cap alone.
+      expect((await noticesTo(TON, 6)).map((r) => r.result)).toEqual([...Array(5).fill({ sent: true }), { sent: false, reason: "quota" }]);
+      expect(pushed.filter((p) => p.to === TON)).toHaveLength(5);
+    });
+  });
+
+  it("stores no LINE user ID in the log", async () => {
+    await waitingAccount(prae);
+    await noticesTo(PRAE, 1);
+    const key = fake.tables("push_log")[0]!.ownAccountKey as string;
+    expect(key).toMatch(/^[0-9a-f]{64}:2026-12-06$/);
+    expect(JSON.stringify(fake.tables("push_log"))).not.toContain(PRAE);
   });
 });
 

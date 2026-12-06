@@ -96,6 +96,14 @@ describe("schema", () => {
     expect(type.type === "enum" && type.elements).toEqual(["reminder", "slip-confirmed", "slip-rejected", "celebration", "receiving-account", "pool-digest"]);
   });
 
+  // SUC-95: the per-person cap on own-account notices needs one optional column and its index.
+  it("the push log only gains the optional ownAccountKey column and its index", () => {
+    const table = SCHEMA.find((t) => t.id === "push_log")!;
+    expect(table.columns.map((c) => c.key)).toEqual(["month", "recipientCount", "messageType", "ownAccountKey"]);
+    expect(table.columns.find((c) => c.key === "ownAccountKey")).toMatchObject({ type: "varchar", size: 80, required: false });
+    expect(table.indexes.map((i) => i.key)).toEqual(["month", "ownAccountKey"]);
+  });
+
   it("digests_sent holds counts and a result only, one row per Trip and Bangkok day", () => {
     const table = SCHEMA.find((t) => t.id === "digests_sent")!;
     expect(table.columns.map((c) => c.key)).toEqual(["tripId", "date", "expenseCount", "payBackCount", "takeBackCount", "result"]);
