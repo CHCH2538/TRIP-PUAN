@@ -9,6 +9,8 @@ import { unknownConnectionsFull } from "@/server/data/claude-grants";
 import { getStoredAuthorizationRequest, storeAuthorizationRequest, storedRequestIdOf } from "@/server/data/oauth-requests";
 import { AUTHORIZATION_PARAMS, checkAuthorizationRequest, type RawParams } from "@/server/oauth/authorization-request";
 import { clientIdPath, isLoopbackRedirect } from "@/server/oauth/client-metadata";
+import { boxesOf } from "@/server/oauth/scopes";
+import { getLocale, getRequestStrings } from "@/server/locale";
 import { getStrings } from "@/strings";
 import { allowAction, denyAction } from "./actions";
 import { ClaudeConsent } from "./_components/claude-consent";
@@ -52,7 +54,9 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
   const raw = await searchParams;
   const requestId = storedRequestIdOf(raw.request);
   const actor = await requireActor(requestId ? storedRequestHref(requestId) : `/oauth/authorize?${searchOf(raw)}`);
-  const t = getStrings().claudeConnection.consent;
+  // The person's language, for this page and the components under it (useStrings).
+  await getLocale();
+  const t = getRequestStrings().claudeConnection.consent;
   const ctx = await getDataContext();
 
   const query = requestId ? await getStoredAuthorizationRequest(ctx, requestId) : raw;
@@ -81,7 +85,7 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
           signedInAs={actor.name}
           loopback={isLoopbackRedirect(redirectUri)}
           returnsToHost={returnsToHost}
-          asksWrite={scopes.includes("trips:write")}
+          asks={boxesOf(scopes)}
           allowAction={allowAction.bind(null, params)}
           denyAction={deny}
         />
@@ -90,7 +94,7 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
   }
 
   const asker = { host: client.host, returnsToHost };
-  const summary = { ...asker, path: clientIdPath(client.clientId), claimedName: client.claimedName, signedInAs: actor.name, askedWrite: scopes.includes("trips:write") };
+  const summary = { ...asker, path: clientIdPath(client.clientId), claimedName: client.claimedName, signedInAs: actor.name, askedWrite: boxesOf(scopes).length > 0 };
 
   if (await unknownConnectionsFull(ctx)) {
     return (

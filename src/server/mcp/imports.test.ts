@@ -29,8 +29,8 @@ const DATA_VALUES = /^((get|list)[A-Za-z]+For|ForbiddenError|InvalidInputError)$
 /**
  * PR 3: the write tools' mutations, by name, each the one its Server Action calls. Anything else
  * (recordPayment, markTransferReceived, createTrip, the PromptPay and Money holder changes, …) stays out.
- * Plus: the Change history marker /api/mcp wraps the database in, the Invite link's URL, and removing a
- * deleted Pool expense's Receipt photo (the screen's own follow-up).
+ * Plus: the Change history marker /api/mcp wraps the database in. Gone with SUC-89 (ADR 0007 section 6):
+ * the three delete mutations, and the Invite link's URL, which no tool may build or return.
  */
 const WRITE_VALUES = [
   "addNameOnlyMember",
@@ -41,20 +41,15 @@ const WRITE_VALUES = [
   "turnOffInviteLink",
   "createCollection",
   "updateCollection",
-  "deleteCollection",
   "confirmSlip",
   "rejectSlip",
   "recordPoolExpense",
   "updatePoolExpense",
-  "deletePoolExpense",
   "recordSideExpense",
   "updateSideExpense",
-  "deleteSideExpense",
   "startSettlement",
   "markTransferSent",
   "withChangeSource",
-  "inviteLinkUrl",
-  "appwriteReceiptImages",
 ];
 const allowedFromData = (name: string) => DATA_VALUES.test(name) || WRITE_VALUES.includes(name);
 const isData = (from: string) => /(^|\/)data\//.test(from);

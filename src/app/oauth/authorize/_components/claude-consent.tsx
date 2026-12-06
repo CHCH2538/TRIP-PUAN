@@ -6,6 +6,7 @@ import {
   ArrowLeftRight,
   Ban,
   EyeOff,
+  FileClock,
   HandCoins,
   History,
   Laptop,
@@ -20,8 +21,9 @@ import {
 } from "lucide-react";
 import { Banner, Button, CheckChoices, Icon, Section } from "@/components/tp";
 import type { ActionResult } from "@/lib/action-result";
+import type { WriteBox } from "@/server/oauth/scopes";
+import { useStrings } from "@/strings/client";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
 
 type FormAction = (state: ActionResult | null, formData: FormData) => Promise<ActionResult>;
 
@@ -40,11 +42,15 @@ export type ClaudeConsentProps = {
   loopback: boolean;
   /** The validated redirect URI's host, where the browser goes after Allow or Don't allow. */
   returnsToHost: string;
-  /** The request's scope includes `trips:write`: shows the write tick box, unticked. */
-  asksWrite: boolean;
+  /**
+   * The write boxes whose scope the request asks for, in the consent page's order (SUC-89): each shows
+   * as a tick box, unticked. A box that wasn't asked for isn't offered. Empty: no box, a read-only request.
+   */
+  asks: readonly WriteBox[];
   /**
    * The Server Actions with the request's parameters bound (`allowAction.bind(null, params)`). Allow's
-   * form sends one field: `write=on`, only when the box is ticked. Deny's form sends nothing. On
+   * form sends one field, `box`, once per box that is ticked (its value the box's name), and nothing
+   * for an unticked one. Deny's form sends nothing. On
    * success both redirect; a returned error shows above the buttons (`too_many_connections` and
    * `rate_limited` issue codes have their own words, any other `invalid` reads as an expired link).
    */
@@ -73,22 +79,25 @@ export function Point({ icon, children }: { icon: LucideIcon; children: string }
 }
 
 /**
- * SUC-29 consent for a known app, under the page's TopBar: who asks (our name for it and its host) and
- * who is signed in, what the app can see and never sees, the write box when write is asked for (off by
- * default), what it can never do, the PDPA line, where the browser goes back to, then Allow and Don't allow. Asked every
+ * SUC-29, SUC-89 consent for a known app, under the page's TopBar: who asks (our name for it and its
+ * host) and who is signed in, what the app can see and never sees, the write boxes that were asked for
+ * (each off by default, its text naming everything the app can then do), what it can never do, the PDPA
+ * line, where the browser goes back to, then Allow and Don't allow. Asked every
  * time, never skipped. Reads top to bottom on a phone; the buttons sit at the foot, in thumb reach.
  */
-export function ClaudeConsent({ client, signedInAs, loopback, returnsToHost, asksWrite, allowAction, denyAction, error }: ClaudeConsentProps) {
-  const t = getStrings().claudeConnection.consent;
+export function ClaudeConsent({ client, signedInAs, loopback, returnsToHost, asks, allowAction, denyAction, error }: ClaudeConsentProps) {
+  const strings = useStrings();
+  const t = strings.claudeConnection.consent;
   const titleId = useId();
   const allowFormId = useId();
-  const [write, setWrite] = useState<string[]>([]);
+  // Nothing is ticked for the person, and a reload starts empty again.
+  const [ticked, setTicked] = useState<string[]>([]);
   const [allowState, allow, allowing] = useActionState(allowAction, null);
   const [denyState, deny, denying] = useActionState(denyAction, null);
   const shownError = errorOf(allowState) ?? errorOf(denyState) ?? error ?? null;
   const errorText = shownError
     ? shownError === "rateLimited"
-      ? getStrings().limits.tryLater
+      ? strings.limits.tryLater
       : shownError === "invalid"
         ? t.invalid.body
         : t[shownError]
@@ -98,6 +107,7 @@ export function ClaudeConsent({ client, signedInAs, loopback, returnsToHost, ask
     [Luggage, t.read.trips],
     [Users, t.read.members],
     [HandCoins, t.read.collections],
+    [FileClock, t.read.slipsToReview],
     [Scale, t.read.balances],
     [Wallet, t.read.poolLog],
     [History, t.read.changeHistory],
@@ -140,23 +150,47 @@ export function ClaudeConsent({ client, signedInAs, loopback, returnsToHost, ask
         </p>
       </Section>
 
-      {asksWrite ? (
-        <div className="mt-space-5">
+      {asks.length > 0 ? (
+        <Section as="h3" title={t.write.title} aside={<span className="shrink-0 text-body text-ink-muted">{t.write.optional}</span>}>
+          <p className="m-0 mt-1 text-small text-ink-muted">{format(t.write.none, { name: client.name })}</p>
           <CheckChoices
-            label={t.writeLabel}
+            label={t.write.title}
             layout="list"
-            options={[{ value: "write", label: t.writeLabel, sub: format(t.writeSub, { name: client.name }) }]}
-            value={write}
-            onValueChange={setWrite}
+            className="mt-3"
+            options={asks.map((box) => ({
+              value: box,
+              label: t.write.boxes[box].label,
+              sub:
+                box === "money" ? (
+                  <>
+                    {format(t.write.boxes.money.sub, { name: client.name })}
+                    {/* Security's condition (ADR 0007 section 4): the three actions stand apart, in bold, so nobody ticks this thinking it only adds expenses. */}
+                    <b className="mt-2 block font-bold">{format(t.write.moneyAlso, { name: client.name })}</b>
+                    {Object.values(t.write.moneyAlsoList).map((line) => (
+                      <span key={line} className="block">
+                        • {line}
+                      </span>
+                    ))}
+                  </>
+                ) : (
+                  format(t.write.boxes[box].sub, { name: client.name })
+                ),
+            }))}
+            value={ticked}
+            onValueChange={setTicked}
           />
-          {/* The only field Allow reads. It belongs to the Allow form below, wherever the box sits. */}
-          {write.includes("write") ? <input type="hidden" name="write" value="on" form={allowFormId} /> : null}
-        </div>
+          {/* The only fields Allow reads: one per ticked box. They belong to the Allow form below, wherever the boxes sit. */}
+          {asks
+            .filter((box) => ticked.includes(box))
+            .map((box) => (
+              <input key={box} type="hidden" name="box" value={box} form={allowFormId} />
+            ))}
+        </Section>
       ) : null}
 
       <Section as="h3" title={format(t.cannotTitle, { name: client.name })}>
         <ul className="m-0 mt-3 grid list-none gap-2.5 p-0 text-body">
-          {(asksWrite ? Object.values(t.cannot) : [t.cannotReadOnly, ...Object.values(t.cannot)]).map((label) => (
+          {[asks.length > 0 ? t.cannotEvenWithWrite : t.cannotReadOnly, ...Object.values(t.cannot)].map((label) => (
             <Point key={label} icon={Ban}>
               {label}
             </Point>

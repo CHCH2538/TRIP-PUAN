@@ -45,7 +45,7 @@ const CONSENT: ClaudeConsentProps = {
   signedInAs: "นุ่น",
   loopback: false,
   returnsToHost: "claude.ai",
-  asksWrite: true,
+  asks: ["itinerary", "money", "members"],
   allowAction: pendingAction,
   denyAction: pendingAction,
 };
@@ -60,8 +60,8 @@ function ConsentScreen(props: Partial<ClaudeConsentProps>) {
 }
 
 const CONNECTIONS: ClaudeConnectionItem[] = [
-  { id: "grant-a", name: "Claude", host: "claude.ai", connectedOn: "1 ธ.ค.", lastUsed: "4 ธ.ค.", scope: "read" },
-  { id: "grant-b", name: "ChatGPT", host: "chatgpt.com", connectedOn: "3 ธ.ค.", lastUsed: null, scope: "readWrite" },
+  { id: "grant-a", name: "Claude", host: "claude.ai", connectedOn: "1 ธ.ค.", lastUsed: "4 ธ.ค.", boxes: [] },
+  { id: "grant-b", name: "ChatGPT", host: "chatgpt.com", connectedOn: "3 ธ.ค.", lastUsed: null, boxes: ["itinerary", "money"] },
 ];
 
 const HERE = "/dev/preview#claude";
@@ -107,20 +107,20 @@ function SampleChangeRow({ via }: { via: boolean }) {
 export function ClaudeDemos() {
   return (
     <>
-      <State label="consent: write asked (box unticked by default) · Allow and Don't allow hold busy for 1.5s">
+      <State label="consent: the three write boxes asked for (each unticked by default) · Allow and Don't allow hold busy for 1.5s">
         <ConsentScreen />
       </State>
       <State label="consent: ChatGPT, read only (no write box)">
-        <ConsentScreen asksWrite={false} client={{ name: "ChatGPT", host: "chatgpt.com" }} returnsToHost="chatgpt.com" />
+        <ConsentScreen asks={[]} client={{ name: "ChatGPT", host: "chatgpt.com" }} returnsToHost="chatgpt.com" />
       </State>
       <State label="consent: Claude Code, redirect to this computer (loopback)">
-        <ConsentScreen loopback returnsToHost="localhost:3118" asksWrite={false} />
+        <ConsentScreen loopback returnsToHost="localhost:3118" asks={[]} />
       </State>
       <State label="consent: Allow refused (tooMany, rateLimited, failed)">
         <div className="grid gap-6">
           <ConsentScreen error="tooMany" />
-          <ConsentScreen error="rateLimited" asksWrite={false} />
-          <ConsentScreen error="failed" asksWrite={false} />
+          <ConsentScreen error="rateLimited" asks={[]} />
+          <ConsentScreen error="failed" asks={[]} />
         </div>
       </State>
       <State label="error page: a client we refuse (never redirects, names no host)">
