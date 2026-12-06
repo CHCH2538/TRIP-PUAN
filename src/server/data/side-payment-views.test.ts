@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { as, guy, moveOf, newTrip, payOf, prae, resetWorld, sideExpenseOf, startTheSettlement, stranger, ton } from "@/test/side-payment-trip";
-import { getSidePaymentChoicesFor, getSidePaymentFor } from "./side-payment-views";
+import { getSidePaymentChoicesFor, getSidePaymentFor, getSideExpensePaymentStateFor } from "./side-payment-views";
 import { cancelSideExpensePayment, confirmSideExpensePayment, markSideExpensePaymentSent } from "./side-payments";
 
 beforeEach(resetWorld);
@@ -104,6 +104,50 @@ describe("getSidePaymentFor", () => {
     const paymentId = await payOf(guy(), tripId, [a]);
     await startTheSettlement(tripId);
     expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ status: "cancelled", canAct: false });
+  });
+});
+
+describe("getSideExpensePaymentStateFor (the Side expense detail)", () => {
+  it("is empty and unlocked for a bill nobody has chosen to pay", async () => {
+    const { tripId, a } = await world();
+    expect(await getSideExpensePaymentStateFor(prae(), tripId, a)).toEqual({ lock: null, shares: [], cancels: [] });
+  });
+
+  it("chosen but not sent: locked as waiting, no pill, and only the receiver may cancel it", async () => {
+    const { tripId, ids, a } = await world();
+    const paymentId = await payOf(guy(), tripId, [a]);
+    const forReceiver = (await getSideExpensePaymentStateFor(prae(), tripId, a))!;
+    expect(forReceiver).toMatchObject({ lock: "pending", shares: [{ memberId: ids.guy, state: "to_pay" }] });
+    expect(forReceiver.cancels).toEqual([{ paymentId, step: 0, senderName: "กาย" }]);
+    expect((await getSideExpensePaymentStateFor(guy(), tripId, a))!.cancels).toEqual([]);
+    expect((await getSideExpensePaymentStateFor(ton(), tripId, a))!.cancels).toEqual([]);
+  });
+
+  it("sent: a sent pill and still locked as waiting, with nothing to cancel", async () => {
+    const { tripId, ids, a } = await world();
+    const paymentId = await payOf(guy(), tripId, [a]);
+    await markSideExpensePaymentSent.execute(guy(), moveOf(tripId, paymentId));
+    expect(await getSideExpensePaymentStateFor(prae(), tripId, a)).toEqual({ lock: "pending", shares: [{ memberId: ids.guy, state: "sent" }], cancels: [] });
+  });
+
+  it("confirmed: a paid pill and the paid lock; cancelled and Settlement-cancelled ones leave no trace", async () => {
+    const { tripId, ids, a, b } = await world();
+    const paid = await payOf(guy(), tripId, [a]);
+    await markSideExpensePaymentSent.execute(guy(), moveOf(tripId, paid));
+    await confirmSideExpensePayment.execute(prae(), moveOf(tripId, paid));
+    expect(await getSideExpensePaymentStateFor(guy(), tripId, a)).toEqual({ lock: "paid", shares: [{ memberId: ids.guy, state: "confirmed" }], cancels: [] });
+    const cancelled = await payOf(guy(), tripId, [b]);
+    await cancelSideExpensePayment.execute(guy(), moveOf(tripId, cancelled));
+    expect(await getSideExpensePaymentStateFor(guy(), tripId, b)).toEqual({ lock: null, shares: [], cancels: [] });
+    const late = await payOf(guy(), tripId, [b]);
+    await markSideExpensePaymentSent.execute(guy(), moveOf(tripId, late));
+    await startTheSettlement(tripId);
+    expect(await getSideExpensePaymentStateFor(guy(), tripId, b)).toEqual({ lock: null, shares: [], cancels: [] });
+  });
+
+  it("is null for someone who is not a Member", async () => {
+    const { tripId, a } = await world();
+    expect(await getSideExpensePaymentStateFor(stranger(), tripId, a)).toBeNull();
   });
 });
 

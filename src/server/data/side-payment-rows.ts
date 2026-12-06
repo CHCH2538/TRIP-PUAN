@@ -86,7 +86,7 @@ export async function listItemRowsOfTrip(db: Db, tripId: string): Promise<SidePa
   return rows;
 }
 
-async function listItemRowsOfSideExpense(db: Db, sideExpenseId: string): Promise<SidePaymentItemRow[]> {
+export async function listItemRowsOfSideExpense(db: Db, sideExpenseId: string): Promise<SidePaymentItemRow[]> {
   const { rows } = await db.listRows<SidePaymentItemRow>({
     databaseId: DATABASE_ID,
     tableId: TABLES.sideExpensePaymentItems,

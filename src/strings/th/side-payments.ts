@@ -62,6 +62,12 @@ export const sidePayments = {
     busy: "กำลังยกเลิก…",
   },
 
+  /** The Side expense detail: why its amount and split can't change. Pills are `pay.sentPill` and `pay.confirmedPill`. */
+  lock: {
+    pending: "รายการนี้อยู่ในการโอนที่รอยืนยัน แก้จำนวนเงินหรือคนที่หารไม่ได้",
+    paid: "รายการนี้จ่ายกันแล้ว แก้จำนวนเงินหรือคนที่หารไม่ได้",
+  },
+
   /** The receiver's confirm sheet, and the Trip home section "รอคุณยืนยัน". */
   confirm: {
     section: "รอคุณยืนยัน",

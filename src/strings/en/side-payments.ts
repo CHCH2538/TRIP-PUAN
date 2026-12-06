@@ -49,6 +49,11 @@ export const sidePayments = {
     busy: "Cancelling…",
   },
 
+  lock: {
+    pending: "This bill is in a payment waiting to be confirmed, so its amount and who shares it can't change.", // TODO(designer): English
+    paid: "This bill has been paid, so its amount and who shares it can't change.", // TODO(designer): English
+  },
+
   confirm: {
     section: "Waiting for you to confirm",
     rowTitle: "{name} says they paid you",

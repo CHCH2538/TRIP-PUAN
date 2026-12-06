@@ -2,6 +2,9 @@ import { notFound } from "next/navigation";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getSideExpenseFor } from "@/server/data/side-expenses";
+import { getSideExpensePaymentStateFor } from "@/server/data/side-payment-views";
+import { CancelOnDetail } from "../../side-payments/_components/cancel-on-detail";
+import { cancelSidePaymentAction } from "../../side-payments/actions";
 import { SavedToast } from "../../collections/[collectionId]/_components/saved-toast";
 import { deleteSideExpenseAction, updateSideExpenseAction } from "../actions";
 import { DeleteSideExpenseSheet } from "../_components/delete-side-expense-sheet";
@@ -22,7 +25,8 @@ export default async function SideExpensePage({ params, searchParams }: PageProp
   const listPath = sideExpensesPath(tripId);
   const path = `${listPath}/${encodeURIComponent(sideExpenseId)}`;
   await requireActor(path);
-  const view = await getSideExpenseFor(await getDataContext(), tripId, sideExpenseId);
+  const ctx = await getDataContext();
+  const [view, paymentState] = await Promise.all([getSideExpenseFor(ctx, tripId, sideExpenseId), getSideExpensePaymentStateFor(ctx, tripId, sideExpenseId)]);
   if (!view) notFound();
 
   const { sideExpense, form } = view;
@@ -43,6 +47,12 @@ export default async function SideExpensePage({ params, searchParams }: PageProp
         // No historyHref: no Side expense history screen yet (the Pool log's Change history leaves Side
         // expenses out), so no link that would only land on the Trip home (SUC-73).
         backHref={fromHome ? tripPath : listPath}
+        payments={paymentState ? { lock: paymentState.lock, shares: paymentState.shares } : undefined}
+        cancelSlot={
+          paymentState && paymentState.cancels.length > 0 && view.canRecord ? (
+            <CancelOnDetail cancels={paymentState.cancels} action={cancelSidePaymentAction.bind(null, tripId)} />
+          ) : undefined
+        }
       />
       {form && query.edit === "1" ? (
         <SideExpenseForm

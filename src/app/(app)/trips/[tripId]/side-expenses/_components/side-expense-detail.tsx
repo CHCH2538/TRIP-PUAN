@@ -20,6 +20,13 @@ export type SideExpenseDetailProps = {
   /** Its Change history. None yet (SUC-73): without it there is no history link and the pill is plain. */
   historyHref?: string;
   backHref: string;
+  /**
+   * SUC-85: where its shares stand in Side payments. A pill on a share whose payment is sent or confirmed; a lock
+   * line while any share is in a payment (amount and split can't change); `cancelSlot`: the receiver's way to
+   * cancel a payment that is not sent yet. Leave out when no payment has ever been chosen.
+   */
+  payments?: { lock: "pending" | "paid" | null; shares: Array<{ memberId: string; state: "to_pay" | "sent" | "confirmed" }> };
+  cancelSlot?: ReactNode;
 };
 
 /** The ids on the manage links, for the sheets' `openerId`. */
@@ -61,9 +68,10 @@ function MemberName({ member, left }: { member: SideExpenseDetailData["paidBy"];
  * SUC-23: one Side expense. Marked as outside the Pool wallet at the top (the outlined quarter-circle
  * tile and "ไม่ผ่านกองกลาง"), then who paid, what each Member owes them, and how it is settled.
  */
-export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref, backHref }: SideExpenseDetailProps) {
+export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref, backHref, payments, cancelSlot }: SideExpenseDetailProps) {
   const locale = useLocale();
   const strings = useStrings();
+  const pay = strings.sidePayments;
   const t = strings.sideExpenses.detail;
   const left = strings.sideExpenses.form.left;
   const count = e.shares.length;
@@ -139,7 +147,17 @@ export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref,
             <ListRow
               key={member.memberId}
               lead={<Avatar name={member.displayName} still />}
-              title={<MemberName member={member} left={left} />}
+              title={
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <MemberName member={member} left={left} />
+                  {/* SUC-85: "จ่ายแล้ว" (confirmed) or "แจ้งว่าโอนแล้ว" (sent); a payment not sent yet has no pill. */}
+                  {payments?.shares.some((s) => s.memberId === member.memberId && s.state === "confirmed") ? (
+                    <Pill variant="paid">{pay.pay.confirmedPill}</Pill>
+                  ) : payments?.shares.some((s) => s.memberId === member.memberId && s.state === "sent") ? (
+                    <Pill>{pay.pay.sentPill}</Pill>
+                  ) : null}
+                </span>
+              }
               end={
                 <>
                   <Amount satang={satang} size="sm" />
@@ -161,6 +179,14 @@ export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref,
           </Link>
         </p>
       ) : null}
+
+      {payments?.lock ? (
+        <p className="m-0 mt-4 flex items-center gap-2 text-small text-ink-muted">
+          <Icon icon={Lock} size={16} className="shrink-0" />
+          {pay.lock[payments.lock]}
+        </p>
+      ) : null}
+      {cancelSlot}
 
       {closed ? (
         <p className="m-0 mt-4 flex items-center gap-2 text-small text-ink-muted">
