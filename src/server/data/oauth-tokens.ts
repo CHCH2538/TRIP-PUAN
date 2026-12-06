@@ -66,10 +66,13 @@ export type TokenRow = Models.Row & {
  * scope, never more than its grant's. A token with no scope stored (never narrowed, or issued before
  * SUC-60) has its grant's. An unknown app's connection is read only whatever its row says. Only names
  * in SCOPES count (scopesIn), so a connection that ticked the single write box before SUC-89 reads only.
+ *
+ * "No scope stored" is null or absent only. A stored scope that is empty, or holds nothing that still
+ * counts, is no scope at all: it never falls back to the grant's.
  */
 export function tokenScopes(token: Pick<TokenRow, "scope">, grant: Pick<Grant, "scope" | "clientId" | "tier">): Scope[] {
   const granted = scopesIn(grant.scope).filter((s) => s === READ_SCOPE || !isUnknownAppGrant(grant));
-  return token.scope ? scopesIn(token.scope).filter((s) => granted.includes(s)) : granted;
+  return token.scope == null ? granted : scopesIn(token.scope).filter((s) => granted.includes(s));
 }
 
 /** The slice of Appwrite's Users service the connection needs: is this person still allowed in? */
@@ -181,8 +184,10 @@ export type TokenResponse = {
  * neither outlives the connection's 30-day end (ADR 0007 section 5). Both rows store `scope` only when
  * it is narrower than the grant's, so a narrowed refresh token caps every later refresh too.
  * Null when the grant was revoked meanwhile (its row is gone) or has ended: the new tokens could never be used.
+ * Null too for an empty scope list: tokens for nothing are never written, so no row holds an empty scope.
  */
 export async function issueTokens(db: Db, grant: GrantRow, scopes: Scope[], now: Date): Promise<TokenResponse | null> {
+  if (scopes.length === 0) return null;
   const unknown = isUnknownAppGrant(grant);
   const endsAt = grantEndsAt(grant) ?? Number.POSITIVE_INFINITY;
   if (endsAt <= now.getTime()) return null;
