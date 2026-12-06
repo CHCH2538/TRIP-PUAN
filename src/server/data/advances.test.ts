@@ -2178,3 +2178,23 @@ describe("takeBackFromPool", () => {
     expect(await getTakeBackFor(prae(), tripId)).toMatchObject({ owedSatang: 20_000, walletSatang: 170_000, mostSatang: 20_000 });
   });
 });
+
+// SUC-97: a pay-back saved in the same instant as its Advance's delete (ADR 0009 section 4: every pay-back row counts).
+describe("a pay-back whose Advance was deleted at the same moment (SUC-97)", () => {
+  it("still counts in the Balances, which add up to the Pool wallet less the Shortfall, as the Pool log counts it", async () => {
+    const { tripId } = await newTrip();
+    const expenseId = await approvedAdvance(tripId);
+    await recordAdvanceRepayment.execute(prae(), repay(tripId, expenseId, "300"));
+    // The delete that slipped past the "repaid" guard: the Advance and its shares are gone, the pay-back row is left.
+    for (const [table, key] of [["pool_expenses", "$id"], ["pool_expense_shares", "expenseId"]] as const) {
+      const rows = fake.tables(table);
+      for (let i = rows.length - 1; i >= 0; i--) if (rows[i]![key] === expenseId) rows.splice(i, 1);
+    }
+    expect(fake.tables("advance_repayments")).toHaveLength(1);
+    const [log, balances] = await Promise.all([getPoolLogFor(guy(), tripId), listBalancesFor(guy(), tripId)]);
+    expect(log!.totals).toMatchObject({ outSatang: 30_000, poolSatang: 970_000, shortfallSatang: 0 });
+    expect(balances!.poolSatang).toBe(970_000);
+    const sum = [...balances!.balances.values()].reduce((total, b) => total + (b.balanceSatang ?? 0), 0);
+    expect(sum).toBe(balances!.poolSatang - balances!.shortfallSatang);
+  });
+});

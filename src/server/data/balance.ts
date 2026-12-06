@@ -290,7 +290,7 @@ export async function getBalanceFor(ctx: Ctx, tripId: string, memberId: string, 
         itemId: r.$id,
         at: expenseAt({ $createdAt: r.$createdAt, spentOn: r.paidOn }),
         satang: r.amountSatang,
-        // A repaid Advance can't be deleted, so its title is always there.
+        // Its Advance is gone only when a delete raced the pay-back (SUC-97): the row still counts, without a title.
         advance: { expenseId: r.expenseId, title: advances.find((a) => a.$id === r.expenseId)?.title ?? "" },
       }),
     );

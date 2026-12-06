@@ -1226,9 +1226,9 @@ export type ApprovedAdvanceRecords = {
 
 /**
  * The Trip's approved Advances, their shares and their repayments. Waiting and rejected ones are left
- * out. Every take-back row (SUC-84, ADR 0009 section 4) is kept whether or not its cost still exists: it
- * is money out of the Pool wallet and a minus on its payer's Balance, so a cost deleted at the same
- * moment as a take-back on it must not drop the take-back from the Balances.
+ * out. Every repayment row is kept whether or not its Advance still exists (ADR 0009 section 4, SUC-97): a
+ * pay-back or take-back is money out of the Pool wallet and a minus on its payer's Balance, so an Advance
+ * deleted at the same moment as a repayment on it must not drop the repayment from the Balances.
  */
 export async function listApprovedAdvanceRecords(db: Db, tripId: string): Promise<ApprovedAdvanceRecords> {
   const [rows, allShares, repayments] = await Promise.all([
@@ -1244,5 +1244,5 @@ export async function listApprovedAdvanceRecords(db: Db, tripId: string): Promis
   ]);
   const advances = rows.map(asAdvance).filter((a): a is AdvanceRow => a?.advanceStatus === "approved");
   const ids = new Set(advances.map((a) => a.$id));
-  return { advances, shares: allShares.rows.filter((s) => ids.has(s.expenseId)), repayments: repayments.filter((r) => ids.has(r.expenseId) || Boolean(r.takeBackId)) };
+  return { advances, shares: allShares.rows.filter((s) => ids.has(s.expenseId)), repayments };
 }
