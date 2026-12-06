@@ -12,7 +12,7 @@ export const lineGroup = {
   step2Body: "รหัสใช้ได้ครั้งเดียว ภายใน 10 นาที",
   message: "ข้อความที่ต้องพิมพ์",
   command: "ผูกทริป {code}",
-  expires: "ใช้ได้ถึง {time} น.",
+  expires: "ใช้ได้ถึง {time}\u00a0น.",
   getCode: "ขอรหัส",
   newCode: "ขอรหัสใหม่",
   copy: "คัดลอก",
