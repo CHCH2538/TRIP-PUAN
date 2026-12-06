@@ -35,8 +35,9 @@ export function CollectionPayItem({ row, moneyHolderName, href, end }: { row: Co
     <ListRow
       href={href}
       lead={<CollectionLead />}
-      title={format(strings.pay.collection, { number: c.collectionNumber })}
-      sub={format(strings.payScreen.row.collectionSub, { holder: moneyHolderName, date: formatDate(c.dueDate, locale) })}
+      title={c.name}
+      // The date stays on one line: "ภายใน 1 มี.ค." must not break between the day and the month.
+      sub={format(strings.payScreen.row.collectionSub, { holder: moneyHolderName, date: formatDate(c.dueDate, locale).replace(/ /g, "\u00a0") })}
       end={
         end ?? (row.state === "waiting" ? (
           <Pill variant="wait">{pill.waiting}</Pill>
