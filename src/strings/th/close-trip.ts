@@ -66,7 +66,5 @@ export const closeTrip = {
     settlement: "รายการเคลียร์เงิน",
     settlementAll: "ได้รับครบ {total} รายการ",
     settlementPart: "ปิดตอนได้รับ {done} จาก {total} รายการ",
-    /** The hero, in place of "ทุกคนเหลือ ฿0", when it was closed before every transfer was received. */
-    heroUnsettled: "ยังค้าง {left} รายการ",
   },
 } as const;

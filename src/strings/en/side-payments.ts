@@ -4,7 +4,6 @@ import type { Strings } from "..";
 // designer's English review on PR #299.
 export const sidePayments = {
   title: "Side expenses I owe",
-  rowSub: "{n} {n|bill|bills} · {amount}",
 
   choose: {
     lead: "Tick the bills to pay now, one transfer per person. You can pay until the Settlement starts. Unticked bills settle at the end.",

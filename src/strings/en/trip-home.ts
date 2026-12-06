@@ -11,7 +11,6 @@ export const tripHome = {
     preTripTomorrow: "Pre-trip · tomorrow",
     trip: "During the Trip · day {day} of {days}",
     settling: "Settling",
-    closed: "Closed",
   },
   moneyHolder: "Money holder",
 
@@ -49,57 +48,20 @@ export const tripHome = {
   },
 
   collections: {
-    title: "Collections",
     /** The Collections head link for the Trip creator and the Money holder, once a Collection exists. */
     newRound: "New Collection",
-    /** Under the Collections head when no Collection is left to pay (Trip creator and Money holder only). */
-    allPaid: "Everyone's paid every Collection",
-    due: "Due {date}",
-    mine: "Mine",
     pill: {
-      unpaid: "Unpaid",
-      overdue: "Overdue",
       rejected: "Slip rejected",
-      left: "{amount} left",
       waiting: "Being checked",
-      paid: "Paid",
-    },
-    note: {
-      partial: "Paid {amount}",
-      waiting: "Slip sent {date} · {holder} checks it",
-      slip: "{name} confirmed {date}",
-      manual: "{name} recorded it {date}",
-      over: "{amount} extra, kept in your Balance",
     },
     pay: "Pay {amount}",
-    payEarly: "Pay Collection {number} early {amount}",
-    payRest: "Pay the rest {amount}",
     resend: "Send a new Slip",
-    exempt: "Nothing to pay this time",
-    paidCount: "{paid} of {count} paid",
     empty: {
       title: "No Collections yet",
       body: "Start collecting into the Pool wallet, then share in your LINE group so everyone can tap to pay.",
       start: "Start collecting",
       invite: "Invite friends",
       wait: "Once the Trip creator or Money holder starts collecting, you'll see what to pay here.",
-    },
-  },
-
-  whoPaid: {
-    title: "Who's paid · {name}",
-    count: "{paid} of {count} paid",
-    all: "See all",
-    viewer: "{name} (you)",
-    /** The visible line under a name, so these two never look like unpaid (C-23). */
-    waiting: "Checking",
-    /** Short so it stays on one line in the 375px grid; screen readers hear status.partial instead. */
-    partial: "Partial",
-    status: {
-      paid: "Paid",
-      unpaid: "Unpaid",
-      partial: "Paid in part",
-      waiting: "Waiting for the Money holder to check",
     },
   },
 
@@ -114,9 +76,6 @@ export const tripHome = {
 
   poolLog: {
     title: "Pool log",
-    all: "See all",
-    emptyPreTrip: "No money in yet. Once someone pays, it shows up here.",
-    empty: "Nothing in the Pool log yet",
   },
 
   /** The "Today" row on Mine (Trip phase, when today has Itinerary items). A time stays with its title. */

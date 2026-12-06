@@ -114,9 +114,6 @@ export const sideExpenses = {
   /** The Trip home section. */
   section: {
     title: "จ่ายแยก",
-    all: "ดูทั้งหมด",
-    empty: "ยังไม่มีจ่ายแยก ใครจ่ายแทนเพื่อนนอกกองกลาง บันทึกไว้ที่นี่",
-    add: "บันทึกจ่ายแยก",
   },
 
   detail: {

@@ -68,7 +68,5 @@ export const closeTrip = {
     settlement: "Settlement",
     settlementAll: "All {total} {total|transfer|transfers} received",
     settlementPart: "Closed with {done} of {total} received",
-    /** The hero, in place of "Everyone at ฿0", when it was closed before every transfer was received. */
-    heroUnsettled: "{left} still open",
   },
 } as const satisfies Strings["closeTrip"];

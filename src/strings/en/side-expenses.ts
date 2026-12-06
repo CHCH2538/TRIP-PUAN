@@ -116,9 +116,6 @@ export const sideExpenses = {
   /** The Trip home section. */
   section: {
     title: "Side expenses",
-    all: "See all",
-    empty: "No Side expenses yet. Paid for friends outside the Pool wallet? Record it here.",
-    add: "Record Side expense",
   },
 
   detail: {

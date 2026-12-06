@@ -9,7 +9,6 @@ export const tripHome = {
     preTripTomorrow: "ก่อนเดินทาง · พรุ่งนี้",
     trip: "ระหว่างทริป · วันที่ {day} จาก {days}",
     settling: "ช่วงเคลียร์เงิน",
-    closed: "ปิดทริปแล้ว",
   },
   moneyHolder: "คนถือเงิน",
 
@@ -46,57 +45,20 @@ export const tripHome = {
   },
 
   collections: {
-    title: "รอบเก็บเงิน",
     /** The Collections head link for the Trip creator and the Money holder, once a Collection exists. */
     newRound: "เก็บเงินรอบใหม่",
-    /** Under the Collections head when no Collection is left to pay (Trip creator and Money holder only). */
-    allPaid: "ทุกคนจ่ายครบทุกรอบแล้ว",
-    due: "ภายใน {date}",
-    mine: "ของฉัน",
     pill: {
-      unpaid: "ยังไม่จ่าย",
-      overdue: "เลยกำหนด",
       rejected: "สลิปไม่ผ่าน",
-      left: "เหลือ {amount}",
       waiting: "รอคนถือเงินตรวจ",
-      paid: "จ่ายแล้ว",
-    },
-    note: {
-      partial: "จ่ายแล้ว {amount}",
-      waiting: "ส่งสลิปแล้ว {date} · {holder}เป็นคนตรวจ",
-      slip: "{name}ยืนยันแล้ว {date}",
-      manual: "{name}บันทึกเอง {date}",
-      over: "เกินมา {amount} เก็บไว้ในยอด",
     },
     pay: "จ่าย {amount}",
-    payEarly: "จ่ายรอบที่\u00a0{number} ก่อน {amount}",
-    payRest: "จ่ายที่เหลือ {amount}",
     resend: "ส่งสลิปใหม่",
-    exempt: "ไม่ต้องจ่ายรอบนี้",
-    paidCount: "จ่ายแล้ว {paid} จาก {count} คน",
     empty: {
       title: "ยังไม่มีรอบเก็บเงิน",
       body: "เริ่มเก็บเงินเข้ากองกลาง แล้วแชร์ในกลุ่ม LINE ให้ทุกคนกดจ่ายได้เลย",
       start: "เริ่มเก็บเงิน",
       invite: "ชวนเพื่อน",
       wait: "รอคนสร้างทริปหรือคนถือเงินเริ่มเก็บเงิน แล้วจะเห็นว่าต้องจ่ายเท่าไรที่นี่",
-    },
-  },
-
-  whoPaid: {
-    title: "ใครจ่ายแล้ว · {name}",
-    count: "จ่ายแล้ว {paid} จาก {count} คน",
-    all: "ดูทั้งหมด",
-    viewer: "{name} (ฉัน)",
-    /** The visible line under a name, so these two never look like unpaid (C-23). */
-    waiting: "รอตรวจ",
-    /** Short so it stays on one line in the 375px grid; screen readers hear status.partial instead. */
-    partial: "ไม่ครบ",
-    status: {
-      paid: "จ่ายแล้ว",
-      unpaid: "ยังไม่จ่าย",
-      partial: "จ่ายบางส่วน",
-      waiting: "รอคนถือเงินตรวจ",
     },
   },
 
@@ -111,9 +73,6 @@ export const tripHome = {
 
   poolLog: {
     title: "บันทึกกองกลาง",
-    all: "ดูทั้งหมด",
-    emptyPreTrip: "ยังไม่มีเงินเข้า พอมีคนจ่าย รายการจะขึ้นที่นี่",
-    empty: "ยังไม่มีรายการในกองกลาง",
   },
 
   /** The "วันนี้" row on ของฉัน (Trip phase, when today has Itinerary items). A time stays with its title. */
