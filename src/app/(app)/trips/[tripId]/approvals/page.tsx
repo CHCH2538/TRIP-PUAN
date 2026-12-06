@@ -3,13 +3,14 @@ import { redirect } from "next/navigation";
 import { Check } from "lucide-react";
 import { Banner, ResultState, Section, TopBar, buttonVariants } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
-import { formatThaiTime } from "@/domain/thai-date";
+import { formatTime } from "@/domain/dates";
 import { bangkokToday } from "@/domain/trip-phase";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
+import { getLocale, getRequestStrings } from "@/server/locale";
 import { getAdvanceFor, listPendingAdvancesFor, type PendingAdvance } from "@/server/data/advances";
 import { getSlipDecisionFor, listSlipsToReviewFor } from "@/server/data/slip-review";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { CelebrationShare } from "../_components/celebration-share";
 import { loadCelebrationShare } from "../_components/load-celebration-share";
 import { approveAdvanceAction, rejectAdvanceAction } from "../advances/actions";
@@ -35,6 +36,7 @@ import { confirmSlipAction, rejectSlipAction } from "./actions";
 // After a confirm, `&payment=<paymentId>` offers the celebration card to share when the bot couldn't push it (SUC-45).
 // Advances: `?rejectAdvance=<id>` opens the reason sheet; `?approvedAdvance=<id>` / `?rejectedAdvance=<id>` the toast.
 export default async function ApprovalsPage({ params, searchParams }: PageProps<"/trips/[tripId]/approvals">) {
+  const locale = await getLocale();
   const { tripId } = await params;
   const query = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
@@ -44,7 +46,7 @@ export default async function ApprovalsPage({ params, searchParams }: PageProps<
   const [queue, pending] = await Promise.all([listSlipsToReviewFor(ctx, tripId), listPendingAdvancesFor(ctx, tripId)]);
   if (!queue && !pending) redirect(tripPath);
 
-  const t = getStrings().approvals;
+  const t = getRequestStrings().approvals;
   const today = bangkokToday();
   const slips = queue?.slips ?? [];
   // Nothing is decided while a new Money holder is asked (as Slips). Never the viewer's own Advance.
@@ -110,7 +112,7 @@ export default async function ApprovalsPage({ params, searchParams }: PageProps<
         receiptFor={(id) => {
           const a = byId.get(id)!;
           return a.receipt ? (
-            <ReceiptThumb src={a.receipt.imageSrc} alt={format(getStrings().receipts.viewer.alt, { title: a.title })} size="sm" />
+            <ReceiptThumb src={a.receipt.imageSrc} alt={format(getRequestStrings().receipts.viewer.alt, { title: a.title })} size="sm" />
           ) : undefined;
         }}
       />
@@ -118,7 +120,7 @@ export default async function ApprovalsPage({ params, searchParams }: PageProps<
         <ConfirmSlipSheet
           key={confirming.slipId}
           slip={confirming}
-          sentTime={formatThaiTime(confirming.sentAt, today)}
+          sentTime={formatTime(confirming.sentAt, today, locale)}
           action={confirmSlipAction.bind(null, tripId, confirming.slipId)}
           closeHref={path}
           openerId={slipOpenerId.confirm(confirming.slipId)}
@@ -128,7 +130,7 @@ export default async function ApprovalsPage({ params, searchParams }: PageProps<
           key={rejecting.slipId}
           slip={rejecting}
           holderName={queue.holderName}
-          sentTime={formatThaiTime(rejecting.sentAt, today)}
+          sentTime={formatTime(rejecting.sentAt, today, locale)}
           action={rejectSlipAction.bind(null, tripId, rejecting.slipId)}
           closeHref={path}
           openerId={slipOpenerId.reject(rejecting.slipId)}
@@ -164,7 +166,7 @@ function advanceToReview(a: PendingAdvance): AdvanceToReview {
     categoryName: a.category.name,
     paidBy: a.paidBy,
     recordedAt: a.recordedAt,
-    splitText: a.shares.length > 0 ? splitLine(a.shares) : "",
+    splitText: a.shares.length > 0 ? splitLine(a.shares, getRequestStrings().expenses) : "",
     hasReceipt: a.receipt !== null,
     receiptWaived: a.receiptWaived,
   };
@@ -179,7 +181,7 @@ async function decisionToast(ctx: Awaited<ReturnType<typeof getDataContext>>, tr
   const advanceId = typeof approvedAdvance === "string" ? approvedAdvance : typeof rejectedAdvance === "string" ? rejectedAdvance : null;
   if (advanceId) {
     const view = await getAdvanceFor(ctx, tripId, advanceId);
-    const a = getStrings().advances.toast;
+    const a = getRequestStrings().advances.toast;
     if (!view) return null;
     const name = view.advance.paidBy.displayName;
     if (typeof approvedAdvance === "string" && view.advance.status === "approved") return format(a.approved, { name, amount: formatBaht(view.advance.satang) });
@@ -190,5 +192,5 @@ async function decisionToast(ctx: Awaited<ReturnType<typeof getDataContext>>, tr
   const slipId = status === "confirmed" ? confirmed : rejected;
   if (!status || typeof slipId !== "string") return null;
   const decision = await getSlipDecisionFor(ctx, tripId, slipId);
-  return decision?.status === status ? decisionToastText(decision) : null;
+  return decision?.status === status ? decisionToastText(decision, getRequestStrings().approvals) : null;
 }

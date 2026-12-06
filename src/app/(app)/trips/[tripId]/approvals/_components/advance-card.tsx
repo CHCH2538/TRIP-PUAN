@@ -5,8 +5,9 @@ import Link from "next/link";
 import { ReceiptText } from "lucide-react";
 import { Amount, Icon, Pill, Section } from "@/components/tp";
 import type { Satang } from "@/domain/money";
-import { formatThaiTime } from "@/domain/thai-date";
-import { format, getStrings } from "@/strings";
+import { formatTime } from "@/domain/dates";
+import { format } from "@/strings/format";
+import { useLocale, useStrings } from "@/strings/use-strings";
 import { AdvanceDecision } from "../../advances/_components/advance-decision";
 import { advanceOpenerId } from "../../advances/_components/advance-detail";
 import type { AdvanceFormAction } from "../../advances/_components/types";
@@ -46,7 +47,8 @@ export type AdvanceCardProps = {
 };
 
 export function AdvanceCard({ tripId, advance, today, href, approveAction, rejectHref, canDecide, receiptSlot }: AdvanceCardProps) {
-  const t = getStrings().advances;
+  const locale = useLocale();
+  const t = useStrings().advances;
   const name = advance.paidBy.displayName;
   return (
     <article className="mt-3 border-t-2 border-ink pt-3 first:border-t-0">
@@ -70,7 +72,7 @@ export function AdvanceCard({ tripId, advance, today, href, approveAction, rejec
             <Amount satang={advance.satang} size="inline" />
           </p>
           <p className="m-0 text-small text-ink-muted">{advance.splitText}</p>
-          <p className="m-0 text-small text-ink-muted">{format(t.queue.recorded, { time: formatThaiTime(advance.recordedAt, today) })}</p>
+          <p className="m-0 text-small text-ink-muted">{format(t.queue.recorded, { time: formatTime(advance.recordedAt, today, locale) })}</p>
           {advance.hasReceipt ? null : advance.receiptWaived ? (
             <Pill icon={ReceiptText} className="mt-2">
               {t.queue.waived}
@@ -110,9 +112,10 @@ export type AdvanceQueueProps = Omit<AdvanceCardProps, "advance" | "href" | "app
 
 /** S14's second section, under the Slips: "สำรองจ่ายรออนุมัติ (2)". Renders nothing when empty. */
 export function AdvanceQueue({ advances, hrefFor, approveActionFor, rejectHrefFor, receiptFor, ...card }: AdvanceQueueProps) {
+  const t = useStrings().advances;
   if (advances.length === 0) return null;
   return (
-    <Section title={format(getStrings().advances.queue.title, { count: advances.length })}>
+    <Section title={format(t.queue.title, { count: advances.length })}>
       {advances.map((a) => (
         <AdvanceCard
           key={a.advanceId}

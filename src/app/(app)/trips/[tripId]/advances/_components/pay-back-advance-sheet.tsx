@@ -5,14 +5,13 @@ import { useRouter } from "next/navigation";
 import { ArrowUpRight, TriangleAlert } from "lucide-react";
 import { Amount, AmountField, Avatar, Banner, Button, ChangedNotice, Field, Icon, RadioChoices, Sheet, TextAreaField } from "@/components/tp";
 import { bahtParts, formatBaht, parseBaht, type Satang } from "@/domain/money";
-import { thaiDateLabel } from "@/domain/thai-date";
+import { dateLabel } from "@/domain/dates";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
-import { useStrings } from "@/strings/client";
+import { useLocale, useStrings } from "@/strings/client";
 import { advanceBlock } from "./advance-format";
 import type { Advance, AdvanceFormAction } from "./types";
 
@@ -48,9 +47,9 @@ const NOTE_MAX = 200;
  * the amount owed, prefilled; how and when; a note. It shows in the Pool log as money out.
  */
 export function PayBackAdvanceSheet({ tripId, advance, owedSatang, today, action, closeHref, openerId, slipSlot }: PayBackAdvanceSheetProps) {
-  const t = getStrings().advances;
-  // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
-  const changed = useStrings().advances.changed;
+  const locale = useLocale();
+  const t = useStrings().advances;
+  const changed = t.changed;
   const p = t.payBack;
   const router = useRouter();
   useReturnFocus(openerId);
@@ -179,7 +178,7 @@ export function PayBackAdvanceSheet({ tripId, advance, owedSatang, today, action
           value={paidOn}
           onChange={(event) => setPaidOn(event.target.value)}
           error={errors.fields.get("paidOn")}
-          help={thaiDateLabel(paidOn)}
+          help={dateLabel(paidOn, locale)}
         />
 
         <TextAreaField

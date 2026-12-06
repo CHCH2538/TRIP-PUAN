@@ -3,8 +3,8 @@ import { Check, CircleCheckBig, Clock, X, type LucideIcon } from "lucide-react";
 import type { PillVariant } from "@/components/tp";
 import type { Satang } from "@/domain/money";
 import type { ApproversView } from "@/server/data/advances";
+import type { Strings } from "@/strings";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
 import type { ExpenseActionResult } from "../../expenses/_components/types";
 import type { Advance, AdvanceState } from "./types";
 
@@ -45,8 +45,7 @@ export function cantBeApproved(approvers: ApproversView): boolean {
  * payer, the detail's explanation for the payer (`mine`) or for anyone else. It names the Money holder,
  * or the Trip creator who holds the money for now on a Trip with no Trip account yet.
  */
-export function approversLine(approvers: ApproversView, where: { form: true } | { form?: false; payerName: string; mine: boolean }): string {
-  const t = getStrings().advances;
+export function approversLine(t: Strings["advances"], approvers: ApproversView, where: { form: true } | { form?: false; payerName: string; mine: boolean }): string {
   const e = t.detail.explain;
   if (approvers.kind === "nobody") return t.cantApprove;
   if (approvers.kind === "payerHoldsMoney") {
@@ -60,8 +59,8 @@ export function approversLine(approvers: ApproversView, where: { form: true } | 
 }
 
 /** "บีม" or "บีม (ฉัน)". */
-export function payerLabel(member: { displayName: string; isViewer?: boolean }): string {
-  return member.isViewer ? format(getStrings().advances.viewer, { name: member.displayName }) : member.displayName;
+export function payerLabel(t: Strings["advances"], member: { displayName: string; isViewer?: boolean }): string {
+  return member.isViewer ? format(t.viewer, { name: member.displayName }) : member.displayName;
 }
 
 /**

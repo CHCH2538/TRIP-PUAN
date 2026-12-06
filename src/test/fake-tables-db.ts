@@ -29,7 +29,7 @@ const UNIQUE: Record<string, string[][]> = {
 
 /**
  * An in-memory stand-in for the TablesDB calls the data layer uses. It understands the Query
- * strings node-appwrite builds (equal, lessThan, greaterThan, isNull and isNotNull filter; orderAsc and
+ * strings node-appwrite builds (equal, startsWith, lessThan, greaterThan, isNull and isNotNull filter; orderAsc and
  * orderDesc sort, by one column, as text; limit and cursorAfter page, by default in the order rows were
  * created; select is ignored), increments a column atomically, deletes rows by queries,
  * stages creates, updates and deletes in transactions (applied on commit, dropped on rollback), stamps
@@ -50,6 +50,7 @@ export function fakeTablesDb(options: { failOnCreate?: (tableId: string) => bool
         if (q.method === "equal") return (q.values ?? []).includes(row[q.attribute!]);
         if (q.method === "lessThan") return (row[q.attribute!] as string | number) < (q.values![0] as string | number);
         if (q.method === "greaterThan") return (row[q.attribute!] as string | number) > (q.values![0] as string | number);
+        if (q.method === "startsWith") return String(row[q.attribute!] ?? "").startsWith(String(q.values![0]));
         if (q.method === "isNull") return row[q.attribute!] === null || row[q.attribute!] === undefined;
         if (q.method === "isNotNull") return row[q.attribute!] !== null && row[q.attribute!] !== undefined;
         return true;

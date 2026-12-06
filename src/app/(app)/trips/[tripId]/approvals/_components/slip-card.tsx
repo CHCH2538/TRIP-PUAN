@@ -1,11 +1,12 @@
 // One Slip in the S14 queue (ui-v1 `.slipcard`): the image beside what is owed, what the app could
-// check, and the two actions. No hooks, so the page renders it on the server.
+// check, and the two actions. Reads the session's language through useStrings, on either side.
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { Amount, Pill, buttonVariants } from "@/components/tp";
-import { formatThaiTime } from "@/domain/thai-date";
+import { formatTime } from "@/domain/dates";
 import type { SlipToReview } from "@/server/data/slip-review";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
+import { useLocale, useStrings } from "@/strings/use-strings";
 import { collectionLabel } from "../../collections/[collectionId]/slip/_components/slip-status";
 import { SlipZoom } from "./slip-zoom";
 import { slipBlocker, slipSenderName } from "./slip-blocker";
@@ -40,10 +41,12 @@ function Warning({ label, help }: { label: string; help: string }) {
 }
 
 export function SlipCard({ slip, today, confirmHref, rejectHref, canDecide }: SlipCardProps) {
-  const t = getStrings().approvals;
-  const name = slipSenderName(slip);
+  const locale = useLocale();
+  const strings = useStrings();
+  const t = strings.approvals;
+  const name = slipSenderName(slip, t);
   const blocker = slipBlocker(slip);
-  const where = slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined) : t.noCollection;
+  const where = slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined, strings.slip) : t.noCollection;
   return (
     <article className="mt-3 border-t-2 border-ink pt-3 first:border-t-0">
       <div className="grid grid-cols-[auto_1fr] items-start gap-3">
@@ -57,7 +60,7 @@ export function SlipCard({ slip, today, confirmHref, rejectHref, canDecide }: Sl
               <Amount satang={slip.owedSatang} size="inline" />
             </p>
           ) : null}
-          <p className="m-0 text-small text-ink-muted">{format(t.sent, { time: formatThaiTime(slip.sentAt, today) })}</p>
+          <p className="m-0 text-small text-ink-muted">{format(t.sent, { time: formatTime(slip.sentAt, today, locale) })}</p>
 
           {blocker === "earlierHolder" ? (
             <Warning label={t.earlierHolder} help={t.earlierHolderHelp} />

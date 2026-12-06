@@ -1,10 +1,11 @@
 import "server-only";
 import type { TablesDB } from "node-appwrite";
+import { createHash } from "node:crypto";
 import { bangkokToday } from "@/domain/trip-phase";
 import { LINE_USER_ID } from "../auth/account";
 import { findGroupIdForTrip } from "../data/group-links";
 import { countMembers } from "../data/members";
-import { logPush, pushRecipientsInMonth, unlogPush, type PushType } from "../data/push-log";
+import { logPush, ownAccountNoticesLogged, pushRecipientsInMonth, unlogPush, type PushType } from "../data/push-log";
 import type { LineClient, LineMessage } from "./client";
 
 /**
@@ -18,12 +19,25 @@ import type { LineClient, LineMessage } from "./client";
 export const MONTHLY_PUSH_QUOTA = 300;
 
 /**
- * SUC-84 (ADR 0009 section 7, PM Jira 12352 point 18): the Pool digest is refused once the month has
- * used this many, or would pass it, so the last 50 stay for reminders and receiving-account notices.
- * It is the first push type to stop; every other type goes on to MONTHLY_PUSH_QUOTA.
+ * SUC-95 (owner, 6 Dec 2026; ADR 0008): a reserve of 50 of the 300. Pushes 251 to 300 are for
+ * receiving-account notices only (the 1:1 Personal account notices and the Trip account notices).
+ * Every other push type (reminders, celebrations, the Pool digest, anything added later) stops at
+ * MONTHLY_PUSH_CAP. It is an allow-list: a new push type is capped until it is named here.
+ * A group push that would pass the cap is refused whole, never sent to part of the group.
  */
-export const POOL_DIGEST_MONTHLY_CAP = 250;
-const PUSH_TYPE_CAP: Partial<Record<PushType, number>> = { "pool-digest": POOL_DIGEST_MONTHLY_CAP };
+export const PUSH_RESERVE = 50;
+
+/**
+ * SUC-95 (security's MEDIUM on PR #297, and its residual LOW): one person can't spend the month's pushes by
+ * changing their own Personal account again and again. Past this many own-account notices to one person in
+ * a Bangkok day, or in a Bangkok month, the notice is skipped (the change itself is never touched). Trip
+ * account notices are not under either.
+ */
+export const OWN_ACCOUNT_NOTICES_PER_DAY = 5;
+export const OWN_ACCOUNT_NOTICES_PER_MONTH = 20;
+export const MONTHLY_PUSH_CAP = MONTHLY_PUSH_QUOTA - PUSH_RESERVE;
+const RESERVE_PUSH_TYPES: ReadonlySet<PushType> = new Set<PushType>(["receiving-account"]);
+const capFor = (type: PushType) => (RESERVE_PUSH_TYPES.has(type) ? MONTHLY_PUSH_QUOTA : MONTHLY_PUSH_CAP);
 
 /**
  * Owner decisions: reminders are on (4 Dec 2026), celebrations are on (5 Dec 2026); Slip confirmed (C4)
@@ -71,21 +85,34 @@ export async function sendPush(
  */
 export async function sendDirectPush(
   deps: { db: TablesDB; line: LineClient },
-  input: { to: string; type: PushType; messages: LineMessage[] },
+  input: { to: string; type: PushType; messages: LineMessage[]; ownAccount?: boolean },
 ): Promise<PushResult> {
   if (!PUSH_TYPE_ON[input.type]) return { sent: false, reason: "type-off" };
   if (!LINE_USER_ID.test(input.to)) {
     console.warn(`LINE 1:1 push refused: not a LINE user ID (${input.type})`);
     return { sent: false, reason: "failed" };
   }
-  return pushCounted(deps, input.to, 1, input.type, input.messages);
+  return pushCounted(deps, input.to, 1, input.type, input.messages, input.ownAccount);
 }
 
-async function pushCounted(deps: { db: TablesDB; line: LineClient }, to: string, recipientCount: number, type: PushType, messages: LineMessage[]): Promise<PushResult> {
+async function pushCounted(deps: { db: TablesDB; line: LineClient }, to: string, recipientCount: number, type: PushType, messages: LineMessage[], ownAccount = false): Promise<PushResult> {
   const { db } = deps;
-  const month = bangkokToday().slice(0, 7);
-  const logId = await logPush(db, { month, recipientCount, messageType: type });
-  if ((await pushRecipientsInMonth(db, month)) > (PUSH_TYPE_CAP[type] ?? MONTHLY_PUSH_QUOTA)) {
+  const today = bangkokToday();
+  const month = today.slice(0, 7);
+  // SUC-95: an own-account notice is also counted per person: `<sha256 of the LINE user ID>:<Bangkok day>`.
+  const person = ownAccount ? createHash("sha256").update(to).digest("hex") : null;
+  const ownAccountKey = person ? `${person}:${today}` : undefined;
+  const logId = await logPush(db, { month, recipientCount, messageType: type, ...(ownAccountKey ? { ownAccountKey } : {}) });
+  if (
+    person &&
+    ((await ownAccountNoticesLogged(db, "equal", ownAccountKey!)) > OWN_ACCOUNT_NOTICES_PER_DAY ||
+      (await ownAccountNoticesLogged(db, "startsWith", `${person}:${month}`)) > OWN_ACCOUNT_NOTICES_PER_MONTH)
+  ) {
+    await unlogPush(db, logId);
+    console.warn("LINE push skipped: own-account notice cap reached for the day or month");
+    return { sent: false, reason: "quota" };
+  }
+  if ((await pushRecipientsInMonth(db, month)) > capFor(type)) {
     await unlogPush(db, logId);
     console.warn(`LINE push refused: monthly quota reached (${type})`);
     return { sent: false, reason: "quota" };

@@ -24,7 +24,11 @@ const reader = vi.hoisted(() => ({ en: false }));
 vi.mock("@/strings/use-strings", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/strings/use-strings")>();
   const { locales } = await import("@/strings");
-  return { ...real, getRequestStrings: () => (reader.en ? locales.en : real.getRequestStrings()) };
+  return {
+    ...real,
+    getRequestStrings: () => (reader.en ? locales.en : real.getRequestStrings()),
+    getRawRequestStrings: () => (reader.en ? locales.en : real.getRawRequestStrings()),
+  };
 });
 
 beforeEach(() => {

@@ -7,6 +7,8 @@ import { ChooseBills, type ChooseGroup } from "./choose-bills";
 import { PaymentView, type PaymentData } from "./payment-view";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
+// SUC-99: StringsProvider joins glossary terms with U+2060; match the plain catalogue text, as the other language tests do.
+vi.mock("@/strings/keep-together", async (original) => ({ ...(await original<typeof import("@/strings/keep-together")>()), keepCatalogueTogether: <T,>(catalogue: T) => catalogue }));
 
 beforeAll(() => {
   // Radix reads sizes with ResizeObserver, which jsdom lacks.

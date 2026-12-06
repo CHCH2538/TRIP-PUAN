@@ -7,7 +7,7 @@ import { AmountField, Banner, Button, CheckChoices, Icon, Sheet } from "@/compon
 import { bahtParts, formatBaht, parseBaht } from "@/domain/money";
 import type { SlipToReview } from "@/server/data/slip-review";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
+import { useStrings } from "@/strings/use-strings";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { FormAction } from "../../collections/_components/types";
@@ -32,7 +32,8 @@ export type ConfirmSlipSheetProps = {
  * one with no Collection, needs the "found it in my bank app" tick; the server refuses it without.
  */
 export function ConfirmSlipSheet({ slip, action, closeHref, openerId, sentTime }: ConfirmSlipSheetProps) {
-  const t = getStrings().approvals;
+  const strings = useStrings();
+  const t = strings.approvals;
   const c = t.confirm;
   const router = useRouter();
   useReturnFocus(openerId);
@@ -40,7 +41,7 @@ export function ConfirmSlipSheet({ slip, action, closeHref, openerId, sentTime }
   const owed = slip.owedSatang;
   const [amount, setAmount] = useState(owed > 0 ? bahtParts(owed).digits : "");
   const [ticked, setTicked] = useState<string[]>([]);
-  const errors = formErrors(state, c.issues, t.failed);
+  const errors = formErrors(state, c.issues, t.failed, undefined, strings.limits.tryLater);
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -48,7 +49,7 @@ export function ConfirmSlipSheet({ slip, action, closeHref, openerId, sentTime }
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid] [role="checkbox"]')?.focus();
   }, [state]);
 
-  const name = slipSenderName(slip);
+  const name = slipSenderName(slip, t);
   const received = amount.trim() ? parseBaht(amount) : null;
   let status: string = c.statusHint;
   if (received !== null && received > 0) {
@@ -89,7 +90,7 @@ export function ConfirmSlipSheet({ slip, action, closeHref, openerId, sentTime }
           <SlipZoom src={slip.imageSrc} alt={format(t.slipAlt, { name })} size="sm" />
           <div className="min-w-0">
             <p className="m-0 [overflow-wrap:anywhere]">
-              <b>{name}</b> · {slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined) : t.noCollection}
+              <b>{name}</b> · {slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined, strings.slip) : t.noCollection}
             </p>
             {slip.collection ? <p className="m-0 text-small text-ink-muted">{format(c.owes, { amount: formatBaht(owed) })}</p> : null}
             <p className="m-0 text-small text-ink-muted">{format(t.sent, { time: sentTime })}</p>
