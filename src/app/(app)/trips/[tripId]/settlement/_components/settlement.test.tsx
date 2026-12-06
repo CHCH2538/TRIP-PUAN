@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Satang } from "@/domain/money";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
-import type { PayDetails } from "./pay-card";
+import type { PayDetails } from "../pay-details";
 import { SettlementList } from "./settlement-list";
 import { SettlementSection } from "./settlement-section";
 import { TransferSheet } from "./transfer-sheet";
@@ -75,13 +75,13 @@ describe("SettlementSection", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("the payer sees what to pay: a card for the receiver, the summary, and the whole Trip's count", () => {
+  // SUC-102: what the viewer pays is the pay box above this section; here only what they receive and the count.
+  it("a payer sees no pay cards here, only the whole Trip's count", () => {
     render(<SettlementSection started transfers={transfersAs("นุ่น")} listHref="#all" />);
-    expect(screen.getByRole("heading", { name: "ที่ฉันต้องโอน" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "ที่ฉันต้องโอน" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "โอนให้ ต้น" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^โอนให้/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: "ที่ฉันจะได้รับ" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "โอนให้ ต้น" })).toBeTruthy();
-    expect(screen.getByText("1 คน · ฿770")).toBeTruthy();
-    expect(screen.getByText("กดคัดลอกแล้ววางในแอปธนาคาร ชื่อในแอปธนาคารต้องตรงกับชื่อบัญชีที่นี่")).toBeTruthy();
     expect(screen.getAllByText("เคลียร์แล้ว 1 จาก 4 รายการ").length).toBeGreaterThan(0);
   });
 
@@ -92,12 +92,6 @@ describe("SettlementSection", () => {
     expect(screen.getAllByText("คุณกดยืนยันเมื่อเงินเข้า")).toHaveLength(2);
     expect(screen.getByRole("link", { name: "พร้อมเพย์รับเงินของฉัน" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /^โอน ฿/ })).toBeNull();
-  });
-
-  it("a receiver with nothing on file: the card says so and how to pay instead", () => {
-    render(<SettlementSection started transfers={transfersAs("บอม")} listHref="#all" pay={{ details: { x4: { account: null } } }} />);
-    expect(screen.getByRole("heading", { name: "มิ้นท์ยังไม่ได้ใส่บัญชีรับเงิน" })).toBeTruthy();
-    expect(screen.getByText("ถามเลขบัญชีของมิ้นท์ในแชต หรือจ่ายเป็นเงินสด แล้วกดปุ่มด้านล่าง")).toBeTruthy();
   });
 
   it("SUC-87: a receiver with an account on file sees what payers see, masked, with the way to change it", () => {
@@ -114,7 +108,6 @@ describe("SettlementSection", () => {
 
   it("the Money holder pays out of the Pool wallet, and the recalculated notice shows", () => {
     render(<SettlementSection started transfers={transfersAs("แพร")} listHref="#all" recalculatedOn="2027-04-10" />);
-    expect(screen.getByText("โอนจากกองกลางให้ ฟ้า")).toBeTruthy();
     expect(screen.getByText(/^รายการโอนเปลี่ยนเมื่อ/)).toBeTruthy();
     expect(screen.getByText("รายการของคุณเคลียร์ครบแล้ว")).toBeTruthy();
   });
@@ -403,173 +396,4 @@ describe("a transfer to a Name-only Member (SUC-82)", () => {
     render(<SettlementSection started transfers={[toNong("แพร", { by: "payer", mayConfirm: true })]} listHref="#all" />);
     expect(screen.queryByRole("heading", { name: "รอคุณยืนยันแทน" })).toBeNull();
   });
-
-  it("Trip home: the payer's row says who confirms for the Name-only Member", () => {
-    render(<SettlementSection started transfers={[toNong("แพร", byCreator(false))]} listHref="#all" />);
-    expect(screen.getByText("ต้นยืนยันแทนน้อง")).toBeTruthy();
-  });
 });
-
-describe("the payer's cards on the Trip home (SUC-87)", () => {
-  const sent = () => vi.fn<SettlementAction>(async () => ({ ok: true, data: undefined }));
-  // นุ่น pays ต้น (PromptPay) and มิ้นท์ (a bank account).
-  const two = (): SettlementTransfer[] => [
-    transfersAs("นุ่น")[0]!,
-    { transferId: "x5", from: m("นุ่น", "นุ่น"), to: m("มิ้นท์", "นุ่น"), satang: 125_000 as Satang, status: "todo", receiverHasPromptPay: false, href: "#x5" },
-  ];
-  const details = { x1: PROMPTPAY_DETAILS, x5: BANK_DETAILS };
-
-  it("one card for each receiver, with the count of people and the total still to pay", () => {
-    render(<SettlementSection started transfers={two()} listHref="#all" pay={{ details, version: "v7", markSentAction: sent() }} />);
-    expect(screen.getByRole("heading", { name: "โอนให้ ต้น" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "โอนให้ มิ้นท์" })).toBeTruthy();
-    expect(screen.getByText("2 คน · ฿2,020")).toBeTruthy();
-    expect(screen.getAllByText("ยังไม่โอน")).toHaveLength(2);
-  });
-
-  it("a PromptPay card: the last 4 digits, copy, the QR's link with the amount, and บันทึก QR", () => {
-    render(<SettlementSection started transfers={two()} listHref="#all" pay={{ details, version: "v7", markSentAction: sent() }} />);
-    expect(screen.getByText("···· 5512")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "ดู QR พร้อมเพย์ ฿770" }).getAttribute("href")).toBe("#x1");
-    expect(screen.getAllByRole("button", { name: "บันทึก QR" })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "คัดลอกพร้อมเพย์" })).toBeTruthy();
-  });
-
-  // The designer's pass on #284: a card shows no QR to screenshot, so its line names the link that does.
-  it("a save that fails on a card: it says to open the QR's link and take a screenshot there", async () => {
-    saveQrImage.mockRejectedValueOnce(new Error("qr_no_canvas"));
-    render(<SettlementSection started transfers={two()} listHref="#all" pay={{ details, version: "v7", markSentAction: sent() }} />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "บันทึก QR" }));
-    });
-    expect(await screen.findByText("บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน")).toBeTruthy();
-    expect(screen.queryByText("บันทึก QR ไม่สำเร็จ แคปหน้าจอแทนได้เลย")).toBeNull();
-  });
-
-  // The designer on #286 (comment 7448698839): each way the card's save can fail has its own line.
-  const cardWhoseQrAnswers = (answer: Awaited<ReturnType<NonNullable<PayDetails["qrAction"]>>>) =>
-    render(
-      <SettlementSection
-        started
-        transfers={[two()[0]!]}
-        listHref="#all"
-        pay={{ details: { x1: { ...PROMPTPAY_DETAILS, qrAction: async () => answer } }, version: "v7", markSentAction: sent() }}
-      />,
-    );
-  const tapSaveQr = () =>
-    act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "บันทึก QR" }));
-    });
-
-  it("the server refuses the card's QR (the transfer was received, the Trip Closed): the transfer may have changed", async () => {
-    cardWhoseQrAnswers({ ok: false, error: "forbidden" });
-    await tapSaveQr();
-    expect(await screen.findByText("บันทึก QR ไม่ได้ รายการโอนอาจเปลี่ยนไปแล้ว")).toBeTruthy();
-    expect(screen.queryByText("บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน")).toBeNull();
-    expect(saveQrImage).not.toHaveBeenCalled();
-  });
-
-  it("the card's QR could not be fetched: the line that names the QR's link", async () => {
-    cardWhoseQrAnswers({ ok: false, error: "failed" });
-    await tapSaveQr();
-    expect(await screen.findByText("บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน")).toBeTruthy();
-    expect(saveQrImage).not.toHaveBeenCalled();
-  });
-
-  it("too many taps on a card's บันทึก QR: try again in a moment", async () => {
-    cardWhoseQrAnswers({ ok: false, error: "rate_limited" });
-    await tapSaveQr();
-    expect(await screen.findByText("ลองใหม่อีกครั้งในอีกสักครู่")).toBeTruthy();
-    expect(screen.queryByText("บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน")).toBeNull();
-    expect(screen.queryByText("บันทึก QR ไม่ได้ รายการโอนอาจเปลี่ยนไปแล้ว")).toBeNull();
-  });
-
-  it("a bank card: the bank, the last 4 digits and the short name, with no QR", () => {
-    render(<SettlementSection started transfers={[two()[1]!]} listHref="#all" pay={{ details, version: "v7", markSentAction: sent() }} />);
-    expect(screen.getByText("กสิกรไทย")).toBeTruthy();
-    expect(screen.getByText("···· 0000")).toBeTruthy();
-    expect(screen.getByText("ชื่อ ท.")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /QR/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "บันทึก QR" })).toBeNull();
-  });
-
-  it("the page carries no whole number and no whole account name", () => {
-    render(<SettlementSection started transfers={two()} listHref="#all" pay={{ details, version: "v7", markSentAction: sent() }} />);
-    expect(document.body.innerHTML).not.toContain("1110000000");
-    expect(document.body.innerHTML).not.toContain("0800005512");
-    expect(document.body.innerHTML).not.toContain("ชื่อ ทดสอบเต็ม");
-    // Nor a QR: its picture is fetched on the tap of "บันทึก QR".
-    expect(document.body.innerHTML).not.toContain('viewBox="0 0 1 1"');
-  });
-
-  it("โอนให้{name}แล้ว sends the transfer and the version: the first is the primary, the rest secondary", async () => {
-    const action = sent();
-    render(<SettlementSection started transfers={two()} listHref="#all" pay={{ details, version: "v7", markSentAction: action }} />);
-    const first = screen.getByRole("button", { name: "โอนให้ต้นแล้ว" });
-    const second = screen.getByRole("button", { name: "โอนให้มิ้นท์แล้ว" });
-    expect(first.className).toContain("bg-ink");
-    expect(second.className).not.toContain("bg-ink");
-    await act(async () => {
-      fireEvent.click(second);
-    });
-    expect(action).toHaveBeenCalledTimes(1);
-    const data = action.mock.calls[0]![1];
-    expect(data.get("transferId")).toBe("x5");
-    expect(data.get("version")).toBe("v7");
-    // Never an amount or a receiver from the form.
-    expect([...data.keys()].sort()).toEqual(["transferId", "version"]);
-  });
-
-  it("once told: the pill, the waiting line, and no second button", () => {
-    const transfers = [{ ...two()[0]!, status: "sent" as const, sentAt: "2027-04-10T06:12:00Z" }];
-    render(<SettlementSection started transfers={transfers} listHref="#all" pay={{ details, version: "v7", markSentAction: sent() }} />);
-    expect(screen.getByText("แจ้งว่าโอนแล้ว")).toBeTruthy();
-    expect(screen.getByText("รอต้นกดยืนยันว่าเงินเข้าแล้ว")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "โอนให้ต้นแล้ว" })).toBeNull();
-    // Still to pay, so still counted.
-    expect(screen.getByText("1 คน · ฿770")).toBeTruthy();
-  });
-
-  it("a Trip that takes no marks: the cards show whom and how much, with no account and no button", () => {
-    render(<SettlementSection started transfers={two()} listHref="#all" />);
-    expect(screen.getByRole("heading", { name: "โอนให้ ต้น" })).toBeTruthy();
-    expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.queryByText(/ยังไม่ได้ใส่บัญชีรับเงิน/)).toBeNull();
-  });
-
-  it("a received transfer keeps its card with no account, and is not in the summary", () => {
-    const transfers = [{ ...two()[0]!, status: "received" as const, receivedAt: "2027-04-10T07:00:00Z" }, two()[1]!];
-    render(<SettlementSection started transfers={transfers} listHref="#all" pay={{ details: { x5: BANK_DETAILS }, version: "v7", markSentAction: sent() }} />);
-    expect(screen.getByText("ได้รับแล้ว")).toBeTruthy();
-    expect(screen.getByText("1 คน · ฿1,250")).toBeTruthy();
-    expect(screen.queryByText("···· 5512")).toBeNull();
-    expect(screen.queryByRole("button", { name: "โอนให้ต้นแล้ว" })).toBeNull();
-  });
-
-  it("the transfers were worked out again before the tap: nothing saved, the card says so and has no retry", async () => {
-    const action = vi.fn<SettlementAction>(async () => ({ ok: false, error: "changed" }));
-    render(<SettlementSection started transfers={[two()[1]!]} listHref="#all" pay={{ details, version: "v7", markSentAction: action }} />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "โอนให้มิ้นท์แล้ว" }));
-    });
-    expect(await screen.findByText("รายการโอนเปลี่ยนก่อนคุณบันทึก")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "โอนให้มิ้นท์แล้ว" })).toBeNull();
-  });
-
-  it("SUC-82, a Name-only receiver: its own words for no account, and who confirms for them", () => {
-    const nameOnly: SettlementTransfer = { ...two()[1]!, onBehalf: { by: "creator", mayConfirm: false, confirmerName: "ต้น" } };
-    render(<SettlementSection started transfers={[nameOnly]} listHref="#all" pay={{ details: { x5: { account: null } }, version: "v7", markSentAction: sent() }} />);
-    expect(screen.getByRole("heading", { name: "มิ้นท์ไม่มีพร้อมเพย์ในทริป" })).toBeTruthy();
-    expect(screen.getByText("ต้นยืนยันแทนมิ้นท์")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "โอนให้มิ้นท์แล้ว" })).toBeTruthy();
-  });
-
-  it("SUC-82, solo: the button opens the sheet, where the confirm step is; nothing is sent from the card", () => {
-    const solo: SettlementTransfer = { ...two()[1]!, onBehalf: { by: "payer", mayConfirm: true } };
-    const action = sent();
-    render(<SettlementSection started transfers={[solo]} listHref="#all" pay={{ details: { x5: { account: null } }, version: "v7", markSentAction: action }} />);
-    expect(screen.getByRole("link", { name: "โอนให้มิ้นท์แล้ว" }).getAttribute("href")).toBe("#x5");
-    expect(screen.queryByRole("button", { name: "โอนให้มิ้นท์แล้ว" })).toBeNull();
-  });
-});
-

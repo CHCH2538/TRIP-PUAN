@@ -10,7 +10,7 @@ import { format } from "@/strings/format";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import { AccountChangedNotice, type AccountChangedNoticeProps } from "../../../_components/receiving-account";
 import { ReceiverDetails, SaveQrButton } from "../../../_components/receiver-details";
-import type { PayDetails } from "./pay-card";
+import type { PayDetails } from "../pay-details";
 import { PartyFace, actorName, partyName } from "./settlement-parts";
 import { confirmerName, roleOf, type SettlementAction, type SettlementActionResult, type SettlementQr, type SettlementTransfer } from "./types";
 import { useLocale, useStrings } from "@/strings/client";

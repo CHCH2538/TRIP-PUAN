@@ -6,14 +6,13 @@ import { Share2, Wallet } from "lucide-react";
 import { Button, Icon, List, ListRow, TopBar } from "@/components/tp";
 import type { Satang } from "@/domain/money";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
-import type { PayDetails } from "@/app/(app)/trips/[tripId]/settlement/_components/pay-card";
+import type { PayDetails } from "@/app/(app)/trips/[tripId]/settlement/pay-details";
 import { SettlementList } from "@/app/(app)/trips/[tripId]/settlement/_components/settlement-list";
 import { SettlementSection } from "@/app/(app)/trips/[tripId]/settlement/_components/settlement-section";
 import { TransferSheet, type TransferSheetProps } from "@/app/(app)/trips/[tripId]/settlement/_components/transfer-sheet";
 import type { SettlementAction, SettlementParty, SettlementTransfer } from "@/app/(app)/trips/[tripId]/settlement/_components/types";
 import type { FormAction } from "@/app/(app)/trips/[tripId]/collections/_components/types";
-import { getStrings, locales } from "@/strings";
-import { StringsProvider } from "@/strings/client";
+import { getStrings } from "@/strings";
 import { sampleQrSvg } from "./fixtures";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -86,68 +85,8 @@ const BANK_DETAILS: PayDetails = {
     return { ok: true, data: { kind: "bank", number: "0000000000", name: "ชื่อ ตัวอย่างเต็ม" } };
   },
 };
-const PROMPTPAY_DETAILS: PayDetails = {
-  account: { kind: "promptpay", last4: "0000" },
-  qrAction: async () => {
-    await wait(600);
-    return { ok: true, data: { svg: sampleQrSvg(5) } };
-  },
-  revealAction: async () => {
-    await wait(600);
-    return { ok: true, data: { kind: "promptpay", number: "0800000000" } };
-  },
-};
-/** A PromptPay paid by QR only (a national ID number): no show / copy action. */
-const QR_ONLY_DETAILS: PayDetails = { account: { kind: "promptpay", last4: "0000" }, qrAction: async () => ({ ok: true, data: { svg: sampleQrSvg(7) } }) };
 
-/** As นุ่น, who pays five people: one of each state the designer drew. */
-const payTransfers: SettlementTransfer[] = [
-  { transferId: "p1", from: m("นุ่น", true), to: m("ต้น"), satang: 125_000 as Satang, status: "todo", receiverHasPromptPay: true, href: "#settlement-sheets" },
-  { transferId: "p2", from: m("นุ่น", true), to: m("ฟ้า"), satang: 42_050 as Satang, status: "todo", receiverHasPromptPay: true, href: "#settlement-sheets" },
-  { transferId: "p3", from: m("นุ่น", true), to: m("มิ้นท์"), satang: 77_000 as Satang, status: "todo", receiverHasPromptPay: false, href: "#settlement-sheets" },
-  { transferId: "p4", from: m("นุ่น", true), to: m("บอม"), satang: 12_500 as Satang, status: "todo", receiverHasPromptPay: false, href: "#settlement-sheets" },
-  { transferId: "p5", from: m("นุ่น", true), to: m("กาย"), satang: 31_000 as Satang, status: "sent", sentAt: "2027-04-10T13:12:00Z", receiverHasPromptPay: false, href: "#settlement-sheets" },
-];
-const payDetails: Record<string, PayDetails> = { p1: PROMPTPAY_DETAILS, p2: QR_ONLY_DETAILS, p3: BANK_DETAILS, p4: { account: null }, p5: BANK_DETAILS };
-
-/**
- * Makes the next clipboard write inside it fail, as a browser that refuses does, then puts the real
- * one back: for the "copy failed" sheet. Dev preview only.
- */
-function RefusingClipboard({ children }: { children: ReactNode }) {
-  const refuseOnce = () => {
-    const clipboard = navigator.clipboard as (Clipboard & { tpRefusing?: boolean }) | undefined;
-    if (!clipboard || clipboard.tpRefusing) return;
-    const real = clipboard.write.bind(clipboard);
-    clipboard.tpRefusing = true;
-    clipboard.write = async (items) => {
-      clipboard.write = real;
-      clipboard.tpRefusing = false;
-      // Read what was offered first, as a browser does, so the action's answer is there for the sheet.
-      await Promise.all(items.flatMap((item) => item.types.map((type) => item.getType(type))));
-      throw new DOMException("refused", "NotAllowedError");
-    };
-  };
-  return <div onClickCapture={refuseOnce}>{children}</div>;
-}
-
-/** Stands in for MyPromptPayRow (SUC-38, another PR). */
-const promptPayRow = (
-  <List>
-    <ListRow
-      href="#settlement"
-      lead={
-        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-dashed border-ink">
-          <Icon icon={Wallet} size={20} />
-        </span>
-      }
-      title="พร้อมเพย์รับเงินของฉัน"
-      sub="ยังไม่ได้ใส่ · ใส่ไว้ คนที่โอนให้คุณจะสแกนจ่ายได้"
-      chevron
-    />
-  </List>
-);
-
+/** A labelled box around one state. */
 function State({ id, label, children }: { id?: string; label: string; children: ReactNode }) {
   return (
     <div id={id} className="mt-6 scroll-mt-4">
@@ -214,9 +153,6 @@ export function SettlementDemos() {
       <State label="not started · everyone else">
         <SettlementSection started={false} canStart={false} starterNames={["ต้น", "แพร"]} />
       </State>
-      <State id="settlement-payer" label="นุ่น pays · one primary for the next transfer">
-        <SettlementSection started transfers={transfersAs("นุ่น")} listHref="#settlement-list" pay={{ details: { x1: PROMPTPAY_DETAILS }, version: "v", markSentAction: okAction }} />
-      </State>
       <State label="ต้น receives · one told, one not · nothing on file yet">
         <SettlementSection started transfers={transfersAs("ต้น")} listHref="#settlement-list" myPromptPaySlot={promptPayRow} />
       </State>
@@ -225,9 +161,6 @@ export function SettlementDemos() {
       </State>
       <State label="แพร (Money holder) paid out of the Pool wallet · a record changed after it started">
         <SettlementSection started transfers={transfersAs("แพร")} listHref="#settlement-list" recalculatedOn="2027-04-10" />
-      </State>
-      <State label="บอม pays มิ้นท์, who has nothing on file">
-        <SettlementSection started transfers={transfersAs("บอม")} listHref="#settlement-list" pay={{ details: { x4: { account: null } }, version: "v", markSentAction: okAction }} />
       </State>
       <State id="settlement-behalf" label="SUC-82 · นุ่น pays ป้าแดง (Name-only) · ต้น confirms for her">
         <SettlementSection started transfers={[...behalfAs("นุ่น"), ...transfersAs("นุ่น").slice(1)]} listHref="#settlement-list" />
@@ -238,31 +171,6 @@ export function SettlementDemos() {
       <State label="วรรณ · nothing to pay or receive">
         <SettlementSection started transfers={transfersAs("วรรณ")} listHref="#settlement-list" />
       </State>
-
-      <h3 id="settlement-pay-cards" className="m-0 mt-8 scroll-mt-4 text-[15px] font-bold" lang="en">
-        The payer&apos;s cards (SUC-87): Thai, then English
-      </h3>
-      {(["th", "en"] as const).map((locale) => (
-        <StringsProvider key={locale} locale={locale} strings={locales[locale]}>
-          <State label={`${locale} · PromptPay · PromptPay by QR only (no copy) · bank · nothing on file · told`}>
-            <div lang={locale}>
-              <SettlementSection started transfers={payTransfers} listHref="#settlement-list" pay={{ details: payDetails, version: "v", markSentAction: okAction }} />
-            </div>
-          </State>
-          <State label={`${locale} · copy failed: press the number's copy button (this box makes the clipboard refuse once)`}>
-            <RefusingClipboard>
-              <div lang={locale}>
-                <SettlementSection started transfers={[payTransfers[2]!]} listHref="#settlement-list" pay={{ details: payDetails, version: "v", markSentAction: okAction }} />
-              </div>
-            </RefusingClipboard>
-          </State>
-          <State label={`${locale} · the transfers changed before the tap (press the button)`}>
-            <div lang={locale}>
-              <SettlementSection started transfers={[payTransfers[2]!]} listHref="#settlement-list" pay={{ details: payDetails, version: "v", markSentAction: changedAction }} />
-            </div>
-          </State>
-        </StringsProvider>
-      ))}
 
       <h3 id="settlement-list" className="m-0 mt-8 scroll-mt-4 text-[15px] font-bold" lang="en">
         Every transfer (S06c progress)
