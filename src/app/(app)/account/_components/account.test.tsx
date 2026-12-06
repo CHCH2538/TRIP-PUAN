@@ -5,7 +5,9 @@ import type { FormAction } from "../../trips/[tripId]/collections/_components/ty
 import { AccountDeleted } from "./account-deleted";
 import { AccountOverview, accountOpenerIds } from "./account-overview";
 import { DeleteAccountSheet, type DeleteAccountSheetProps } from "./delete-account-sheet";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { locales } from "@/strings";
+import { StringsProvider } from "@/strings/client";
 import { matchesDeletePhrase } from "./delete-phrase";
 
 const refresh = vi.fn();
@@ -82,6 +84,72 @@ describe("AccountOverview", () => {
     expect(remove.id).toBe(accountOpenerIds.delete);
     expect(remove.className).not.toContain("bg-tomato");
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+// SUC-95 (designer 7455160405): a waiting Personal account change shows on the row, so the person sees it
+// even when the LINE notice never came. Security: last 4 only, no account name, the masked view as is.
+describe("AccountOverview: a Personal account change that waits (SUC-95)", () => {
+  const IN_USE = { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432", last4: "5432" } as unknown as MaskedReceivingMethod;
+  // Example values only. A bank account carries a short account name in its masked form.
+  const NEW_BANK = { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } } as MaskedReceivingMethod;
+  const EFFECTIVE_AT = "2027-01-02T01:15:00.000Z"; // 08:15 in Bangkok
+  const renderIt = (waiting: { method: MaskedReceivingMethod; effectiveAt: string } | null, locale: "th" | "en" = "th") =>
+    render(
+      <StringsProvider locale={locale} strings={locales[locale]}>
+        <AccountOverview
+          me={{ name: "นุ่น" }}
+          language={<div>switch</div>}
+          promptPayHref="/account/promptpay"
+          personalAccount={IN_USE}
+          personalAccountWaiting={waiting}
+          claudeHref="/account/claude"
+          exportHref="/account/export"
+          deleteHref="/account?delete=1"
+        />
+      </StringsProvider>,
+    );
+
+  it("says the new account and when it starts, with a wait pill under it, and still opens the screen that cancels", () => {
+    renderIt({ method: NEW_BANK, effectiveAt: EFFECTIVE_AT });
+    const row = screen.getByRole("link", { name: /บัญชีส่วนตัวของฉัน/ });
+    expect(row.getAttribute("href")).toBe("/account/promptpay");
+    expect(row.textContent).toContain("บัญชีใหม่ กสิกรไทย ···· 7890 จะเริ่มใช้ 2 ม.ค. 08:15 น. · กดเพื่อดูหรือยกเลิก");
+    expect(row.textContent).toContain("รอเปลี่ยนบัญชี");
+    // The old sub line is replaced, not kept beside it.
+    expect(row.textContent).not.toContain("เพื่อนโอนคืนให้คุณเข้าบัญชีนี้");
+  });
+
+  it("security: last 4 only and no account name, in Thai and in English", () => {
+    for (const locale of ["th", "en"] as const) {
+      renderIt({ method: NEW_BANK, effectiveAt: EFFECTIVE_AT }, locale);
+      const text = screen.getByRole("link", { name: new RegExp(locales[locale].myPromptPay.row.title) }).textContent!;
+      expect(text).toContain("7890");
+      expect(text).not.toContain("บุญมา");
+      expect(text).not.toContain("5432");
+      cleanup();
+    }
+  });
+
+  it("a waiting PromptPay shows its last 4 only", () => {
+    renderIt({ method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-1111", last4: "1111" } as unknown as MaskedReceivingMethod, effectiveAt: EFFECTIVE_AT });
+    const text = screen.getByRole("link", { name: /บัญชีส่วนตัวของฉัน/ }).textContent!;
+    expect(text).toContain("···· 1111");
+    expect(text).not.toContain("xxx-xxx");
+  });
+
+  it("English: the words from the design", () => {
+    renderIt({ method: NEW_BANK, effectiveAt: EFFECTIVE_AT }, "en");
+    const text = screen.getByRole("link", { name: /My personal account/ }).textContent!;
+    expect(text).toContain("Change waiting");
+    expect(text).toContain("Tap to see or cancel");
+  });
+
+  it("with nothing waiting: the usual sub line and no pill", () => {
+    renderIt(null);
+    const row = screen.getByRole("link", { name: /บัญชีส่วนตัวของฉัน/ });
+    expect(row.textContent).toContain("เพื่อนโอนคืนให้คุณเข้าบัญชีนี้");
+    expect(row.textContent).not.toContain("รอเปลี่ยนบัญชี");
   });
 });
 

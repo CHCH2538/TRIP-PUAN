@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOAST_ANNOUNCE_DELAY } from "@/components/tp/toast";
 import type { MaskedBankAccount } from "@/domain/bank-account";
+import { formatDayTime } from "@/domain/dates";
 import { formatThaiDate } from "@/domain/thai-date";
 import type { TripHomeView } from "@/server/data/trip-home";
-import { format, getStrings } from "@/strings";
+import { format, getStrings, locales } from "@/strings";
+import { StringsProvider } from "@/strings/client";
 
 class NotFound extends Error {}
 vi.mock("next/navigation", () => ({
@@ -16,7 +18,9 @@ vi.mock("next/navigation", () => ({
 }));
 const requireActor = vi.fn(async (returnTo: string) => ({ userId: "U1", name: returnTo }));
 vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => requireActor(returnTo) }));
-vi.mock("@/server/data", () => ({ getReadContext: async () => ({}) }));
+// The request's own context: its actor is the signed-in person, as in the app (getReadContext).
+let readActor: { userId: string } = { userId: "U1" };
+vi.mock("@/server/data", () => ({ getReadContext: async () => ({ actor: readActor }) }));
 const getTripHomeFor = vi.fn(async (): Promise<TripHomeView | null> => null);
 vi.mock("@/server/data/trip-home", () => ({ getTripHomeFor: () => getTripHomeFor() }));
 const getMoneyHolderRequestFor = vi.fn(async (): Promise<{ requestedBy: string; currentHolder: string } | null> => null);
@@ -54,11 +58,12 @@ vi.mock("@/server/data/settlement", () => ({
   isTryAgain: (state: object | null) => state !== null && "tryAgain" in state,
 }));
 type MyAccount = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").getMyPersonalAccountFor>>;
-const getMyPersonalAccountFor = vi.fn(async (): Promise<MyAccount> => ({ method: null, waiting: null, rowWithNoMethodInUse: false }));
+const noPersonalAccount = (): MyAccount => ({ method: null, waiting: null, rowWithNoMethodInUse: false });
+const getMyPersonalAccountFor = vi.fn(async (_ctx?: unknown): Promise<MyAccount> => noPersonalAccount());
 type PayeeMethod = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").payeeReceivingMethodOf>>;
 const payeeMethod = vi.fn<(tripId: string, payeeMemberId: string) => Promise<PayeeMethod>>(async () => null);
 vi.mock("@/server/data/account-promptpay", () => ({
-  getMyPersonalAccountFor: () => getMyPersonalAccountFor(),
+  getMyPersonalAccountFor: (ctx: unknown) => getMyPersonalAccountFor(ctx),
   payeeReceivingMethodOf: (_ctx: unknown, tripId: string, payeeMemberId: string) => payeeMethod(tripId, payeeMemberId),
 }));
 const isClosedTripFor = vi.fn(async () => false);
@@ -523,7 +528,7 @@ describe("Trip home page (S06)", () => {
       getTripHomeFor.mockResolvedValueOnce(home());
       getItineraryFor.mockResolvedValueOnce(itinerary());
       render(await TripPage(props()));
-      expect(getItineraryFor).toHaveBeenLastCalledWith({}, "t1", expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+      expect(getItineraryFor).toHaveBeenLastCalledWith(expect.anything(), "t1", expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
       const text = section()!.textContent!;
       expect(text.indexOf("เช็กอิน")).toBeLessThan(text.indexOf("ตลาดเย็น"));
       expect(text.indexOf("ตลาดเย็น")).toBeLessThan(text.indexOf("วัดอาซากุสะ"));
@@ -786,5 +791,130 @@ describe("Trip home on back navigation (SUC-63)", () => {
     const { parseAppSegmentConfig } = await import("next/dist/build/segment-config/app/app-segment-config");
     const read = parseAppSegmentConfig({ unstable_dynamicStaleTime: page.unstable_dynamicStaleTime }, "/trips/[tripId]");
     expect(read.unstable_dynamicStaleTime).toBe(page.unstable_dynamicStaleTime);
+  });
+});
+
+// SUC-95 (designer 7455160405): LINE notices can be skipped, so a waiting Personal account change shows
+// on the Trip home too, to the person whose change it is and nobody else. Security: no digits, bank or
+// account name on this screen (it gets screenshotted into the group), and worked out per request from the
+// session's own user, never cached or shared.
+describe("Trip home: a Personal account change that waits (SUC-95)", () => {
+  // Example values only. The new account is a bank account, so its masked form carries a short name.
+  const EFFECTIVE_AT = "2027-01-02T01:15:00.000Z"; // 08:15 in Bangkok
+  const waitingFor = (): MyAccount => ({
+    method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432", last4: "5432" } as never,
+    waiting: { method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount }, effectiveAt: EFFECTIVE_AT },
+    rowWithNoMethodInUse: false,
+  });
+  /** Each person's own Personal account, as getMyPersonalAccountFor reads it for the actor in the request's context. */
+  const accounts: Record<string, MyAccount> = {};
+  beforeEach(() => {
+    readActor = { userId: "U1" };
+    for (const key of Object.keys(accounts)) delete accounts[key];
+    getMyPersonalAccountFor.mockImplementation(async (ctx) => accounts[(ctx as { actor: { userId: string } }).actor.userId] ?? noPersonalAccount());
+  });
+  afterEach(() => {
+    readActor = { userId: "U1" };
+    getMyPersonalAccountFor.mockImplementation(async () => noPersonalAccount());
+  });
+
+  const t = locales.th.myPromptPay.homeWaiting;
+  const banner = () => screen.queryByRole("link", { name: new RegExp(t.title) });
+  const renderHome = async (phase: "pre-trip" | "trip" | "settling" | "closed" = "pre-trip", overrides: Partial<TripHomeView> = {}) => {
+    getTripHomeFor.mockResolvedValueOnce(home({ phaseInfo: (phase === "pre-trip" ? { phase, daysToStart: 83 } : phase === "closed" ? { phase, closedOn: "2027-04-10" } : { phase }) as TripHomeView["phaseInfo"], ...overrides }));
+    return render(await TripPage(props()));
+  };
+
+  it("shows the person whose change waits one banner: the title, when it starts, and the way to see or cancel it", async () => {
+    accounts.U1 = waitingFor();
+    await renderHome();
+    const link = banner()!;
+    expect(link.getAttribute("href")).toBe("/account/promptpay");
+    expect(link.textContent).toContain(format(t.body, { when: "2 ม.ค. 08:15 น." }));
+    expect(link.textContent!.endsWith(t.action)).toBe(true);
+  });
+
+  it("shows it in every phase a Trip takes changes, the Settling one too", async () => {
+    accounts.U1 = waitingFor();
+    for (const phase of ["pre-trip", "trip", "settling"] as const) {
+      await renderHome(phase);
+      expect(banner()).not.toBeNull();
+      cleanup();
+    }
+  });
+
+  it("security: another Member of the same Trip sees nothing, from the same page", async () => {
+    accounts.U1 = waitingFor();
+    readActor = { userId: "U2" };
+    await renderHome();
+    expect(banner()).toBeNull();
+    expect(document.body.textContent).not.toContain(t.title);
+    // It is read for the viewer's own context only.
+    expect(getMyPersonalAccountFor).toHaveBeenLastCalledWith(expect.objectContaining({ actor: { userId: "U2" } }));
+  });
+
+  it("security: worked out on each request, never kept between viewers: the person sees it only while their own change waits", async () => {
+    accounts.U1 = waitingFor();
+    await renderHome();
+    expect(banner()).not.toBeNull();
+    cleanup();
+    // Someone else, then the person again after cancelling (nothing waits any more).
+    readActor = { userId: "U2" };
+    await renderHome();
+    expect(banner()).toBeNull();
+    cleanup();
+    readActor = { userId: "U1" };
+    accounts.U1 = noPersonalAccount();
+    await renderHome();
+    expect(banner()).toBeNull();
+    cleanup();
+    accounts.U1 = waitingFor();
+    await renderHome();
+    expect(banner()).not.toBeNull();
+  });
+
+  it.each(["th", "en"] as const)("security: no number of any account, no bank and no account name, in %s", async (locale) => {
+    accounts.U1 = waitingFor();
+    getTripHomeFor.mockResolvedValueOnce(home());
+    render(<StringsProvider locale={locale} strings={locales[locale]}>{await TripPage(props())}</StringsProvider>);
+    const words = locales[locale].myPromptPay.homeWaiting;
+    const link = screen.getByRole("link", { name: new RegExp(words.title) });
+    // Only its own words, and the time its `when` stands for: that is the one place a number may be.
+    const when = formatDayTime(EFFECTIVE_AT, locale);
+    expect(link.textContent!.replace(when, "")).not.toMatch(/\d/);
+    expect(link.textContent).toBe(`${words.title}${format(words.body, { when })}${words.action}`);
+    for (const secret of ["7890", "5432", "บุญมา", "กสิกร", "Kasikorn", "xxx"]) expect(link.textContent).not.toContain(secret);
+  });
+
+  it("English: the words from the design", async () => {
+    accounts.U1 = waitingFor();
+    getTripHomeFor.mockResolvedValueOnce(home());
+    render(<StringsProvider locale="en" strings={locales.en}>{await TripPage(props())}</StringsProvider>);
+    const link = screen.getByRole("link", { name: /You asked to change your Personal account/ });
+    expect(link.textContent).toContain("If you didn't ask for this, cancel before then.");
+    expect(link.textContent!.endsWith("See or cancel")).toBe(true);
+  });
+
+  it("sits above the Trip's own receiving-account status", async () => {
+    accounts.U1 = waitingFor();
+    accountStatus.mockResolvedValueOnce({
+      waiting: { last4: "5432", oldLast4: "5678", effectiveAt: "2027-01-10T19:30:00.000Z", requestedAt: "2027-01-10T07:30:00.000Z", requestedByName: "แพร", holderName: "แพร", creatorName: "ต้น", holderIsCreator: false, canCancel: false },
+      recent: null,
+    });
+    await renderHome();
+    const status = screen.getByText("บัญชีรับเงินกำลังจะเปลี่ยน");
+    expect(banner()!.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("is left out of a Closed or Archived Trip, and where the Left-member banner already shows (one banner per screen)", async () => {
+    accounts.U1 = waitingFor();
+    await renderHome("closed");
+    expect(banner()).toBeNull();
+    cleanup();
+    await renderHome("trip", { trip: { ...home().trip, archived: true } });
+    expect(banner()).toBeNull();
+    cleanup();
+    await renderHome("trip", { viewer: { ...home().viewer, isLeft: true } });
+    expect(banner()).toBeNull();
   });
 });
