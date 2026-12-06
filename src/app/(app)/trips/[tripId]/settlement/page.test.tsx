@@ -67,7 +67,7 @@ const transfers: SettlementTransferView[] = [
     satang: 20_000 as Satang,
     status: "todo",
     receiverHasPromptPay: true,
-    qr: { masked: "xxx-xxx-5678" as MaskedPromptPayId, payload: "PAYLOAD-T1" },
+    qr: { masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678", payload: "PAYLOAD-T1" },
   },
   { transferId: T2, from: party("m3", "แพร"), to: party("m4", "มิ้นท์"), satang: 12_345 as Satang, status: "sent", sentAt: "2027-01-13T04:00:00.000Z", receiverHasPromptPay: false },
 ];
@@ -157,6 +157,15 @@ describe("Settlement page (S06c progress, S15)", () => {
     render(await SettlementPage(props({ transfer: T1 })));
     expect(qrSvg).toHaveBeenCalledExactlyOnceWith("PAYLOAD-T1");
     expect(screen.getByRole("img", { name: /฿200/ })).toBeTruthy();
+  });
+
+  // PM on #284's LOW 1: a page's first render holds a QR for the opened transfer only, as before SUC-87.
+  it("with two transfers to pay, only the opened one's QR is made, and the other's payload is nowhere in the page", async () => {
+    const second = { ...transfers[0]!, transferId: T2, to: party("m4", "มิ้นท์"), qr: { masked: "xxx-xxx-0002" as MaskedPromptPayId, last4: "0002", payload: "PAYLOAD-T2" } };
+    getSettlementFor.mockResolvedValue(view({ transfers: [transfers[0]!, second] }));
+    render(await SettlementPage(props({ transfer: T1 })));
+    expect(qrSvg).toHaveBeenCalledExactlyOnceWith("PAYLOAD-T1");
+    expect(document.body.innerHTML).not.toContain("PAYLOAD-T2");
   });
 
   it("on a Closed Trip (SUC-28) the payer's sheet has no \"โอนแล้ว\": open transfers stay view-only", async () => {

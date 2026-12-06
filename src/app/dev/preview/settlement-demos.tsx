@@ -88,14 +88,17 @@ const BANK_DETAILS: PayDetails = {
 };
 const PROMPTPAY_DETAILS: PayDetails = {
   account: { kind: "promptpay", last4: "0000" },
-  qrSvg: sampleQrSvg(5),
+  qrAction: async () => {
+    await wait(600);
+    return { ok: true, data: { svg: sampleQrSvg(5) } };
+  },
   revealAction: async () => {
     await wait(600);
     return { ok: true, data: { kind: "promptpay", number: "0800000000" } };
   },
 };
 /** A PromptPay paid by QR only (a national ID number): no show / copy action. */
-const QR_ONLY_DETAILS: PayDetails = { account: { kind: "promptpay", last4: "0000" }, qrSvg: sampleQrSvg(7) };
+const QR_ONLY_DETAILS: PayDetails = { account: { kind: "promptpay", last4: "0000" }, qrAction: async () => ({ ok: true, data: { svg: sampleQrSvg(7) } }) };
 
 /** As นุ่น, who pays five people: one of each state the designer drew. */
 const payTransfers: SettlementTransfer[] = [

@@ -56,7 +56,7 @@ const BANK_DETAILS: PayDetails = {
 };
 const PROMPTPAY_DETAILS: PayDetails = {
   account: { kind: "promptpay", last4: "5512" },
-  qrSvg: QR.svg,
+  qrAction: async () => ({ ok: true, data: { svg: QR.svg } }),
   revealAction: async () => ({ ok: true, data: { kind: "promptpay", number: "0800005512" } }),
 };
 
@@ -437,6 +437,8 @@ describe("the payer's cards on the Trip home (SUC-87)", () => {
     expect(document.body.innerHTML).not.toContain("1110000000");
     expect(document.body.innerHTML).not.toContain("0800005512");
     expect(document.body.innerHTML).not.toContain("ชื่อ ทดสอบเต็ม");
+    // Nor a QR: its picture is fetched on the tap of "บันทึก QR".
+    expect(document.body.innerHTML).not.toContain('viewBox="0 0 1 1"');
   });
 
   it("โอนให้{name}แล้ว sends the transfer and the version: the first is the primary, the rest secondary", async () => {

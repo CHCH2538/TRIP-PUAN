@@ -25,6 +25,12 @@ export type RevealedAccount = { kind: "promptpay"; number: string } | { kind: "b
 /** The show / copy action, bound on the server to one receiver. It runs its gate on every call. */
 export type RevealAccountAction = () => Promise<ActionResult<RevealedAccount>>;
 
+/**
+ * Fetches one transfer's pay QR as a picture, on the tap of "บันทึก QR": bound on the server to that
+ * transfer. It reads through the same gate as the transfer's own sheet, on every call.
+ */
+export type LoadQrAction = () => Promise<ActionResult<{ svg: string }>>;
+
 /** Where the toasts go: clear of the Trip's TabBar (Trip home), or in place (inside a sheet). */
 type ToastPlace = "tabBar" | "inline";
 
@@ -45,9 +51,16 @@ function NoticeToast({ notice, onDismiss, place }: { notice: Notice | null; onDi
 /**
  * "บันทึก QR": saves the PromptPay QR as a picture, through the share sheet where a download does
  * nothing (inside LINE). The same helper as the Collection's pay sheet.
+ *
+ * `svg`: the picture, where the page already shows the QR (the transfer's own sheet); or the action that
+ * fetches it on the tap, where the page carries none (a card on the Trip home: a QR holds the whole
+ * PromptPay ID, so only the transfer a payer opens has one in its page). The fetched picture is used
+ * for that one save and not kept: every tap asks the server again.
  */
-export function SaveQrButton({ svg, fileName, toast = "tabBar", className }: { svg: string; fileName: string; toast?: ToastPlace; className?: string }) {
-  const t = useStrings().pay;
+export function SaveQrButton({ svg, fileName, toast = "tabBar", className }: { svg: string | LoadQrAction; fileName: string; toast?: ToastPlace; className?: string }) {
+  const strings = useStrings();
+  const t = strings.pay;
+  const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const hide = useCallback(() => setNotice(null), []);
@@ -55,7 +68,20 @@ export function SaveQrButton({ svg, fileName, toast = "tabBar", className }: { s
     setSaving(true);
     setNotice(null);
     try {
-      const result = await saveQrImage(svg, fileName);
+      let picture: string;
+      if (typeof svg === "string") {
+        picture = svg;
+      } else {
+        const answer = await svg();
+        if (!answer.ok) {
+          setNotice({ ok: false, message: answer.error === "rate_limited" ? strings.limits.tryLater : t.saveFailed });
+          // The transfer this card shows may be gone: read the page again.
+          if (answer.error === "forbidden") router.refresh();
+          return;
+        }
+        picture = answer.data.svg;
+      }
+      const result = await saveQrImage(picture, fileName);
       if (result !== "cancelled") setNotice({ ok: true, message: t.saved });
     } catch {
       setNotice({ ok: false, message: t.saveFailed });
@@ -113,8 +139,11 @@ export type ReceiverDetailsProps = {
    * is paid by QR only gets no copy button and no sheet, and is told to use the QR.
    */
   revealAction?: RevealAccountAction;
-  /** PromptPay: the QR with the exact amount, for "บันทึก QR"; `href` opens it (leave out where it already shows). */
-  qr?: { svg: string; fileName: string; href?: string };
+  /**
+   * PromptPay: the QR with the exact amount, for "บันทึก QR": the picture, or the action that fetches it on
+   * the tap (see SaveQrButton). `href` opens it (leave out where it already shows).
+   */
+  qr?: { svg: string | LoadQrAction; fileName: string; href?: string };
   toast?: ToastPlace;
   className?: string;
 };

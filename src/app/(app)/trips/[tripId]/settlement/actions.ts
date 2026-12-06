@@ -6,9 +6,9 @@ import type { ActionResult } from "@/lib/action-result";
 import { getDataContext, runAction } from "@/server/data";
 import { revealPayeeAccount, type RevealedPayeeAccount } from "@/server/data/account-promptpay";
 import { ACCOUNT_REVEALS_PER_MINUTE, checkLimit } from "@/server/limits";
-import { markTransferReceived, markTransferSent, startSettlement, undoTransferSent } from "@/server/data/settlement";
+import { getSettlementFor, isTryAgain, markTransferReceived, markTransferSent, startSettlement, undoTransferSent } from "@/server/data/settlement";
 import type { SettlementActionResult } from "./_components/types";
-import { transferHref } from "./view-data";
+import { qrOf, transferHref } from "./view-data";
 
 // SUC-27 Settlement. The page binds tripId; bound values come back from the browser, so the data layer
 // checks them like any other input. The sheet's forms send only `transferId` and `version`: who pays
@@ -94,6 +94,34 @@ export async function revealPayeeAccountAction(tripId: string, payeeMemberId: st
     return account ? { ok: true, data: account } : { ok: false, error: "forbidden" };
   } catch (error) {
     console.error("revealPayeeAccount failed:", error instanceof Error ? error.name : "unknown error");
+    return { ok: false, error: "failed" };
+  }
+}
+
+/**
+ * SUC-87: one transfer's pay QR as a picture, for "บันทึก QR" on the payer's card. The Trip home's first
+ * render carries no QR (as before SUC-87, only the transfer a payer opens has one in its page, S15):
+ * the card asks for it on the tap.
+ *
+ * No new way to a QR: it reads the Settlement as the viewer (getSettlementFor), which puts a QR only on
+ * a transfer the viewer pays, still to make, once started and while the Trip is Settling, and makes the
+ * picture with S15's own qrOf. A QR holds the whole PromptPay ID, so the tap is counted per person
+ * before anything is read, and refused when the counter can't be reached. Both arguments come back from
+ * the browser; anything the read has no QR for is one plain refusal. Nothing is logged, stored or cached.
+ */
+export async function loadPayQrAction(tripId: string, transferId: string): Promise<ActionResult<{ svg: string }>> {
+  try {
+    const ctx = await getDataContext();
+    if (!ctx.actor) return { ok: false, error: "forbidden" };
+    if (!(await checkLimit(ctx.db, "pay-qr", ctx.actor.userId, { perMinute: ACCOUNT_REVEALS_PER_MINUTE, failClosed: true }))) {
+      return { ok: false, error: "rate_limited" };
+    }
+    const view = await getSettlementFor(ctx, tripId);
+    const transfer = view && !isTryAgain(view) ? view.transfers.find((t) => t.transferId === transferId) : undefined;
+    const qr = transfer ? qrOf(transfer) : undefined;
+    return qr ? { ok: true, data: { svg: qr.svg } } : { ok: false, error: "forbidden" };
+  } catch (error) {
+    console.error("loadPayQr failed:", error instanceof Error ? error.name : "unknown error");
     return { ok: false, error: "failed" };
   }
 }

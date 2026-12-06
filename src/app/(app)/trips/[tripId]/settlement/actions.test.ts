@@ -15,14 +15,18 @@ const checkLimit = vi.fn();
 vi.mock("@/server/limits", () => ({ ACCOUNT_REVEALS_PER_MINUTE: 10, checkLimit: (...args: unknown[]) => checkLimit(...args) }));
 const revealPayeeAccount = vi.fn();
 vi.mock("@/server/data/account-promptpay", () => ({ revealPayeeAccount: (...args: unknown[]) => revealPayeeAccount(...args) }));
+const getSettlementFor = vi.fn();
+vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => `<svg data-for="${payload}"/>` }));
 vi.mock("@/server/data/settlement", () => ({
+  getSettlementFor: (...args: unknown[]) => getSettlementFor(...args),
+  isTryAgain: (state: object | null) => state !== null && "tryAgain" in state,
   startSettlement: { name: "startSettlement" },
   markTransferSent: { name: "markTransferSent" },
   markTransferReceived: { name: "markTransferReceived" },
   undoTransferSent: { name: "undoTransferSent" },
 }));
 
-const { markTransferSentAction, receiveTransferAction, revealPayeeAccountAction, startSettlementAction, undoTransferSentAction } = await import("./actions");
+const { loadPayQrAction, markTransferSentAction, receiveTransferAction, revealPayeeAccountAction, startSettlementAction, undoTransferSentAction } = await import("./actions");
 
 const T = "0123456789abcdef01234567";
 const V = "0123456789abcdef";
@@ -40,6 +44,7 @@ beforeEach(() => {
   getDataContext.mockReset();
   checkLimit.mockReset();
   revealPayeeAccount.mockReset();
+  getSettlementFor.mockReset();
 });
 
 describe("startSettlementAction", () => {
@@ -185,3 +190,74 @@ describe("revealPayeeAccountAction (SUC-87, ADR 0008 §7.3: the show / copy acti
   });
 });
 
+// Security's LOW 1 on #284: the Trip home's first render carries no pay QR. A card's "บันทึก QR" asks for
+// the one picture on the tap, through the read that already decides who gets a QR (getSettlementFor).
+describe("loadPayQrAction (SUC-87: one transfer's pay QR, on the tap of บันทึก QR)", () => {
+  const DB = { name: "db" };
+  const CTX = { actor: { userId: "U1" }, db: DB };
+  const signedIn = () => getDataContext.mockResolvedValue(CTX);
+  // The data layer puts `qr` only on a transfer the viewer pays, still to make, while the Trip is Settling.
+  const view = () => ({
+    started: true,
+    transfers: [
+      { transferId: "mine", qr: { masked: "xxx-xxx-0001", last4: "0001", payload: "PAYLOAD-MINE" } },
+      { transferId: "theirs" },
+    ],
+  });
+
+  it("counts the tap per person first, then reads the Settlement as the viewer and hands back that one transfer's QR, as a picture", async () => {
+    signedIn();
+    checkLimit.mockResolvedValue(true);
+    getSettlementFor.mockResolvedValue(view());
+    expect(await loadPayQrAction("trip1", "mine")).toEqual({ ok: true, data: { svg: '<svg data-for="PAYLOAD-MINE"/>' } });
+    expect(checkLimit).toHaveBeenCalledWith(DB, "pay-qr", "U1", { perMinute: 10, failClosed: true });
+    expect(getSettlementFor).toHaveBeenCalledWith(CTX, "trip1");
+    expect(checkLimit.mock.invocationCallOrder[0]!).toBeLessThan(getSettlementFor.mock.invocationCallOrder[0]!);
+  });
+
+  it("reads again on every call: nothing is remembered between two taps", async () => {
+    signedIn();
+    checkLimit.mockResolvedValue(true);
+    getSettlementFor.mockResolvedValueOnce(view()).mockResolvedValueOnce({ started: true, transfers: [{ transferId: "mine" }] });
+    expect((await loadPayQrAction("trip1", "mine")).ok).toBe(true);
+    // Received, or the Trip Closed, meanwhile: the data layer gives no QR any more.
+    expect(await loadPayQrAction("trip1", "mine")).toEqual({ ok: false, error: "forbidden" });
+    expect(getSettlementFor).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["a transfer the viewer was given no QR for", () => view(), "theirs"],
+    ["a transfer that isn't there", () => view(), "nope"],
+    ["a Trip the viewer is not a Member of", () => null, "mine"],
+    ["a Settlement to read again", () => ({ tryAgain: true }), "mine"],
+  ])("%s: one plain refusal, and no picture", async (_name, settlement, transferId) => {
+    signedIn();
+    checkLimit.mockResolvedValue(true);
+    getSettlementFor.mockResolvedValue(settlement());
+    expect(await loadPayQrAction("trip1", transferId)).toEqual({ ok: false, error: "forbidden" });
+  });
+
+  it("past the limit, or with the counter down: refused before anything is read", async () => {
+    signedIn();
+    checkLimit.mockResolvedValue(false);
+    expect(await loadPayQrAction("trip1", "mine")).toEqual({ ok: false, error: "rate_limited" });
+    expect(getSettlementFor).not.toHaveBeenCalled();
+  });
+
+  it("signed out: refused, uncounted and unread", async () => {
+    getDataContext.mockResolvedValue({ actor: null, db: DB });
+    expect(await loadPayQrAction("trip1", "mine")).toEqual({ ok: false, error: "forbidden" });
+    expect(checkLimit).not.toHaveBeenCalled();
+    expect(getSettlementFor).not.toHaveBeenCalled();
+  });
+
+  it("an error is logged by name only and comes back as failed", async () => {
+    signedIn();
+    checkLimit.mockResolvedValue(true);
+    getSettlementFor.mockRejectedValue(new Error("PAYLOAD-MINE"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await loadPayQrAction("trip1", "mine")).toEqual({ ok: false, error: "failed" });
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("PAYLOAD");
+    logged.mockRestore();
+  });
+});

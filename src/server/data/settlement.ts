@@ -87,11 +87,12 @@ export type SettlementTransferView = {
   /** The receiver has a PromptPay on file: the Pool wallet's receiving account, or the Member's own (SUC-38). */
   receiverHasPromptPay: boolean;
   /**
-   * The receiver's PromptPay, masked, and the QR payload with this exact amount. Only on a transfer the
-   * viewer pays, still to make, once the Settlement started and while the Trip is Settling. The page
-   * turns the payload into the QR image on the server; the payload itself never reaches the browser.
+   * The receiver's PromptPay, masked, its last 4 digits, and the QR payload with this exact amount. Only
+   * on a transfer the viewer pays, still to make, once the Settlement started and while the Trip is
+   * Settling. The page turns the payload into the QR image on the server; the payload itself never
+   * reaches the browser. `last4` is worked out here, from the ID: the mask of a national ID ends "70-8".
    */
-  qr?: { masked: MaskedPromptPayId; payload: string };
+  qr?: { masked: MaskedPromptPayId; last4: string; payload: string };
 };
 
 export type SettlementView = {
@@ -361,9 +362,9 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
    */
   const qrOf = async (t: SettlementTransfer): Promise<SettlementTransferView["qr"] | null> => {
     if (!mayPay || t.fromMemberId !== me.$id) return null;
-    if (t.toMemberId === holderId && holderIsPool) return poolId ? { masked: maskPromptPayId(poolId), payload: promptPayPayload(poolId, t.satang) } : null;
+    if (t.toMemberId === holderId && holderIsPool) return poolId ? { masked: maskPromptPayId(poolId), last4: poolId.value.slice(-4), payload: promptPayPayload(poolId, t.satang) } : null;
     const payee = await getPayeePromptPayFor(ctx, tripId, t.toMemberId, today, t.satang);
-    return payee ? { masked: payee.payee.maskedPromptPayId, payload: payee.payload } : null;
+    return payee ? { masked: payee.payee.maskedPromptPayId, last4: payee.payee.last4, payload: payee.payload } : null;
   };
 
   const done = completed.map(

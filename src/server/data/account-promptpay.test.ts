@@ -236,7 +236,7 @@ describe("getPayeePromptPayFor: the visibility gate", () => {
   it("shows the payee's QR to a Member who owes them, in the Settling phase", async () => {
     const { tripId } = await owed();
     const view = await getPayeePromptPayFor(guy(), tripId, "m-prae", SETTLING);
-    expect(view).toEqual({ payee: { memberId: "m-prae", displayName: "แพร", maskedPromptPayId: "xxx-xxx-5432" }, payload: expect.any(String) });
+    expect(view).toEqual({ payee: { memberId: "m-prae", displayName: "แพร", maskedPromptPayId: "xxx-xxx-5432", last4: "5432" }, payload: expect.any(String) });
     // The QR pays the payee's number, with no amount baked in.
     expect(readPromptPayQr(view!.payload)).toMatchObject({ ok: true, id: { kind: "phone", value: PRAE_PHONE }, hadAmount: false });
   });
