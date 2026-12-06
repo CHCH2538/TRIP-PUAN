@@ -598,3 +598,63 @@ describe.each([
     if (withKey) expect(wallet().promptPayId).toMatch(SEALED);
   });
 });
+
+// Security review of #287 (LOW 1, 3 and 4).
+describe("security LOW 1: a first set is written only while the Trip account is still not set", () => {
+  it("two first sets racing: the one that lost is a replace, and waits once anything was paid", async () => {
+    const tripId = await laterTrip();
+    const open = fake.db.createTransaction.bind(fake.db);
+    let raced = false;
+    // The first set has read the wallet as "not set" and is about to write it. Meanwhile the other first
+    // set lands, and a payer pays into it.
+    vi.spyOn(fake.db, "createTransaction").mockImplementation(async () => {
+      if (!raced) {
+        raced = true;
+        await changeReceivingAccount.execute(fresh(ton()), { tripId, promptPayId: PHONE });
+        someSlip(tripId);
+      }
+      return open();
+    });
+    const result = await changeReceivingAccount.execute(fresh(ton()), { tripId, promptPayId: OTHER_PHONE });
+    expect(result.effectiveAt).not.toBeNull();
+    expect(result).not.toHaveProperty("firstSet");
+    // The account payers were sent to stays in use; the loser waits its 12 hours.
+    expect(await inUse(tripId)).toBe(PHONE);
+    // Created with none (after: null), then one first set that took: the loser left no second one.
+    expect(history("promptpay_set").filter((c) => String(c.fields).includes("xxx-"))).toHaveLength(1);
+    expect(history("promptpay_change_requested")).toHaveLength(1);
+  });
+});
+
+describe("security LOW 3: a transfer into the Pool wallet has a PromptPay only when the Trip account is one", () => {
+  const poolTransfers = async (tripId: string) => {
+    await recordPoolExpense.execute(ton(), { tripId, title: "ที่พัก", amount: "900", spentOn: "2026-12-01", categoryId: "other", note: "", chargedTo: "all" });
+    at("2027-04-10T03:00:00.000Z");
+    await startSettlement.execute(ton(), { tripId });
+    return ((await getSettlementFor(guy(), tripId)) as SettlementView).transfers.filter((t) => t.to.kind === "pool");
+  };
+
+  it("false with no Trip account and with a bank account, true with a PromptPay ID", async () => {
+    const none = await poolTransfers(await laterTrip());
+    expect(none.length).toBeGreaterThan(0);
+    expect(none.map((t) => t.receiverHasPromptPay)).toEqual(none.map(() => false));
+
+    resetSlipTrip();
+    const bank = await poolTransfers(await tripWith(BANK));
+    expect(bank.map((t) => t.receiverHasPromptPay)).toEqual(bank.map(() => false));
+
+    resetSlipTrip();
+    const promptPay = await poolTransfers(await tripWith({ promptPayId: PHONE }));
+    expect(promptPay.map((t) => t.receiverHasPromptPay)).toEqual(promptPay.map(() => true));
+  });
+});
+
+describe("security LOW 4: a Member who has left is not the Money holder for the Trip account", () => {
+  it("can't set or change it, and has no Trip account screen", async () => {
+    const tripId = await laterTrip();
+    fake.tables("members").find((m) => m.$id === memberIdOf("ต้น"))!.leftAt = new Date().toISOString();
+    await expect(changeReceivingAccount.execute(fresh(ton()), { tripId, promptPayId: PHONE })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await getTripAccountFor(fresh(ton()), tripId)).toBeNull();
+    expect(wallet().promptPayId).toBe(NOT_SET);
+  });
+});

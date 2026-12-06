@@ -377,7 +377,8 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
       ...withSentAt(sentAtOf(t.$id, t.amountSatang)),
       receivedAt: t.receivedAt,
       ...(t.receivedByMemberId !== t.toMemberId && { receivedOnBehalf: { by: nameOf(t.receivedByMemberId), sole: t.receivedByMemberId === t.fromMemberId } }),
-      receiverHasPromptPay: t.toMemberId === holderId && holderIsPool,
+      // A Pool transfer has one only when the Trip account is a PromptPay ID (not none, not a bank account).
+      receiverHasPromptPay: t.toMemberId === holderId && holderIsPool && poolId !== null,
     }),
   );
   const todo = await Promise.all(
@@ -402,7 +403,7 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
           },
         }),
         // Whether a Member has one is only the payer's to know, through the gate.
-        receiverHasPromptPay: isPool || Boolean(qr),
+        receiverHasPromptPay: isPool ? poolId !== null : Boolean(qr),
         ...(qr && { qr }),
       };
     }),
