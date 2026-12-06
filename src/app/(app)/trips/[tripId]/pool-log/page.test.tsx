@@ -99,6 +99,7 @@ const homeView = (overrides: Partial<NonNullable<TripHome>> = {}): NonNullable<T
   viewer: { memberId: "m1", displayName: "แพร", isCreator: false, isMoneyHolder: false, canCreateCollection: false, isLeft: false },
   moneyHolderName: "แพร",
   noTripAccount: null,
+  holderChanging: false,
   pool: { walletSatang: 300_000, collectedSatang: 300_000, targetSatang: 1_500_000, spentSatang: 0, shortfallSatang: 0 },
   collections: [],
   myBalance: { satang: 0, hasShares: false },

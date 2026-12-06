@@ -102,6 +102,7 @@ const home = (overrides: Partial<TripHomeView> = {}): TripHomeView => ({
   viewer: { memberId: "m1", displayName: "ต้น", isCreator: true, isMoneyHolder: false, canCreateCollection: true },
   moneyHolderName: "แพร",
   noTripAccount: null,
+  holderChanging: false,
   pool: { walletSatang: 1_000_000, collectedSatang: 1_000_000, targetSatang: 3_000_000, spentSatang: 0, shortfallSatang: 0 },
   collections: [
     {

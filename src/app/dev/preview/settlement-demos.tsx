@@ -76,7 +76,7 @@ const shareSlot = (
   </Button>
 );
 
-// SUC-87: the payer's cards. Placeholder numbers only (all zeros): what a page carries is masked, and
+// SUC-87: the transfer sheet's details. Placeholder numbers only (all zeros): what a page carries is masked, and
 // the whole number comes from the show / copy action, which here just answers after a moment.
 const BANK_DETAILS: PayDetails = {
   account: { kind: "bank", bankCode: "004", last4: "0000", shortName: "ชื่อ ต." },
@@ -86,7 +86,23 @@ const BANK_DETAILS: PayDetails = {
   },
 };
 
-/** A labelled box around one state. */
+/** Stands in for MyPromptPayRow (SUC-38, another PR). */
+const promptPayRow = (
+  <List>
+    <ListRow
+      href="#settlement"
+      lead={
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-dashed border-ink">
+          <Icon icon={Wallet} size={20} />
+        </span>
+      }
+      title="พร้อมเพย์รับเงินของฉัน"
+      sub="ยังไม่ได้ใส่ · ใส่ไว้ คนที่โอนให้คุณจะสแกนจ่ายได้"
+      chevron
+    />
+  </List>
+);
+
 function State({ id, label, children }: { id?: string; label: string; children: ReactNode }) {
   return (
     <div id={id} className="mt-6 scroll-mt-4">

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { collection, homeProps } from "./home-fixtures";
 import { TripHome } from "./trip-home";
 import type { TripHomeProps } from "./types";
@@ -11,14 +11,16 @@ afterEach(cleanup);
 const renderHome = (extra: Partial<TripHomeProps> = {}) => render(<TripHome {...homeProps(extra)} />);
 const h2s = () => screen.queryAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 
-const RECENT = (
-  <ul>
-    <li>นุ่น จ่ายรอบที่ 1</li>
-  </ul>
-);
+// Match Thai text as written: the catalogue's joiners are not part of what these tests pin.
+vi.mock("@/strings/keep-together", async (original) => ({
+  ...(await original<typeof import("@/strings/keep-together")>()),
+  keepCatalogueTogether: <T,>(catalogue: T) => catalogue,
+}));
 
-describe("TripHome", () => {
-  it("shows เพิ่มรายจ่าย in the Pool wallet block to the Trip creator and Money holder only, never on a Closed Trip", () => {
+const payBox = () => screen.queryByRole("region", { name: /ที่ต้อง/ });
+
+describe("TripHome (ของฉัน)", () => {
+  it("shows เพิ่มรายจ่าย under the header to the Trip creator and Money holder only, never on a Closed Trip", () => {
     const addExpense = () => screen.queryByRole("link", { name: "เพิ่มรายจ่าย" });
     const viewer = homeProps().viewer;
     renderHome();
@@ -34,21 +36,38 @@ describe("TripHome", () => {
     expect(addExpense()).toBeNull();
   });
 
-  it("gives a Left member (SUC-26) their Collections with no pay action", () => {
+  it("pre-trip: the pay box, then ยอดของฉัน, and nothing of the Pool wallet, the Collections' who-paid grid or the log", () => {
+    renderHome({ balance: { satang: -5_000, hasShares: true } });
+    expect(h2s()).toEqual(["ที่ต้องจ่าย"]);
+    const text = document.body.textContent ?? "";
+    expect(text.indexOf("ที่ต้องจ่าย")).toBeLessThan(text.indexOf("ยอดของฉัน"));
+    for (const gone of ["บันทึกกองกลาง", "สำรองจ่ายของฉัน", "จ่ายแยก", "ใช้ไปกับอะไร", "กำหนดการ", "ใครจ่ายแล้ว", "รอบเก็บเงิน"]) {
+      expect(screen.queryByRole("heading", { name: new RegExp(gone) })).toBeNull();
+    }
+    expect(screen.queryByRole("link", { name: /บันทึกจ่ายแยก|บันทึกสำรองจ่าย/ })).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("the pay box shows the Collection to pay, and the Side payment owed, with one primary to the pay screen", () => {
+    renderHome({ sidePayments: { canPay: true, groups: [{ payee: { memberId: "m3", displayName: "บอม" }, bills: [{ satang: 30_000, paymentId: null }] }] } });
+    expect(payBox()!.textContent).toContain("฿10,300");
+    expect(within(payBox()!).getByRole("link", { name: "จ่าย ฿10,300" }).getAttribute("href")).toBe("/trips/t1/pay");
+  });
+
+  it("gives a Left member (SUC-26) their Collection with no pay action", () => {
     const viewer = homeProps().viewer;
     renderHome({ viewer: { ...viewer, isLeft: true } });
-    expect(screen.getByRole("heading", { level: 2, name: "รอบเก็บเงิน" })).toBeTruthy();
+    expect(payBox()).toBeTruthy();
     expect(screen.queryAllByRole("link").filter((a) => a.getAttribute("href")?.endsWith("/pay"))).toEqual([]);
     cleanup();
     renderHome();
     expect(screen.queryAllByRole("link").filter((a) => a.getAttribute("href")?.endsWith("/pay")).length).toBeGreaterThan(0);
   });
 
-  it("pre-trip: Collections, who has paid, the Pool log, in that order", () => {
-    renderHome({ recentPoolLog: RECENT });
-    expect(h2s()).toEqual(["รอบเก็บเงิน", "ใครจ่ายแล้ว · เก็บเงินรอบที่ 1", "บันทึกกองกลาง"]);
-    expect(screen.getByText("นุ่น จ่ายรอบที่ 1")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "ดูทั้งหมด บันทึกกองกลาง" }).getAttribute("href")).toBe("/trips/t1/pool-log");
+  it("holderChanging: the box says so in place of the Collection row", () => {
+    renderHome({ holderChanging: true });
+    expect(within(payBox()!).getByRole("status").textContent).toContain("กำลังเปลี่ยนคนถือเงิน");
+    expect(within(payBox()!).queryByRole("link", { name: /เก็บเงินรอบที่/ })).toBeNull();
   });
 
   it("hides the Balance row while the Balance is null (Stage 1)", () => {
@@ -56,9 +75,9 @@ describe("TripHome", () => {
     expect(screen.queryByText("ยอดของฉัน")).toBeNull();
   });
 
-  it("shows the Balance row when the server sends it", () => {
-    renderHome({ balance: { satang: 0, hasShares: false } });
-    expect(screen.getByText("ยอดของฉัน")).toBeTruthy();
+  it("shows the Balance row, which opens the viewer's own Balance breakdown", () => {
+    renderHome({ phaseInfo: { phase: "trip", day: 2, days: 5 }, balance: { satang: 27_500, hasShares: true } });
+    expect(screen.getByRole("link", { name: /ยอดของฉัน/ }).getAttribute("href")).toBe("/trips/t1/balance/m2");
   });
 
   describe("the วันนี้ row", () => {
@@ -94,14 +113,6 @@ describe("TripHome", () => {
     });
   });
 
-  it("says the Pool log is empty in the phase's words", () => {
-    renderHome();
-    expect(screen.getByText("ยังไม่มีเงินเข้า พอมีคนจ่าย รายการจะขึ้นที่นี่")).toBeTruthy();
-    cleanup();
-    renderHome({ phaseInfo: { phase: "trip", day: 1, days: 5 } });
-    expect(screen.getByText("ยังไม่มีรายการในกองกลาง")).toBeTruthy();
-  });
-
   it("pre-trip: one waiting banner when a Slip waits for the Money holder", () => {
     renderHome({ collections: [collection(1, { status: "waiting", slipSentOn: "2027-01-03" })] });
     expect(screen.getAllByRole("status").map((s) => s.textContent)).toEqual([
@@ -109,74 +120,66 @@ describe("TripHome", () => {
     ]);
   });
 
-  it("trip: Balance, Collections still owed, the spending slot, then the Pool log", () => {
+  it("trip: the order is the pay box, ยอดของฉัน, then วันนี้", () => {
     renderHome({
       phaseInfo: { phase: "trip", day: 2, days: 5 },
       balance: { satang: 275_000, hasShares: true },
-      collections: [collection(1, { status: "paid", paidSatang: 1_000_000, remainingSatang: 0 }, { paidCount: 6 }), collection(2)],
-      spendingSlot: <section><h2>ใช้ไปกับอะไร</h2></section>,
+      itinerary: [{ itemId: "a", time: "09:00", title: "ดำน้ำ" }],
+      hrefs: { ...homeProps().hrefs, itinerary: "/trips/t1/itinerary#d" },
     });
-    expect(h2s()).toEqual(["รอบเก็บเงิน", "ใครจ่ายแล้ว · เก็บเงินรอบที่ 2", "ใช้ไปกับอะไร", "บันทึกกองกลาง"]);
-    expect(screen.getByText("ยอดของฉัน")).toBeTruthy();
-    // Collection 1 is fully paid, so it is not on the home during the Trip.
-    expect(screen.queryByText(/เก็บเงินรอบที่ 1/)).toBeNull();
+    const text = document.body.textContent ?? "";
+    const at = ["ที่ต้องจ่าย", "ยอดของฉัน", "วันนี้"].map((w) => text.indexOf(w));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
 
-  it("trip: a Shortfall banner beats the waiting banner", () => {
+  it("trip: a Shortfall is not a banner here (it is on the กองกลาง tab), with or without Collections", () => {
     renderHome({
       phaseInfo: { phase: "trip", day: 4, days: 5 },
       pool: { walletSatang: 0, collectedSatang: 6_000_000, targetSatang: 6_000_000, spentSatang: 6_324_000, shortfallSatang: 324_000 },
       collections: [collection(1, { status: "waiting" })],
     });
-    const banners = screen.getAllByRole("status");
-    expect(banners).toHaveLength(1);
-    expect(banners[0]?.textContent).toContain("เงินกองกลางขาด ฿3,240");
-    expect(banners[0]?.textContent).toContain("แพร (คนถือเงิน)");
-  });
-
-  it("trip: the Shortfall Banner offers เก็บเงินเพิ่ม to whoever can start a Collection", () => {
-    const pool = { walletSatang: 0, collectedSatang: 6_000_000, targetSatang: 6_000_000, spentSatang: 6_324_000, shortfallSatang: 324_000 };
-    renderHome({
-      phaseInfo: { phase: "trip", day: 4, days: 5 },
-      pool,
-      viewer: { memberId: "m0", displayName: "ต้น", isCreator: true, isMoneyHolder: false, canCreateCollection: true },
-      collections: [],
-    });
-    const topUp = screen.getByRole("link", { name: "เก็บเงินเพิ่ม" });
-    expect(topUp.getAttribute("href")).toBe("/trips/t1/collections/new?topUp=1");
-    // The action is outside the Banner's status region.
-    expect(screen.getByRole("status").contains(topUp)).toBe(false);
-    cleanup();
-    renderHome({ phaseInfo: { phase: "trip", day: 4, days: 5 }, pool, collections: [] });
+    expect(document.body.textContent).not.toContain("เงินกองกลางขาด");
     expect(screen.queryByRole("link", { name: "เก็บเงินเพิ่ม" })).toBeNull();
+    // The waiting banner, which stays.
+    expect(screen.getAllByRole("status").map((s) => s.textContent).join("")).toContain("สลิปรอคนถือเงินตรวจ");
   });
 
-  it("trip: the ยอดของฉัน row opens the viewer's own Balance breakdown", () => {
-    renderHome({ phaseInfo: { phase: "trip", day: 2, days: 5 }, balance: { satang: 27_500, hasShares: true } });
-    expect(screen.getByRole("link", { name: /ยอดของฉัน/ }).getAttribute("href")).toBe("/trips/t1/balance/m2");
+  it("trip, every Collection paid: the box stays, saying nothing is left to pay", () => {
+    renderHome({ phaseInfo: { phase: "trip", day: 2, days: 5 }, collections: [collection(1, { status: "paid", paidSatang: 1_000_000, remainingSatang: 0 }, { paidCount: 6 })] });
+    expect(within(payBox()!).getByText("ไม่มีอะไรต้องจ่ายตอนนี้")).toBeTruthy();
   });
 
-  it("trip: no Collections section when everyone has paid", () => {
-    renderHome({ phaseInfo: { phase: "trip", day: 2, days: 5 }, collections: [collection(1, {}, { paidCount: 6 })] });
-    expect(h2s()).toEqual(["บันทึกกองกลาง"]);
-  });
-
-  it("settling: the Settlement slot and the Pool log; no Collections, วันนี้ row or spending", () => {
+  it("settling: the pay box (my transfers), then the Settlement slot, then ยอดของฉัน", () => {
     renderHome({
       phaseInfo: { phase: "settling" },
-      settlementSlot: <section><h2>ที่ฉันต้องโอน</h2></section>,
-      spendingSlot: <p>chart</p>,
+      balance: { satang: -5_000, hasShares: true },
+      transfers: [
+        { transferId: "x1", from: { kind: "member", memberId: "m2", displayName: "นุ่น", isMe: true }, to: { kind: "member", memberId: "m5", displayName: "ต้น", isMe: false }, satang: 77_000, status: "todo", receiverHasPromptPay: true, href: "/trips/t1/settlement?transfer=x1" },
+      ],
+      settlementSlot: <section><h2>ที่ฉันจะได้รับ</h2></section>,
     });
-    expect(h2s()).toEqual(["ที่ฉันต้องโอน", "บันทึกกองกลาง"]);
-    expect(screen.queryByText("chart")).toBeNull();
+    expect(h2s()).toEqual(["ที่ต้องโอน", "ที่ฉันจะได้รับ"]);
+    const text = document.body.textContent ?? "";
+    expect(text.indexOf("ที่ฉันจะได้รับ")).toBeLessThan(text.indexOf("ยอดของฉัน"));
+    expect(within(payBox()!).getByRole("link", { name: "โอน ฿770" }).getAttribute("href")).toBe("/trips/t1/settlement?transfer=x1");
+    // No Collections, spending or Pool log here.
+    expect(screen.queryByRole("heading", { name: "รอบเก็บเงิน" })).toBeNull();
   });
 
-  it("closed: read-only summary with no actions and no approvals", () => {
+  it("settling before the Settlement starts: its own section takes the box's place", () => {
+    renderHome({ phaseInfo: { phase: "settling" }, settlementSlot: <section><h2>เริ่มเคลียร์เงิน</h2></section> });
+    expect(payBox()).toBeNull();
+    expect(h2s()).toEqual(["เริ่มเคลียร์เงิน"]);
+  });
+
+  it("closed: read-only summary with no pay box, no actions and no approvals", () => {
     renderHome({
       phaseInfo: { phase: "closed", closedOn: "2027-04-12" },
       pool: { walletSatang: 0, collectedSatang: 6_000_000, targetSatang: 6_000_000, spentSatang: 6_324_000, shortfallSatang: 0 },
       approvalsSlot: <p>approvals</p>,
     });
+    expect(payBox()).toBeNull();
     expect(screen.getByText("เก็บเข้ากองกลาง")).toBeTruthy();
     expect(screen.getByRole("link", { name: /บันทึกกองกลาง/ }).getAttribute("href")).toBe("/trips/t1/pool-log");
     expect(screen.getByRole("link", { name: /สมาชิกและยอด/ }).getAttribute("href")).toBe("/trips/t1/members");
@@ -214,29 +217,29 @@ describe("TripHome", () => {
     }
   });
 
-  it("SUC-85: the Side payment row sits under the Balance before and during the Trip; the confirm section shows while the Trip is open", () => {
-    for (const phaseInfo of [{ phase: "pre-trip" as const, daysToStart: 10 }, { phase: "trip" as const, day: 2, days: 5 }]) {
-      const { unmount, container } = render(
-        <TripHome {...homeProps({ phaseInfo, balance: { satang: -5_000, hasShares: true }, sidePaymentsOweSlot: <p>owe-row</p>, sidePaymentsAwaitingSlot: <p>awaiting</p> })} />,
-      );
-      const text = container.textContent ?? "";
-      expect(text).toContain("owe-row");
-      expect(text.indexOf("ยอดของฉัน")).toBeLessThan(text.indexOf("owe-row"));
-      expect(text).toContain("awaiting");
+  it("the tab bar has แผน before and during the Trip, and three tabs once settling or Closed", () => {
+    const tabs = () => within(screen.getByRole("navigation", { name: "เมนูทริป" })).getAllByRole("link").length;
+    for (const [phaseInfo, count] of [
+      [{ phase: "pre-trip" as const, daysToStart: 10 }, 4],
+      [{ phase: "trip" as const, day: 2, days: 5 }, 4],
+      [{ phase: "settling" as const }, 3],
+      [{ phase: "closed" as const, closedOn: "2027-04-12" }, 3],
+    ] as const) {
+      cleanup();
+      renderHome({ phaseInfo });
+      expect(tabs()).toBe(count);
+    }
+  });
+
+  it("SUC-85: the confirm section shows while the Trip is open, and not once Closed", () => {
+    for (const phaseInfo of [{ phase: "pre-trip" as const, daysToStart: 10 }, { phase: "settling" as const }, { phase: "closed" as const, closedOn: "2027-04-12" }]) {
+      const { unmount, container } = render(<TripHome {...homeProps({ phaseInfo, sidePaymentsAwaitingSlot: <p>awaiting</p> })} />);
+      expect(container.textContent?.includes("awaiting")).toBe(phaseInfo.phase !== "closed");
       unmount();
     }
   });
 
-  it("SUC-85: neither Side payment slot shows once the Settling phase or Closed starts", () => {
-    for (const phaseInfo of [{ phase: "settling" as const }, { phase: "closed" as const, closedOn: "2027-04-12" }]) {
-      const { unmount, container } = render(<TripHome {...homeProps({ phaseInfo, sidePaymentsOweSlot: <p>owe-row</p>, sidePaymentsAwaitingSlot: <p>awaiting</p> })} />);
-      expect(container.textContent).not.toContain("owe-row");
-      if (phaseInfo.phase === "closed") expect(container.textContent).not.toContain("awaiting");
-      unmount();
-    }
-  });
-
-  it("a Money holder request is one sun Banner under the hero that links to the request", () => {
+  it("a Money holder request is one sun Banner under the hero that links to the request, before the pay box", () => {
     renderHome({
       moneyHolderRequest: { requestedBy: "ต้น", href: "/trips/t1/members#holder-request" },
       collections: [collection(1, { status: "waiting" })],
@@ -246,9 +249,7 @@ describe("TripHome", () => {
     expect(link.textContent).toContain("ดูคำขอ แล้วเลือกรับหรือไม่รับ");
     // It takes the waiting banner's place: one banner per screen.
     expect(screen.queryByText("สลิปรอคนถือเงินตรวจ")).toBeNull();
-    // It comes before the Collections.
-    const collections = screen.getByRole("heading", { name: "รอบเก็บเงิน" });
-    expect(link.compareDocumentPosition(collections) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(link.compareDocumentPosition(payBox()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("closed: no Money holder request", () => {
@@ -259,76 +260,32 @@ describe("TripHome", () => {
     expect(screen.queryByRole("link", { name: /ขอให้คุณเป็นคนถือเงิน/ })).toBeNull();
   });
 
-  it("the Trip creator or Money holder starts another Collection from the Collections head", () => {
-    renderHome({ viewer: { memberId: "m0", displayName: "ต้น", isCreator: true, isMoneyHolder: false, canCreateCollection: true } });
-    const head = screen.getByRole("heading", { name: "รอบเก็บเงิน" }).closest("section")!;
-    expect(within(head).getByRole("link", { name: "เก็บเงินรอบใหม่" }).getAttribute("href")).toBe(homeProps().hrefs.newCollection);
-    // The empty state's "เริ่มเก็บเงิน" is not shown once a Collection exists.
+  const CREATOR = { memberId: "m0", displayName: "ต้น", isCreator: true, isMoneyHolder: false, canCreateCollection: true };
+
+  it("no Collection yet, Trip creator or Money holder: the empty state with เริ่มเก็บเงิน and ชวนเพื่อน, no box", () => {
+    renderHome({ viewer: CREATOR, collections: [] });
+    expect(screen.getByRole("link", { name: "เริ่มเก็บเงิน" }).getAttribute("href")).toBe("/trips/t1/collections/new");
+    expect(screen.getByRole("link", { name: "ชวนเพื่อน" }).getAttribute("href")).toBe("/trips/t1/invite");
+    expect(payBox()).toBeNull();
+  });
+
+  it("no Collection yet, everyone else: the wait line inside the box, no buttons", () => {
+    renderHome({ collections: [] });
+    expect(within(payBox()!).getByText(/รอคนสร้างทริปหรือคนถือเงินเริ่มเก็บเงิน/)).toBeTruthy();
+    expect(within(payBox()!).queryByRole("link")).toBeNull();
     expect(screen.queryByRole("link", { name: "เริ่มเก็บเงิน" })).toBeNull();
   });
 
-  it("no Collection yet: the empty state's button, and no section link", () => {
-    renderHome({ viewer: { memberId: "m0", displayName: "ต้น", isCreator: true, isMoneyHolder: false, canCreateCollection: true }, collections: [] });
-    expect(screen.getByRole("link", { name: "เริ่มเก็บเงิน" })).toBeTruthy();
+  it("the Trip creator gets no new-Collection link on the home once a Collection exists (it is on the กองกลาง tab)", () => {
+    renderHome({ viewer: CREATOR });
     expect(screen.queryByRole("link", { name: "เก็บเงินรอบใหม่" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "เริ่มเก็บเงิน" })).toBeNull();
   });
 
   it("closed: no new Collection entry point, even if a viewer flag says otherwise", () => {
-    renderHome({
-      phaseInfo: { phase: "closed", closedOn: "2027-04-12" },
-      viewer: { memberId: "m0", displayName: "ต้น", isCreator: true, isMoneyHolder: false, canCreateCollection: true },
-      collections: [collection(1, { status: "paid", paidSatang: 1_000_000, remainingSatang: 0 }, { paidCount: 6 })],
-    });
-    expect(screen.queryByRole("link", { name: "เก็บเงินรอบใหม่" })).toBeNull();
+    renderHome({ phaseInfo: { phase: "closed", closedOn: "2027-04-12" }, viewer: CREATOR, collections: [] });
     expect(screen.queryByRole("link", { name: "เริ่มเก็บเงิน" })).toBeNull();
     expect(screen.queryAllByRole("link").some((a) => a.getAttribute("href") === homeProps().hrefs.newCollection)).toBe(false);
-  });
-
-  const CREATOR = { memberId: "m0", displayName: "ต้น", isCreator: true, isMoneyHolder: false, canCreateCollection: true };
-  const ALL_PAID = [collection(1, { status: "paid", paidSatang: 1_000_000, remainingSatang: 0 }, { paidCount: 6 })];
-
-  it("trip, every Collection paid, Trip creator: the Collections head with its link over one muted line", () => {
-    renderHome({ phaseInfo: { phase: "trip", day: 2, days: 5 }, viewer: CREATOR, collections: ALL_PAID });
-    expect(h2s()).toEqual(["รอบเก็บเงิน", "บันทึกกองกลาง"]);
-    const section = screen.getByRole("heading", { name: "รอบเก็บเงิน" }).closest("section")!;
-    expect(within(section).getByRole("link", { name: "เก็บเงินรอบใหม่" }).getAttribute("href")).toBe(homeProps().hrefs.newCollection);
-    expect(within(section).getByText("ทุกคนจ่ายครบทุกรอบแล้ว")).toBeTruthy();
-    // No who-paid grid and no empty-state button.
-    expect(screen.queryByRole("link", { name: "เริ่มเก็บเงิน" })).toBeNull();
-  });
-
-  it("trip, every Collection paid, plain Member: no Collections section", () => {
-    renderHome({ phaseInfo: { phase: "trip", day: 2, days: 5 }, collections: ALL_PAID });
-    expect(screen.queryByRole("heading", { name: "รอบเก็บเงิน" })).toBeNull();
-    expect(screen.queryByText("ทุกคนจ่ายครบทุกรอบแล้ว")).toBeNull();
-  });
-
-  it("trip, a Collection still owed, Trip creator: the Collection with the head link, no all-paid line", () => {
-    renderHome({ phaseInfo: { phase: "trip", day: 2, days: 5 }, viewer: CREATOR, collections: [...ALL_PAID, collection(2)] });
-    expect(screen.getByRole("link", { name: "เก็บเงินรอบใหม่" })).toBeTruthy();
-    expect(screen.queryByText("ทุกคนจ่ายครบทุกรอบแล้ว")).toBeNull();
-  });
-
-  it("settling: the Trip creator keeps the Collections head after the Settlement slot; a plain Member does not", () => {
-    const settling = { phaseInfo: { phase: "settling" as const }, settlementSlot: <section><h2>ที่ฉันต้องโอน</h2></section>, collections: ALL_PAID };
-    renderHome({ ...settling, viewer: CREATOR });
-    expect(h2s()).toEqual(["ที่ฉันต้องโอน", "รอบเก็บเงิน", "บันทึกกองกลาง"]);
-    expect(screen.getByRole("link", { name: "เก็บเงินรอบใหม่" })).toBeTruthy();
-    expect(screen.getByText("ทุกคนจ่ายครบทุกรอบแล้ว")).toBeTruthy();
-    cleanup();
-    renderHome(settling);
-    expect(h2s()).toEqual(["ที่ฉันต้องโอน", "บันทึกกองกลาง"]);
-  });
-
-  it("pre-trip, no Collection yet, Trip creator: still the empty state, not the all-paid line", () => {
-    renderHome({ viewer: CREATOR, collections: [] });
-    expect(screen.getByRole("link", { name: "เริ่มเก็บเงิน" })).toBeTruthy();
-    expect(screen.queryByText("ทุกคนจ่ายครบทุกรอบแล้ว")).toBeNull();
-  });
-
-  it("a plain Member gets no new Collection link", () => {
-    renderHome();
-    expect(screen.queryByRole("link", { name: "เก็บเงินรอบใหม่" })).toBeNull();
   });
 });
 
@@ -346,7 +303,7 @@ describe("TripHome while the Trip has no Trip account yet (SUC-86)", () => {
     expect(banner.textContent).toContain(n.banner.creatorBody);
     expect(screen.getByRole("link", { name: n.banner.choose }).getAttribute("href")).toBe("/trips/t1/members");
     // The Money holder row stands where the Collections would be, and opens the Members screen.
-    expect(h2s()).toEqual([n.row.section, "บันทึกกองกลาง"]);
+    expect(h2s()).toEqual([n.row.section]);
     const row = holderRow().getByRole("link");
     // The viewer's own row carries "(ฉัน)", as every other row that names them.
     expect(row.textContent).toContain(format(n.holdsForNow.short, { creator: "ต้น (ฉัน)" }));
@@ -380,7 +337,7 @@ describe("TripHome while the Trip has no Trip account yet (SUC-86)", () => {
       expect(screen.queryByRole("heading", { name: "รอบเก็บเงิน" })).toBeNull();
       // The role is not chosen yet: the "คนถือเงิน" pill would say it is.
       expect(screen.queryAllByText("คนถือเงิน").map((el) => el.tagName)).toEqual(["H2"]);
-      expect(screen.getByText(n.poolSub)).toBeTruthy();
+      expect(payBox()).toBeNull();
       expect(document.body.textContent).not.toMatch(/xxx-|···|พร้อมเพย์/);
       cleanup();
     }
@@ -422,30 +379,27 @@ describe("TripHome while the Trip has no Trip account yet (SUC-86)", () => {
     expect(holderRow().getByText(n.row.askedSub)).toBeTruthy();
   });
 
-  it("trip phase: a Shortfall Banner still wins, with no เก็บเงินเพิ่ม; the Money holder row follows the Balance", () => {
+  it("trip phase: the Money holder row follows the Balance, with no box", () => {
     renderHome({
       ...NONE,
       viewer: CREATOR,
       phaseInfo: { phase: "trip", day: 2, days: 5 },
-      pool: { walletSatang: 0, collectedSatang: 0, targetSatang: 0, spentSatang: 90_000, shortfallSatang: 90_000 },
       balance: { satang: -30_000, hasShares: true },
     });
-    expect(screen.getByText("เงินกองกลางขาด ฿900")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "เก็บเงินเพิ่ม" })).toBeNull();
-    expect(screen.queryByText(n.holdsForNow.creator)).toBeNull();
+    expect(payBox()).toBeNull();
     expect(holderRow().getByText(n.row.creatorSub)).toBeTruthy();
+    const text = document.body.textContent ?? "";
+    expect(text.indexOf(n.row.section)).toBeLessThan(text.indexOf("ยอดของฉัน"));
   });
 
   it("a Closed Trip shows none of it", () => {
     renderHome({ ...NONE, viewer: CREATOR, phaseInfo: { phase: "closed", closedOn: "2027-04-12" } });
     expect(screen.queryByText(n.holdsForNow.creator)).toBeNull();
     expect(screen.queryByRole("heading", { level: 2, name: n.row.section })).toBeNull();
-    expect(screen.queryByText(n.poolSub)).toBeNull();
   });
 
   it("a Trip with a Trip account is unchanged: no Money holder row, no such Banner", () => {
     renderHome();
     expect(screen.queryByRole("heading", { level: 2, name: n.row.section })).toBeNull();
-    expect(screen.queryByText(n.poolSub)).toBeNull();
   });
 });
