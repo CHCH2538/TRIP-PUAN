@@ -123,7 +123,22 @@ export type ChangeAction =
    * `note`, each before and after, only when it changed. Never `mapUrl`: an AI app can't change it.
    * An edit in the app writes no row, and neither does an add.
    */
-  | "itinerary_item_edited";
+  | "itinerary_item_edited"
+  /**
+   * SUC-85 (ADR 0010): a Side payment's life. targetId: the Side payment (`side_payments_cancelled`: the
+   * Trip, and the field `count` only). memberId: who acted. Fields: `amountSatang` after, `itemCount` after,
+   * and the Members `sender` and `receiver` (memberId each), so a screen can tell who acted for whom.
+   * `side_payment_confirmed_on_behalf` adds `soleConfirmer` when the sender closed their own. Never a Side
+   * expense's title or an account detail.
+   */
+  | "side_payment_created"
+  | "side_payment_sent"
+  | "side_payment_sent_undone"
+  | "side_payment_not_received"
+  | "side_payment_confirmed"
+  | "side_payment_confirmed_on_behalf"
+  | "side_payment_cancelled"
+  | "side_payments_cancelled";
 
 /**
  * One field's change. Money is integer satang, dates YYYY-MM-DD; memberId when it is one Member's value.

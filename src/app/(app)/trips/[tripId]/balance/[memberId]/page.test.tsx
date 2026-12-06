@@ -23,7 +23,7 @@ const view: BalanceView = {
   member: { memberId: "m2", displayName: "Guy" },
   isViewer: false,
   balanceSatang: 74_998,
-  totals: { paidInSatang: 100_000, advancesSatang: 0, sideExpensesPaidSatang: 0, repaidSatang: 0, sharesSatang: 25_002 },
+  totals: { paidInSatang: 100_000, advancesSatang: 0, sideExpensesPaidSatang: 0, repaidSatang: 0, sharesSatang: 25_002, sidePaymentsSatang: 0 },
   items: [
     {
       kind: "poolExpenseShare",

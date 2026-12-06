@@ -122,8 +122,12 @@ The one LINE group message a day that says how many times money left the Pool wa
 _Avoid_: report, summary, alert
 
 **Side expense**:
-A cost one Member paid for a subset of Members that never touches the Pool wallet; the others owe that Member directly.
+A cost one Member paid for a subset of Members that never touches the Pool wallet; the others owe that Member directly. Each Member's share can be paid to that Member during the Trip, as a Side payment, or is settled at the end.
 _Avoid_: Private expense, personal expense, split
+
+**Side payment**:
+One transfer, during the Trip, from a Member to the Member who paid some Side expenses, covering the ones the sender chose. It counts once the receiver confirms.
+_Avoid_: early settlement, partial settlement, reimbursement
 
 **Shortfall**:
 The amount by which spending from the Pool wallet exceeds what was collected, covered for the time being by the Money holder's own money.

@@ -7,18 +7,22 @@ import { maskBankAccount, type BankAccount, type MaskedBankAccount } from "@/dom
 import type { Satang } from "@/domain/money";
 import { maskPromptPayId, type MaskedPromptPayId } from "@/domain/promptpay-id";
 import { promptPayPayload } from "@/domain/promptpay-qr";
-import { onBehalfConfirmers, settlementTransfers, type SettlementTransfer } from "@/domain/settlement";
+import { settlementTransfers, type SettlementTransfer } from "@/domain/settlement";
+import { effectiveStatusOf, isAwaitingMoneyStatus } from "@/domain/side-payments";
 import { bangkokDay } from "@/domain/thai-date";
 import { bangkokToday, tripPhaseInfo } from "@/domain/trip-phase";
 import { getPayeePromptPayFor } from "./account-promptpay";
 import { balancesOf, listBalanceRows, poolWalletOf } from "./balance";
 import { addChange, type ChangeAction } from "./change-history";
-import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, isLeftMember, listMemberRows, poolWalletRoles, writerMemberRow } from "./collections";
+import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, listMemberRows, poolWalletRoles, writerMemberRow } from "./collections";
 import { forgetReads } from "./dedupe-reads";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { inTransaction, listExpenseRows } from "./pool-expenses";
+import { onBehalfOf } from "./on-behalf";
 import { getEffectiveReceivingAccount } from "./pool-wallets";
 import { DATABASE_ID, TABLES } from "./schema";
+import { getSettlementRow, type SettlementRow } from "./settlement-row";
+import { listSidePaymentRows } from "./side-payment-rows";
 import { acceptsChanges, getTripRecord, rowId, type TripRecord } from "./trips";
 
 /**
@@ -41,7 +45,9 @@ type MemberRow = Awaited<ReturnType<typeof listMemberRows>>[number];
 
 const ROW_LIMIT = 5000;
 
-type SettlementRow = Models.Row & { tripId: string; startedAt: string; startedByMemberId: string; settledAt: string | null };
+// Where it lives now (settlement-row.ts); still imported from here by the pages.
+export { getSettlementRow };
+
 type TransferRow = Models.Row & {
   tripId: string;
   fromMemberId: string;
@@ -151,15 +157,6 @@ function settlementVersionOf(remaining: readonly SettlementTransfer[], completed
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);
 }
 
-export async function getSettlementRow(db: Db, tripId: string): Promise<SettlementRow | null> {
-  try {
-    return await db.getRow<SettlementRow>({ databaseId: DATABASE_ID, tableId: TABLES.settlements, rowId: tripId });
-  } catch (error) {
-    if ((error as { code?: number }).code === 404) return null;
-    throw error;
-  }
-}
-
 /**
  * Whether a Slip may be sent or confirmed now (SUC-56 M4): not once the Settlement has started, with a
  * Collection or without. Its transfers are paid by their own QR and marked received here, and nothing
@@ -197,21 +194,6 @@ async function listSentRows(db: Db, tripId: string): Promise<SentRow[]> {
 function nextRowIdOf(tripId: string, completed: readonly TransferRow[], t: SettlementTransfer): string {
   const earlier = completed.filter((c) => c.fromMemberId === t.fromMemberId && c.toMemberId === t.toMemberId).length;
   return `${transferIdOf(tripId, t)}-${earlier}`;
-}
-
-/**
- * SUC-82: who confirms this transfer on behalf of its receiver, when that receiver is a Name-only Member
- * (no account on their Member row, as it is now); null for any other receiver. The one place the rule is
- * applied: the permission check (standingOn) and the screens (getSettlementFor) both call it.
- */
-function onBehalfOf(trip: TripRecord, members: readonly MemberRow[], t: Pick<SettlementTransfer, "fromMemberId" | "toMemberId">) {
-  const receiver = members.find((m) => m.$id === t.toMemberId);
-  if (!receiver || receiver.userId) return null;
-  return onBehalfConfirmers({
-    members: members.map((m) => ({ memberId: m.$id, hasAccount: Boolean(m.userId), left: isLeftMember(m) })),
-    creatorMemberId: members.find((m) => m.userId === trip.creatorUserId)?.$id ?? null,
-    payerMemberId: t.fromMemberId,
-  });
 }
 
 /** One pass of reads, worked out. Throws a RangeError when the reads disagreed. Null with no Money holder. */
@@ -504,6 +486,9 @@ export const startSettlement = defineMutation({
     if (isTryAgain(state)) throw tryAgain(startSettlement.name);
     if (!state) throw new ForbiddenError(startSettlement.name);
 
+    // SUC-85 (ADR 0010 section 5): Side payments still unconfirmed are cancelled by working them out (the
+    // Settlement row existing is enough, effectiveStatusOf); nothing is written for each, one row says how many.
+    const unconfirmed = (await listSidePaymentRows(db, input.tripId)).filter((p) => isAwaitingMoneyStatus(effectiveStatusOf(p.status, false))).length;
     const now = new Date().toISOString();
     const isSettled = state.remaining.length === 0;
     const by = { tripId: input.tripId, memberId: me.$id, memberName: me.name, targetId: input.tripId };
@@ -517,6 +502,7 @@ export const startSettlement = defineMutation({
           transactionId,
         });
         await addChange(db, { ...by, action: "settlement_started" }, transactionId);
+        if (unconfirmed > 0) await addChange(db, { ...by, action: "side_payments_cancelled", fields: [{ field: "count", after: unconfirmed }] }, transactionId);
         if (isSettled) await addChange(db, { ...by, action: "settlement_settled" }, transactionId);
       });
     } catch (error) {

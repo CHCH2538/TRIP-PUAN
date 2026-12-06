@@ -108,7 +108,7 @@ describe("getBalanceFor (S16 breakdown)", () => {
         isViewer: false,
         // ฿1,000 in − (฿250 + 2 satang) = ฿749.98
         balanceSatang: 74_998,
-        totals: { paidInSatang: 100_000, advancesSatang: 0, sideExpensesPaidSatang: 0, repaidSatang: 0, sharesSatang: 25_002 },
+        totals: { paidInSatang: 100_000, advancesSatang: 0, sideExpensesPaidSatang: 0, sidePaymentsSatang: 0, repaidSatang: 0, sharesSatang: 25_002 },
         phase: "pre-trip",
         moneyHolderName: "แพร",
       }),
@@ -382,7 +382,7 @@ describe("Balances with Advances, pay-backs, Side expenses and a Left member", (
   it("shows Guy's Advance, its pay-back, his Side expense and his shares of others' records", async () => {
     const { tripId, guysAdvance, guyRepaid, tonsAdvance, guysSide, praesSide } = await fullTrip();
     const view = (await getBalanceFor(guy(), tripId, memberIdOf("Guy")))!;
-    expect(view.totals).toEqual({ paidInSatang: 100_000, advancesSatang: 60_000, sideExpensesPaidSatang: 5_000, repaidSatang: 20_000, sharesSatang: 42_102 });
+    expect(view.totals).toEqual({ paidInSatang: 100_000, advancesSatang: 60_000, sideExpensesPaidSatang: 5_000, sidePaymentsSatang: 0, repaidSatang: 20_000, sharesSatang: 42_102 });
     expect(view.items).toEqual(
       expect.arrayContaining([
         {
