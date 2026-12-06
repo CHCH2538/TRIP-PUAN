@@ -1,9 +1,10 @@
 import "server-only";
 import { z } from "zod";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "../data/mutation";
+import { asAiCall } from "../data/record-origin";
 import { checkLimit, type Limit } from "../limits";
 import { ALL_UNKNOWN_APPS_READS_PER_MINUTE, KNOWN_APP_READS_PER_MINUTE, UNKNOWN_APP_READS_PER_MINUTE } from "../oauth/client-limits";
-import type { Scope } from "../oauth/config";
+import { READ_SCOPE, type Scope } from "../oauth/scopes";
 import { UNVERIFIED_APP_TOOLS } from "./unverified-app";
 
 /**
@@ -59,11 +60,11 @@ export type CallerApp = { unverified: boolean; limitKey: string };
 export type Caller = { ctx: MutationContext; grantId: string; scopes: readonly Scope[]; app: CallerApp };
 
 /**
- * THE gate for what an unverified app may call: a name on UNVERIFIED_APP_TOOLS that is a trips:read
+ * THE gate for what an unverified app may call: a name on UNVERIFIED_APP_TOOLS that is a read
  * tool. Both, so a write tool could never get through by a mistake in the list. A known app: every tool.
  */
 export function toolOpenTo(app: CallerApp, name: string, tool: Tool): boolean {
-  return !app.unverified || (UNVERIFIED_APP_TOOLS.has(name) && tool.scope === "trips:read");
+  return !app.unverified || (UNVERIFIED_APP_TOOLS.has(name) && tool.scope === READ_SCOPE);
 }
 
 const issuesOf = (error: z.ZodError): Issue[] => error.issues.map((issue) => ({ path: issue.path.join("."), code: issue.code }));
@@ -80,9 +81,9 @@ export async function callTool(tools: ReadonlyMap<string, Tool>, name: string, r
   if (!tool || !toolOpenTo(caller.app, name, tool)) return { kind: "unknown_tool" };
   if (!caller.scopes.includes(tool.scope)) return { kind: "insufficient_scope" };
 
-  // By scope, not hints: anything but a trips:read tool gets the write limits.
+  // By scope, not hints: anything but a read tool gets the write limits.
   const limits: Array<[string, Limit]> =
-    tool.scope === "trips:read"
+    tool.scope === READ_SCOPE
       ? [["mcp-read", { perMinute: READS_PER_MINUTE }]]
     : [
         ["mcp-write", { perMinute: WRITES_PER_MINUTE }],
@@ -95,7 +96,7 @@ export async function callTool(tools: ReadonlyMap<string, Tool>, name: string, r
   // Per app, across everyone who connected it (ADR 0007 section 5), for reads. After the grant's own
   // limit, so one connection over its limit can't use up the app's. Then every unverified app
   // together, after the app's own, so one app over its limit can't use up everyone's.
-  if (tool.scope === "trips:read") {
+  if (tool.scope === READ_SCOPE) {
     const perApp: Array<[string, string, number]> = caller.app.unverified
       ? [
           ["mcp-unknown-app-read", caller.app.limitKey, UNKNOWN_APP_READS_PER_MINUTE],
@@ -110,7 +111,11 @@ export async function callTool(tools: ReadonlyMap<string, Tool>, name: string, r
   const args = tool.args.safeParse(rawArgs ?? {});
   if (!args.success) return { kind: "tool_error", code: "invalid_input", issues: issuesOf(args.error) };
   try {
-    const data = await tool.handler(caller.ctx, args.data);
+    const run = () => tool.handler(caller.ctx, args.data);
+    // SUC-89: a write runs as an AI call (record-origin.ts), and only on the context /api/mcp builds
+    // (throughAiApp): anything else throws here, a bug. So the rule for what an AI app may edit always
+    // knows which connection is acting, also when a handler hands a mutation another database handle.
+    const data = await (tool.scope === READ_SCOPE ? run() : asAiCall(caller.ctx, run));
     if (!data) return { kind: "tool_error", code: "not_found" };
     return { kind: "ok", data: caller.app.unverified && tool.forUnverifiedApp ? tool.forUnverifiedApp(data) : data };
   } catch (error) {

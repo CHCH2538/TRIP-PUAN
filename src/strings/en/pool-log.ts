@@ -79,7 +79,7 @@ export const poolLog = {
 
   history: {
     title: "Change history",
-    note: "Every add, edit and delete in this Trip: money records, Members and Invite links. Nobody can edit or delete this list.",
+    note: "Every add, edit and delete in this Trip: money records, Members, Invite links and Trip details, plus Itinerary items edited or deleted through an AI app. Nobody can edit or delete this list.",
     only: "Only: {subject}",
     showAll: "Show all",
     empty: {
@@ -138,6 +138,11 @@ export const poolLog = {
       dates: "{actor} changed the trip dates from {old} to {new}",
       subject: "Trip details",
     },
+    itineraryItem: {
+      edit: "{actor} edited “{title}” in the Itinerary",
+      delete: "{actor} deleted “{title}” from the Itinerary",
+      subject: "Itinerary item “{title}”",
+    },
     fields: {
       amount: "Amount",
       amountPerMember: "Amount per person",
@@ -151,6 +156,9 @@ export const poolLog = {
       spentOn: "Date paid",
       category: "Category",
       chargedTo: "Split with",
+      itemDate: "Day",
+      itemTime: "Time",
+      mapUrl: "Map link",
     },
     /** A chargedTo side that is every Member, and the separator between names: "Split with: Everyone → Noon, Bom, Guy". */
     chargedAll: "Everyone",

@@ -27,10 +27,19 @@ beforeEach(() => {
 });
 
 describe("allowAction (SUC-29)", () => {
-  it("hands the bound parameters and only the write box to allowClaude, then redirects to its URL", async () => {
+  it("hands the bound parameters and only the ticked boxes to allowClaude, then redirects to its URL", async () => {
     runAction.mockResolvedValueOnce({ ok: true, data: "https://claude.ai/api/mcp/auth_callback?code=c&state=s&iss=i" });
-    await expect(allowAction({ state: "s" }, null, form({ write: "on", userId: "U2" }))).rejects.toThrow("redirect https://claude.ai/api/mcp/auth_callback?code=c");
-    expect(runAction).toHaveBeenCalledWith({ name: "allowClaude" }, { params: { state: "s" }, write: true, trust: false });
+    const sent = form({ userId: "U2", scope: "trips:members", write: "on" });
+    sent.append("box", "money");
+    sent.append("box", "itinerary");
+    await expect(allowAction({ state: "s" }, null, sent)).rejects.toThrow("redirect https://claude.ai/api/mcp/auth_callback?code=c");
+    expect(runAction).toHaveBeenCalledWith({ name: "allowClaude" }, { params: { state: "s" }, boxes: ["money", "itinerary"], trust: false });
+  });
+
+  it("the single write box of before SUC-89 (`write=on`) ticks nothing", async () => {
+    runAction.mockResolvedValueOnce({ ok: true, data: "https://claude.ai/api/mcp/auth_callback?code=c" });
+    await expect(allowAction({ state: "s" }, null, form({ write: "on" }))).rejects.toThrow("redirect");
+    expect(runAction).toHaveBeenCalledWith({ name: "allowClaude" }, { params: { state: "s" }, boxes: [], trust: false });
   });
 
   it("reads the trust tick from the form only as `trust=on` (SUC-90): anything else is unticked", async () => {
@@ -38,7 +47,7 @@ describe("allowAction (SUC-29)", () => {
       runAction.mockReset();
       runAction.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [{ path: "trust", code: "required" }] });
       await allowAction({ state: "s" }, null, form(entries));
-      expect(runAction).toHaveBeenCalledWith({ name: "allowClaude" }, { params: { state: "s" }, write: false, trust });
+      expect(runAction).toHaveBeenCalledWith({ name: "allowClaude" }, { params: { state: "s" }, boxes: [], trust });
     }
   });
 
@@ -60,7 +69,7 @@ describe("allowAction (SUC-29)", () => {
   it("returns a refusal to the page and redirects nowhere", async () => {
     runAction.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [{ path: "request", code: "redirect_uri" }] });
     await expect(allowAction({}, null, form())).resolves.toEqual({ ok: false, error: "invalid", issues: [{ path: "request", code: "redirect_uri" }] });
-    expect(runAction).toHaveBeenCalledWith({ name: "allowClaude" }, { params: {}, write: false, trust: false });
+    expect(runAction).toHaveBeenCalledWith({ name: "allowClaude" }, { params: {}, boxes: [], trust: false });
     expect(runAction).toHaveBeenCalledTimes(1);
     expect(redirect).not.toHaveBeenCalled();
   });

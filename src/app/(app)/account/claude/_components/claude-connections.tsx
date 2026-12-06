@@ -4,8 +4,9 @@ import { useActionState, useCallback, useEffect, useId, useRef, useState } from 
 import { ShieldAlert, Unplug } from "lucide-react";
 import { Banner, Button, List, ListRow, Pill, ResultState, Sheet, Toast } from "@/components/tp";
 import type { FormAction } from "../../../trips/[tripId]/collections/_components/types";
+import type { WriteBox } from "@/server/oauth/scopes";
+import { useStrings } from "@/strings/client";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
 
 /** One live connection, as the page lists it. Dates come in already formatted (Thai or English). */
 export type ClaudeConnectionItem = {
@@ -19,7 +20,8 @@ export type ClaudeConnectionItem = {
   connectedOn: string;
   /** null: no token was ever used ("ยังไม่เคยใช้"). */
   lastUsed: string | null;
-  scope: "read" | "readWrite";
+  /** The write boxes ticked for it, in the consent page's order (SUC-89): one pill each. Empty: "view only". */
+  boxes: readonly WriteBox[];
   /**
    * An unverified app (SUC-90): the row shows its host alone (`name` is null, and what the app calls
    * itself is never shown here), the "unverified" pill, and when the connection ends.
@@ -42,6 +44,11 @@ export type ClaudeConnectionsProps = {
   justDisconnected?: boolean;
   /** Opens this connection's confirm sheet on arrival (`?disconnect=<id>`). Previews and deep links. */
   confirmId?: string;
+  /**
+   * A listed connection ticked the single write box of before SUC-89 and reads only now: the notice
+   * that says so shows above the list, until that connection is disconnected or runs out.
+   */
+  lostWrite?: boolean;
 };
 
 function nameOf(c: ClaudeConnectionItem) {
@@ -49,7 +56,7 @@ function nameOf(c: ClaudeConnectionItem) {
 }
 
 function ConnectionRow({ connection: c, action, startOpen }: { connection: ClaudeConnectionItem; action: FormAction; startOpen: boolean }) {
-  const t = getStrings().claudeConnection.settings;
+  const t = useStrings().claudeConnection.settings;
   const formId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -95,8 +102,13 @@ function ConnectionRow({ connection: c, action, startOpen }: { connection: Claud
                   </Pill>
                 ) : null}
                 <Pill variant="line" className="text-ink">
-                  {c.scope === "readWrite" ? t.readWrite : t.readOnly}
+                  {c.boxes.length > 0 ? t.read : t.readOnly}
                 </Pill>
+                {c.boxes.map((box) => (
+                  <Pill key={box} variant="line" className="text-ink">
+                    {t.boxes[box]}
+                  </Pill>
+                ))}
               </span>
               <Button ref={button} type="button" variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" aria-label={`${t.disconnect} ${title}`} onClick={() => setOpen(true)}>
                 {t.disconnect}
@@ -141,8 +153,8 @@ function ConnectionRow({ connection: c, action, startOpen }: { connection: Claud
  * state that says how to connect. Disconnect asks once in a sheet; the confirm is the danger button.
  * Only the signed-in person's own connections are ever passed in.
  */
-export function ClaudeConnections({ connections, disconnectAction, justDisconnected = false, confirmId }: ClaudeConnectionsProps) {
-  const t = getStrings().claudeConnection.settings;
+export function ClaudeConnections({ connections, disconnectAction, justDisconnected = false, confirmId, lostWrite = false }: ClaudeConnectionsProps) {
+  const t = useStrings().claudeConnection.settings;
   const lead = useRef<HTMLParagraphElement>(null);
   const [done, setDone] = useState(justDisconnected);
   const [focusTick, setFocusTick] = useState(0);
@@ -184,6 +196,7 @@ export function ClaudeConnections({ connections, disconnectAction, justDisconnec
       <p ref={lead} tabIndex={-1} className="m-0 mt-1 text-body text-ink-muted outline-none">
         {t.lead}
       </p>
+      {lostWrite ? <Banner variant="info" title={t.lostWrite.title} body={t.lostWrite.body} className="mt-space-4" /> : null}
       {connections.length === 0 ? (
         <ResultState icon={Unplug} title={t.empty.title} body={t.empty.body} />
       ) : (

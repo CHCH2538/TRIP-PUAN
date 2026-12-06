@@ -1,6 +1,7 @@
 import "server-only";
 import { clientIdHostForLog, loadClient, redirectUriAllowed, type ClientMetadata, type ClientRule, type Fetcher, type MayFetchUnknown } from "./client-metadata";
-import { mcpResource, SCOPES, type Scope } from "./config";
+import { mcpResource } from "./config";
+import { READ_SCOPE, RETIRED_WRITE_SCOPE, SCOPES, scopesIn, type Scope } from "./scopes";
 
 /** The query of /oauth/authorize as Next gives it (or the same names bound into the Allow action). */
 export type RawParams = Record<string, string | string[] | undefined>;
@@ -57,11 +58,16 @@ const single = (params: RawParams, name: string): string | undefined => {
   return typeof value === "string" ? value : undefined;
 };
 
+/**
+ * The scopes a request asks for. A name we never had refuses the request. The retired write scope
+ * (an app that connected before SUC-89 may still send it) is taken and counts for nothing: no write
+ * box is shown for it.
+ */
 function scopesOf(value: string | undefined): Scope[] | null {
-  if (value === undefined) return ["trips:read"];
+  if (value === undefined) return [READ_SCOPE];
   const asked = value.split(" ").filter(Boolean);
-  if (asked.length === 0 || asked.some((s) => !(SCOPES as readonly string[]).includes(s))) return null;
-  return SCOPES.filter((s) => asked.includes(s));
+  if (asked.length === 0 || asked.some((s) => s !== RETIRED_WRITE_SCOPE && !(SCOPES as readonly string[]).includes(s))) return null;
+  return scopesIn(value);
 }
 
 /**
