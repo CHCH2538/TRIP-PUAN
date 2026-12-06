@@ -19,10 +19,10 @@ export const MONTHLY_PUSH_QUOTA = 300;
 
 /**
  * SUC-84 (ADR 0009 section 7, PM Jira 12352 point 18): the Pool digest is refused once the month has
- * used this many, or would pass it, so the last 100 stay for reminders and receiving-account notices.
+ * used this many, or would pass it, so the last 50 stay for reminders and receiving-account notices.
  * It is the first push type to stop; every other type goes on to MONTHLY_PUSH_QUOTA.
  */
-export const POOL_DIGEST_MONTHLY_CAP = 200;
+export const POOL_DIGEST_MONTHLY_CAP = 250;
 const PUSH_TYPE_CAP: Partial<Record<PushType, number>> = { "pool-digest": POOL_DIGEST_MONTHLY_CAP };
 
 /**

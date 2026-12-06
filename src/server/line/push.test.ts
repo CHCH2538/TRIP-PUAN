@@ -102,14 +102,14 @@ describe("sendPush", () => {
   });
 });
 
-// SUC-84, ADR 0009 section 7 and test 39: the Pool digest is the first push type to stop, at 200 of the 300.
-describe("the Pool digest's cap at 200 (SUC-84)", () => {
+// SUC-84, ADR 0009 section 7 and test 39: the Pool digest is the first push type to stop, at 250 of the 300.
+describe("the Pool digest's cap at 250 (SUC-84)", () => {
   const digest = (tripId: string) => sendPush({ db: fake.db, line: line() }, { tripId, type: "pool-digest", messages: MESSAGES });
   const reminder = (tripId: string) => sendPush({ db: fake.db, line: line() }, { tripId, type: "reminder", messages: MESSAGES });
 
-  it("is refused once the month has used 200, while a reminder is still sent", async () => {
+  it("is refused once the month has used 250, while a reminder is still sent", async () => {
     const tripId = await linkedTrip(1);
-    logged("2027-02", 200);
+    logged("2027-02", 250);
     expect(await digest(tripId)).toEqual({ sent: false, reason: "quota" });
     expect(calls).toHaveLength(0);
     // The refused digest took its log entry back.
@@ -117,15 +117,15 @@ describe("the Pool digest's cap at 200 (SUC-84)", () => {
     expect(await reminder(tripId)).toEqual({ sent: true });
   });
 
-  it("with 198 used, a digest to a group of 5 is refused; with 195 used, it is sent and the month stands at 200", async () => {
+  it("with 248 used, a digest to a group of 5 is refused; with 245 used, it is sent and the month stands at 250", async () => {
     const tripId = await linkedTrip(5);
-    logged("2027-02", 198);
+    logged("2027-02", 248);
     expect(await digest(tripId)).toEqual({ sent: false, reason: "quota" });
     expect(calls).toHaveLength(0);
 
-    fake.tables("push_log")[0]!.recipientCount = 195;
+    fake.tables("push_log")[0]!.recipientCount = 245;
     expect(await digest(tripId)).toEqual({ sent: true });
-    expect(fake.tables("push_log").reduce((sum, row) => sum + (row.recipientCount as number), 0)).toBe(200);
+    expect(fake.tables("push_log").reduce((sum, row) => sum + (row.recipientCount as number), 0)).toBe(250);
     expect(fake.tables("push_log").at(-1)).toEqual(expect.objectContaining({ recipientCount: 5, messageType: "pool-digest" }));
   });
 

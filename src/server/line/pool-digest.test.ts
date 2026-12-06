@@ -226,11 +226,11 @@ describe("sent once (test 29)", () => {
     expect(pushes).toHaveLength(0);
   });
 
-  it("a push the month's 200 stops keeps its row with the result quota and is not tried again that day", async () => {
+  it("a push the month's 250 stops keeps its row with the result quota and is not tried again that day", async () => {
     const tripId = await newTrip();
     at(noon);
     await poolExpense(tripId);
-    fake.tables("push_log").push({ $id: "used", month: "2026-12", recipientCount: 200, messageType: "reminder" });
+    fake.tables("push_log").push({ $id: "used", month: "2026-12", recipientCount: 250, messageType: "reminder" });
     expect(await run()).toEqual({ sent: 0, skipped: 1 });
     expect(digestRows()).toEqual([expect.objectContaining({ result: "quota" })]);
     fake.tables("push_log").length = 0;

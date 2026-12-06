@@ -23,7 +23,7 @@ import { sendPush } from "./push";
  *
  * Idempotent: a marker row (digests_sent, unique on Trip and Bangkok day) is written before the push, so
  * a rerun on the same day, or two runs at once, never sends twice. A push skipped for the quota (the
- * digest stops at 200 of the month's 300, push.ts) or refused by LINE keeps its marker and is not retried.
+ * digest stops at 250 of the month's 300, push.ts) or refused by LINE keeps its marker and is not retried.
  *
  * Logs counts only: never a group ID, a name, an amount or a message.
  */
