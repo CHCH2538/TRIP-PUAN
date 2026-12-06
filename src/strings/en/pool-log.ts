@@ -60,6 +60,23 @@ export const poolLog = {
   },
   more: "Show more",
 
+  /** SUC-102: the Pool wallet tab's Collections above the log. The name is the Collection's own, so a named one keeps it. */
+  rounds: {
+    title: "Collections",
+    /** "Collection 1 · 15 Jan" */
+    row: "{name} · {date}",
+    paid: "{paid} of {count} paid",
+    /** The head link for the Trip creator and the Money holder. */
+    newRound: "New Collection",
+    empty: "No Collections yet",
+  },
+  /** SUC-102: what sits beside the Pool wallet and never moves it. */
+  outside: {
+    title: "Outside the Pool wallet",
+    side: { title: "Side expenses", sub: "{count} {count|bill|bills}" },
+    advances: { title: "My Advances", sub: "The Pool wallet pays you back" },
+  },
+
   row: {
     /** A no-break space keeps the number with "Collection" at 375px. */
     payment: "{name} paid Collection {number}",
