@@ -36,7 +36,7 @@ import {
   finishTripDeletion,
   TRIP_TABLES as JOB_TABLES,
   unarchiveTrip,
-  wasTripDeleted,
+  wasTripDeletedFor,
 } from "./trip-lifecycle";
 
 // SUC-46: the Trip creator archives, brings back or deletes a Trip. Obviously fake IDs.
@@ -75,7 +75,11 @@ async function fullTrip() {
   fake.tables("pool_expenses").find((row) => row.tripId === tripId)!.receiptFileId = "receipt1";
   await bucket.images.put("receipt1", new Uint8Array([2]));
   fake.tables("reminders_sent").push({ $id: "rem1", tripId, collectionId, kind: "3-days", date: "2027-01-12", result: "sent" });
+  fake.tables("digests_sent").push({ $id: "dig1", tripId, date: "2027-01-12", expenseCount: 1, payBackCount: 0, takeBackCount: 0, result: "sent" });
   fake.tables("celebrations_sent").push({ $id: `${collectionId}-paid`, tripId, collectionId, kind: "collection", paymentId: "p", result: "sent" });
+  // SUC-85, ADR 0010 test 34: a Side payment and its item are cleared with the Trip.
+  fake.tables("side_expense_payments").push({ $id: "sp1", tripId, fromMemberId: memberIdOf("กาย"), toMemberId: memberIdOf("แพร"), amountSatang: 5000, itemCount: 1, status: "to_pay", step: 0 });
+  fake.tables("side_expense_payment_items").push({ $id: "spi1", tripId, paymentId: "sp1", sideExpenseId: "se1", fromMemberId: memberIdOf("กาย"), amountSatang: 5000 });
   return { tripId, collectionId };
 }
 
@@ -121,7 +125,7 @@ describe("only the Trip creator, checked on the server", () => {
     const before = rowsOf(tripId).length;
     await expect(deleteTrip().execute(prae(), { tripId, name: TRIP_NAME })).rejects.toBeInstanceOf(ForbiddenError);
     expect(rowsOf(tripId)).toHaveLength(before);
-    expect(await wasTripDeleted(fake.db, tripId)).toBe(false);
+    expect(await wasTripDeletedFor(ton(), tripId)).toBe(false);
   });
 });
 
@@ -184,19 +188,26 @@ describe("delete", () => {
     // own PromptPay (SUC-38) belongs to their account, reused across Trips: they remove it themselves.
     // Rate-limit counters (SUC-52) are a hashed ID and a count, swept by the daily cron.
     // Claude connections and their hashed tokens (SUC-29) belong to the account too: Disconnect and the
-    // account delete (deleteClaudeGrantsOf) remove them.
+    // account delete (deleteClaudeGrantsOf) remove them. Fresh-session markers (SUC-59) are a hashed
+    // session ID and a user ID, swept by the daily cron after 10 minutes. Used LIFF tokens (SUC-44) are a
+    // hashed token and its expiry, nothing else, swept by the daily cron once the token has expired.
+    // A stored authorization request (SUC-90) is a user ID and an AI app's own request, no Trip data:
+    // swept by the daily cron after 15 minutes, and removed with the account (deleteClaudeGrantsOf).
     const rest = SCHEMA.map((t) => t.id).filter((id) => !TRIP_TABLES.includes(id));
     expect(rest.sort()).toEqual(
       [
         TABLES.accountPromptPay,
         TABLES.claudeGrants,
         TABLES.deletedTrips,
+        TABLES.freshSessions,
         TABLES.loginRequests,
+        TABLES.oauthRequests,
         TABLES.oauthTokens,
         TABLES.pendingSignIns,
         TABLES.pushLog,
         TABLES.rateLimits,
         TABLES.unlinkedNotices,
+        TABLES.usedLiffTokens,
       ].sort(),
     );
     expect(SCHEMA.find((t) => t.id === TABLES.deletedTrips)!.columns.map((c) => c.key)).toEqual(["deletedAt"]);
@@ -233,8 +244,8 @@ describe("delete", () => {
     expect(rowsOf(other)).toHaveLength(othersRows);
     expect(await getTripFor(guy(), other)).not.toBeNull();
     // An old link says "deleted", not "not found".
-    expect(await wasTripDeleted(fake.db, tripId)).toBe(true);
-    expect(await wasTripDeleted(fake.db, other)).toBe(false);
+    expect(await wasTripDeletedFor(ton(), tripId)).toBe(true);
+    expect(await wasTripDeletedFor(ton(), other)).toBe(false);
     expect(await getTripFor(ton(), tripId)).toBeNull();
     // The log names IDs only.
     // Never the LINE user ID: a short hash of it (SUC-50).
@@ -267,7 +278,7 @@ describe("delete", () => {
     expect(await getTripFor(ton(), tripId)).toBeNull();
     expect((await listTripsFor(ton())).map((t) => t.id)).not.toContain(tripId);
     expect(fake.tables("group_links")).toHaveLength(0);
-    expect(await wasTripDeleted(fake.db, tripId)).toBe(true);
+    expect(await wasTripDeletedFor(ton(), tripId)).toBe(true);
     await expect(archiveTrip.execute(ton(), { tripId })).rejects.toBeInstanceOf(ForbiddenError);
 
     vi.mocked(fake.db.deleteRow).mockRestore();

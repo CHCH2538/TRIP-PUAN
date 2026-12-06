@@ -40,6 +40,16 @@ export function bahtParts(satang: Satang, { plus = false }: FormatBahtOptions = 
 }
 
 /** `฿10,000`, `−฿770`, `+฿1,200`, `฿10,000.50`, from integer satang: baht sign first, comma thousands. */
+/**
+ * An amount as a bank app's amount field takes it when pasted (SUC-87): digits and two decimals, with no
+ * ฿ and no commas ("1250.00"). Whole satang in, so no rounding happens here.
+ */
+export function bahtForPaste(satang: Satang): string {
+  assertSatang(satang);
+  const abs = Math.abs(satang);
+  return `${satang < 0 ? "-" : ""}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+}
+
 export function formatBaht(satang: Satang, options: FormatBahtOptions = {}): string {
   const { sign, digits } = bahtParts(satang, options);
   return `${sign}฿${digits}`;

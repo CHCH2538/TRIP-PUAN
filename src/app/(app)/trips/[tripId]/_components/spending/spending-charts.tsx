@@ -7,11 +7,12 @@ import type { CSSProperties, Ref } from "react";
 import { ChevronRight } from "lucide-react";
 import { Amount, Icon } from "@/components/tp";
 import { formatBaht, type Satang } from "@/domain/money";
-import { formatThaiDate, formatThaiDateRange } from "@/domain/thai-date";
+import { formatDate, formatDateRange } from "@/domain/dates";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { barPercent, categoryRows, DAY_FULL_MAX, daySeries, sortCategories, wholePercents, type DayPoint } from "./spending-model";
 import type { SpendingCategory, SpendingDay } from "./types";
+import { useLocale, useStrings } from "@/strings/use-strings";
 
 const OUTLINE = "shadow-[inset_0_0_0_2px_var(--color-ink)]";
 
@@ -28,7 +29,7 @@ export type SpendingByCategoryProps = {
  * spent. A row links to the Pool log for that category; the folded row opens the table.
  */
 export function SpendingByCategory({ categories, onShowAll }: SpendingByCategoryProps) {
-  const t = getStrings().spending;
+  const t = useStrings().spending;
   const rows = categoryRows(categories);
   const max = Math.max(0, ...rows.map((r) => (r.kind === "category" ? r.category.satang : r.satang)));
   const rowClass =
@@ -110,7 +111,8 @@ function compactLabel(point: DayPoint, index: number, count: number): string {
  * the key) so 14 days still fit 320px. The dashed line is the daily average so far, named in the key.
  */
 export function SpendingByDay({ days, today, beforeTripSatang = 0 }: SpendingByDayProps) {
-  const t = getStrings().spending;
+  const locale = useLocale();
+  const t = useStrings().spending;
   const s = daySeries(days, today);
   const n = s.points.length;
   if (n === 0) return null;
@@ -118,13 +120,13 @@ export function SpendingByDay({ days, today, beforeTripSatang = 0 }: SpendingByD
   const H = compact ? PLOT.compact : PLOT.full;
   const px = (satang: Satang) => Math.round((barPercent(satang, s.maxSatang) / 100) * H);
   const cols: CSSProperties = { gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` };
-  const range = formatThaiDateRange(s.points[0]!.date, s.points[n - 1]!.date);
+  const range = formatDateRange(s.points[0]!.date, s.points[n - 1]!.date, locale);
   const todayIndex = s.points.findIndex((p) => p.state === "today");
   const showAverage = s.sofar >= 2 && s.maxSatang > 0;
 
   const series = s.points
     .map((p) => {
-      const values = { date: formatThaiDate(p.date), amount: formatBaht(p.satang) };
+      const values = { date: formatDate(p.date, locale), amount: formatBaht(p.satang) };
       return format(p.state === "future" ? t.day.pointFuture : p.state === "today" ? t.day.pointToday : t.day.pointPast, values);
     })
     .join(", ");
@@ -172,7 +174,7 @@ export function SpendingByDay({ days, today, beforeTripSatang = 0 }: SpendingByD
               key={p.date}
               className={cn("min-w-0 whitespace-nowrap", p.state === "future" && "text-ink-muted", p.state === "today" && "font-bold")}
             >
-              {compact ? compactLabel(p, i, n) : formatThaiDate(p.date)}
+              {compact ? compactLabel(p, i, n) : formatDate(p.date, locale)}
             </span>
           ))}
         </div>
@@ -199,7 +201,7 @@ export function SpendingByDay({ days, today, beforeTripSatang = 0 }: SpendingByD
       ) : null}
       {compact && s.highest ? (
         <p className="m-0 mt-1.5 text-small">
-          {format(t.day.highest, { date: formatThaiDate(s.highest.date), amount: formatBaht(s.highest.satang) })}
+          {format(t.day.highest, { date: formatDate(s.highest.date, locale), amount: formatBaht(s.highest.satang) })}
         </p>
       ) : null}
       {beforeTripSatang > 0 ? (
@@ -221,7 +223,7 @@ export type SpendingCategoryTableProps = { categories: SpendingCategory[]; ref?:
 
 /** Every category (none folded), its amount and % of what was spent, then the total. */
 export function SpendingCategoryTable({ categories, ref }: SpendingCategoryTableProps) {
-  const t = getStrings().spending;
+  const t = useStrings().spending;
   const sorted = sortCategories(categories);
   const percents = wholePercents(sorted.map((c) => c.satang));
   const total = sorted.reduce((sum, c) => sum + c.satang, 0);
@@ -245,7 +247,7 @@ export function SpendingCategoryTable({ categories, ref }: SpendingCategoryTable
         {sorted.map((c, i) => (
           <tr key={c.categoryId}>
             <th scope="row" className={cn(CELL, "text-left font-semibold [overflow-wrap:anywhere]")}>
-              <Link href={c.href} className="text-inherit underline decoration-1 underline-offset-3">
+              <Link href={c.href} className="inline-flex min-h-11 items-center text-inherit underline decoration-1 underline-offset-3">
                 {c.name}
               </Link>
             </th>
@@ -275,7 +277,8 @@ export type SpendingDayTableProps = SpendingByDayProps & { ref?: Ref<HTMLTableEl
 
 /** Each Trip day with its amount, "วันนี้" and "ยังไม่ถึง" in words, then the total and the daily average. */
 export function SpendingDayTable({ days, today, beforeTripSatang = 0, ref }: SpendingDayTableProps) {
-  const t = getStrings().spending;
+  const locale = useLocale();
+  const t = useStrings().spending;
   const s = daySeries(days, today);
   const total = s.daysSatang + beforeTripSatang;
   return (
@@ -305,7 +308,7 @@ export function SpendingDayTable({ days, today, beforeTripSatang = 0, ref }: Spe
         {s.points.map((p) => (
           <tr key={p.date}>
             <th scope="row" className={cn(CELL, "text-left font-semibold", p.state === "future" && "font-medium text-ink-muted")}>
-              {formatThaiDate(p.date)}
+              {formatDate(p.date, locale)}
               {p.state === "today" ? (
                 <span className="ml-1.5 inline-block rounded-full bg-sun px-2 py-0.5 text-[13px] leading-[1.2] font-bold text-on-sun">
                   {t.day.today}

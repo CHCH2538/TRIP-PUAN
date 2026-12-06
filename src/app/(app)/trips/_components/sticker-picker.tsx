@@ -4,8 +4,9 @@ import { useId } from "react";
 import { Sticker } from "@/components/tp";
 import { STICKER_CATEGORIES, STICKERS, type StickerCategoryId, type StickerId } from "@/domain/stickers";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { arrowTo } from "./arrow-keys";
+import { useStrings } from "@/strings/client";
 
 export function categoryOf(sticker: StickerId): StickerCategoryId {
   return STICKERS.find((s) => s.id === sticker)?.category ?? STICKER_CATEGORIES[0].id;
@@ -21,7 +22,7 @@ type Props = {
 
 /** 84 stickers in six tabs; one is the Trip's. */
 export function StickerPicker({ sticker, onChange, category, onCategoryChange }: Props) {
-  const t = getStrings();
+  const t = useStrings();
   const ids = useId();
   const labelId = `${ids}-label`;
   const tab = STICKER_CATEGORIES.find((c) => c.id === category) ?? STICKER_CATEGORIES[0];
@@ -33,7 +34,7 @@ export function StickerPicker({ sticker, onChange, category, onCategoryChange }:
       <span id={labelId} className="mt-5 mb-2 block text-label">
         {format(t.createTrip.look.stickers, { count: STICKERS.length })}
       </span>
-      <div role="tablist" aria-label={t.createTrip.look.stickerTabs} className="-mx-4 mb-2.5 flex gap-1.5 overflow-x-auto px-4 pt-0.5 pb-1 [scrollbar-width:none]">
+      <div role="tablist" aria-label={t.createTrip.look.stickerTabs} className="-mx-4 mb-2.5 flex gap-2 overflow-x-auto px-4 pt-0.5 pb-1 [scrollbar-width:none]">
         {STICKER_CATEGORIES.map((c, i) => {
           const selected = c.id === tab.id;
           return (
@@ -62,7 +63,7 @@ export function StickerPicker({ sticker, onChange, category, onCategoryChange }:
         })}
       </div>
       <div id={`${ids}-panel`} role="tabpanel" aria-labelledby={`${ids}-tab-${tab.id}`}>
-        <div role="radiogroup" aria-labelledby={labelId} className="grid grid-cols-7 gap-1.5">
+        <div role="radiogroup" aria-labelledby={labelId} className="grid grid-cols-6 gap-2">
           {stickers.map((id, i) => {
             const chosen = i === chosenIndex;
             return (

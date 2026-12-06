@@ -1,6 +1,6 @@
 // Share cards (SUC-42): the "แชร์ในกลุ่ม" button's feedback, and the text of the LINE cards a person
 // sends with LIFF shareTargetPicker (ui-v1 C1, C2). The cards' kicker is tp.chatKicker.
-// Owner rule: a share card never shows a Balance or a Settlement transfer amount.
+// Group rule (SUC-77): a share card carries no Member name and no ฿ figure of any kind.
 export const share = {
   opening: "กำลังเปิด LINE…",
   sent: "แชร์ในกลุ่มแล้ว",
@@ -8,8 +8,8 @@ export const share = {
 
   /** C1 Trip invite. */
   invite: {
-    title: "{name}ชวนเข้าทริป",
-    alt: "{name}ชวนเข้าทริป{trip}",
+    title: "ชวนเข้าทริป",
+    alt: "ชวนเข้าทริป{trip}",
     route: "เส้นทาง",
     dates: "วันที่",
     join: "เข้าร่วมทริป",
@@ -17,31 +17,23 @@ export const share = {
 
   /** C2 Collection started. */
   collectionStarted: {
-    title: "เริ่มเก็บเงินรอบที่ {number}",
-    alt: "{trip}: {title} · ภายใน {date}",
-    altPerMember: "{trip}: {title} · คนละ {amount} · ภายใน {date}",
-    perMember: "ต่อคน",
-    /** When Members owe different amounts: no single amount on the card. */
-    perMemberVaries: "แต่ละคนจ่ายไม่เท่ากัน กดจ่ายเลยเพื่อดูว่าคุณจ่ายเท่าไร",
+    title: "เริ่มเก็บเงินรอบที่\u00a0{number}",
+    alt: "{trip}: {title} · {count} คน · ภายใน {date}",
     due: "ภายใน",
-    total: "รวม",
-    totalValue: "{amount} จาก {count} คน",
+    from: "เก็บจาก",
+    fromValue: "{count} คน",
+    /** In place of any amount (SUC-77): each Member sees their own behind the button. */
+    amountInApp: "กดจ่ายเลยเพื่อดูว่าคุณต้องจ่ายเท่าไร",
     pay: "จ่ายเลย",
   },
 
   /** "แชร์ในกลุ่ม" on the Settling home (C6) and the Closed home (C7b). */
   inGroup: "แชร์ในกลุ่ม",
 
-  /**
-   * C6 Settlement started. Counts and the Trip's total only: no Balance, no transfer amount, no name
-   * (SUC-55: with 2 Members an average or a transfer is one person's own figure).
-   */
+  /** C6 Settlement started. Counts only (SUC-77): no Balance, no transfer amount, no total, no name. */
   settlementStarted: {
     title: "ทริปจบแล้ว ได้เวลาเคลียร์เงิน",
-    alt: "{trip}: {title} · ใช้ไปทั้งหมด {total} · {count} รายการโอน",
-    /** Under 3 Members the total is left out (group rule, M6). */
-    altNoSpent: "{trip}: {title} · {count} รายการโอน",
-    spent: "ใช้ไปทั้งหมด",
+    alt: "{trip}: {title} · {count} รายการโอน",
     transfers: "รายการโอน",
     transfersValue: "{count} รายการ",
     open: "ดูว่าต้องโอนให้ใคร",
@@ -59,10 +51,8 @@ export const share = {
   /** C7b Trip closed: in words, never "ทุกคนเหลือ ฿0" (that is a Balance row). */
   settlementClosed: {
     title: "เคลียร์ครบ ปิดทริป",
-    alt: "{trip}: {title} · ใช้ไปทั้งหมด {total}",
-    altNoSpent: "{trip}: {title}",
+    alt: "{trip}: {title}",
     everyone: "ทุกคนเคลียร์ครบแล้ว",
-    spent: "ใช้ไปทั้งหมด",
     open: "ดูสรุปทริป",
   },
 

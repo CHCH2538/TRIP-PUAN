@@ -7,11 +7,15 @@ import { Banner } from "./banner";
 import { Button } from "./button";
 import { RadioChoices } from "./choice";
 import { Field, TextAreaField } from "./field";
+import { StringsProvider } from "@/strings/client";
 import { Pill } from "./pill";
 import { PoolHero } from "./pool-hero";
 import { Section } from "./section";
 import { TOAST_ANNOUNCE_DELAY, Toast } from "./toast";
+import { IconButton } from "./icon-button";
+import { List, ListRow } from "./list-row";
 import { TopBar } from "./top-bar";
+import { TripTile } from "./trip-tile";
 
 // Radix radio groups measure themselves; jsdom has no ResizeObserver.
 vi.stubGlobal(
@@ -57,6 +61,19 @@ describe("Button", () => {
 });
 
 describe("Field", () => {
+  it("asks a date picker for the app's language (SUC-63), and leaves text fields alone", () => {
+    const { container, rerender } = render(<Field label="วันที่" type="date" />);
+    expect(container.querySelector("input")!.getAttribute("lang")).toBe("th-TH");
+    rerender(
+      <StringsProvider locale="en">
+        <Field label="Date" type="date" />
+      </StringsProvider>,
+    );
+    expect(container.querySelector("input")!.getAttribute("lang")).toBe("en-GB");
+    rerender(<Field label="ชื่อทริป" />);
+    expect(container.querySelector("input")!.hasAttribute("lang")).toBe(false);
+  });
+
   it("wires the error to the input: aria-invalid, aria-describedby, text and icon", () => {
     render(<Field label="ชื่อทริป" error="ใส่ชื่อทริป" help="เช่น โตเกียว 5 วัน" />);
     const input = screen.getByLabelText("ชื่อทริป");
@@ -209,6 +226,91 @@ describe("TopBar", () => {
     render(<TopBar title="ทริปของฉัน" />);
     expect(screen.queryByLabelText("ย้อนกลับ")).toBeNull();
   });
+
+  it("draws back as a solid 40px ink disc inside the 44px target, link or button (SUC-66)", () => {
+    const { unmount } = render(<TopBar title="สร้างทริป" backHref="/" />);
+    const link = screen.getByRole("link", { name: "ย้อนกลับ" });
+    expect(link.className).toContain("size-11");
+    expect(link.className).not.toContain("hover:bg-[color-mix(in_srgb,currentColor_10%");
+    const disc = link.firstElementChild as HTMLElement;
+    expect(disc.tagName).toBe("SPAN");
+    expect(disc.className).toContain("size-10");
+    expect(disc.className).toContain("bg-ink");
+    expect(disc.className).toContain("text-surface");
+    expect(disc.className).toContain("motion-reduce:group-active/ib:opacity-80");
+    expect(disc.querySelector("svg")?.getAttribute("stroke-width")).toBe("2.5");
+    unmount();
+    render(<TopBar title="สร้างทริป" onBack={vi.fn()} />);
+    const button = screen.getByRole("button", { name: "ย้อนกลับ" });
+    expect((button.firstElementChild as HTMLElement).className).toContain("bg-ink");
+  });
+});
+
+describe("IconButton", () => {
+  it("stays a plain glyph with the hover tint unless asked for solid", () => {
+    render(<IconButton icon={Plus} label="เพิ่ม" />);
+    const button = screen.getByRole("button", { name: "เพิ่ม" });
+    expect(button.className).toContain("hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)]");
+    expect(button.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+  });
+
+  it("tints the plain button while it is pressed, so a phone sees feedback (SUC-74)", () => {
+    render(<IconButton icon={Plus} label="เพิ่ม" />);
+    const cls = screen.getByRole("button", { name: "เพิ่ม" }).className;
+    expect(cls).toContain("active:bg-[color-mix(in_srgb,currentColor_10%,transparent)]");
+    expect(cls).toContain("disabled:active:bg-transparent");
+  });
+
+  it("does not darken a disabled solid disc on hover (SUC-74)", () => {
+    render(<IconButton icon={Plus} label="กลับ" variant="solid" disabled />);
+    const button = screen.getByRole("button", { name: "กลับ" });
+    expect(button.className).toContain("[&:not(:disabled):not([aria-disabled=true]):hover>span]:bg-");
+    expect((button.firstElementChild as HTMLElement).className).not.toContain("hover/ib");
+  });
+});
+
+describe("ListRow", () => {
+  it("shades a link row while it is pressed, and leaves a plain row alone (SUC-74)", () => {
+    render(
+      <List>
+        <ListRow title="ค่าที่พัก" href="/x" />
+        <ListRow title="ค่าอาหาร" />
+      </List>,
+    );
+    expect(screen.getByRole("link").className).toContain("active:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)]");
+    expect(screen.getByText("ค่าอาหาร").closest("div")!.className).not.toContain("active:");
+  });
+});
+
+describe("TripTile", () => {
+  it("rests lifted on a touch screen and flattens when pressed, without motion when reduced (SUC-74)", () => {
+    render(<TripTile href="/t" theme="mint" code="TYO" sticker="mount_fuji" name="โตเกียว" meta="3 คน" />);
+    const cls = screen.getByRole("link").className;
+    expect(cls).toContain("pointer-coarse:not-active:-translate-y-0.5");
+    expect(cls).toContain("pointer-coarse:not-active:shadow-hard");
+    expect(cls).toContain("active:translate-0");
+    expect(cls).toContain("motion-reduce:transition-none");
+  });
+});
+
+describe("ListRow", () => {
+  // SUC-73: a row that opens something shows it, so every linked row gets the chevron unless told not to.
+  const chevrons = (el: HTMLElement) => el.querySelectorAll("svg.lucide-chevron-right").length;
+
+  it("draws the chevron on a linked row by default", () => {
+    render(<List><ListRow href="/trips/t1/settlement/x1" title="จ่ายให้บีม" /></List>);
+    expect(chevrons(screen.getByRole("link", { name: "จ่ายให้บีม" }))).toBe(1);
+  });
+
+  it("leaves a plain row without one, and chevron={false} turns it off on a link", () => {
+    const { container } = render(
+      <List>
+        <ListRow title="แค่ข้อความ" />
+        <ListRow href="/x" title="ไม่ต้องมีลูกศร" chevron={false} />
+      </List>,
+    );
+    expect(chevrons(container)).toBe(0);
+  });
 });
 
 describe("Banner", () => {
@@ -271,6 +373,21 @@ describe("Toast", () => {
     expect(region.className).toContain("fixed");
     expect(region.className).toContain("bottom-[calc(24px+env(safe-area-inset-bottom))]");
     expect(region.className).not.toContain("bottom-6");
+  });
+
+  it("lets taps through to what is under it: neither the region nor the capsule takes a tap (SUC-75)", () => {
+    vi.useFakeTimers();
+    try {
+      render(<Toast message="ลบทริปแล้ว" />);
+      act(() => vi.advanceTimersByTime(TOAST_ANNOUNCE_DELAY));
+      const region = screen.getByRole("status");
+      expect(region.className).toContain("pointer-events-none");
+      // Every element inside inherits none: none of them turns taps back on.
+      for (const el of region.querySelectorAll("*")) expect(el.getAttribute("class") ?? "").not.toContain("pointer-events-auto");
+      expect(region.textContent).toBe("ลบทริปแล้ว");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("atBottom={false} leaves the position to className (inside a sheet)", () => {

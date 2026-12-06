@@ -37,6 +37,11 @@ describe("NewCollectionForm", () => {
     expect(screen.queryByText(/^รวม/)).toBeNull();
   });
 
+  it("under the name, says the default name and that the name shows in the LINE group (SUC-64)", () => {
+    renderForm();
+    expect(screen.getByText("ไม่ใส่ จะใช้ชื่อ เก็บเงินรอบที่ 2 · ชื่อนี้ขึ้นในกลุ่ม LINE ด้วย อย่าใส่ชื่อคน")).toBeTruthy();
+  });
+
   it("lets one Member's amount differ, and 0 takes them out of the count", () => {
     renderForm();
     type("จำนวนต่อคน", "1,000");
@@ -115,6 +120,9 @@ describe("NewCollectionForm", () => {
       />,
     );
     expect(screen.getByText("เก็บเพิ่มเพื่อปิดเงินที่ขาด ฿3,240")).toBeTruthy();
+    // A note carries a left rule, not a boxed outline that reads like a field or a card (SUC-74).
+    expect(screen.getByText("เก็บเพิ่มเพื่อปิดเงินที่ขาด ฿3,240").closest("p")!.className).toContain("border-l-4");
+    expect(screen.getByText("เก็บเพิ่มเพื่อปิดเงินที่ขาด ฿3,240").closest("p")!.className).not.toMatch(/border-2|border-dashed/);
     expect((screen.getByLabelText("จำนวนต่อคน") as HTMLInputElement).value).toBe("1,080");
     expect(screen.getByText("รวม ฿3,240 จาก 3 คน")).toBeTruthy();
     // The default name stays "เก็บเงินรอบที่ N".

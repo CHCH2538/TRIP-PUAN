@@ -17,6 +17,7 @@ export type ListRowProps = {
   end?: ReactNode;
   /** Rows that open something are links; the others are plain. */
   href?: string;
+  /** Defaults to on for a row with `href` (a row that opens something shows it); pass false to drop it. */
   chevron?: boolean;
   /** On the link (or plain row): lets a sheet this row opened hand focus back to it on close. */
   id?: string;
@@ -24,7 +25,7 @@ export type ListRowProps = {
 };
 
 /** A list row for expenses, Pool log entries, Members and approvals. 60px min, split by hairlines. */
-export function ListRow({ lead, title, sub, end, href, chevron, id, className }: ListRowProps) {
+export function ListRow({ lead, title, sub, end, href, chevron = Boolean(href), id, className }: ListRowProps) {
   const inner = (
     <>
       {lead}
@@ -46,7 +47,7 @@ export function ListRow({ lead, title, sub, end, href, chevron, id, className }:
   return (
     <li>
       {href ? (
-        <Link id={id} href={href} className={cn("group/row", rowClass)}>
+        <Link id={id} href={href} className={cn("group/row active:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)]", rowClass)}>
           {inner}
         </Link>
       ) : (

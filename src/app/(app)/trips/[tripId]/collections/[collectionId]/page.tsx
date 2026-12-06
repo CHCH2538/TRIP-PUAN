@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Banner, buttonVariants, TopBar } from "@/components/tp";
+import { collectionName } from "@/domain/collection-name";
 import { formatBaht } from "@/domain/money";
 import { collectionStartedCard } from "@/domain/share-cards";
 import { bangkokToday } from "@/domain/trip-phase";
@@ -9,13 +10,14 @@ import { appUrl } from "@/server/app-url";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getCollectionFor } from "@/server/data/collections";
-import { getAccountChangedNotice } from "@/server/data/pool-wallets";
+import { getAccountChangedNotice, getReceivingAccountStatusFor } from "@/server/data/pool-wallets";
 import { acceptsSlips } from "@/server/data/settlement";
 import { getTripFor } from "@/server/data/trips";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings";
 import { leftPayNote } from "../../../_components/left-pill";
 import { themeKey } from "../../../_components/look-draft";
 import { AccountChangedNotice } from "../../../_components/receiving-account";
+import { ReceivingAccountStatus } from "../../../_components/receiving-account-status";
 import { CelebrationShare } from "../../_components/celebration-share";
 import { loadCelebrationShare } from "../../_components/load-celebration-share";
 import { ShareToGroupButton } from "../../_components/share-to-group-button";
@@ -25,7 +27,8 @@ import { DeleteCollectionSheet } from "./_components/delete-collection-sheet";
 import { EditCollectionSheet } from "./_components/edit-collection-sheet";
 import { PayBar } from "./_components/pay-bar";
 import { RecordPaymentSheet } from "./_components/record-payment-sheet";
-import { collectionShareText, samePerMember } from "./_components/share-text";
+import { collectionShareText } from "./_components/share-text";
+import { getLocale, getRequestStrings } from "@/server/locale";
 
 /** Whole days from one "YYYY-MM-DD" to a later one (both Bangkok calendar days). */
 function daysBetween(from: string, to: string): number {
@@ -38,6 +41,7 @@ function daysBetween(from: string, to: string): number {
 // while nothing is paid), and `?recorded=<id>` shows the "saved" toast once after recording, with
 // `&payment=<id>` offering the celebration card to share when the bot couldn't push it (SUC-45).
 export default async function CollectionPage({ params, searchParams }: PageProps<"/trips/[tripId]/collections/[collectionId]">) {
+  await getLocale();
   const { tripId, collectionId } = await params;
   const query = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
@@ -48,8 +52,9 @@ export default async function CollectionPage({ params, searchParams }: PageProps
   const [view, trip] = await Promise.all([getCollectionFor(ctx, tripId, collectionId, today), getTripFor(ctx, tripId)]);
   if (!view || !trip) notFound();
 
-  const t = getStrings().collections;
-  const name = view.name ?? format(t.defaultName, { number: view.number });
+  const strings = getRequestStrings();
+  const t = strings.collections;
+  const name = collectionName(view.name, view.number, strings);
   // While a new Money holder is asked, or once the Settlement has started (SUC-56 M5), nothing can be
   // recorded (the server refuses too).
   const isSettling = view.canManage && !(await acceptsSlips(ctx.db, tripId));
@@ -68,19 +73,18 @@ export default async function CollectionPage({ params, searchParams }: PageProps
   let shareSlot;
   if (view.canManage) {
     const payUrl = appUrl(`${path}/pay`);
-    const owedSatang = view.members.map((m) => m.owedSatang);
+    // Both take the typed name and how many owe, and apply the group rule themselves (one Member owing: default name).
+    const owingCount = view.members.filter((m) => m.owedSatang > 0).length;
     const card = collectionStartedCard({
       tripName: trip.name,
       themeKey: themeKey(trip.look.theme),
       collectionNumber: view.number,
       collectionName: view.name ?? undefined,
-      perMemberSatang: samePerMember(owedSatang),
-      totalSatang: owedSatang.reduce((sum, satang) => sum + satang, 0),
-      memberCount: owedSatang.filter((satang) => satang > 0).length,
+      memberCount: owingCount,
       dueDate: view.dueDate,
       payUrl,
     });
-    const text = collectionShareText({ name, dueDate: view.dueDate, owedSatang, payUrl });
+    const text = collectionShareText({ name: view.name, number: view.number, owingCount, dueDate: view.dueDate, payUrl });
     shareSlot = (
       <ShareToGroupButton
         messages={[card]}
@@ -111,7 +115,7 @@ export default async function CollectionPage({ params, searchParams }: PageProps
   }
 
   // A Left member who still owes is told, in the same place, to pay the Money holder directly.
-  const payNote = me?.isLeft && me.remainingSatang > 0 && me.status !== "waiting" ? leftPayNote(view.holderName ?? "") : null;
+  const payNote = me?.isLeft && me.remainingSatang > 0 && me.status !== "waiting" ? leftPayNote(view.holderName ?? "", getRequestStrings().leftMember) : null;
   // A Closed or archived Trip takes no payment (SUC-56): say so where the Pay button would be.
   const owesNothingMore = !me || me.isLeft || me.remainingSatang === 0 || me.status === "waiting";
   const footerNote = tripEnded && !owesNothingMore ? t.detail.tripEndedNoPay : payNote;
@@ -119,7 +123,12 @@ export default async function CollectionPage({ params, searchParams }: PageProps
 
   // SUC-48: someone who still has to pay learns the Money holder changed the account lately (Members
   // only: getCollectionFor checked). Not a Left member: they get no QR to pay to.
-  const accountChanged = payAction ? await getAccountChangedNotice(ctx.db, tripId) : null;
+  // SUC-62 §4: a new account waiting, or changed in the last 24 hours, for every Member. The 7-day notice
+  // already says a change happened to whoever is about to pay, so §4g's banner doesn't repeat it.
+  const [accountChanged, accountStatus] = await Promise.all([
+    payAction ? getAccountChangedNotice(ctx.db, tripId) : null,
+    getReceivingAccountStatusFor(ctx, tripId),
+  ]);
 
   return (
     <main className={footer ? "flex flex-1 flex-col" : "flex flex-1 flex-col pb-8"}>
@@ -128,7 +137,13 @@ export default async function CollectionPage({ params, searchParams }: PageProps
         <Banner variant="info" title={t.detail.holderPendingTitle} body={t.detail.holderPendingBody} className="mt-2 mb-4" />
       ) : null}
       {isSettling ? <Banner variant="info" title={t.detail.settlingTitle} body={t.detail.settlingBody} className="mt-2 mb-4" /> : null}
-      {accountChanged ? <AccountChangedNotice {...accountChanged} className="mt-2 mb-4" /> : null}
+      <ReceivingAccountStatus
+        tripId={tripId}
+        waiting={accountStatus.waiting}
+        recent={accountChanged ? null : accountStatus.recent}
+        className="mt-2 mb-4"
+      />
+      {accountChanged && !accountStatus.waiting ? <AccountChangedNotice {...accountChanged} className="mt-2 mb-4" /> : null}
       {celebration ? <CelebrationShare share={celebration} /> : null}
       <CollectionDetail
         theme={themeKey(trip.look.theme)}

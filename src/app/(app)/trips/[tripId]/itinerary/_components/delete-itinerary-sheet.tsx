@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { Banner, Button, Sheet, buttonVariants } from "@/components/tp";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import type { FormAction } from "../../collections/_components/types";
+import { useStrings } from "@/strings/client";
 
 export type DeleteItinerarySheetProps = {
   /** Sent as the form's hidden `tripId`. */
@@ -26,7 +27,7 @@ export type DeleteItinerarySheetProps = {
 
 /** The delete step for one Itinerary item. Plain about it: everyone stops seeing it, and it can't come back. */
 export function DeleteItinerarySheet({ tripId, item, action, closeHref, listHref = closeHref }: DeleteItinerarySheetProps) {
-  const t = getStrings().itinerary;
+  const t = useStrings().itinerary;
   const d = t.delete;
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(action, null);

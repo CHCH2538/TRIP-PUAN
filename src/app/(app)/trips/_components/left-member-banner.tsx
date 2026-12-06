@@ -3,8 +3,8 @@ import { ChevronRight, LogOut } from "lucide-react";
 import { Amount, Icon } from "@/components/tp";
 import type { Satang } from "@/domain/money";
 import { cn } from "@/lib/utils";
-import { getStrings } from "@/strings";
 import { balanceWord } from "../[tripId]/balance/[memberId]/_components/balance-word";
+import { useStrings } from "@/strings/use-strings";
 
 export type LeftMemberBannerProps = {
   /**
@@ -27,7 +27,7 @@ export type LeftMemberBannerProps = {
  * sun already, so the banner is an ink outline instead: two sun blocks stacked read as one heavy slab.
  */
 export function LeftMemberBanner({ balanceSatang = null, hasShares = true, balanceHref, className }: LeftMemberBannerProps) {
-  const b = getStrings().leftMember.banner;
+  const b = useStrings().leftMember.banner;
   return (
     <div
       className={cn(
@@ -61,7 +61,7 @@ export function LeftMemberBanner({ balanceSatang = null, hasShares = true, balan
 
 /** The figure with its word, as on the Members list: never the sign or colour alone. */
 function BalanceValue({ satang, hasShares }: { satang: Satang | null; hasShares: boolean }) {
-  const t = getStrings();
+  const t = useStrings();
   if (satang === null) return <span className="text-small font-semibold">{t.leftMember.banner.nothingRecorded}</span>;
   if (!hasShares && satang >= 0) return <Amount satang={satang} size="inline" className="text-[15px] font-bold" />;
   return (

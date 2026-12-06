@@ -2,42 +2,51 @@ import "server-only";
 import { isLeftMember } from "./collections";
 import type { MemberRow } from "./pool-expenses";
 
-/** The Trip's two roles, as `getTripRecord` and `poolWalletRoles` give them. */
-export type ApproverRoles = { creatorUserId: string | null | undefined; holderId: string | null };
+/**
+ * The Trip's roles, as `getTripRecord` and `poolWalletRoles` give them. `hasTripAccount` is false on a
+ * Trip created with no Trip account yet (ADR 0008 section 5; SUC-86 adds it to `poolWalletRoles`). The
+ * rule never reads it: it only chooses the words that name the approver (`creatorForNow` below).
+ */
+export type ApproverRoles = { creatorUserId: string | null | undefined; holderId: string | null; hasTripAccount?: boolean };
 
 export type AdvanceApprovers = {
-  /** Who may approve or reject it, by Member ID: Trip creator first, then Money holder, else in Trip order. */
+  /** Who may approve or reject it, by Member ID: the Money holder, or nobody. */
   memberIds: string[];
-  /** The payer is both Trip creator and Money holder, so any other Member decides it. */
-  anyOtherMember: boolean;
+  /** The payer is the Money holder now, so nobody can approve it. */
+  payerHoldsMoney: boolean;
+  /** The approver is the Trip creator of a Trip with no Trip account yet: they hold the money for now. */
+  creatorForNow: boolean;
 };
 
 /**
- * Who approves or rejects an Advance this payer records (SUC-22). The one rule: the mutations, the
- * Advance screens, S14, the Trip home count and the Receipt photo all read it.
+ * Who approves or rejects an Advance this payer records (ADR 0009 section 5). The one rule: the
+ * mutations, the Advance screens, S14, the Trip home count and the Receipt photo all read it.
  *
- * - The Trip creator and the Money holder, never the payer: nobody approves money owed to themselves.
- * - When that leaves nobody, because the payer is both (PM, 5 Dec 2026), any one other Member.
+ * - The current Money holder, and nobody else. Nothing on an Advance names its approver, so a waiting
+ *   Advance moves with the role. On a Trip with no Trip account yet the Trip creator holds the role in
+ *   the data (ADR 0008 section 5), so they approve through this same line.
+ * - Never the payer: nobody approves money owed to themselves. This wins over every other line, so an
+ *   Advance whose payer holds the money can't be approved by anyone.
  * - Only a Member who can act: never a Left member (SUC-26), never a Name-only Member (no LINE account).
- *
- * Empty when nobody else can: a Trip of one Member never has an approved Advance.
  */
 export function advanceApproversOf(payerId: string, members: readonly MemberRow[], roles: ApproverRoles): AdvanceApprovers {
-  const canDecide = (m: MemberRow) => m.$id !== payerId && m.userId !== null && !isLeftMember(m);
-  const creatorId = members.find((m) => m.userId === roles.creatorUserId)?.$id;
-  const byRole = [...new Set([creatorId, roles.holderId])].filter((id) => members.some((m) => m.$id === id && canDecide(m))) as string[];
-  if (byRole.length > 0) return { memberIds: byRole, anyOtherMember: false };
-  return { memberIds: members.filter(canDecide).map((m) => m.$id), anyOtherMember: true };
+  const holder = members.find((m) => m.$id === roles.holderId);
+  const payerHoldsMoney = roles.holderId === payerId;
+  const approver = holder && !payerHoldsMoney && holder.userId !== null && !isLeftMember(holder) ? holder : null;
+  return {
+    memberIds: approver ? [approver.$id] : [],
+    payerHoldsMoney,
+    creatorForNow: approver !== null && roles.hasTripAccount === false && approver.userId === roles.creatorUserId,
+  };
 }
 
 /**
- * The Members an Advance recorded at `recordedAt` is decided among (PM, SUC-60): those who had joined by
- * then. A Member joined when their row was made or, for a claimed Name-only Member, when the claim was
- * last written (`claimedAt`, by Member ID, from listClaimedAt), whichever is later. So nobody decides an
- * Advance from a LINE account that joined after it, a second account of the payer's included. A time
- * that can't be read keeps the Member out.
+ * Who sees an Advance that is not approved yet (ADR 0009 section 5): its payer, the Money holder, and
+ * the Trip creator, who reads it and may waive its Receipt but doesn't decide it (PM, Jira SUC-84
+ * 12352 point 13). Every other Member sees it once it is approved.
  */
-export function membersWhenRecorded(recordedAt: string, members: readonly MemberRow[], claimedAt: ReadonlyMap<string, string>): MemberRow[] {
-  const recorded = Date.parse(recordedAt);
-  return members.filter((m) => Math.max(Date.parse(m.$createdAt), Date.parse(claimedAt.get(m.$id) ?? m.$createdAt)) <= recorded);
+export function seesUnapprovedAdvance(viewer: MemberRow, payerId: string, roles: ApproverRoles): boolean {
+  if (viewer.$id === payerId) return true;
+  if (isLeftMember(viewer)) return false;
+  return viewer.$id === roles.holderId || (viewer.userId !== null && viewer.userId === roles.creatorUserId);
 }

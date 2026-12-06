@@ -35,7 +35,7 @@ function State({ label, children }: { label: string; children: ReactNode }) {
  * The real form, walked to a step by filling the details and pressing ต่อไป. The last step is never
  * submitted here: saving needs Appwrite.
  */
-function CreateTripDemo({ step, collections }: { step: 0 | 1 | 2; collections?: "two" | "errors" }) {
+function CreateTripDemo({ step, collections, personalAccount, later }: { step: 0 | 1 | 2; collections?: "two" | "errors"; personalAccount?: string; later?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const done = useRef(false);
   useEffect(() => {
@@ -46,8 +46,6 @@ function CreateTripDemo({ step, collections }: { step: 0 | 1 | 2; collections?: 
     const inputs = root.querySelectorAll<HTMLInputElement>("input");
     fill(inputs[0], "โตเกียว 5 วัน");
     fill(inputs[1], "Tokyo");
-    fill(inputs[2], "2027-04-03");
-    fill(inputs[3], "2027-04-07");
     const next = () =>
       Array.from(root.querySelectorAll<HTMLButtonElement>("button[type=submit]"))
         .find((b) => b.textContent === t.next)
@@ -82,12 +80,21 @@ function CreateTripDemo({ step, collections }: { step: 0 | 1 | 2; collections?: 
         setTimeout(() => {
           next();
           if (collections) setTimeout(plan, 50);
+          // SUC-86: "someone else, or not sure yet".
+          if (later) setTimeout(() => root.querySelectorAll<HTMLButtonElement>('[role="radio"]')[1]?.click(), 50);
         }, 50);
     }, 50);
-  }, [step, collections]);
+  }, [step, collections, later]);
   return (
     <div ref={ref} className="border-2 border-dashed border-line px-3">
-      <CreateTripForm creatorName="ต้น" maxOpenTrips={20} readQr={exampleReadQr} />
+      {/* The dates are picked in a sheet (SUC-88): later steps start with them set. */}
+      <CreateTripForm
+        creatorName="ต้น"
+        maxOpenTrips={20}
+        personalAccount={personalAccount}
+        readQr={exampleReadQr}
+        initialDates={step === 0 ? undefined : { start: "2027-04-03", end: "2027-04-07" }}
+      />
     </div>
   );
 }
@@ -108,6 +115,12 @@ export function CreateTripDemos() {
       </State>
       <State label="S03 step 3, money (the top-bar back and the browser back both return to the look step)">
         <CreateTripDemo step={2} />
+      </State>
+      <State label="S03 money (SUC-86): a Personal account is saved, so it is offered and chosen first">
+        <CreateTripDemo step={2} personalAccount="พร้อมเพย์ ···· 5678" />
+      </State>
+      <State label="S03 money (SUC-86): someone else, or not sure yet: no account, no Collections, the note">
+        <CreateTripDemo step={2} personalAccount="พร้อมเพย์ ···· 5678" later />
       </State>
       <State label="S03 money: two planned Collections, with the per-person total">
         <CreateTripDemo step={2} collections="two" />

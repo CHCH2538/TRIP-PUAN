@@ -19,15 +19,25 @@ export const createTrip = {
   details: {
     name: "Trip name",
     namePlaceholder: "e.g. Tokyo, 5 days",
+    /** SUC-77: the Trip name is the kicker of every LINE group card. */
+    nameHelp: "This name shows in the LINE group. Don't put a person's name in it.",
     destination: "Where to",
     destinationPlaceholder: "e.g. Tokyo, Japan",
-    startDate: "Start date",
-    endDate: "Return date",
+    /** SUC-68 place search: said politely to screen readers as the rows change. */
+    placesFound: "{count} {count|place|places} found",
+    /** SUC-68: nothing on the airport list matches. Information, not an error. */
+    placeNotFound: "“{typed}” isn't in the airport list.",
+    placeNotFoundBody: "You can keep this name; set the 3-letter code on the next step.",
+    /** SUC-68: under the field once a row is picked. {airport}: look.airport, or the airport's English name. */
+    codePicked: "Trip code {code} ({airport}) · change it on the next step",
+    dates: "Trip dates",
   },
   look: {
     previewName: "Trip name",
     previewMembers: "1 person",
     code: "3-letter code",
+    /** The word over the preview tile: it shows the look, it is not a Trip to open (SUC-74). */
+    previewCaption: "Preview",
     codeFollows: "Follows the destination: change the destination and the code changes too. Or type your own.",
     /** codeFollows, naming the airport the code comes from (A-25). {place}: airport or airportInCity. */
     codeFollowsAirport: "Follows the destination ({place}): change the destination and the code changes too. Or type your own.",
@@ -49,14 +59,29 @@ export const createTrip = {
     later: "You can change all of this later in Trip settings.",
   },
   money: {
-    holder: "Money holder",
-    holderName: "{name} (you)",
-    holderHelp: "The person who takes the Pool wallet money into their own account. There are no other Members yet, so the Trip creator is the Money holder for now.",
-    promptPay: "Money holder's PromptPay",
+    /** SUC-86: who holds the Pool money, then which account is the Trip account. */
+    holder: {
+      question: "Who holds the Pool wallet money?",
+      me: "I do",
+      meSub: "The Pool wallet money comes into the account I choose",
+      later: "Someone else, or not sure yet",
+      laterSub: "Invite friends first, then choose",
+    },
+    account: {
+      label: "Trip account",
+      /** Shown only when the creator has a Personal account saved. */
+      personal: "Use my Personal account",
+      /** The Personal option's second line for a PromptPay. A bank account is `myPromptPay.method.bankSaved`. */
+      personalPromptPay: "PromptPay ···· {last4}",
+      separate: "A separate account for this Trip",
+      separateSub: "Type it, or read it from a bank QR",
+      help: "Once chosen, it is this Trip's account. If you change your Personal account later, this Trip doesn't change.",
+    },
+    promptPay: "The Trip account's PromptPay",
     promptPayPlaceholder: "Mobile number linked to PromptPay",
-    promptPayHelp: "Used to make the QR when Members pay. A mobile number works better than a national ID number.",
+    promptPayHelp: "A 10-digit mobile number or a 13-digit national ID number",
     promptPayNationalId: "A national ID number works, but if you have a mobile number linked to PromptPay, use that instead.",
-    collections: "Collections",
+    collections: "Collections (optional)",
     collection: "Collection {number}",
     removeCollection: "Remove Collection {number}",
     collectionAmount: "Per person",
@@ -68,9 +93,13 @@ export const createTrip = {
   errors: {
     name: "Enter a Trip name",
     destination: "Enter where you're going",
-    startDate: "Pick a start date",
-    endDate: "Pick a return date",
+    dates: "Pick the start and end dates",
     beforeStart: "Return date can't be before the start date",
+    /** SUC-93, the Trip input limits (designer, Jira 12335). {days}: TRIP_MAX_DAYS. */
+    datesTooLong: "A trip can be up to {days} days. Pick an earlier end date.",
+    datesTooFar: "These dates are too far from today. Pick dates closer to now.",
+    /** SUC-93: under the name or the destination. The character can't be seen, so it says to type again. */
+    badCharacter: "This has a character that can't be used, often from pasted text. Delete it and type it again.",
     code: "Enter 3 letters, A–Z",
     promptPayRequired: "Enter the mobile number or national ID number linked to PromptPay",
     promptPayInvalid: "Use a 10-digit mobile number or 13-digit national ID number linked to PromptPay",

@@ -4,11 +4,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { History, Lock, LogOut, Pencil, Trash2 } from "lucide-react";
 import { Amount, Avatar, Icon, List, ListRow, Pill, RowIcon, Section, TopBar } from "@/components/tp";
-import { formatThaiDate, formatThaiTime } from "@/domain/thai-date";
-import { format, getStrings } from "@/strings";
+import { formatDate, formatTime } from "@/domain/dates";
+import { format } from "@/strings";
 import { memberLabel, perPersonText } from "../../expenses/_components/expense-format";
 import { SideNote, SideTile } from "./side-mark";
 import type { SideExpenseDetailData } from "./types";
+import { useLocale, useStrings } from "@/strings/use-strings";
 
 export type SideExpenseDetailProps = {
   sideExpense: SideExpenseDetailData;
@@ -16,9 +17,16 @@ export type SideExpenseDetailProps = {
   manage?: { editHref: string; deleteHref: string };
   /** The Trip is Closed: no manage links, a lock line instead. */
   closed?: boolean;
-  /** Its Change history. */
-  historyHref: string;
+  /** Its Change history. None yet (SUC-73): without it there is no history link and the pill is plain. */
+  historyHref?: string;
   backHref: string;
+  /**
+   * SUC-85: where its shares stand in Side payments. A pill on a share whose payment is sent or confirmed; a lock
+   * line while any share is in a payment (amount and split can't change); `cancelSlot`: the receiver's way to
+   * cancel a payment that is not sent yet. Leave out when no payment has ever been chosen.
+   */
+  payments?: { lock: "pending" | "paid" | null; shares: Array<{ memberId: string; state: "to_pay" | "sent" | "confirmed" }> };
+  cancelSlot?: ReactNode;
 };
 
 /** The ids on the manage links, for the sheets' `openerId`. */
@@ -60,13 +68,15 @@ function MemberName({ member, left }: { member: SideExpenseDetailData["paidBy"];
  * SUC-23: one Side expense. Marked as outside the Pool wallet at the top (the outlined quarter-circle
  * tile and "ไม่ผ่านกองกลาง"), then who paid, what each Member owes them, and how it is settled.
  */
-export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref, backHref }: SideExpenseDetailProps) {
-  const strings = getStrings();
+export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref, backHref, payments, cancelSlot }: SideExpenseDetailProps) {
+  const locale = useLocale();
+  const strings = useStrings();
+  const pay = strings.sidePayments;
   const t = strings.sideExpenses.detail;
   const left = strings.sideExpenses.form.left;
   const count = e.shares.length;
   const perPerson = count > 0 ? perPersonText(e.shares.map((s) => ({ memberId: s.member.memberId, satang: s.satang }))) : null;
-  const recordedAt = formatThaiTime(e.recordedAt, "");
+  const recordedAt = formatTime(e.recordedAt, "", locale);
   const payerName = memberLabel(e.paidBy);
   // The payer's own row first, then everyone who owes them, in Trip order.
   const payerShare = e.shares.find((s) => s.member.memberId === e.paidBy.memberId);
@@ -88,11 +98,15 @@ export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref,
       </p>
       {e.isEdited ? (
         <p className="m-0 mt-2">
-          <Link href={historyHref} className="group/edited inline-flex min-h-11 items-center text-inherit no-underline">
-            <Pill icon={Pencil} className="group-hover/edited:underline group-hover/edited:underline-offset-3">
-              {t.edited}
-            </Pill>
-          </Link>
+          {historyHref ? (
+            <Link href={historyHref} className="group/edited inline-flex min-h-11 items-center text-inherit no-underline">
+              <Pill icon={Pencil} className="group-hover/edited:underline group-hover/edited:underline-offset-3">
+                {t.edited}
+              </Pill>
+            </Link>
+          ) : (
+            <Pill icon={Pencil}>{t.edited}</Pill>
+          )}
         </p>
       ) : null}
       <SideNote className="mt-3" />
@@ -102,7 +116,7 @@ export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref,
           <MemberName member={e.paidBy} left={left} />
         </Fact>
         <Fact label={t.paidFrom}>{t.paidFromValue}</Fact>
-        <Fact label={t.spentOn}>{formatThaiDate(e.spentOn)}</Fact>
+        <Fact label={t.spentOn}>{formatDate(e.spentOn, locale)}</Fact>
         <Fact label={t.category}>{e.category.name}</Fact>
         <Fact label={t.split}>{e.shares.map((s) => s.member.displayName).join(t.nameSeparator)}</Fact>
         {perPerson ? <Fact label={t.perPerson}>{perPerson}</Fact> : null}
@@ -133,12 +147,29 @@ export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref,
             <ListRow
               key={member.memberId}
               lead={<Avatar name={member.displayName} still />}
-              title={<MemberName member={member} left={left} />}
+              title={
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <MemberName member={member} left={left} />
+                  {/* SUC-85: "จ่ายแล้ว" (confirmed) or "แจ้งว่าโอนแล้ว" (sent); a payment not sent yet has no pill. */}
+                  {payments?.shares.some((s) => s.memberId === member.memberId && s.state === "confirmed") ? (
+                    <Pill variant="paid">{pay.pay.confirmedPill}</Pill>
+                  ) : payments?.shares.some((s) => s.memberId === member.memberId && s.state === "sent") ? (
+                    <Pill>{pay.pay.sentPill}</Pill>
+                  ) : null}
+                </span>
+              }
               end={
                 <>
                   <Amount satang={satang} size="sm" />
                   {/* "ต้องคืนบีม": the direction in words, never colour alone. */}
-                  <span className="text-small font-semibold text-ink">{e.paidBy.isViewer ? t.owesViewer : format(t.owes, { name: payerName })}</span>
+                  {/* SUC-85: a confirmed share is paid back, so it no longer "owes". */}
+                  <span className="text-small font-semibold text-ink">
+                    {payments?.shares.some((s) => s.memberId === member.memberId && s.state === "confirmed")
+                      ? pay.sharePaid
+                      : e.paidBy.isViewer
+                        ? t.owesViewer
+                        : format(t.owes, { name: payerName })}
+                  </span>
                 </>
               }
             />
@@ -147,12 +178,22 @@ export function SideExpenseDetail({ sideExpense: e, manage, closed, historyHref,
         <p className="m-0 mt-3 text-small text-ink-muted">{t.settle}</p>
       </Section>
 
-      <p className="m-0 mt-2">
-        <Link href={historyHref} className={linkClass}>
-          <Icon icon={History} size={18} />
-          {t.history}
-        </Link>
-      </p>
+      {historyHref ? (
+        <p className="m-0 mt-2">
+          <Link href={historyHref} className={linkClass}>
+            <Icon icon={History} size={18} />
+            {t.history}
+          </Link>
+        </p>
+      ) : null}
+
+      {payments?.lock ? (
+        <p className="m-0 mt-4 flex items-center gap-2 text-small text-ink-muted">
+          <Icon icon={Lock} size={16} className="shrink-0" />
+          {pay.lock[payments.lock]}
+        </p>
+      ) : null}
+      {cancelSlot}
 
       {closed ? (
         <p className="m-0 mt-4 flex items-center gap-2 text-small text-ink-muted">

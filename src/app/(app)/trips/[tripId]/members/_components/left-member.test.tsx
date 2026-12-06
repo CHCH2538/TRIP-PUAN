@@ -164,7 +164,8 @@ describe("MemberSheet: mark as left (SUC-26)", () => {
     const forbidden: FormAction = async () => ({ ok: false, error: "forbidden" });
     rerender(<Screen open={member({})} step="leave" markLeftAction={forbidden} />);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: l.confirm.submit })));
-    expect(screen.getByRole("alert").textContent).toBe(t.errors.forbidden);
+    expect(screen.getByRole("alert").textContent).toBe(t.errors.forbidden.title + t.errors.forbidden.body);
+    expect(screen.getByRole("button", { name: t.errors.forbidden.action })).toBeTruthy();
   });
 });
 
@@ -189,6 +190,21 @@ describe("MemberSheet: a Left member (SUC-26)", () => {
     expect(replace).toHaveBeenCalledWith(base, { scroll: false });
     rerender(<Screen open={null} bringBackAction={action} />);
     await waitFor(() => expect(screen.getByText("บอมกลับเข้าทริปแล้ว")).toBeTruthy(), { timeout: 3000 });
+  });
+
+  it("offers no bring back for someone who deleted their account, and says why (SUC-54)", () => {
+    render(<Screen open={member({ isLeft: true, isDeletedAccount: true })} bringBackAction={ok()} />);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByRole("button", { name: "เอาบอมกลับเข้าทริป" })).toBeNull();
+    expect(within(dialog).getByText(l.sheet.cantBringBackDeleted)).toBeTruthy();
+  });
+
+  it("explains a refusal because the account was deleted since the screen opened (SUC-54)", async () => {
+    const refused: FormAction = async () => ({ ok: false, error: "invalid", issues: [{ path: "memberId", code: "account_deleted" }] });
+    render(<Screen open={bom} bringBackAction={refused} />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "เอาบอมกลับเข้าทริป" })));
+    expect(screen.getByRole("alert").textContent).toBe(l.sheet.cantBringBackDeleted);
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("never opens the leave step for someone already Left", () => {

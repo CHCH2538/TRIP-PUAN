@@ -10,9 +10,13 @@ import { ChangeHistory } from "@/app/(app)/trips/[tripId]/pool-log/history/_comp
 import {
   CHANGES,
   EXPENSE_CHANGES,
+  OWN_MONEY_CHANGES,
+  OWN_MONEY_ENTRIES,
+  OWN_MONEY_OWED,
   POOL_ENTRIES,
   POOL_OPTIONS,
   POOL_TOTALS,
+  RECEIPT_MISSING_ENTRIES,
   STAGE2_ENTRIES,
   STAGE2_OPTIONS,
   STAGE2_TOTALS,
@@ -117,6 +121,37 @@ export function PoolLogDemos() {
             historyHref={HISTORY}
             moreHref={poolLogMoreHref(BASE, {})}
           />
+        </Screen>
+      </State>
+      <State label="SUC-63 no Receipt: a short title stays whole, the pill wraps under it">
+        <Screen title="บันทึกกองกลาง" back="#poollog">
+          <PoolLogScreen
+            totals={STAGE2_TOTALS}
+            entries={RECEIPT_MISSING_ENTRIES}
+            filters={{}}
+            filterOptions={STAGE2_OPTIONS}
+            basePath={BASE}
+            historyHref={HISTORY}
+            moreHref={poolLogMoreHref(BASE, {})}
+          />
+        </Screen>
+      </State>
+      <State label="SUC-84 own-money costs: a row each (no Receipt pill while it has none, no money in or out), and the box of what the Pool owes แพร. The totals are the same as without them">
+        <Screen title="บันทึกกองกลาง" back="#poollog">
+          <PoolLogScreen
+            totals={STAGE2_TOTALS}
+            entries={OWN_MONEY_ENTRIES}
+            owed={OWN_MONEY_OWED}
+            filters={{}}
+            filterOptions={STAGE2_OPTIONS}
+            basePath={BASE}
+            historyHref={HISTORY}
+          />
+        </Screen>
+      </State>
+      <State label="SUC-84 Change history: แพร added it; ต้น edited and deleted costs of hers, so the row names her">
+        <Screen title="ประวัติการแก้ไข" back="#poollog">
+          <ChangeHistory changes={OWN_MONEY_CHANGES} />
         </Screen>
       </State>
       <State label="SUC-20 filtered to money out (?dir=out)">

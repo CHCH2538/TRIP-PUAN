@@ -8,7 +8,7 @@ import { turnOffInviteLink } from "./invites";
 import { addNameOnlyMember, joinTrip } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { recordPayment } from "./payments";
-import { addExpenseCategory, recordPoolExpense, updatePoolExpense } from "./pool-expenses";
+import { addExpenseCategory, getPoolExpenseFor, recordPoolExpense, updatePoolExpense } from "./pool-expenses";
 import { acceptMoneyHolder, cancelMoneyHolderRequest, declineMoneyHolderRequest, proposeMoneyHolder } from "./pool-wallets";
 import { TABLES } from "./schema";
 import { confirmSlip, rejectSlip } from "./slip-review";
@@ -227,7 +227,10 @@ describe("a Closed Trip refuses every change (the write paths SUC-28's audit fou
   /** Each write the audit found with no Closed test, as the person who may make it on an open Trip. */
   const writes = ({ tripId, collectionId, expenseId, code }: Awaited<ReturnType<typeof withEverythingWaiting>>) => [
     () => updateCollection.execute(ton(), { tripId, collectionId, name: "รอบใหม่", dueDate: "2027-02-01" }),
-    () => updatePoolExpense.execute(prae(), { tripId, expenseId, title: "ราเมน", amount: "350", spentOn: "2027-01-11", categoryId: "food", note: "", chargedTo: "all" }),
+    async () => {
+      const { version } = (await getPoolExpenseFor(prae(), tripId, expenseId))!;
+      return updatePoolExpense.execute(prae(), { tripId, expenseId, version, title: "ราเมน", amount: "350", spentOn: "2027-01-11", categoryId: "food", note: "", chargedTo: "all" });
+    },
     () => addExpenseCategory.execute(prae(), { tripId, name: "ของฝาก" }),
     () => turnOffInviteLink.execute(ton(), { tripId }),
     () => cancelMoneyHolderRequest.execute(ton(), { tripId }),

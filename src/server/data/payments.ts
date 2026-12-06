@@ -4,11 +4,15 @@ import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import { isPayingEarly } from "@/domain/collections";
 import { isVoidablePayment, isVoidedPayment } from "@/domain/payments";
+import { maskBankAccount, type BankAccount, type MaskedBankAccount } from "@/domain/bank-account";
 import type { Satang } from "@/domain/money";
-import { maskPromptPayId, parseStoredPromptPayId, type MaskedPromptPayId } from "@/domain/promptpay-id";
+import { maskPromptPayId, type MaskedPromptPayId } from "@/domain/promptpay-id";
+import type { ReceivingMethod } from "@/domain/receiving-method";
+import { getEffectiveReceivingAccount } from "./pool-wallets";
 import { promptPayPayload } from "@/domain/promptpay-qr";
 import { bangkokToday } from "@/domain/trip-phase";
 import { addChange } from "./change-history";
+import { cancelHolderRequestOnLock } from "./holder-request-lock";
 import {
   actorMemberRow,
   creatorOrMoneyHolderOfOpenTrip,
@@ -45,12 +49,6 @@ type PaymentRow = Models.Row & {
   /** SUC-56 M5: set once the Money holder voided it. */
   voidedAt?: string | null;
 };
-type PoolWalletRow = Models.Row & {
-  tripId: string;
-  moneyHolderMemberId: string;
-  promptPayId: string;
-  pendingHolderMemberId?: string | null;
-};
 
 async function anyPayment(db: Ctx["db"], queries: string[]): Promise<boolean> {
   const { rows } = await db.listRows<PaymentRow>({
@@ -82,6 +80,14 @@ export async function hasMoneyRecorded(db: Ctx["db"], tripId: string, memberId: 
     total: false,
   });
   return rows.length > 0;
+}
+
+/**
+ * True once the Trip has any payment row at all: waiting, confirmed, recorded by hand or voided. The
+ * receiving-account delay rule's "something was paid" (SUC-62, receiving-account-delay.ts).
+ */
+export function hasAnyPayment(db: Ctx["db"], tripId: string): Promise<boolean> {
+  return anyPayment(db, [Query.equal("tripId", tripId)]);
 }
 
 /** True once any payment into the Trip's Pool wallet is confirmed: the Money holder is then fixed. */
@@ -121,23 +127,78 @@ export type PayView =
       collection: { number: number; name: string | null; dueDate: string };
       isEarly: boolean;
     }
+  /**
+   * SUC-86: the same, when the Trip account is a bank account (ADR 0008): no QR. Masked only: the bank,
+   * the last 4 digits and the shortened account name. The whole number and name come only from the show
+   * / copy action (revealTripAccountForCollection).
+   */
+  | {
+      state: "owes_bank";
+      satang: Satang;
+      holder: { displayName: string; account: MaskedBankAccount };
+      collection: { number: number; name: string | null; dueDate: string };
+      isEarly: boolean;
+    }
   /** Paid, exempt, or nothing left to pay. */
   | { state: "nothing" }
   /** A Slip waits for the Money holder: the Member is not asked to pay again (SUC-13). */
   | { state: "slip_waiting" }
   /** A new Money holder is asked and hasn't answered: whose account the QR should pay is unknown, so no QR. */
   | { state: "holder_changing" }
+  /**
+   * SUC-86: the Trip has no Trip account to pay into (created with "decide later", none set since). No
+   * QR, no number, no placeholder (ADR 0008 section 5): the screen says there is no account yet. Who is
+   * reading and the Trip creator's name are for its words only (the Trip creator holds the role meanwhile).
+   */
+  | { state: "no_account"; isCreator: boolean; creatorName: string }
   /** SUC-56: a Closed or archived Trip records no payment, so offering a QR would take money that is never recorded. */
   | { state: "trip_ended" }
   /** SUC-26: a Left member sends no Slip, so gets no QR: the Money holder records what they pay. */
   | { state: "view_only" };
 
+type OwedPayView = Extract<PayView, { state: "owes" }>;
+/** What the viewer owes for a Collection, with the Trip account to pay it into, opened. Never leaves this file. */
+type OwedGate = { state: "owed"; account: ReceivingMethod } & Pick<OwedPayView, "satang" | "collection" | "isEarly"> & { holderName: string };
+
 /**
- * S09: the viewer's own amount still owed for a Collection, and the QR to pay it. Members only (null
- * otherwise). The amount comes from the records, never from the request; the raw PromptPay ID never
- * leaves this function except inside the payload.
+ * S09: the viewer's own amount still owed for a Collection, and how to pay it: the QR for a PromptPay
+ * Trip account, the masked bank details for a bank account. Members only (null otherwise). The amount
+ * comes from the records, never from the request; a raw PromptPay ID never leaves this file except
+ * inside the payload, and a bank account number only through revealTripAccountForCollection.
  */
 export async function getPayFor(ctx: Ctx, tripId: string, collectionId: string, today: string = bangkokToday()): Promise<PayView | null> {
+  const gate = await payGate(ctx, tripId, collectionId, today);
+  if (gate?.state !== "owed") return gate;
+  const { account, holderName, satang, collection, isEarly } = gate;
+  if (account.kind === "bank") return { state: "owes_bank", satang, holder: { displayName: holderName, account: maskBankAccount(account.account) }, collection, isEarly };
+  return {
+    state: "owes",
+    satang,
+    payload: promptPayPayload(account.id, satang),
+    holder: { displayName: holderName, maskedPromptPayId: maskPromptPayId(account.id) },
+    collection,
+    isEarly,
+  };
+}
+
+/** What the show / copy action hands a payer of a Collection: a bank Trip account's whole number and name. */
+export type RevealedTripAccount = { kind: "bank" } & Pick<BankAccount, "number" | "name">;
+
+/**
+ * SUC-86, ADR 0008 section 7.3: the Trip account's whole number and account name, for the Pay screen's
+ * show / copy action only (a POST server action, rate-limited per person, never a tool of an AI app).
+ * Null unless the same gate as the Pay screen passes right now: the caller is a Member who still owes
+ * this Collection, with no Slip waiting, on a Trip that takes payments, with no new Money holder being
+ * asked. A bank account only: a PromptPay Trip account is paid by its QR, as before.
+ */
+export async function revealTripAccountForCollection(ctx: Ctx, tripId: string, collectionId: string, today: string = bangkokToday()): Promise<RevealedTripAccount | null> {
+  const gate = await payGate(ctx, tripId, collectionId, today);
+  if (gate?.state !== "owed" || gate.account.kind !== "bank") return null;
+  return { kind: "bank", number: gate.account.account.number, name: gate.account.account.name };
+}
+
+/** THE gate of the Pay screen: every state but "owes", or what is owed with the Trip account opened. */
+async function payGate(ctx: Ctx, tripId: string, collectionId: string, today: string): Promise<Exclude<PayView, { state: "owes" | "owes_bank" }> | OwedGate | null> {
   if (!ctx.actor || !rowId.safeParse(tripId).success || !rowId.safeParse(collectionId).success) return null;
   const { db } = ctx;
   const me = await actorMemberRow(ctx, tripId);
@@ -161,13 +222,9 @@ export async function getPayFor(ctx: Ctx, tripId: string, collectionId: string, 
   if (remainingSatang === 0) return { state: "nothing" };
   if (mine.some((p) => p.status === "waiting")) return { state: "slip_waiting" };
 
-  const [{ rows: wallets }, members, { rows: collections }] = await Promise.all([
-    db.listRows<PoolWalletRow>({
-      databaseId: DATABASE_ID,
-      tableId: TABLES.poolWallets,
-      queries: [Query.equal("tripId", tripId), Query.limit(1)],
-      total: false,
-    }),
+  const [wallet, members, { rows: collections }] = await Promise.all([
+    // SUC-62: the account in use, never one still waiting to take effect.
+    getEffectiveReceivingAccount(db, tripId),
     listMemberRows(db, tripId),
     db.listRows<Models.Row & { dueDate: string }>({
       databaseId: DATABASE_ID,
@@ -176,17 +233,19 @@ export async function getPayFor(ctx: Ctx, tripId: string, collectionId: string, 
       total: false,
     }),
   ]);
-  const wallet = wallets[0];
   if (wallet?.pendingHolderMemberId) return { state: "holder_changing" };
-  const promptPayId = wallet ? parseStoredPromptPayId(wallet.promptPayId) : null;
   const holder = wallet ? members.find((m) => m.$id === wallet.moneyHolderMemberId) : undefined;
-  if (!promptPayId || !holder) throw new Error("Pool wallet has no usable PromptPay ID");
+  if (!wallet || !holder) throw new Error("Pool wallet has no Money holder");
+  if (!wallet.account) {
+    const creator = members.find((m) => m.userId === trip.creatorUserId);
+    return { state: "no_account", isCreator: creator?.$id === me.$id, creatorName: creator?.name ?? "" };
+  }
 
   return {
-    state: "owes",
+    state: "owed",
+    account: wallet.account,
+    holderName: holder.name,
     satang: remainingSatang,
-    payload: promptPayPayload(promptPayId, remainingSatang),
-    holder: { displayName: holder.name, maskedPromptPayId: maskPromptPayId(promptPayId) },
     collection: { number: collection.number, name: collection.name, dueDate: collection.dueDate },
     isEarly: isPayingEarly({
       dueDate: collection.dueDate,
@@ -302,6 +361,7 @@ export const recordPayment = defineMutation({
         },
         transactionId,
       );
+      await cancelHolderRequestOnLock(db, input.tripId, transactionId);
       await db.updateTransaction({ transactionId, commit: true });
     } catch (error) {
       await db.updateTransaction({ transactionId, rollback: true }).catch(() => undefined);

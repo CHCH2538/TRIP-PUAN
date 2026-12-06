@@ -3,13 +3,14 @@ import { TopBar } from "@/components/tp";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getChangeHistoryFor } from "@/server/data/pool-log";
-import { getStrings } from "@/strings";
 import { POOL_LOG_LIMIT, readPoolLogFilters } from "../_components/pool-log-href";
 import { ChangeHistory } from "./_components/change-history";
+import { getLocale, getRequestStrings } from "@/server/locale";
 
 // Change history: every Member of the Trip sees the same read-only list; anyone else gets "not found".
 // `?record=<id>` narrows it to one Collection or payment; `?limit=` pages like the Pool log.
 export default async function ChangeHistoryPage({ params, searchParams }: PageProps<"/trips/[tripId]/pool-log/history">) {
+  await getLocale();
   const { tripId } = await params;
   const query = await searchParams;
   const poolLogPath = `/trips/${encodeURIComponent(tripId)}/pool-log`;
@@ -31,7 +32,7 @@ export default async function ChangeHistoryPage({ params, searchParams }: PagePr
 
   return (
     <main className="flex flex-1 flex-col pb-8">
-      <TopBar title={getStrings().poolLog.history.title} backHref={poolLogPath} />
+      <TopBar title={getRequestStrings().poolLog.history.title} backHref={poolLogPath} />
       <ChangeHistory
         changes={view.changes}
         recordFilter={view.record ? { subject: view.record, clearHref: path } : undefined}

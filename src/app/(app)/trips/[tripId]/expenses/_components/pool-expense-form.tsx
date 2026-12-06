@@ -1,19 +1,22 @@
 "use client";
 
 import { useActionState, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RadioGroup } from "radix-ui";
 import { Check, History, Plus, TriangleAlert, Wallet, X } from "lucide-react";
-import { Banner, Button, CheckChoices, Field, Icon, RadioChoices, Sheet, TextAreaField } from "@/components/tp";
+import { AmountField, Banner, Button, ChangedNotice, CheckChoices, Field, Icon, RadioChoices, Sheet, TextAreaField } from "@/components/tp";
 import { formatBaht, parseBaht, type Satang } from "@/domain/money";
 import { splitEqually } from "@/domain/split";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
+import type { getStrings } from "@/strings";
 import { joinNames, LeftPill } from "../../../_components/left-pill";
 import { formErrors, type FormErrors } from "../../collections/_components/issues";
 import { bahtText, categoryKey, memberLabel, splitLine } from "./expense-format";
 import type { AddCategoryAction, ExpenseActionResult, ExpenseCategory, ExpenseFormAction, ExpenseMember } from "./types";
+import { useStrings } from "@/strings/client";
 
 const TITLE_MAX = 80;
 const NOTE_MAX = 200;
@@ -70,6 +73,11 @@ export type PoolExpenseFormProps = {
   paidBySlot?: ReactNode;
   /** Reserved for SUC-21: the Receipt photo. */
   receiptSlot?: ReactNode;
+  /**
+   * SUC-86 (designer 12322 point 4): the Trip creator on a Trip with no Trip account yet. Says, above the
+   * save button, that the Money holder can't change once money moves, and links to `href`, where it is set.
+   */
+  setHolder?: { href: string };
 };
 
 type Strings = ReturnType<typeof getStrings>["expenses"];
@@ -85,6 +93,8 @@ export type ExpenseSheetCopy = {
   titlePlaceholder: string;
   /** The line for `forbidden`, instead of the generic failure. */
   forbidden?: string;
+  /** SUC-84: a note under the amount that follows it, as an own-money cost's "กองกลางจะติดเงินคุณ {amount}". */
+  amountNote?: (satang: Satang | null) => ReactNode;
 };
 
 /** The S11 sheet for a Pool expense, or (with `copy`) for an Advance, which has no Pool wallet note. */
@@ -100,10 +110,10 @@ export type ExpenseSheetFormProps = Omit<PoolExpenseFormProps, "poolSatang" | "m
   );
 
 /** Field messages by path; `closed` (and, when given, `forbidden`) get their own line instead of the generic one. */
-function expenseErrors(state: ExpenseActionResult | null, t: Strings, forbidden?: string): FormErrors {
+function expenseErrors(state: ExpenseActionResult | null, t: Strings, tryLater: string, forbidden?: string): FormErrors {
   if (state && !state.ok && state.error === "closed") return { fields: new Map(), form: t.closed };
   if (forbidden && state && !state.ok && state.error === "forbidden") return { fields: new Map(), form: forbidden };
-  return formErrors(state as ActionResult | null, t.form.issues, t.failed);
+  return formErrors(state as ActionResult | null, t.form.issues, t.failed, undefined, tryLater);
 }
 
 /** The first field to fix, or the first control inside a group marked invalid. */
@@ -166,9 +176,10 @@ export function PoolExpenseForm(props: PoolExpenseFormProps) {
 
 /** The S11 sheet itself. `PoolExpenseForm` and the Advance form (SUC-22) are its two uses. */
 export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
-  const { members, categories, defaultCategoryId, today, initial, addCategory, action, closeHref, paidBySlot, receiptSlot } = props;
+  const { members, categories, defaultCategoryId, today, initial, addCategory, action, closeHref, paidBySlot, receiptSlot, setHolder } = props;
   const copy = props.kind === "advance" ? props.copy : null;
-  const t = getStrings().expenses;
+  const strings = useStrings();
+  const t = strings.expenses;
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(action, null);
   const isEdit = initial !== undefined;
@@ -208,9 +219,11 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
     categoryGroupRef.current?.querySelector<HTMLElement>('[role="radio"][data-state="checked"]')?.focus();
   }, [focusChosen]);
 
-  const changedSlot = props.kind === "advance" ? props.changedSlot : undefined;
+  // SUC-57 L5, SUC-76: someone saved this record after the sheet opened (`version` / `changed`). The
+  // notice reloads in place; the page keys the form by version, so it fills again with the latest.
+  const changedSlot = props.kind === "advance" ? props.changedSlot : <ChangedNotice {...t.changed} />;
   const changed = Boolean(changedSlot) && state?.ok === false && state.error === "invalid" && state.issues.some((i) => i.path === "version");
-  const errors = changed ? { fields: new Map<string, string>() } : expenseErrors(state, t, copy?.forbidden);
+  const errors = changed ? { fields: new Map<string, string>() } : expenseErrors(state, t, strings.limits.tryLater, copy?.forbidden);
   // A state as well as a ref: the sheet mounts the form after this component's first effects run.
   const formRef = useRef<HTMLFormElement>(null);
   const [formElement, setFormElement] = useState<HTMLFormElement | null>(null);
@@ -244,8 +257,9 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
     <>
       {/* The share is what people check: ink and semibold once there is one, muted help before. */}
       <span className={cn("block", shares && "text-[14px] leading-[1.45] font-semibold text-ink")}>
-        {shares ? splitLine(shares) : t.form.amountHelp}
+        {shares ? splitLine(shares, t) : t.form.amountHelp}
       </span>
+      {copy?.amountNote ? copy.amountNote(satang !== null && satang > 0 ? satang : null) : null}
       {pool && overSatang > 0 ? (
         <span className="mt-1.5 flex items-start gap-1.5 border-l-4 border-sun pl-2 text-[14px] leading-[1.45] font-semibold text-ink">
           <Icon icon={Wallet} size={16} className="mt-0.5" />
@@ -267,6 +281,14 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
       title={copy?.title ?? (isEdit ? t.form.titleEdit : t.form.titleNew)}
       footer={
         <>
+          {setHolder ? (
+            <p className="m-0 border-l-4 border-sun pl-3 text-small text-pretty">
+              {strings.noTripAccount.poolExpense.note}{" "}
+              <Link href={setHolder.href} className="font-semibold text-ink underline underline-offset-3">
+                {strings.noTripAccount.poolExpense.link}
+              </Link>
+            </p>
+          ) : null}
           <Button type="submit" form={formId} block busy={isPending} busyLabel={t.form.saving}>
             {copy?.submit ?? (isEdit ? t.form.submitEdit : t.form.submitNew)}
           </Button>
@@ -295,15 +317,12 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
 
         {paidBySlot}
 
-        <Field
+        <AmountField
           label={t.form.amountLabel}
           name="amount"
-          prefix="฿"
-          inputMode="decimal"
-          autoComplete="off"
           placeholder="0"
           value={amount}
-          onChange={(event) => setAmount(event.target.value)}
+          onValueChange={setAmount}
           error={errors.fields.get("amount")}
           help={amountHelp}
         />
@@ -366,6 +385,7 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
                 if (!allCategories.some((c) => c.categoryId === categoryIdFound)) router.refresh();
               }}
               t={t.form}
+              tryLater={strings.limits.tryLater}
             />
           ) : null}
         </div>
@@ -389,7 +409,7 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
           {mode === "all" && left.length > 0 ? (
             // Says who ทุกคน leaves out, so the call is never a surprise (SUC-26).
             <p className="m-0 text-small text-ink-muted">
-              {format(getStrings().leftMember.picker.allNote, { names: joinNames(left.map((m) => m.displayName)) })}
+              {format(strings.leftMember.picker.allNote, { names: joinNames(left.map((m) => m.displayName), strings.leftMember) })}
             </p>
           ) : null}
           {mode === "some" ? (
@@ -401,12 +421,12 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
                 labelledBy={pickLabelId}
                 value={chosen.filter((id) => !isLeftId(id))}
                 onValueChange={changeGroup(false)}
-                options={current.map((m) => ({ value: m.memberId, label: memberLabel(m) }))}
+                options={current.map((m) => ({ value: m.memberId, label: memberLabel(m, t) }))}
               />
               {left.length > 0 ? (
                 <>
                   <p id={leftLabelId} className="m-0 mt-1.5 text-small text-ink-muted">
-                    {getStrings().leftMember.picker.groupHelp}
+                    {strings.leftMember.picker.groupHelp}
                   </p>
                   <CheckChoices
                     labelledBy={leftLabelId}
@@ -418,7 +438,7 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
                       value: m.memberId,
                       label: (
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          {memberLabel(m)}
+                          {memberLabel(m, t)}
                           {/* A space so a screen reader says the name and the pill as two words; flex hides it. */}{" "}
                           <LeftPill />
                         </span>
@@ -476,13 +496,14 @@ type CategoryAdderProps = {
   /** The name was taken: choose the existing one instead. */
   onExisting: (categoryId: string, notice: string) => void;
   t: Strings["form"];
+  tryLater: string;
 };
 
 /**
  * The Trip creator's dashed "เพิ่มหมวด" chip. It opens a name field in place (no second sheet).
  * Enter or "เพิ่ม" adds it; it never submits the expense form.
  */
-function CategoryAdder({ addCategory, categories, onChosen, onExisting, t }: CategoryAdderProps) {
+function CategoryAdder({ addCategory, categories, onChosen, onExisting, t, tryLater }: CategoryAdderProps) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -533,7 +554,7 @@ function CategoryAdder({ addCategory, categories, onChosen, onExisting, t }: Cat
       case "forbidden":
         return setError(t.categoryIssues.failed);
       case "rate_limited":
-        return setError(getStrings().limits.tryLater);
+        return setError(tryLater);
     }
   };
 

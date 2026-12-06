@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getStrings } from "@/strings";
 import {
   allCollectionsPaidCard,
   collectionPaidCard,
@@ -32,13 +33,11 @@ const a: CollectionPaidInput = {
   themeKey: "tomato",
   collectionNumber: 2,
   memberCount: 6,
-  poolTotalSatang: 1_800_000,
   appUrl: LIFF,
 };
 const c: AllCollectionsPaidInput = {
   collectionCount: 3,
   memberCount: 6,
-  poolTotalSatang: 5_400_000,
   heroImageUrl: APNG,
   appUrl: LIFF,
 };
@@ -54,9 +53,9 @@ describe("collectionPaidCard (card A, one Collection fully paid)", () => {
   it("names the Collection, says everyone paid and shows only the count and the Pool total", () => {
     const text = readable(cardA().contents);
     expect(text).toEqual(
-      expect.arrayContaining(["ครบแล้ว", "รอบเก็บเงินครบแล้ว", "เก็บเงินรอบที่ 2", "ทุกคนจ่ายครบแล้ว ขอบคุณทุกคน", "ครบ 6 คน", "กองกลางตอนนี้", "฿18,000"]),
+      expect.arrayContaining(["ครบแล้ว", "รอบเก็บเงินครบแล้ว", "เก็บเงินรอบที่ 2", "ทุกคนจ่ายครบแล้ว ขอบคุณทุกคน", "ครบ 6 คน"]),
     );
-    expect(amounts(text.join(" "))).toEqual(["฿18,000"]);
+    expect(amounts(text.join(" "))).toEqual([]);
   });
 
   it("uses the custom name when the Collection has one", () => {
@@ -91,9 +90,9 @@ describe("allCollectionsPaidCard (card C, every Collection paid)", () => {
   it("reads as complete from the Flex text alone, without the image", () => {
     const text = readable(cardC().contents);
     expect(text).toEqual(
-      expect.arrayContaining(["ครบทุกรอบแล้ว", "เงินกองกลางครบแล้ว", "ทุกคนจ่ายครบทุกรอบแล้ว ขอบคุณที่ช่วยกัน", "3 รอบ · ครบ 6 คน", "กองกลาง", "฿54,000"]),
+      expect.arrayContaining(["ครบทุกรอบแล้ว", "เงินกองกลางครบแล้ว", "ทุกคนจ่ายครบทุกรอบแล้ว ขอบคุณที่ช่วยกัน", "3 รอบ · ครบ 6 คน"]),
     );
-    expect(amounts(text.join(" "))).toEqual(["฿54,000"]);
+    expect(amounts(text.join(" "))).toEqual([]);
     expect(cardC().altText).toBe("เงินกองกลางครบทุกรอบแล้ว เก็บเงิน 3 รอบ ทุกคนจ่ายครบ 6 คน");
   });
 
@@ -115,15 +114,19 @@ describe("allCollectionsPaidCard (card C, every Collection paid)", () => {
   });
 });
 
-describe("both cards with no Pool total (M6: fewer than 3 payers)", () => {
-  it("leave out the Pool row and every amount, and keep the count", () => {
-    for (const card of [cardA({ poolTotalSatang: null }), cardC({ poolTotalSatang: null })]) {
+describe("both cards under the strict group rule (SUC-77)", () => {
+  it("carry no Pool total and no amount, and keep the count", () => {
+    for (const card of [cardA(), cardC()]) {
       const text = readable(card);
-      expect(amounts(text.join(" "))).toEqual([]);
+      expect(text.join(" ")).not.toMatch(/฿|บาท/);
       expect(text).not.toContain("กองกลางตอนนี้");
       expect(text).not.toContain("กองกลาง");
       expect(text.join(" ")).toContain("ครบ 6 คน");
     }
+    // @ts-expect-error the Pool total is not an input
+    cardA({ poolTotalSatang: 1_800_000 });
+    // @ts-expect-error the Pool total is not an input
+    cardC({ poolTotalSatang: 5_400_000 });
   });
 });
 
@@ -150,5 +153,17 @@ describe("both cards", () => {
         expect(Number.parseInt(String(n.size), 10)).toBeGreaterThanOrEqual(13);
       }
     }
+  });
+});
+
+describe("the celebration's language (SUC-30: groups are Thai; a per-Trip setting later passes its own)", () => {
+  it("is Thai unless told otherwise", () => {
+    expect(collectionPaidCard(a)).toEqual(collectionPaidCard(a, "th"));
+    expect(allCollectionsPaidCard(c)).toEqual(allCollectionsPaidCard(c, "th"));
+  });
+
+  it("can be built in English", () => {
+    expect(JSON.stringify(collectionPaidCard(a, "en"))).toContain(JSON.stringify(getStrings("en").botCelebration.open));
+    expect(JSON.stringify(allCollectionsPaidCard(c, "en"))).toContain(JSON.stringify(getStrings("en").botCelebration.open));
   });
 });

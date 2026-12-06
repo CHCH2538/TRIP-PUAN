@@ -10,7 +10,9 @@ import type {
   PoolLogFilters,
   PoolLogMatch,
   PoolLogMemberRef,
+  PoolLogRowEntry,
   PoolLogTotals,
+  PoolOwedBox,
 } from "@/app/(app)/trips/[tripId]/pool-log/_components/types";
 import { bangkokDay } from "@/domain/thai-date";
 
@@ -114,6 +116,12 @@ const spend = (
   ...extra,
 });
 
+/** SUC-63: a short Latin title beside "ขาดใบเสร็จ" must stay whole ("test", not "tes / t"); a long one wraps. */
+export const RECEIPT_MISSING_ENTRIES: PoolLogEntry[] = [
+  spend("r2", "test", FOOD, "2027-04-04T08:10:00Z", 15_000, 2, { isIncomplete: true }),
+  spend("r1", "ค่าตั๋วรถไฟชินคันเซ็นไปเกียวโตไปกลับ", TRANSPORT, "2027-04-04T07:00:00Z", 2_840_000, 6, { isIncomplete: true }),
+];
+
 /** ui-v1 S12: the trip days (3–4 เม.ย.) over the Collection payments. Newest first. */
 export const STAGE2_ENTRIES: PoolLogEntry[] = [
   spend("x4", "ราเมนอิจิรัน", FOOD, "2027-04-04T05:40:00Z", 594_000),
@@ -139,6 +147,78 @@ export const STAGE2_OPTIONS: PoolLogFilterOptions = {
   directions: ["in", "out"],
   categories: CATEGORIES.slice(0, 3),
 };
+
+/**
+ * SUC-84 (ADR 0009): แพร, the Money holder, paid ฿6,000 and ฿1,000 with her own money. The deposit has no
+ * Receipt, so its row says so; the taxi has one. Neither is money in or out, so no total moves.
+ */
+export const OWN_MONEY_ENTRIES: PoolLogRowEntry[] = [
+  {
+    kind: "ownMoneyCost",
+    entryId: "o2",
+    at: "2027-04-04T06:00:00Z",
+    satang: 100_000,
+    expenseId: "o2",
+    title: "ค่าแท็กซี่ไปสนามบิน",
+    category: TRANSPORT,
+    shareCount: 6,
+    payer: PRAE,
+    hasNoReceipt: false,
+    href: "/dev/preview#advances",
+  },
+  {
+    kind: "ownMoneyCost",
+    entryId: "o1",
+    at: "2027-04-03T08:00:00Z",
+    satang: 600_000,
+    expenseId: "o1",
+    title: "มัดจำที่พัก",
+    category: STAY,
+    shareCount: 6,
+    payer: PRAE,
+    hasNoReceipt: true,
+    isEdited: true,
+    href: "/dev/preview#advances",
+  },
+  ...STAGE2_ENTRIES,
+];
+
+/** What the Pool wallet owes แพร: both costs, one of them with no Receipt. */
+export const OWN_MONEY_OWED: PoolOwedBox[] = [{ member: PRAE, satang: 700_000, costCount: 2, noReceiptCount: 1, isHolder: true }];
+
+/** SUC-84, the Change history: added by its payer, then edited and deleted by someone else, who names the payer. */
+export const OWN_MONEY_CHANGES: ChangeEntry[] = [
+  {
+    changeId: "oc3",
+    at: "2027-04-04T10:00:00Z",
+    actor: TON,
+    action: "delete",
+    subject: { kind: "ownMoneyCost", recordId: "o9", title: "ค่าอาหารเย็น", satang: 120_000, payer: PRAE },
+    fields: [
+      { field: "title", before: "ค่าอาหารเย็น" },
+      { field: "amount", before: 120_000 },
+    ],
+  },
+  {
+    changeId: "oc2",
+    at: "2027-04-04T09:00:00Z",
+    actor: TON,
+    action: "edit",
+    subject: { kind: "ownMoneyCost", recordId: "o1", title: "มัดจำที่พัก", satang: 600_000, payer: PRAE },
+    fields: [{ field: "title", before: "มัดจำโรงแรม", after: "มัดจำที่พัก" }],
+  },
+  {
+    changeId: "oc1",
+    at: "2027-04-03T08:00:00Z",
+    actor: PRAE,
+    action: "create",
+    subject: { kind: "ownMoneyCost", recordId: "o1", title: "มัดจำโรงแรม", satang: 600_000 },
+    fields: [
+      { field: "title", after: "มัดจำโรงแรม" },
+      { field: "amount", after: 600_000 },
+    ],
+  },
+];
 
 const has = (text: string, q: string) => text.normalize("NFC").toLowerCase().includes(q);
 

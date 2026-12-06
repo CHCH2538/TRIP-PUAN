@@ -1,8 +1,11 @@
 import "server-only";
 import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
+import { addChange } from "./change-history";
+import { actorMemberRow } from "./collections";
 import { inviteToken, newInviteToken } from "./invite-token";
-import { defineMutation, type MutationContext } from "./mutation";
+import { defineMutation, ForbiddenError, type MutationContext } from "./mutation";
+import { inTransaction } from "./pool-expenses";
 import { DATABASE_ID, TABLES } from "./schema";
 import { creatorOfOpenTrip, rowId } from "./trips";
 
@@ -54,37 +57,65 @@ export async function getInviteFor(ctx: Ctx, tripId: string): Promise<InviteView
 
 const tripInput = z.object({ tripId: rowId });
 
+/**
+ * The Change history row of a link made or turned off: who did it, never the token. In the same
+ * transaction as the invites write, so neither stands without the other.
+ */
+async function writeWithChange(
+  ctx: Ctx,
+  tripId: string,
+  action: "invite_link_created" | "invite_link_turned_off",
+  write: (transactionId: string) => Promise<void>,
+): Promise<void> {
+  const me = await actorMemberRow(ctx, tripId);
+  if (!me) throw new ForbiddenError(action === "invite_link_created" ? "createInviteLink" : "turnOffInviteLink");
+  await inTransaction(ctx.db, async (transactionId) => {
+    await write(transactionId);
+    await addChange(ctx.db, { tripId, memberId: me.$id, memberName: me.name, action, targetId: tripId }, transactionId);
+  });
+}
+
 /** Makes a new link for the Trip; any old one stops working. Trip creator only, never on a Closed Trip. */
 export const createInviteLink = defineMutation({
   name: "createInviteLink",
   input: tripInput,
   authorize: async (ctx, input) => (await creatorOfOpenTrip(ctx, input.tripId)) !== null,
-  run: async ({ db }, { tripId }) => {
+  run: async (ctx, { tripId }) => {
+    const { db } = ctx;
     const data = { tripId, token: newInviteToken() };
+    const replace = (rowId: string) => async (transactionId: string) => {
+      await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.invites, rowId, data, transactionId });
+    };
     const row = await getInviteRow(db, tripId);
     if (row) {
-      await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.invites, rowId: row.$id, data });
+      await writeWithChange(ctx, tripId, "invite_link_created", replace(row.$id));
       return;
     }
     try {
-      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.invites, rowId: ID.unique(), data });
+      await writeWithChange(ctx, tripId, "invite_link_created", async (transactionId) => {
+        await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.invites, rowId: ID.unique(), data, transactionId });
+      });
     } catch (error) {
       // Someone made the row at the same moment (unique tripId): replace its token instead.
       if ((error as { code?: number }).code !== 409) throw error;
       const raced = await getInviteRow(db, tripId);
       if (!raced) throw error;
-      await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.invites, rowId: raced.$id, data });
+      await writeWithChange(ctx, tripId, "invite_link_created", replace(raced.$id));
     }
   },
 });
 
-/** Turns the link off: whoever opens it sees "invite invalid". Members already in stay. */
+/** Turns the link off: whoever opens it sees "invite invalid". Members already in stay. A link already off is left as it is. */
 export const turnOffInviteLink = defineMutation({
   name: "turnOffInviteLink",
   input: tripInput,
   authorize: async (ctx, input) => (await creatorOfOpenTrip(ctx, input.tripId)) !== null,
-  run: async ({ db }, { tripId }) => {
+  run: async (ctx, { tripId }) => {
+    const { db } = ctx;
     const row = await getInviteRow(db, tripId);
-    if (row) await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.invites, rowId: row.$id, data: { token: null } });
+    if (!row?.token) return;
+    await writeWithChange(ctx, tripId, "invite_link_turned_off", async (transactionId) => {
+      await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.invites, rowId: row.$id, data: { token: null }, transactionId });
+    });
   },
 });

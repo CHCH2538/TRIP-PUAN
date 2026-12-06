@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Link2, Plus } from "lucide-react";
 import { Icon, List, ListRow, Pill, ResultState, buttonVariants } from "@/components/tp";
 import { tripStyle, type TripThemeProp } from "@/components/tp/trip-style";
-import { getStrings } from "@/strings";
+import { useStrings } from "@/strings/use-strings";
 
 export type LinkableTrip = {
   id: string;
@@ -40,7 +40,7 @@ function TripMark({ theme, code }: { theme: TripThemeProp; code: string }) {
  * is to create one.
  */
 export function LinkTripPicker({ trips, newTripHref }: LinkTripPickerProps) {
-  const t = getStrings().lineGroup.picker;
+  const t = useStrings().lineGroup.picker;
   if (trips.length === 0) {
     return (
       <ResultState

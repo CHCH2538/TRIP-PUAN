@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { maskPromptPayId } from "@/domain/promptpay-id";
 import { promptPayPayload } from "@/domain/promptpay-qr";
+import type { MaskedBankAccount } from "@/domain/bank-account";
 import type { PayView } from "@/server/data/payments";
+import { format, getStrings } from "@/strings";
 
 class NotFound extends Error {}
 class Redirect extends Error {}
@@ -14,16 +16,19 @@ vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Redirect(to);
   },
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock("@/server/auth/session", () => ({ requireActor: vi.fn(async () => ({ userId: "U1", name: "กาย" })) }));
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 const getPayFor = vi.fn(async (): Promise<PayView | null> => null);
 vi.mock("@/server/data/payments", () => ({ getPayFor: () => getPayFor() }));
 const accountChanged = vi.fn(async (): Promise<{ holderName: string; changedOn: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getAccountChangedNotice: () => accountChanged() }));
+vi.mock("@/server/data/pool-wallets", () => ({ getAccountChangedNotice: () => accountChanged(), getWaitingReceivingAccountFor: () => waitingFor() }));
+const waitingFor = vi.fn(async (): Promise<object | null> => null);
 const qrSvg = vi.fn((payload: string) => `<svg xmlns="http://www.w3.org/2000/svg" data-payload-length="${payload.length}"/>`);
 vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => qrSvg(payload) }));
+const revealTripAccountAction = vi.fn(async (tripId: string, collectionId: string) => ({ ok: false as const, error: "forbidden" as const, tripId, collectionId }));
+vi.mock("../../actions", () => ({ revealTripAccountAction: (tripId: string, collectionId: string) => revealTripAccountAction(tripId, collectionId) }));
 
 const { default: PayPage } = await import("./page");
 
@@ -70,6 +75,51 @@ describe("Pay page (S09)", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
+  it("a Trip with no Trip account (SUC-86, an old link): says who holds the money for now, with no QR and no number", async () => {
+    const n = getStrings().noTripAccount;
+    getPayFor.mockResolvedValueOnce({ state: "no_account", isCreator: false, creatorName: "ต้น" });
+    const { container } = render(await PayPage(props));
+    expect(screen.getByText(format(n.holdsForNow.member, { creator: "ต้น" }))).toBeTruthy();
+    expect(screen.getByText(n.payBody)).toBeTruthy();
+    expect(qrSvg).not.toHaveBeenCalled();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.queryByRole("link", { name: getStrings().pay.sendSlip })).toBeNull();
+    expect(container.textContent).not.toMatch(/\d{4}|xxx|···/);
+    cleanup();
+
+    getPayFor.mockResolvedValueOnce({ state: "no_account", isCreator: true, creatorName: "ต้น" });
+    render(await PayPage(props));
+    expect(screen.getByText(n.holdsForNow.creator)).toBeTruthy();
+    expect(qrSvg).not.toHaveBeenCalled();
+  });
+
+  it("a Trip account that is a bank account (SUC-86): the masked details and the amount, no QR, and the copy action bound to this Collection", async () => {
+    getPayFor.mockResolvedValueOnce({
+      state: "owes_bank",
+      satang: 750000,
+      // Example values only.
+      holder: { displayName: "แพร", account: { bankCode: "004", last4: "0000", shortName: "ชื่อ ท." } as MaskedBankAccount },
+      collection: { number: 1, name: null, dueDate: "2027-01-15" },
+      isEarly: false,
+    });
+    render(await PayPage(props));
+    const sheet = screen.getByRole("dialog");
+    expect(sheet.textContent).toContain("7,500");
+    expect(sheet.textContent).toContain(getStrings().banks["004"]);
+    expect(sheet.textContent).toContain("···· 0000");
+    expect(sheet.textContent).toContain("ชื่อ ท.");
+    expect(sheet.textContent).toContain(format(getStrings().slip.holder, { name: "แพร" }));
+    expect(qrSvg).not.toHaveBeenCalled();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.queryByRole("button", { name: getStrings().pay.saveQr })).toBeNull();
+    expect(screen.getByRole("link", { name: getStrings().pay.sendSlip }).getAttribute("href")).toBe("/trips/t1/collections/c1/slip?new=1");
+
+    // The whole number is asked of the server on the tap, for this Trip and this Collection only.
+    expect(revealTripAccountAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: format(getStrings().receiverDetails.copyWhat, { what: getStrings().receiverDetails.label.number }) }));
+    await waitFor(() => expect(revealTripAccountAction).toHaveBeenCalledExactlyOnceWith("t1", "c1"));
+  });
+
   it("shows the server's amount and QR, and only the masked PromptPay ID", async () => {
     const id = { kind: "phone", value: RAW_ID } as const;
     getPayFor.mockResolvedValueOnce({
@@ -103,5 +153,34 @@ describe("Pay page (S09)", () => {
     render(await PayPage(props));
     expect(screen.getByRole("dialog").textContent).toContain("แพรเปลี่ยนบัญชีรับเงินเมื่อ");
     expect(document.body.innerHTML).not.toContain(RAW_ID);
+  });
+
+  it("while a new account waits (SUC-62 §4c): the old account's QR as today, and one line saying when it changes", async () => {
+    const id = { kind: "phone", value: "0812345678" } as const;
+    getPayFor.mockResolvedValueOnce({
+      state: "owes",
+      satang: 750000,
+      payload: promptPayPayload(id, 750000),
+      holder: { displayName: "แพร", maskedPromptPayId: maskPromptPayId(id) },
+      collection: { number: 1, name: null, dueDate: "2027-01-15" },
+      isEarly: false,
+    });
+    waitingFor.mockResolvedValueOnce({
+      last4: "5432",
+      oldLast4: "5678",
+      effectiveAt: "2027-01-10T19:30:00.000Z",
+      requestedAt: "2027-01-10T07:30:00.000Z",
+      requestedByName: "แพร",
+      holderName: "แพร",
+      creatorName: "ต้น",
+      holderIsCreator: false,
+      canCancel: true,
+    });
+    render(await PayPage(props));
+    const sheet = screen.getByRole("dialog").textContent ?? "";
+    expect(qrSvg).toHaveBeenCalledWith(promptPayPayload(id, 750000));
+    expect(sheet).toContain("xxx-xxx-5678");
+    expect(sheet).toContain("โอนเข้าบัญชีนี้ได้ตามปกติ จะเปลี่ยนเป็นบัญชีลงท้าย 5432 11 ม.ค. 02:30\u00a0น.");
+    expect(sheet).not.toMatch(/\d{5,}/);
   });
 });

@@ -2,9 +2,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Archive, Trash2 } from "lucide-react";
 import { Icon, Section, buttonVariants } from "@/components/tp";
-import { getStrings } from "@/strings";
 import { UnarchiveButton } from "../../../_components/unarchive-button";
 import type { FormAction } from "../../collections/_components/types";
+import { useStrings } from "@/strings/use-strings";
 
 export type TripLifecycleSectionProps = {
   tripId: string;
@@ -35,7 +35,7 @@ function Row({ action, help }: { action: ReactNode; help: string }) {
  * rest: its destructive style waits for the confirm sheet.
  */
 export function TripLifecycleSection({ tripId, archived, archiveHref, deleteHref, unarchiveAction }: TripLifecycleSectionProps) {
-  const t = getStrings().tripLifecycle.settings;
+  const t = useStrings().tripLifecycle.settings;
   return (
     <Section title={t.title} className="mb-8">
       <ul className="m-0 mt-3 grid list-none gap-space-5 p-0">

@@ -2,10 +2,11 @@ import Link from "next/link";
 import { History, Lock } from "lucide-react";
 import { Icon, buttonVariants } from "@/components/tp";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings";
 import { DayHeading, ResultBlock, groupByDay } from "../../_components/day-group";
 import type { ChangeEntry, ChangeSubject } from "../../_components/types";
 import { ChangeRow, subjectLabel } from "./change-row";
+import { useStrings } from "@/strings/use-strings";
 
 export type ChangeHistoryProps = {
   /** Newest first. */
@@ -21,10 +22,11 @@ export type ChangeHistoryProps = {
  * record, grouped by day. Every Member sees the same list, and nothing on it can be changed.
  */
 export function ChangeHistory({ changes, recordFilter, moreHref }: ChangeHistoryProps) {
-  const t = getStrings().poolLog.history;
+  const poolLog = useStrings().poolLog;
+  const t = poolLog.history;
   return (
     <div>
-      <p className="m-0 flex items-start gap-2 border-2 border-ink bg-surface-raised p-3 text-[14px] leading-[1.5] font-medium">
+      <p className="m-0 flex items-start gap-2 border-l-4 border-ink bg-surface-raised p-3 text-[14px] leading-[1.5] font-medium">
         <Icon icon={Lock} size={18} className="mt-0.5" />
         <span>{t.note}</span>
       </p>
@@ -32,7 +34,7 @@ export function ChangeHistory({ changes, recordFilter, moreHref }: ChangeHistory
       {recordFilter ? (
         <div className="mt-3 flex items-center justify-between gap-3">
           <p className="m-0 min-w-0 text-[14px] leading-[1.4] font-semibold">
-            {format(t.only, { subject: subjectLabel(recordFilter.subject) })}
+            {format(t.only, { subject: subjectLabel(recordFilter.subject, poolLog) })}
           </p>
           <Link
             href={recordFilter.clearHref}

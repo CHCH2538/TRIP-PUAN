@@ -1,5 +1,5 @@
 import type { SlipToReview } from "@/server/data/slip-review";
-import { getStrings } from "@/strings";
+import type { Strings } from "@/strings";
 
 /** Why the Money holder can only reject a Slip, in the order one Warning wins when several apply. */
 export type SlipBlocker = "earlierHolder" | "removedMember" | "settling";
@@ -16,6 +16,6 @@ export function slipBlocker(slip: Pick<SlipToReview, "isForEarlierHolder" | "isF
 }
 
 /** The sender's name, never empty: a sender who left the Trip has none. */
-export function slipSenderName(slip: Pick<SlipToReview, "memberName" | "isFromRemovedMember">): string {
-  return slip.isFromRemovedMember ? getStrings().approvals.removedSender : slip.memberName;
+export function slipSenderName(slip: Pick<SlipToReview, "memberName" | "isFromRemovedMember">, t: Strings["approvals"]): string {
+  return slip.isFromRemovedMember ? t.removedSender : slip.memberName;
 }

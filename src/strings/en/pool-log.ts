@@ -31,6 +31,8 @@ export const poolLog = {
     member: { chip: "Member", title: "Filter by Member", all: "Everyone" },
     collection: { chip: "Collection", title: "Filter by Collection", all: "All Collections" },
     date: { chip: "Date", title: "Filter by date", all: "All dates" },
+    /** SUC-84: the digest card's window, 20:00 to 20:00 Bangkok. A link chip that is on; one tap clears it. */
+    window: { label: "Time window", chip: "{from} 20:00 – {to} 20:00", clear: "Time window: {value}. Tap to clear." },
     /** Stage 2: a row of three link chips; the one that is on is filled and ticked. */
     dir: { label: "Money in or out", all: "All", in: "Money in", out: "Money out" },
     category: { chip: "Category", title: "Filter by category", all: "All categories" },
@@ -71,6 +73,52 @@ export const poolLog = {
     advancePaybackFor: "“{title}”",
     in: "Money in",
     out: "Money out",
+    ownMoneyEnd: "Own money",
+    ownMoneyBy: "{name} paid with own money",
+    noReceipt: "No Receipt",
+    takeBack: "{name} took money back from the Pool wallet",
+  },
+  owed: {
+    title: "The Pool wallet owes {name}",
+    costs: "{count} own-money {count|cost|costs}",
+    noReceipt: "{count} with no Receipt",
+    notHolder: "Paid back in the Settlement",
+    holderCosts: "{count} own-money {count|cost|costs} · not out of the Pool wallet yet",
+    takeBack: "Take it back from the Pool wallet",
+    takeBackNone: "The Pool wallet has nothing to take back right now",
+    settlementStarted: "The Settlement has started. What's left is already in the Settlement transfers.",
+  },
+  /** SUC-84, the take-back sheet (designer, PR #294 comment 7454903838). */
+  takeBack: {
+    title: "Take money back from the Pool wallet",
+    description: "The Pool wallet's money is in the Trip account you hold. This record tells everyone you took this part back.",
+    amountLabel: "How much to take back",
+    help: "You can take back up to {max}",
+    helpWallet: "You can take back up to {max}, all the Pool wallet has",
+    owes: "The Pool wallet owes you",
+    wallet: "The Pool wallet has",
+    left: "The Pool wallet will have",
+    leftShort: "Paid back in the Settlement",
+    submit: "Record {amount} taken back",
+    submitPlain: "Record it as taken back",
+    saving: "Saving…",
+    cancel: "Cancel",
+    over: "You can take back at most {max}",
+    errorSummary: "Fix the amount before saving",
+    issues: {
+      amount: {
+        required: "Enter the amount you took back",
+        invalid: "Enter a number, like 800",
+        too_small: "Enter more than ฿0",
+      },
+      other: "Check this field again",
+    },
+    settling: "The Settlement has started, so you can't take money back from the Pool wallet. What's left is already in the Settlement transfers.",
+    footnote: "Everyone sees this in the Pool log, as money out.",
+    failed: "Couldn't save. Try again.",
+    closed: "This Trip is Closed, so you can't take money back from the Pool wallet.",
+    forbidden: "You can't do this anymore. Only the person holding the Trip's money now can take money back from the Pool wallet.",
+    saved: "Saved. You took money back from the Pool wallet.",
   },
   method: {
     transfer: "Transfer",
@@ -79,7 +127,7 @@ export const poolLog = {
 
   history: {
     title: "Change history",
-    note: "Every add, edit and delete of a money record in this Trip. Everyone sees the same list, and nobody can edit or delete it.",
+    note: "Every add, edit and delete in this Trip: money records, Members, Invite links and Trip details, plus Itinerary items edited or deleted through an AI app. Nobody can edit or delete this list.",
     only: "Only: {subject}",
     showAll: "Show all",
     empty: {
@@ -96,6 +144,19 @@ export const poolLog = {
       delete: "{actor} deleted {member}'s Payment",
       subject: "{member}'s Payment · {collection}",
     },
+    ownMoneyCost: {
+      create: "{actor} added the own-money cost “{title}”",
+      edit: "{actor} edited the own-money cost “{title}”",
+      delete: "{actor} deleted the own-money cost “{title}”",
+      createFor: "{actor} added {payer}'s own-money cost “{title}”",
+      editFor: "{actor} edited {payer}'s own-money cost “{title}”",
+      deleteFor: "{actor} deleted {payer}'s own-money cost “{title}”",
+      subject: "Own-money cost “{title}”",
+    },
+    takeBack: {
+      create: "{actor} took {amount} back from the Pool wallet",
+      subject: "Take-back of {amount}",
+    },
     expense: {
       create: "{actor} added the expense “{title}”",
       edit: "{actor} edited the expense “{title}”",
@@ -106,6 +167,61 @@ export const poolLog = {
       create: "{actor} started {collection}",
       edit: "{actor} edited {collection}",
       delete: "{actor} deleted {collection}",
+    },
+    // SUC-61.
+    member: {
+      create: "{actor} added {member}",
+      delete: "{actor} removed {member} from the Trip",
+      /** No actor: the person who joined is the subject. */
+      joined: "{member} joined with the Invite link",
+    },
+    /** No actor: the app cancelled it, like `member.joined`. No fields. */
+    holderRequest: {
+      cancelled: "The request for {member} to be Money holder was cancelled: money has gone through the Pool wallet",
+      subject: "Money holder",
+    },
+    inviteLink: {
+      create: "{actor} made a new Invite link",
+      turnOff: "{actor} turned off the Invite link",
+      subject: "Invite link",
+    },
+    slip: {
+      reject: "{actor} rejected {member}'s Slip",
+      subject: "{member}'s Slip",
+    },
+    transfer: {
+      sent: "{actor} marked a transfer to {member} as sent",
+      // SUC-82. {receiver}: the Name-only Member; {payer}: who paid them.
+      sentUndone: "{actor} undid “Sent” to {receiver}",
+      receivedOnBehalf: "{actor} confirmed for {receiver} that {payer}'s {amount} arrived",
+      soloClose: "{actor} paid {receiver} and cleared it, as nobody else could confirm",
+      subject: "Transfer to {member}",
+    },
+    // SUC-85: a Side payment's life. English from SUC-85 comment 12383 and the designer's review on PR #304. Where the actor is the sender or the receiver, only the other one is named.
+    sidePayment: {
+      created: "{actor} made a Side payment to {receiver}: {amount} · {n} {n|bill|bills}",
+      sent: "{actor} marked a Side payment to {receiver} as sent: {amount} · {n} {n|bill|bills}",
+      sentUndone: "{actor} undid “Sent” on the Side payment to {receiver}: {amount}",
+      confirmed: "{actor} confirmed the Side payment from {sender} came in: {amount}",
+      notReceived: "{actor} said the money from {sender} hasn't come in: {amount}",
+      notReceivedOnBehalf: "{actor} said for {receiver} that the money from {sender} hasn't come in: {amount}",
+      cancelledBySender: "{actor} cancelled the Side payment to {receiver}: {amount} · {n} {n|bill|bills}",
+      cancelledByReceiver: "{actor} cancelled the Side payment from {sender}: {amount} · {n} {n|bill|bills}",
+      cancelledOnBehalf: "{actor} cancelled, for {receiver}, the Side payment from {sender}: {amount} · {n} {n|bill|bills}",
+      allCancelled: "{count} unconfirmed Side {count|payment was|payments were} cancelled because the Settlement started. They're already in the Settlement.",
+      subject: "Side payment {sender} → {receiver}",
+    },
+    // SUC-79: the Trip creator changed the Trip's name, destination or dates. The title says old and new.
+    tripDetails: {
+      name: "{actor} renamed the trip from “{old}” to “{new}”",
+      destination: "{actor} changed the destination from {old} to {new}",
+      dates: "{actor} changed the trip dates from {old} to {new}",
+      subject: "Trip details",
+    },
+    itineraryItem: {
+      edit: "{actor} edited “{title}” in the Itinerary",
+      delete: "{actor} deleted “{title}” from the Itinerary",
+      subject: "Itinerary item “{title}”",
     },
     fields: {
       amount: "Amount",
@@ -120,6 +236,9 @@ export const poolLog = {
       spentOn: "Date paid",
       category: "Category",
       chargedTo: "Split with",
+      itemDate: "Day",
+      itemTime: "Time",
+      mapUrl: "Map link",
     },
     /** A chargedTo side that is every Member, and the separator between names: "Split with: Everyone → Noon, Bom, Guy". */
     chargedAll: "Everyone",
@@ -133,7 +252,5 @@ export const poolLog = {
     reasonFrom: "Reason from {name}",
     /** Who made a change, when that Member has since been removed from the Trip. */
     removedMember: "{name} (left the Trip)",
-    /** The same, for a change recorded before names were kept. */
-    formerMember: "Former Member",
   },
 } as const satisfies Strings["poolLog"];

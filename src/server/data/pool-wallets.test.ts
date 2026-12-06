@@ -317,6 +317,14 @@ describe("the Money holder lock: any money through the Pool wallet (SUC-56 M2)",
     await expect(proposeMoneyHolder.execute(ton(), { tripId, memberId: guyMemberId })).rejects.toBeInstanceOf(ForbiddenError);
   });
 
+  it("locks once the Money holder takes money back from the Pool wallet: a take-back row alone is money out (SUC-84)", async () => {
+    const { tripId, guyMemberId } = await joinedTrip();
+    expect(await hasMoneyMoved(fake.db, tripId)).toBe(false);
+    fake.tables("advance_repayments").push({ $id: "r1", tripId, expenseId: "gone", memberId: guyMemberId, amountSatang: 100, takeBackId: "t-0" });
+    expect(await hasMoneyMoved(fake.db, tripId)).toBe(true);
+    await expect(proposeMoneyHolder.execute(ton(), { tripId, memberId: guyMemberId })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
   it("locks once a payment into the Pool wallet is confirmed, not while it waits (SUC-10; more in payments.test.ts)", async () => {
     const { tripId, guyMemberId } = await joinedTrip();
     fake.tables("payments").push({ $id: "p1", tripId, memberId: guyMemberId, status: "waiting" });
@@ -375,11 +383,13 @@ describe("changeReceivingAccount (SUC-48)", () => {
     expect(fake.openTransactions()).toBe(0);
   });
 
-  it("works after payments are confirmed (the holder stays locked, the account may change)", async () => {
+  it("works after payments are confirmed (the holder stays locked, the account may change), after a 12-hour wait (SUC-62)", async () => {
     const { tripId } = await trip();
     lock();
-    await changeReceivingAccount.execute(ton(), { tripId, promptPayId: "0898765432" });
-    expect(wallet().promptPayId).toBe("0898765432");
+    const { effectiveAt } = await changeReceivingAccount.execute(ton(), { tripId, promptPayId: "0898765432" });
+    expect(effectiveAt).not.toBeNull();
+    expect(wallet().promptPayId).toBe("0812345678");
+    expect(wallet().pendingPromptPayId).toBe("0898765432");
   });
 
   it("refuses anyone but the current Money holder, and a Closed Trip", async () => {
@@ -429,7 +439,7 @@ describe("changeReceivingAccount (SUC-48)", () => {
       expect(await getAccountChangedNotice(fake.db, tripId)).toBeNull();
       await changeReceivingAccount.execute(ton(), { tripId, promptPayId: "0898765432" });
       const notice = await getAccountChangedNotice(fake.db, tripId);
-      expect(notice).toEqual({ holderName: "ต้น", changedOn: "2027-04-01" });
+      expect(notice).toEqual({ holderName: "ต้น", changedOn: "2027-04-01", bank: false });
       const later = Date.parse("2027-04-01T03:00:00.000Z") + ACCOUNT_CHANGED_NOTICE_MS;
       expect(await getAccountChangedNotice(fake.db, tripId, later - 1)).not.toBeNull();
       expect(await getAccountChangedNotice(fake.db, tripId, later)).toBeNull();

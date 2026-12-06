@@ -9,7 +9,8 @@
 // and home screens fetch, often with no cookie. None of these holds any Trip or Member data.
 // /.well-known/ holds the OAuth metadata documents Claude reads with no cookie (SUC-29); /api/oauth/*
 // is already public under /api/. /oauth/authorize is NOT public: a signed-out person signs in first.
-const PUBLIC_PREFIXES = ["/sign-in", "/auth/", "/api/", "/stickers/", "/cards/", "/brand/", "/.well-known/"];
+// /account-deleted is the same words for everyone, shown once deleting the account signed them out (SUC-54).
+const PUBLIC_PREFIXES = ["/sign-in", "/auth/", "/api/", "/stickers/", "/cards/", "/brand/", "/.well-known/", "/account-deleted"];
 const PUBLIC_FILES = new Set(["/icon.svg", "/apple-icon.png", "/manifest.webmanifest"]);
 
 /** Paths the proxy lets through without a session cookie. Everything else redirects to sign-in. */

@@ -135,6 +135,8 @@ export type TripHomeHrefs = {
   settings: string;
   /** The สมาชิก tab (S16 shows every Balance). */
   members: string;
+  /** SUC-86: "เลือกคนถือเงิน", for the Trip creator while the Trip has no Trip account. Falls back to `members`. */
+  pickHolder?: string;
   /** The "ยอดของฉัน" row: the viewer's own Balance breakdown, trips/[tripId]/balance/[memberId] (SUC-24). */
   balance: string;
   /** The กองกลาง tab and "ดูทั้งหมด": trips/[tripId]/pool-log. */
@@ -184,6 +186,16 @@ export type TripHomeProps = {
    */
   sideExpensesSlot?: ReactNode;
   /**
+   * SUC-85: "จ่ายแยกที่ฉันต้องคืน", the row into the choose screen. Before the Settlement starts only (Pre-trip
+   * and Trip phases), right after "ยอดของฉัน". Leave out when the viewer owes no Side expense.
+   */
+  sidePaymentsOweSlot?: ReactNode;
+  /**
+   * SUC-85: "รอคุณยืนยัน" (and "รอคุณยืนยันแทน" for a Name-only receiver): sent Side payments waiting on the
+   * viewer, under the approvals. Open phases only; empty once the Settlement starts.
+   */
+  sidePaymentsAwaitingSlot?: ReactNode;
+  /**
    * SUC-22: the "สำรองจ่ายของฉัน" section (MyAdvancesSection), with its own heading. Every phase, right
    * after the Pool log: an Advance is a Trip cost, paid outside the Pool wallet. It is every Member's
    * way in to record one. Closed: no add link, and nothing at all when the viewer has none.
@@ -194,9 +206,21 @@ export type TripHomeProps = {
    * the request (Members screen). It takes the place of the waiting-Slip Banner; a Shortfall still wins.
    */
   moneyHolderRequest?: HomeMoneyHolderRequest;
+  /**
+   * SUC-86: the Trip has no Trip account yet (TripHomeView.noTripAccount). The Trip creator holds the
+   * Money holder role meanwhile. One sun Banner says so, by reader, and the Money holder row stands
+   * where the Collections would be; nobody is offered a Collection, a payment or a QR. `askedName`: a
+   * Member asked to be Money holder who has not answered.
+   */
+  noTripAccount?: { creatorName: string; askedName?: string | null; locked?: boolean };
   /** SUC-13: the Money holder's "รออนุมัติ" block. Top of every phase but Closed. */
   approvalsSlot?: ReactNode;
   /** The number on the หน้าทริป tab. */
   approvalsCount?: number;
+  /**
+   * SUC-62 §4: the receiving account is changing, or just changed (ReceivingAccountStatus). Shown above
+   * the screen's one banner: where Pool money goes matters more than any of those.
+   */
+  receivingAccountSlot?: ReactNode;
   hrefs: TripHomeHrefs;
 };

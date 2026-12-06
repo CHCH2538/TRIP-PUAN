@@ -46,7 +46,7 @@ const confirm = () =>
 describe("DeleteCollectionSheet", () => {
   it("asks to confirm, says what happens, and cancels back to the Collection", () => {
     renderSheet(vi.fn<FormAction>());
-    expect(screen.getByRole("heading", { name: "ลบเก็บเงินรอบที่ 2?" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "ลบเก็บเงินรอบที่\u00a02?" })).toBeTruthy();
     expect(screen.getByText("ยังไม่มีใครจ่ายรอบนี้ ลบแล้วรอบนี้จะหายจากทริป แต่ยังอยู่ในประวัติการแก้ไข")).toBeTruthy();
     expect(screen.getByRole("link", { name: "ยกเลิก" }).getAttribute("href")).toBe("/trips/t1/collections/c2");
   });

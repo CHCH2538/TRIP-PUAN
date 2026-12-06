@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { Icon, Sheet } from "@/components/tp";
-import { formatThaiDate } from "@/domain/thai-date";
+import { formatDate } from "@/domain/dates";
+import { digestWindow } from "@/domain/pool-digest";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { poolLogHref } from "./pool-log-href";
 import type { PoolLogDirection, PoolLogFilterOptions, PoolLogFilters } from "./types";
+import { useLocale, useStrings } from "@/strings/client";
 
 export type PoolLogFilterBarProps = {
   /** "/trips/<tripId>/pool-log". */
@@ -42,7 +44,7 @@ function FilterChip({
 }) {
   const [open, setOpen] = useState(false);
   const chosen = options.find((o) => o.value === current);
-  const t = getStrings().poolLog.filters;
+  const t = useStrings().poolLog.filters;
   const rows: Array<Option & { href: string; on: boolean }> = [
     { value: "", label: allLabel, href: hrefFor(undefined), on: !chosen },
     ...options.map((o) => ({ ...o, href: hrefFor(o.value), on: o.value === chosen?.value })),
@@ -89,7 +91,7 @@ function FilterChip({
  * เงินออก shows as on while one is set; เงินเข้า and ทั้งหมด clear it.
  */
 function DirectionChips({ basePath, filters }: { basePath: string; filters: PoolLogFilters }) {
-  const t = getStrings().poolLog.filters.dir;
+  const t = useStrings().poolLog.filters.dir;
   const current: PoolLogDirection | undefined = filters.dir ?? (filters.category ? "out" : undefined);
   const chips: Array<{ key: string; label: string; on: boolean; href: string }> = [
     { key: "all", label: t.all, on: !current, href: poolLogHref(basePath, filters, { dir: undefined, category: undefined, limit: undefined }) },
@@ -119,7 +121,9 @@ function DirectionChips({ basePath, filters }: { basePath: string; filters: Pool
  * server filters and the browser never does. A filter with fewer than two choices is left out.
  */
 export function PoolLogFilterBar({ basePath, filters, options, className }: PoolLogFilterBarProps) {
-  const t = getStrings().poolLog;
+  const locale = useLocale();
+  const strings = useStrings();
+  const t = strings.poolLog;
   const href = (key: Key) => (value: string | undefined) =>
     poolLogHref(basePath, filters, {
       [key]: value,
@@ -137,7 +141,7 @@ export function PoolLogFilterBar({ basePath, filters, options, className }: Pool
         label: m.isViewer
           ? format(t.viewer, { name: m.displayName })
           : m.isLeft
-            ? format(getStrings().leftMember.nameLeft, { name: m.displayName })
+            ? format(strings.leftMember.nameLeft, { name: m.displayName })
             : m.displayName,
       })),
     },
@@ -154,19 +158,37 @@ export function PoolLogFilterBar({ basePath, filters, options, className }: Pool
     {
       key: "date",
       strings: t.filters.date,
-      options: options.days.map((day) => ({ value: day, label: formatThaiDate(day) })),
+      options: options.days.map((day) => ({ value: day, label: formatDate(day, locale) })),
     },
   ];
   const shown = chips.filter((c) => c.options.length >= 2 || filters[c.key]);
   const directions = options.directions ?? [];
   const showDirection = (directions.includes("in") && directions.includes("out")) || Boolean(filters.dir);
-  if (shown.length === 0 && !showDirection) return null;
+  if (shown.length === 0 && !showDirection && !filters.window) return null;
+  // SUC-84: the digest card's window, in the date chip's short dates ("14 ม.ค. 20:00 – 15 ม.ค. 20:00").
+  const windowChip = filters.window
+    ? format(t.filters.window.chip, {
+        from: formatDate(digestWindow(filters.window).start.toISOString().slice(0, 10), locale),
+        to: formatDate(filters.window, locale),
+      })
+    : null;
 
   return (
     <div role="group" aria-label={t.filters.label} className={cn("grid gap-2", className)}>
       {showDirection ? <DirectionChips basePath={basePath} filters={filters} /> : null}
-      {shown.length > 0 ? (
+      {shown.length > 0 || windowChip ? (
         <div className="flex flex-wrap gap-2">
+          {windowChip ? (
+            <Link
+              href={poolLogHref(basePath, filters, { window: undefined, limit: undefined })}
+              aria-current="true"
+              aria-label={format(t.filters.window.clear, { value: windowChip })}
+              className={cn(chipClass, "bg-ink text-surface no-underline")}
+            >
+              <Icon icon={Check} size={16} strokeWidth={3} />
+              <span>{windowChip}</span>
+            </Link>
+          ) : null}
           {shown.map((c) => (
             <FilterChip
               key={c.key}

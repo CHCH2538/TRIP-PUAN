@@ -2,19 +2,22 @@
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { flushSync } from "react-dom";
-import { Banner, Button, Field, TopBar } from "@/components/tp";
-import { formatThaiDateRange, thaiDateLabel } from "@/domain/thai-date";
+import { Banner, Button, DateRangeField, Field, TopBar } from "@/components/tp";
+import type { DateRange } from "@/domain/date-range";
+import { formatDateRange } from "@/domain/dates";
 import { followDestination } from "@/domain/trip-code";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { LookPicker } from "../../_components/look-picker";
 import { toTripLook } from "../../_components/look-draft";
 import { emptyPromptPayEntry, type ReadQr } from "../../_components/promptpay-entry";
 import { readQrInBrowser } from "../../_components/read-qr";
 import { createTripAction } from "../../actions";
+import type { PlaceMatch } from "@/domain/place-search";
 import {
   checkStep,
   errorsFromIssues,
   isCollectionField,
+  moneySent,
   STEPS,
   type CreateTripDraft,
   type FieldErrors,
@@ -22,13 +25,17 @@ import {
   type CollectionDraft,
   type TripRefusal,
 } from "./create-trip-steps";
+import { DestinationField, placeAirport } from "./destination-field";
 import { fieldErrorText } from "./field-error-text";
 import { MoneyStep } from "./money-step";
 import { stepsBack, useStepHistory } from "./step-history";
+import { useLocale, useStrings } from "@/strings/client";
 
 const EMPTY: CreateTripDraft = {
   details: { name: "", destination: "", startDate: "", endDate: "" },
   look: { code: "", typed: false, theme: { kind: "preset", id: "tomato" }, sticker: "airplane" },
+  holder: "me",
+  account: "separate",
   promptPay: emptyPromptPayEntry,
   collections: [],
 };
@@ -38,22 +45,41 @@ type Problem = { kind: "fields" } | { kind: "failed" } | { kind: TripRefusal };
 
 /**
  * S03 Create trip: details, look, money. Saves once, at the end, through createTripAction. `readQr`
- * reads a QR picture on the device; only the design preview swaps it for a stand-in.
+ * reads a QR picture on the device; only the design preview swaps it for a stand-in, and only it sets
+ * `initialDates`, to walk to a later step without opening the date range sheet.
+ *
+ * `personalAccount` (SUC-86): the creator's own Personal account in a few words, masked ("พร้อมเพย์ ····
+ * 5678"), when they have one in use. Only then is "use my Personal account" offered, and chosen first.
+ * The form never holds its number: choosing it sends the choice, and the server copies the account.
  */
 export function CreateTripForm({
   creatorName,
   maxOpenTrips,
+  personalAccount,
   readQr = readQrInBrowser,
+  initialDates,
 }: {
   creatorName: string;
   maxOpenTrips: number;
+  personalAccount?: string;
   readQr?: ReadQr;
+  initialDates?: DateRange;
 }) {
-  const t = getStrings().createTrip;
-  const [draft, setDraft] = useState(EMPTY);
+  const locale = useLocale();
+  const strings = useStrings();
+  const t = strings.createTrip;
+  const [draft, setDraft] = useState((): CreateTripDraft => ({
+    ...EMPTY,
+    account: personalAccount ? "personal" : "separate",
+    ...(initialDates && { details: { ...EMPTY.details, startDate: initialDates.start, endDate: initialDates.end } }),
+  }));
+  // Gone once the server says there is none to copy any more (removed since this page loaded).
+  const [personal, setPersonal] = useState(personalAccount);
   const [stepIndex, setStepIndex] = useState(0);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [problem, setProblem] = useState<Problem | null>(null);
+  // The airport row picked in the destination search (SUC-68), until the destination is typed again.
+  const [picked, setPicked] = useState<{ code: string; airport: string } | null>(null);
   const [saving, startSaving] = useTransition();
   const topRef = useRef<HTMLDivElement>(null);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -106,11 +132,23 @@ export function CreateTripForm({
     setDraft(change);
     if (errors[field]) setErrors((current) => ({ ...current, [field]: undefined }));
   };
-  const setDetail = (field: keyof CreateTripDraft["details"], value: string) =>
+  const setDetail = (field: "name" | "destination", value: string) =>
     update(field, (d) => {
       const details = { ...d.details, [field]: value };
       return field === "destination" ? { ...d, details, look: { ...d.look, ...followDestination(d.look, value) } } : { ...d, details };
     });
+
+  const setDates = (range: DateRange) => update("dates", (d) => ({ ...d, details: { ...d.details, startDate: range.start, endDate: range.end } }));
+  const pickPlace = (row: PlaceMatch) => {
+    const destination = row.label.slice(0, 60);
+    setPicked({ code: row.code, airport: placeAirport(row, t.look) });
+    // A code typed by hand sticks, as when the destination is typed.
+    update("destination", (d) => ({
+      ...d,
+      details: { ...d.details, destination },
+      look: d.look.typed ? d.look : { ...d.look, code: row.code, typed: false },
+    }));
+  };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -118,7 +156,8 @@ export function CreateTripForm({
     const found = checkStep(step, draft);
     if (Object.keys(found).length > 0) {
       flushSync(() => showErrors(found));
-      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      // data-invalid: the dates field is a button, which can't carry aria-invalid.
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus();
       return;
     }
     showErrors(found);
@@ -127,9 +166,7 @@ export function CreateTripForm({
       const result = await createTripAction({
         details: draft.details,
         look: toTripLook(draft.look),
-        // One or the other, never both: the server reads the QR's text itself.
-        ...(draft.promptPay.kind === "qr" ? { promptPayQr: draft.promptPay.payload } : { promptPayId: draft.promptPay.text }),
-        collections: draft.collections.map(({ amount, dueDate }) => ({ amount, dueDate })),
+        ...moneySent(draft),
       });
       if (result.ok) return; // createTripAction redirects to the new Trip.
       if (result.error !== "invalid") return setProblem({ kind: "failed" });
@@ -137,6 +174,11 @@ export function CreateTripForm({
       showErrors(found.errors);
       // The server would not read the QR: the picture is gone, so the typed field comes back with the message.
       if (found.errors.promptPayId === "qr") setDraft((d) => ({ ...d, promptPay: emptyPromptPayEntry }));
+      // No Personal account to copy any more: the option goes, and the separate account's field asks for a number.
+      if (found.noPersonal) {
+        setPersonal(undefined);
+        setDraft((d) => ({ ...d, account: "separate" }));
+      }
       if (found.tripRefusal) setProblem({ kind: found.tripRefusal });
       else if (Object.keys(found.errors).length === 0) setProblem({ kind: "failed" });
       stepHistory.back(stepIndex - STEPS.indexOf(found.step));
@@ -144,7 +186,7 @@ export function CreateTripForm({
   };
 
   const { name, destination, startDate, endDate } = draft.details;
-  const dates = startDate && endDate ? `${formatThaiDateRange(startDate, endDate)} · ` : "";
+  const dates = startDate && endDate ? `${formatDateRange(startDate, endDate, locale)} · ` : "";
 
   return (
     <div ref={topRef} className="scroll-mt-4 py-2">
@@ -185,14 +227,22 @@ export function CreateTripForm({
       <form ref={formRef} method="post" noValidate onSubmit={submit} className="pb-8">
         {/* Where focus lands on each step change. The top bar shows the same words. */}
         <h2 ref={stepHeadingRef} tabIndex={-1} className="sr-only">
-          {format(getStrings().tp.steps, { current: stepIndex + 1, total: STEPS.length })} · {t.steps[step]}
+          {format(strings.tp.steps, { current: stepIndex + 1, total: STEPS.length })} · {t.steps[step]}
         </h2>
         {step === "details" ? (
           <>
-            <Field label={t.details.name} value={name} maxLength={60} placeholder={t.details.namePlaceholder} onChange={(e) => setDetail("name", e.target.value)} error={errorFor("name")} />
-            <Field label={t.details.destination} value={destination} maxLength={60} placeholder={t.details.destinationPlaceholder} onChange={(e) => setDetail("destination", e.target.value)} error={errorFor("destination")} />
-            <Field label={t.details.startDate} type="date" value={startDate} onChange={(e) => setDetail("startDate", e.target.value)} help={thaiDateLabel(startDate)} error={errorFor("startDate")} />
-            <Field label={t.details.endDate} type="date" value={endDate} min={startDate || undefined} onChange={(e) => setDetail("endDate", e.target.value)} help={thaiDateLabel(endDate)} error={errorFor("endDate")} />
+            <Field label={t.details.name} value={name} maxLength={60} placeholder={t.details.namePlaceholder} onChange={(e) => setDetail("name", e.target.value)} help={t.details.nameHelp} error={errorFor("name")} />
+            <DestinationField
+              value={destination}
+              onChange={(value) => {
+                setPicked(null);
+                setDetail("destination", value);
+              }}
+              onPick={pickPlace}
+              help={picked && !draft.look.typed ? format(t.details.codePicked, picked) : undefined}
+              error={errorFor("destination")}
+            />
+            <DateRangeField label={t.details.dates} start={startDate} end={endDate} onChange={setDates} error={errorFor("dates")} />
           </>
         ) : step === "look" ? (
           <>
@@ -200,6 +250,7 @@ export function CreateTripForm({
               value={draft.look}
               onChange={(look) => update("code", (d) => ({ ...d, look }))}
               destination={destination}
+              picked={picked ?? undefined}
               preview={{ name: name.trim() || t.look.previewName, meta: `${dates}${t.look.previewMembers}` }}
               codeError={errorFor("code")}
             />
@@ -208,6 +259,11 @@ export function CreateTripForm({
         ) : (
           <MoneyStep
             creatorName={creatorName}
+            holder={draft.holder}
+            onHolderChange={(holder) => setDraft((d) => ({ ...d, holder }))}
+            account={draft.account}
+            onAccountChange={(account) => setDraft((d) => ({ ...d, account }))}
+            personalAccount={personal}
             promptPay={draft.promptPay}
             onPromptPayChange={(value) => update("promptPayId", (d) => ({ ...d, promptPay: value }))}
             readQr={readQr}

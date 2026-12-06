@@ -6,7 +6,7 @@ import { ArrowDown, ArrowDownToLine, ArrowUp, CalendarDays, Check, ListOrdered, 
 import { Banner, Icon, IconButton, List, Pill, buttonVariants } from "@/components/tp";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import type { FormAction } from "../../collections/_components/types";
 import { ResultBlock } from "../../pool-log/_components/day-group";
 import {
@@ -21,6 +21,7 @@ import {
   type ItineraryEntry,
 } from "./itinerary-order";
 import { ItineraryRow } from "./itinerary-row";
+import { useLocale, useStrings } from "@/strings/client";
 
 export type ItineraryListProps = {
   /** Sent as each move form's hidden `tripId`. */
@@ -61,7 +62,7 @@ function DayHead({
   addHref?: string;
   addLabel?: string;
 }) {
-  const t = getStrings().itinerary;
+  const t = useStrings().itinerary;
   return (
     <div className="flex min-h-11 items-center gap-2.5">
       {/* วันนี้ is part of the heading, so heading navigation hears it too. */}
@@ -97,7 +98,8 @@ function DayHead({
  * order the Trip creator set. Members read; the Trip creator adds, edits and reorders.
  */
 export function ItineraryList({ tripId, startDate, endDate, today, items, canEdit, basePath, moveAction }: ItineraryListProps) {
-  const t = getStrings().itinerary;
+  const locale = useLocale();
+  const t = useStrings().itinerary;
   const [optimistic, applyMove] = useOptimistic<ItineraryEntry[], Move>(items, (list, move) => moveItem(list, move.itemId, move.direction));
   const [moved, setMoved] = useState<Move | null>(null);
   const [state, moveFormAction] = useActionState<ActionResult | null, FormData>(async (previous, formData) => {
@@ -179,7 +181,7 @@ export function ItineraryList({ tripId, startDate, endDate, today, items, canEdi
       />
     );
     return (
-      <form action={moveFormAction} className="flex">
+      <form action={moveFormAction} className="flex gap-2">
         <input type="hidden" name="tripId" value={tripId} />
         <input type="hidden" name="itemId" value={item.itemId} />
         {arrow("up", slot.position > 1)}
@@ -241,7 +243,7 @@ export function ItineraryList({ tripId, startDate, endDate, today, items, canEdi
       </p>
 
       {days.map((day) => {
-        const label = dayLabel(day.date, day.dayNumber);
+        const label = dayLabel(day.date, day.dayNumber, t, locale);
         const headingId = `${itineraryDayAnchor(day.date)}-h`;
         return (
           <section

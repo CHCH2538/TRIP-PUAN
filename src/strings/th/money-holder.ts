@@ -10,5 +10,7 @@ export const moneyHolder = {
   /** The receiving account row's sub while no PromptPay is set yet. */
   notSet: "ยังไม่ได้ใส่",
   /** Under the account for anyone who isn't the Money holder (the row has no link for them). */
-  onlyHolder: "เฉพาะ{name}เปลี่ยนบัญชีรับเงินได้",
+  onlyHolder: "เฉพาะ{name}เปลี่ยนบัญชีทริปได้",
+  /** SUC-86 (designer 12288): under the Trip account's row, for the Money holder. */
+  note: "บัญชีนี้ใช้กับทริปนี้เท่านั้น บัญชีส่วนตัวของคุณ (ใช้รับเงินคืนจากเพื่อน) แก้ได้ที่ \u201cบัญชีของฉัน\u201d",
 } as const;

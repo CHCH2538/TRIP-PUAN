@@ -50,6 +50,12 @@ export const bot = {
     title: "กลุ่มนี้ผูกกับทริปอื่นอยู่แล้ว",
     body: "ตอนนี้ผูกกับทริป “{name}” กลุ่มหนึ่งผูกได้ทริปเดียว",
     next: "ถ้าจะเปลี่ยน ให้คนสร้างทริป “{name}” เลิกผูกในแอปก่อน",
+    // To someone who isn't a Member of that Trip: its name is not theirs to learn (SUC-57 L4).
+    unnamed: {
+      alt: "กลุ่มนี้ผูกกับทริปอื่นอยู่แล้ว กลุ่มหนึ่งผูกได้ทริปเดียว",
+      body: "กลุ่มหนึ่งผูกได้ทริปเดียว",
+      next: "ถ้าจะเปลี่ยน ให้คนสร้างทริปนั้นเลิกผูกในแอปก่อน",
+    },
   },
   notCreator: {
     alt: "เฉพาะคนสร้างทริปผูกกลุ่มได้ ให้คนสร้างทริป “{name}” พิมพ์รหัสนี้เอง",
@@ -100,5 +106,13 @@ export const bot = {
     balanceChat: "ดูยอดของตัวเอง ตอบในแชตนี้",
     slipGroup: "ส่งรูปสลิปในกลุ่มนี้ บอทส่งให้คนถือเงินตรวจ",
     slipChat: "ส่งรูปสลิปในแชตนี้ บอทส่งให้คนถือเงินตรวจ",
+  },
+  // SUC-69: the first message in the 1:1 chat, on follow (added as a friend, or unblocked). The middle
+  // line is help.slipChat. No Trip name, Member name or amount: the person may not be a Member yet.
+  follow: {
+    alt: "ทริปป่วน: ดูยอด ส่งสลิป หรือเปิดแอป · พิมพ์ ทริปป่วน เพื่อดูคำที่บอทตอบ",
+    title: "บอททริปป่วนช่วยเรื่องเงินในทริป",
+    balance: "พิมพ์ ยอดของฉัน ดูยอดของตัวเอง",
+    app: "สร้างทริปหรือดูทริปทั้งหมดในแอป",
   },
 };

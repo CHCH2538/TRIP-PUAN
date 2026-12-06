@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { ChevronLeft } from "lucide-react";
-import { format, getStrings } from "@/strings";
+import { ArrowLeft } from "lucide-react";
+import { format } from "@/strings/format";
 import { cn } from "@/lib/utils";
 import { IconButton } from "./icon-button";
+import { useStrings } from "@/strings/use-strings";
 
 export type TopBarProps = {
   title: ReactNode;
@@ -21,15 +22,15 @@ export type TopBarProps = {
 
 /** The header of every screen that isn't the Trip home: back, title, optional trailing action. */
 export function TopBar({ title, backHref, onBack, trailing, steps, as: Heading = "h1", className }: TopBarProps) {
-  const t = getStrings().tp;
+  const t = useStrings().tp;
   const hasBack = Boolean(backHref || onBack);
   return (
     <div className={className}>
-      <div className={cn("flex min-h-[52px] items-center gap-1", hasBack && "-ml-2.5")}>
+      <div className={cn("flex min-h-[52px] items-center gap-2", hasBack && "-ml-0.5 py-1.5")}>
         {backHref ? (
-          <IconButton href={backHref} icon={ChevronLeft} label={t.back} />
+          <IconButton href={backHref} icon={ArrowLeft} label={t.back} variant="solid" />
         ) : onBack ? (
-          <IconButton icon={ChevronLeft} label={t.back} onClick={onBack} />
+          <IconButton icon={ArrowLeft} label={t.back} onClick={onBack} variant="solid" />
         ) : null}
         <Heading className="m-0 min-w-0 flex-1 text-heading">{title}</Heading>
         {trailing}

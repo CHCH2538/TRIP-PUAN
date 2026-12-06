@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Icon } from "@/components/tp";
-import { bangkokDay, formatThaiDate } from "@/domain/thai-date";
+import { bangkokDay } from "@/domain/thai-date";
+import { formatDate } from "@/domain/dates";
+import { useLocale } from "@/strings/use-strings";
 
 /** Splits items (already newest first) into Bangkok days, keeping their order. */
 export function groupByDay<T extends { at: string }>(items: T[]): Array<{ day: string; items: T[] }> {
@@ -17,9 +19,10 @@ export function groupByDay<T extends { at: string }>(items: T[]): Array<{ day: s
 
 /** One day's heading in a dated list: "15 ม.ค." then a 2px ink rule to the edge (ui-v1 `.grp`). */
 export function DayHeading({ day }: { day: string }) {
+  const locale = useLocale();
   return (
     <h2 className="m-0 mt-[22px] mb-1 flex items-center gap-2.5 text-[14px] leading-[1.4] font-bold after:h-0.5 after:flex-1 after:bg-ink after:content-['']">
-      {formatThaiDate(day)}
+      {formatDate(day, locale)}
     </h2>
   );
 }

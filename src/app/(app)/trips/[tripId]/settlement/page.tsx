@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { Banner, TopBar } from "@/components/tp";
+import { ChangedNotice, TopBar } from "@/components/tp";
 import { settlementProgressCard } from "@/domain/share-cards";
 import { bangkokToday } from "@/domain/trip-phase";
 import { resolveTripColors } from "@/domain/trip-theme";
@@ -11,20 +11,22 @@ import { isClosedTripFor } from "@/server/data/pool-expenses";
 import { getAccountChangedNotice } from "@/server/data/pool-wallets";
 import { getSettlementFor, isTryAgain } from "@/server/data/settlement";
 import { getTripFor } from "@/server/data/trips";
-import { getStrings } from "@/strings";
 import { themeKey } from "../../_components/look-draft";
 import { ShareToGroupButton } from "../_components/share-to-group-button";
-import { markTransferSentAction, receiveTransferAction } from "./actions";
+import { markTransferSentAction, receiveTransferAction, undoTransferSentAction } from "./actions";
 import { SettlementList } from "./_components/settlement-list";
 import { settlementProgressShareText } from "./_components/share-text";
 import { TransferSheet } from "./_components/transfer-sheet";
 import { roleOf } from "./_components/types";
+import { payDetailsOf } from "./pay-details";
 import { qrOf, settlementPath, uiTransferOf } from "./view-data";
+import { getLocale, getRequestStrings } from "@/server/locale";
 
 // SUC-27 S06c progress: every transfer, for every Member of the Trip (anyone else gets "not found").
 // `?transfer=<id>` opens that transfer's sheet (S15). Read per request: the payer's QR carries their
 // receiver's PromptPay, so nothing here is cached.
 export default async function SettlementPage({ params, searchParams }: PageProps<"/trips/[tripId]/settlement">) {
+  await getLocale();
   const { tripId } = await params;
   const query = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
@@ -35,13 +37,13 @@ export default async function SettlementPage({ params, searchParams }: PageProps
   const [view, trip] = await Promise.all([getSettlementFor(ctx, tripId, { today }), getTripFor(ctx, tripId)]);
   if (!view || !trip) notFound();
 
-  const t = getStrings().settlement;
+  const t = getRequestStrings().settlement;
   const top = <TopBar title={t.list.screenTitle} backHref={tripPath} />;
   if (isTryAgain(view)) {
     return (
       <main className="flex flex-1 flex-col pb-8">
         {top}
-        <Banner live="alert" title={t.tryAgain} className="mt-3" />
+        <ChangedNotice {...t.tryAgain} autoFocus={false} className="mt-3" />
       </main>
     );
   }
@@ -78,16 +80,26 @@ export default async function SettlementPage({ params, searchParams }: PageProps
           : await getPayeeAccountChangedFor(ctx, tripId, transfer.to.memberId, today);
     // SUC-28: a Closed (or archived) Trip takes no mark; its open transfers stay as they are, view-only.
     const takesMarks = !(await isClosedTripFor(ctx, tripId));
+    // SUC-82: for a Name-only receiver, whoever the server names confirms on their behalf (the payer
+    // only when nobody else can, and then their "โอนแล้ว" closes it). The mutation checks again.
+    const mayReceive = role === "receiver" || Boolean(open.onBehalf?.mayConfirm);
+    const qr = qrOf(open);
+    // SUC-87: with no QR to show (a bank account, or nothing on file), the payer gets the receiver's
+    // details to copy: masked, read through the gate, and only while the Trip takes payments.
+    const details = !qr && takesMarks && role === "payer" ? await payDetailsOf(ctx, tripId, open, today) : undefined;
     sheet = (
       <TransferSheet
         key={`${transfer.transferId}-${transfer.status}`}
         transfer={transfer}
         today={today}
         version={view.version}
-        qr={qrOf(open)}
+        qr={qr}
+        details={details}
         accountChanged={accountChanged ?? undefined}
-        markSentAction={takesMarks && role === "payer" && transfer.status === "todo" ? markTransferSentAction.bind(null, tripId) : undefined}
-        receiveAction={takesMarks && role === "receiver" && transfer.status !== "received" ? receiveTransferAction.bind(null, tripId) : undefined}
+        markSentAction={takesMarks && role === "payer" && !mayReceive && transfer.status === "todo" ? markTransferSentAction.bind(null, tripId) : undefined}
+        undoSentAction={takesMarks && role === "payer" && transfer.status === "sent" ? undoTransferSentAction.bind(null, tripId) : undefined}
+        receiveAction={takesMarks && mayReceive && transfer.status !== "received" ? receiveTransferAction.bind(null, tripId) : undefined}
+        undone={query.undone === "1" && role === "payer" && transfer.status === "todo"}
         shareSlot={transfer.status === "received" ? shareSlot : undefined}
         // Only straight after "ได้รับแล้ว" (receiveTransferAction): once, for the receiver who tapped.
         celebrate={query.celebrate === "1" && role === "receiver" && transfer.status === "received"}

@@ -128,6 +128,23 @@ describe("unreadable Slips: retake or send anyway (SUC-12, SUC-13)", () => {
     expect(bucket.files.has(old)).toBe(false);
     expect(fake.tables("slips")).toHaveLength(1);
   });
+
+  it("goes on past a draft that was already deleted meanwhile (SUC-57 L3)", async () => {
+    const { tripId, collectionId } = await setup();
+    await send(guy(), { tripId, collectionId, image: await slipImage(null) });
+    const first = slipRow().$id;
+    await send(mint(), { tripId, collectionId, image: await slipImage(null) });
+    const second = slipRow().$id;
+    // Another cleanup (a Trip delete, an overlapping run) removes the first row after it was listed.
+    const remove = bucket.images.remove.bind(bucket.images);
+    bucket.images.remove = async (id: string) => {
+      if (id === first) fake.tables("slips").splice(fake.tables("slips").findIndex((s) => s.$id === first), 1);
+      return remove(id);
+    };
+    expect(await deleteExpiredSlipDrafts(fake.db, bucket.images, new Date("2026-12-04T04:00:00.000Z"))).toBe(2);
+    expect(fake.tables("slips").map((s) => s.$id)).not.toContain(second);
+    expect(bucket.files.has(second)).toBe(false);
+  });
 });
 
 describe("receiveSlip: the shared intake (app and bot, SUC-17)", () => {

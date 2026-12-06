@@ -5,11 +5,12 @@ import type { ReactNode } from "react";
 import { Check, History, Pencil, Trash2 } from "lucide-react";
 import { Amount, Avatar, Icon, List, ListRow, Pill, RowIcon, Section, TopBar } from "@/components/tp";
 import type { Satang } from "@/domain/money";
-import { formatThaiDate, formatThaiTime } from "@/domain/thai-date";
-import { format, getStrings } from "@/strings";
+import { formatDate, formatTime } from "@/domain/dates";
+import { format } from "@/strings";
 import { LeftPill } from "../../../_components/left-pill";
 import { categoryIcon, memberLabel, perPersonText } from "./expense-format";
 import type { ExpenseCategory, ExpenseMember } from "./types";
+import { useLocale, useStrings } from "@/strings/use-strings";
 
 export type ExpenseDetailProps = {
   expense: {
@@ -23,7 +24,7 @@ export type ExpenseDetailProps = {
     recordedBy: ExpenseMember;
     /** ISO timestamp. */
     recordedAt: string;
-    /** "แก้ไขแล้ว", linking to historyHref. */
+    /** Shows the "แก้ไขแล้ว" pill. */
     isEdited: boolean;
     /** Trip order. Each Member's share is a record fact, shown to every Member. */
     shares: { member: ExpenseMember; satang: Satang }[];
@@ -63,11 +64,12 @@ function DangerIcon() {
 
 /** S13: one Pool expense. What it was, how it was split and each Member's share; manage links for the creator or holder. */
 export function ExpenseDetail({ expense, manage, historyHref, backHref, receiptSlot }: ExpenseDetailProps) {
-  const t = getStrings().expenses.detail;
+  const locale = useLocale();
+  const t = useStrings().expenses.detail;
   const count = expense.shares.length;
   const perPerson = count > 0 ? perPersonText(expense.shares.map((s) => ({ memberId: s.member.memberId, satang: s.satang }))) : null;
   // "" never matches a day, so the time always carries its day: "4 เม.ย. 12:40 น.".
-  const recordedAt = formatThaiTime(expense.recordedAt, "");
+  const recordedAt = formatTime(expense.recordedAt, "", locale);
 
   return (
     <div>
@@ -87,18 +89,13 @@ export function ExpenseDetail({ expense, manage, historyHref, backHref, receiptS
         <Pill variant="paid" icon={Check}>
           {t.counted}
         </Pill>
-        {expense.isEdited ? (
-          <Link href={historyHref} className="group/edited inline-flex min-h-11 items-center text-inherit no-underline">
-            <Pill icon={Pencil} className="group-hover/edited:underline group-hover/edited:underline-offset-3">
-              {t.edited}
-            </Pill>
-          </Link>
-        ) : null}
+        {/* Plain, like the status pill beside it: the History link below is the way in (SUC-73). */}
+        {expense.isEdited ? <Pill icon={Pencil}>{t.edited}</Pill> : null}
       </div>
 
       <dl className="m-0 mt-4 border-t-2 border-ink">
         <Fact label={t.recordedBy}>{format(t.recordedByValue, { name: memberLabel(expense.recordedBy), time: recordedAt })}</Fact>
-        <Fact label={t.spentOn}>{formatThaiDate(expense.spentOn)}</Fact>
+        <Fact label={t.spentOn}>{formatDate(expense.spentOn, locale)}</Fact>
         <Fact label={t.category}>{expense.category.name}</Fact>
         <Fact label={t.paidFrom}>{t.pool}</Fact>
         <Fact label={t.split}>{expense.chargedToAll

@@ -32,14 +32,18 @@ export async function recordPoolExpenseAction(tripId: string, _state: ExpenseAct
   redirect(`${tripPath(tripId)}/pool-log?added=1`);
 }
 
-/** S11 edit: save the changes, then back to the expense. */
+/**
+ * S11 edit: save the changes, then back to the expense. `version` is getPoolExpenseFor's, bound by the
+ * page: refused (`version` / `changed`) if someone changed the expense since (SUC-57 L5), returned as it is.
+ */
 export async function updatePoolExpenseAction(
   tripId: string,
   expenseId: string,
+  version: string,
   _state: ExpenseActionResult | null,
   formData: FormData,
 ): Promise<ExpenseActionResult> {
-  const result = await runAction(updatePoolExpense, { ...poolExpenseInput(tripId, formData), expenseId });
+  const result = await runAction(updatePoolExpense, { ...poolExpenseInput(tripId, formData), expenseId, version });
   if (!result.ok) return withClosed(tripId, result);
   revalidatePath("/trips/[tripId]", "layout");
   redirect(`${expensePath(tripId, expenseId)}?edited=1`);

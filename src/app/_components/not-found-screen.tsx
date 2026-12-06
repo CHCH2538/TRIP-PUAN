@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { ResultState, buttonVariants, type ResultStateProps } from "@/components/tp";
-import { getStrings } from "@/strings";
+import { useStrings } from "@/strings/use-strings";
 
 export type NotFoundScreenProps = {
   icon: LucideIcon;
@@ -27,7 +27,7 @@ export function NotFoundScreen({ icon, tone, title, body }: NotFoundScreenProps)
         className="flex-1"
         action={
           <Link href="/" className={buttonVariants({ block: true })}>
-            {getStrings().errors.toMyTrips}
+            {useStrings().errors.toMyTrips}
           </Link>
         }
       />

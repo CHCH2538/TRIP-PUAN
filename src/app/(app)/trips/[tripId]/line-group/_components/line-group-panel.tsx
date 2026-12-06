@@ -4,8 +4,9 @@ import { useState, useTransition } from "react";
 import { Copy, KeyRound, Unlink } from "lucide-react";
 import { Banner, Button, Field, Pill, Section, Toast } from "@/components/tp";
 import type { ActionResult } from "@/lib/action-result";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { createGroupLinkCodeAction, unlinkGroupAction } from "../actions";
+import { useStrings } from "@/strings/client";
 
 type Props = {
   tripId: string;
@@ -18,7 +19,7 @@ type Props = {
 
 /** ผูกกลุ่ม LINE for the Trip creator: get a code to type in the group, or unlink the group. */
 export function LineGroupPanel({ tripId, isLinked, code, closed }: Props) {
-  const t = getStrings().lineGroup;
+  const t = useStrings().lineGroup;
   const [toast, setToast] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();

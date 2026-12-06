@@ -20,7 +20,7 @@ import {
   TopBar,
 } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
-import { formatThaiDate, thaiDateLabel } from "@/domain/thai-date";
+import { dateLabel, formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";
 import { format, getStrings } from "@/strings";
 import {
@@ -37,6 +37,7 @@ import {
   type BalanceItem,
   type HomePhase,
 } from "./types";
+import { useLocale, useStrings } from "@/strings/use-strings";
 
 export type { BalanceBreakdownProps, BalanceItem } from "./types";
 export { BALANCE_EFFECT } from "./types";
@@ -86,7 +87,7 @@ function BalanceHero({
   // it shows no sign and no "ได้คืน", so it never reads as a refund. An Advance or a Side expense
   // paid for others is money owed back, so it reads as ได้คืน.
   const beyondPaidIn =
-    totals.sharesSatang + totals.advancesSatang + totals.sideExpensesPaidSatang + totals.repaidSatang > 0;
+    totals.sharesSatang + totals.advancesSatang + totals.sideExpensesPaidSatang + totals.repaidSatang + Math.abs(totals.sidePaymentsSatang ?? 0) > 0;
   const paidOnly = balanceSatang > 0 && !beyondPaidIn;
   // Nothing recorded yet: say so, rather than "ลงตัวแล้ว" over an equation of zeros.
   const nothing = balanceSatang === 0 && totals.paidInSatang === 0 && !beyondPaidIn;
@@ -157,6 +158,15 @@ function BalanceHero({
                 {t.hero.shares}{" "}
                 <Amount satang={totals.sharesSatang} size="inline" />
               </Term>{" "}
+              {totals.sidePaymentsSatang ? (
+                <>
+                  {totals.sidePaymentsSatang > 0 ? "+" : "−"}{" "}
+                  <Term>
+                    {t.hero.sidePayments}{" "}
+                    <Amount satang={Math.abs(totals.sidePaymentsSatang)} size="inline" />
+                  </Term>{" "}
+                </>
+              ) : null}
               {totals.repaidSatang > 0 ? (
                 <>
                   −{" "}
@@ -179,6 +189,7 @@ function BalanceHero({
 
 /** One record: the round ink tile for money paid in, the square sun tile for a share; sign and word at the end. */
 function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
+  const locale = useLocale();
   const effect = BALANCE_EFFECT[item.kind];
   const plus = effect === "plus";
   let title: string;
@@ -194,7 +205,7 @@ function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
       break;
     case "poolPayment": {
       title = t.row.poolPayment;
-      const day = thaiDateLabel(item.receivedDate) ?? "";
+      const day = dateLabel(item.receivedDate, locale) ?? "";
       sub = item.via === "slip" ? format(t.row.poolPaymentSub, { date: day }) : day;
       break;
     }
@@ -209,11 +220,11 @@ function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
     case "advance":
       title = item.advance.title;
       sub = format(t.row.advanceSub, { category: item.advance.categoryName, count: item.advance.shareCount });
-      word = t.row.advance;
+      word = item.advance.ownMoney ? t.row.ownMoney : t.row.advance;
       break;
     case "advanceShare":
       title = item.advance.title;
-      sub = format(t.row.advanceShareSub, {
+      sub = format(item.advance.ownMoney ? t.row.ownMoneyShareSub : t.row.advanceShareSub, {
         name: item.advance.paidByName,
         count: item.advance.shareCount,
         total: formatBaht(item.advance.satang),
@@ -221,7 +232,12 @@ function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
       break;
     case "payback":
       title = t.row.payback;
-      sub = item.advance.title;
+      sub = item.advance.title || t.row.deletedAdvance;
+      word = t.row.paidBack;
+      break;
+    case "takeBack":
+      title = t.row.takeBack;
+      sub = item.costGone ? t.row.deletedOwnMoneyCost : t.row.takeBackSub;
       word = t.row.paidBack;
       break;
     case "sideExpensePaid":
@@ -236,6 +252,12 @@ function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
         count: item.sideExpense.shareCount,
         total: formatBaht(item.sideExpense.satang),
       });
+      break;
+    case "sidePaymentSent":
+    case "sidePaymentReceived":
+      title = item.kind === "sidePaymentSent" ? format(t.row.sidePaymentSent, { name: item.otherName }) : format(t.row.sidePaymentReceived, { name: item.otherName });
+      sub = format(t.row.sidePaymentSub, { count: item.itemCount });
+      word = t.row.sidePaymentWord;
       break;
     default: {
       // A new kind must be drawn here before it compiles.
@@ -273,9 +295,10 @@ function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
 
 /** A day inside the list's section: h3 under the section's h2, same look as the Pool log's days. */
 function DayHeading({ day }: { day: string }) {
+  const locale = useLocale();
   return (
     <h3 className="m-0 mt-[22px] mb-1 flex items-center gap-2.5 text-[14px] leading-[1.4] font-bold after:h-0.5 after:flex-1 after:bg-ink after:content-['']">
-      {formatThaiDate(day)}
+      {formatDate(day, locale)}
     </h3>
   );
 }
@@ -297,7 +320,7 @@ export function BalanceBreakdown({
   moneyHolderName,
   hrefs,
 }: BalanceBreakdownProps) {
-  const t = getStrings().balance;
+  const t = useStrings().balance;
   const title = isViewer
     ? t.title.viewer
     : format(t.title.other, { name: member.displayName });
@@ -312,7 +335,7 @@ export function BalanceBreakdown({
       </p>
 
       {pendingSatang && pendingSatang > 0 ? (
-        <div className="mt-4 flex items-start gap-3 border-2 border-ink px-4 py-3">
+        <div className="mt-4 flex items-start gap-3 border-l-4 border-ink px-4 py-3">
           <Icon icon={Clock} className="mt-0.5 shrink-0" />
           <p className="m-0 min-w-0">
             <span className="block text-[15px] leading-[1.35] font-bold">

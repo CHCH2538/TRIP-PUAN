@@ -7,6 +7,7 @@ import { ExpenseReceipt } from "./receipt-section";
 import { safeReceiptSrc } from "./receipt-src";
 import { ReceiptThumb } from "./receipt-viewer";
 import { UndoReceiptWaiver, WaiveReceiptSheet } from "./receipt-waiver";
+import { getStrings } from "@/strings";
 import type { ExpenseActionResult, ExpenseFormAction } from "./types";
 
 const replace = vi.fn();
@@ -128,11 +129,11 @@ describe("ReceiptField", () => {
   });
 
   it("shows the server's message for the photo, tied to the button", () => {
-    render(<ReceiptField need="pool" error={receiptIssue("too_big")} onPick={vi.fn()} onRemove={vi.fn()} />);
+    render(<ReceiptField need="pool" error={receiptIssue("too_big", getStrings().receipts.field.issues)} onPick={vi.fn()} onRemove={vi.fn()} />);
     const message = screen.getByText(/รูปใหญ่เกินไป/);
     const describedBy = screen.getByRole("button", { name: /แนบรูปใบเสร็จ/ }).getAttribute("aria-describedby") ?? "";
     expect(describedBy.split(" ")).toContain(message.id);
-    expect(receiptIssue("whatever")).toBe("ใช้รูปนี้ไม่ได้ ลองรูปอื่น");
+    expect(receiptIssue("whatever", getStrings().receipts.field.issues)).toBe("ใช้รูปนี้ไม่ได้ ลองรูปอื่น");
   });
 });
 
@@ -154,6 +155,20 @@ describe("ReceiptThumb and ReceiptViewer", () => {
     expect(screen.getByText("โหลดรูปไม่ได้")).toBeTruthy();
   });
 
+  it("loads the same photo again in place from the failed state, without reloading the page (SUC-76)", async () => {
+    render(<ReceiptThumb src="/api/receipts/slow" alt="รูปใบเสร็จของ ข้าวเย็น" />);
+    fireEvent.click(screen.getByRole("button", { name: "ดูรูปใบเสร็จเต็มจอ" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.error(dialog.querySelector("img")!);
+    expect(screen.getByRole("alert").textContent).toContain("รูปใบเสร็จยังเก็บไว้ครบ");
+    const retry = screen.getByRole("button", { name: "โหลดรูปอีกครั้ง" });
+    expect(document.activeElement).toBe(retry);
+    fireEvent.click(retry);
+    expect(dialog.querySelector("img")?.getAttribute("src")).toBe("/api/receipts/slow");
+    expect(screen.queryByText("โหลดรูปไม่ได้")).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("shows no image for a src it does not trust", async () => {
     render(<ReceiptThumb src="javascript:alert(1)" alt="x" />);
     expect(document.querySelector("img")).toBeNull();
@@ -171,6 +186,25 @@ describe("the incomplete mark and the waiver line", () => {
     expect(screen.getByText("ขาดใบเสร็จ")).toBeTruthy();
     rerender(<ReceiptMarkedTitle missing={false}>ข้าวเย็น</ReceiptMarkedTitle>);
     expect(screen.queryByText("ขาดใบเสร็จ")).toBeNull();
+  });
+
+  it("lays the title and the mark out as inline text, never as flex items (SUC-63, SUC-83)", () => {
+    const { container } = render(<ReceiptMarkedTitle missing>test</ReceiptMarkedTitle>);
+    const title = screen.getByText("test");
+    const pill = screen.getByText("ขาดใบเสร็จ");
+    expect(title.hasAttribute("data-receipt-title")).toBe(true);
+    // Siblings straight in the row's title, with no wrapper that could make them flex items.
+    expect(title.parentElement).toBe(container);
+    expect(pill.parentElement).toBe(container);
+    // One real space between them: the only place the line may break before the pill.
+    expect(title.nextSibling?.nodeType).toBe(Node.TEXT_NODE);
+    expect(title.nextSibling?.textContent).toBe(" ");
+    expect(title.nextSibling?.nextSibling).toBe(pill);
+    // The pill is one inline box, never wider than the title column: its words wrap inside it there.
+    expect(pill.className).toContain("inline-flex");
+    expect(pill.className).toContain("max-w-full");
+    expect(pill.className).toContain("whitespace-normal");
+    expect(pill.className).not.toContain("whitespace-nowrap");
   });
 
   it("names who waived it, for every Member", () => {

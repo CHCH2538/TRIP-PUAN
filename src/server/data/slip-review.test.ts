@@ -36,6 +36,22 @@ async function waiting() {
 }
 
 describe("confirmSlip (S14 amount)", () => {
+  it("cancels a Money holder request still waiting, with one row (SUC-86)", async () => {
+    const { tripId, slipId } = await waiting();
+    // A confirm is refused while a request waits, so it only meets one asked in the gap between its checks
+    // and its write: made here, just as the write begins.
+    const open = fake.db.createTransaction.bind(fake.db);
+    vi.spyOn(fake.db, "createTransaction").mockImplementationOnce(async () => {
+      fake.tables("pool_wallets")[0]!.pendingHolderMemberId = memberIdOf("กาย");
+      return open();
+    });
+    await confirmSlip.execute(prae(), { tripId, slipId, amount: "10,000" });
+    expect(fake.tables("pool_wallets")[0]!.pendingHolderMemberId).toBeNull();
+    expect(fake.tables("change_history").filter((c) => c.action === "holder_request_cancelled")).toEqual([
+      expect.objectContaining({ tripId, targetId: memberIdOf("กาย"), memberId: memberIdOf("กาย") }),
+    ]);
+  });
+
   it("marks the Member paid, with who confirmed, and writes payment_confirmed to the change history", async () => {
     const { tripId, collectionId, slipId } = await waiting();
     at("2026-12-03T05:00:00.000Z");
@@ -199,14 +215,16 @@ describe("rejectSlip (S14 reject)", () => {
     expect((await send(guy(), { tripId, collectionId, image: await slipImage("REF0401") })).outcome).toBe("sent");
   });
 
-  it("only the sender ever sees the rejection: no history row, everyone else sees unpaid", async () => {
+  it("only the sender ever sees the reason: the history row (SUC-61) says who rejected whose Slip, everyone else sees unpaid", async () => {
     const { tripId, collectionId } = await setup();
     await send(guy(), { tripId, collectionId, image: await slipImage("REF0410") });
     const before = fake.tables("change_history").length;
     at("2026-12-03T06:00:00.000Z");
     await rejectSlip.execute(prae(), { tripId, slipId: slipRow().$id, reason: "ยอดไม่ตรง" });
 
-    expect(fake.tables("change_history")).toHaveLength(before);
+    expect(fake.tables("change_history").slice(before)).toEqual([
+      expect.objectContaining({ action: "slip_rejected", memberId: memberIdOf("แพร"), targetId: memberIdOf("กาย"), reason: null }),
+    ]);
     expect(await myRejectionsFor(guy(), tripId)).toEqual(
       new Map([[collectionId, { byName: "แพร", reason: "ยอดไม่ตรง", rejectedAt: "2026-12-03T06:00:00.000Z" }]]),
     );
@@ -266,6 +284,26 @@ describe("the queue and the badge", () => {
     expect(await listSlipsToReviewFor(ton(), tripId)).toBeNull();
     expect(await listSlipsToReviewFor(guy(), tripId)).toBeNull();
     expect((await countPendingApprovals(fake.db, tripId)).count).toBe(2);
+  });
+
+  it("lists a Slip for any of a Trip's Collections, past the first 100 read too (SUC-57 L8)", async () => {
+    const { tripId, collectionId } = await setup();
+    // 100 other Collections, read before the Slip's own (#2 to #101; numbers go up to 1000).
+    const others = Array.from({ length: 100 }, (_, i) => ({
+      $id: `other${String(i).padStart(4, "0")}`,
+      $createdAt: "2026-12-01T03:00:00.000Z",
+      tripId,
+      number: i + 2,
+      name: null,
+      dueDate: "2027-01-01",
+      amountSatang: 0,
+    }));
+    fake.tables("collections").unshift(...others);
+    await send(guy(), { tripId, collectionId, image: await slipImage("REF0502") });
+    const queue = await listSlipsToReviewFor(prae(), tripId);
+    expect(queue!.slips.map((s) => ({ memberName: s.memberName, collection: s.collection }))).toEqual([
+      { memberName: "กาย", collection: { id: collectionId, number: 1, name: null } },
+    ]);
   });
 
   it("marks a Slip sent anyway as 'reuse not checked'", async () => {

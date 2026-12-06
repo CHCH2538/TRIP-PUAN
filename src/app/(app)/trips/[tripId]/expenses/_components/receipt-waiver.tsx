@@ -7,21 +7,23 @@ import { Check, ShieldCheck, Undo2 } from "lucide-react";
 import { Amount, Banner, Button, Icon, Sheet, buttonVariants } from "@/components/tp";
 import type { Satang } from "@/domain/money";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
+import type { getStrings } from "@/strings";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import { memberLabel } from "./expense-format";
 import type { ExpenseActionResult, ExpenseFormAction, ExpenseMember } from "./types";
+import { useStrings } from "@/strings/client";
 
 type Strings = ReturnType<typeof getStrings>["receipts"];
 
 /** Why a waiver action failed, in words; null when it didn't. */
-function waiverError(state: ExpenseActionResult | null, t: Strings, failed: string): string | null {
+function waiverError(state: ExpenseActionResult | null, t: Strings, closed: string, failed: string): string | null {
   if (!state || state.ok) return null;
   switch (state.error) {
     case "forbidden":
       return t.waive.forbidden;
     case "closed":
-      return getStrings().expenses.closed;
+      return closed;
     case "invalid":
       return state.issues.some((i) => i.path === "receipt" && i.code === "attached") ? t.waive.attached : failed;
     default:
@@ -53,13 +55,14 @@ export type WaiveReceiptSheetProps = {
  * will see, and that it can be undone. Not a destructive style: nothing is lost.
  */
 export function WaiveReceiptSheet({ tripId, expense, viewer, action, closeHref, openerId }: WaiveReceiptSheetProps) {
-  const t = getStrings().receipts;
+  const strings = useStrings();
+  const t = strings.receipts;
   const router = useRouter();
   useReturnFocus(openerId);
   const [state, formAction, isPending] = useActionState(action, null);
   const formId = useId();
 
-  const error = waiverError(state, t, t.waive.failed);
+  const error = waiverError(state, t, strings.expenses.closed, t.waive.failed);
   // forbidden, closed and attached can't be fixed by trying again: say why and only offer to close.
   const blocked = Boolean(error) && error !== t.waive.failed;
   const closeRef = useRef<HTMLAnchorElement>(null);
@@ -119,7 +122,7 @@ export function WaiveReceiptSheet({ tripId, expense, viewer, action, closeHref, 
             <p className="m-0 mt-4 text-label text-ink-muted">{t.waive.everyone}</p>
             <p className="m-0 mt-1.5 flex items-start gap-2.5 border-l-4 border-ink py-1 pl-3 text-[15px] leading-[1.4] font-semibold">
               <Icon icon={ShieldCheck} size={20} className="mt-0.5 shrink-0" />
-              <span className="[overflow-wrap:anywhere]">{format(t.waived.line, { name: memberLabel({ ...viewer, isViewer: false }) })}</span>
+              <span className="[overflow-wrap:anywhere]">{format(t.waived.line, { name: memberLabel({ ...viewer, isViewer: false }, strings.expenses) })}</span>
             </p>
           </>
         )}
@@ -143,9 +146,10 @@ export type UndoReceiptWaiverProps = {
  * only brings the mark back, and waiving again is one tap.
  */
 export function UndoReceiptWaiver({ tripId, expenseId, action }: UndoReceiptWaiverProps) {
-  const t = getStrings().receipts;
+  const strings = useStrings();
+  const t = strings.receipts;
   const [state, formAction, isPending] = useActionState(action, null);
-  const error = waiverError(state, t, t.waived.undoFailed);
+  const error = waiverError(state, t, strings.expenses.closed, t.waived.undoFailed);
   const helpId = useId();
   const errorId = useId();
 

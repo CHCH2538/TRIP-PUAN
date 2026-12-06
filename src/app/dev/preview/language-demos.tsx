@@ -3,8 +3,8 @@
 // SUC-30 the language switch, for the design system preview (dev only). The demo action only flips
 // which one is current; dev's setLocaleAction saves it and shows the page again in that language.
 import { useState, type ReactNode } from "react";
-import { Button, LanguageSwitch, TopBar } from "@/components/tp";
-import type { Locale } from "@/strings";
+import { Button, LanguageSwitch } from "@/components/tp";
+import { locales, type Locale } from "@/strings";
 
 function State({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -36,11 +36,13 @@ export function LanguageDemos() {
           </Button>
         </div>
       </State>
-      <State label="Sign in · top right, before sign-in (cookie only)">
-        <div className="flex justify-end">
-          <LanguageSwitch current={locale} action={action} />
+      <State label="Sign in · tone=onDark, under the tagline on cobalt, before sign-in (cookie only). The real scene takes it through SignInScene's languageSwitch slot.">
+        <div className="bg-cobalt px-6 py-6 text-cream">
+          <p className="m-0 text-[18px] leading-[1.4]">
+            {locales[locale].signIn.tagline}
+          </p>
+          <LanguageSwitch current={locale} action={action} tone="onDark" className="mt-4" />
         </div>
-        <TopBar as="h2" title={locale === "th" ? "เข้าสู่ระบบ" : "Sign in"} />
       </State>
     </>
   );

@@ -2,17 +2,22 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TripCard } from "@/server/data/trips";
-import { getStrings } from "@/strings";
+import { getStrings, languageLabel } from "@/strings";
 
 vi.mock("@/server/auth/session", () => ({
   requireActor: vi.fn(async () => ({ userId: "U0123456789abcdef0123456789abcdef", name: "แพร" })),
 }));
 vi.mock("../actions", () => ({ signOut: vi.fn() }));
+vi.mock("../../locale-action", () => ({ setLocaleAction: vi.fn() }));
 const listMyTrips = vi.fn(async (): Promise<TripCard[]> => []);
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 vi.mock("@/server/data/trips", () => ({ listTripsFor: () => listMyTrips() }));
 let userAgent: string | null = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
-vi.mock("next/headers", () => ({ headers: async () => new Headers(userAgent ? { "user-agent": userAgent } : {}) }));
+let localeCookie: string | undefined;
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers(userAgent ? { "user-agent": userAgent } : {}),
+  cookies: async () => ({ get: (name: string) => (name === "tp_locale" && localeCookie ? { value: localeCookie } : undefined) }),
+}));
 
 const { default: HomePage } = await import("./page");
 const { requireActor } = await import("@/server/auth/session");
@@ -157,6 +162,47 @@ describe("HomePage (my Trips)", () => {
       userAgent = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
     }
   });
+  it("opens the account from the foot, beside the language switch, not under LINE's menu (SUC-54, SUC-73)", async () => {
+    render(await HomePage(home()));
+    const account = screen.getByRole("link", { name: strings.account.title });
+    expect(account.getAttribute("href")).toBe("/account");
+    // Not in the top bar, which sits right under LINE's ⋯ inside LINE.
+    expect(screen.getByRole("heading", { level: 1 }).parentElement!.contains(account)).toBe(false);
+    // Next to the language switch, as a visible 44px button with its word and the person's own avatar.
+    expect(account.parentElement!.contains(screen.getByRole("group", { name: languageLabel }))).toBe(true);
+    expect(account.textContent).toBe(strings.account.title);
+    expect(account.className).toContain("min-h-11");
+    expect(account.querySelector(".size-8")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("shows the language switch at the foot, on the website and inside LINE (SUC-30)", async () => {
+    render(await HomePage(home()));
+    const web = screen.getByRole("group", { name: languageLabel });
+    expect(within(web).getByRole("button", { name: "ไทย" }).getAttribute("aria-pressed")).toBe("true");
+    cleanup();
+
+    userAgent = "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 Safari Line/14.10.0";
+    try {
+      render(await HomePage(home()));
+      expect(screen.getByRole("group", { name: languageLabel })).toBeTruthy();
+    } finally {
+      userAgent = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
+    }
+  });
+
+  it("marks English as current and writes Trip dates in English for an English reader (SUC-30)", async () => {
+    listMyTrips.mockResolvedValueOnce([card({ id: "en", name: "โตเกียว" })]);
+    localeCookie = "en";
+    try {
+      const { container } = render(await HomePage(home()));
+      const sw = screen.getByRole("group", { name: languageLabel });
+      expect(within(sw).getByRole("button", { name: "English" }).getAttribute("aria-pressed")).toBe("true");
+      expect(within(container).getByRole("link", { name: /โตเกียว/ }).textContent).toContain("3–7 Apr");
+    } finally {
+      localeCookie = undefined;
+    }
+  });
+
   it("puts archived Trips in their own group last, with the archived pill (SUC-46)", async () => {
     listMyTrips.mockResolvedValueOnce([
       card({ id: "kept", name: "เชียงใหม่", archived: true, phase: "trip" }),

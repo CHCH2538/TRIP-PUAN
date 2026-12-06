@@ -7,8 +7,9 @@ import { spendingTotals, type SpendingTotals } from "@/domain/spending";
 import { bangkokToday, tripPhaseInfo, type TripPhaseInfo } from "@/domain/trip-phase";
 import type { BalanceFigures } from "@/server/line/cards/money";
 import { balancesOf, listBalanceRows } from "./balance";
-import { actorMemberRow, isLeftMember, listAmountRows, listCollectionRows, listMemberRows, poolWalletRoles, standingOf } from "./collections";
+import { actorMemberRow, isLeftMember, listAmountRowsOfTrip, listCollectionRows, listMemberRows, poolWalletRoles, standingOf } from "./collections";
 import type { MutationContext } from "./mutation";
+import { moneyHolderLock } from "./pool-wallets";
 import { listRepaymentRows, repaidSatangOf } from "./advance-repayments";
 import { isAdvanceRow, listAllExpenseRows, listCategories, listShareRowsOfTrip } from "./pool-expenses";
 import {
@@ -19,6 +20,7 @@ import {
   toAdvanceRepaymentEntries,
   toPoolExpenseEntries,
   toPoolLogEntries,
+  toTakeBackEntries,
   type PaymentRow,
   type PoolLogEntry,
 } from "./pool-log";
@@ -92,6 +94,14 @@ export type TripHomeView = {
     isLeft?: boolean;
   };
   moneyHolderName: string;
+  /**
+   * SUC-86: set while the Trip has no Trip account yet and still takes changes. The Trip creator holds
+   * the Money holder role meanwhile (`moneyHolderName` is theirs); no Collection can start and nobody
+   * can pay. `askedName`: a Member asked to be Money holder who has not answered. `locked`: a Pool expense is
+   * recorded, so the Money holder (the Trip creator) can no longer change. Null once a Trip
+   * account is set. Names only: nothing of an account is ever in this view (an AI app's tool returns it).
+   */
+  noTripAccount: { creatorName: string; askedName: string | null; locked: boolean } | null;
   pool: { walletSatang: Satang; collectedSatang: Satang; targetSatang: Satang; spentSatang: Satang; shortfallSatang: Satang };
   /** By due date, then number. */
   collections: HomeCollectionView[];
@@ -113,10 +123,11 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
   const { db } = ctx;
   const me = await actorMemberRow(ctx, tripId);
   if (!me) return null;
-  const [trip, members, collectionRows, { holderId }, payments, edited, allExpenses, shares, categories, repayments, balanceRows] = await Promise.all([
+  const [trip, members, collectionRows, amounts, { holderId, pendingHolderId, hasTripAccount }, payments, edited, allExpenses, shares, categories, repayments, balanceRows] = await Promise.all([
     getTripRecord(db, tripId),
     listMemberRows(db, tripId),
     listCollectionRows(db, tripId),
+    listAmountRowsOfTrip(db, tripId),
     poolWalletRoles(db, tripId),
     listPaymentRowsOfTrip(db, tripId),
     editedRecordIds(db, tripId),
@@ -129,14 +140,13 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
   if (!trip) return null;
   // SUC-22: Advances are not money out of the Pool wallet; their early repayments are.
   const expenses = allExpenses.filter((e) => !isAdvanceRow(e));
-  const amounts = await Promise.all(collectionRows.map((c) => listAmountRows(db, c.$id)));
   const refs = refsOf(members, collectionRows, me.$id);
   const nameOf = (memberId: string | null) => (memberId ? refs.members.get(memberId)?.displayName : undefined);
 
   /** The sum of every Collection's total. */
   let targetSatang = 0;
-  const collections = collectionRows.map((collection, i): HomeCollectionView => {
-    const own = new Map(amounts[i]!.map((a) => [a.memberId, a.amountSatang]));
+  const collections = collectionRows.map((collection): HomeCollectionView => {
+    const own = new Map(amounts.filter((a) => a.collectionId === collection.$id).map((a) => [a.memberId, a.amountSatang]));
     const standings = members.map((member) => {
       const mine = payments.filter((p) => p.collectionId === collection.$id && p.memberId === member.$id);
       const owedSatang = own.get(member.$id) ?? collection.amountSatang;
@@ -202,6 +212,15 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
   const mine = balancesOf([me.$id], balanceRows).get(me.$id)!;
   const isCreator = trip.creatorUserId === ctx.actor.userId;
   const isMoneyHolder = me.$id === holderId;
+  // SUC-86: the same gate as createCollection's (rule 4): with no Trip account, nobody is offered a Collection.
+  const noTripAccount =
+    !hasTripAccount && acceptsChanges(trip)
+      ? {
+          creatorName: members.find((m) => m.userId === trip.creatorUserId)?.name ?? "",
+          askedName: nameOf(pendingHolderId) ?? null,
+          locked: await moneyHolderLock.hasMoneyMoved(db, tripId),
+        }
+      : null;
   // The same rule as createCollection's authorize: nobody adds a Collection to a Closed Trip.
 
   return {
@@ -221,10 +240,11 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
       displayName: me.name,
       isCreator,
       isMoneyHolder,
-      canCreateCollection: acceptsChanges(trip) && (isCreator || isMoneyHolder),
+      canCreateCollection: acceptsChanges(trip) && hasTripAccount && (isCreator || isMoneyHolder),
       isLeft: isLeftMember(me),
     },
     moneyHolderName: nameOf(holderId) ?? "",
+    noTripAccount,
     pool: {
       walletSatang,
       collectedSatang,
@@ -258,6 +278,7 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
         edited,
       ),
       ...toAdvanceRepaymentEntries(repayments, allExpenses, refs),
+      ...toTakeBackEntries(repayments, refs),
     ]
       .sort(newestFirst)
       .slice(0, RECENT_POOL_LOG),

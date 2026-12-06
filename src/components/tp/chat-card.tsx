@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { cn } from "@/lib/utils";
 import { tripStyle, type TripThemeProp } from "./trip-style";
+import { useStrings } from "@/strings/use-strings";
 
 export type ChatCardProps = {
   /** The Trip's stored colour key: "mint" or "mix-200-sod". */
@@ -32,7 +33,7 @@ export function ChatCard({ theme, tripName, title, children, action, className }
       <div className="relative overflow-hidden bg-trip px-4 py-3.5 text-on-trip">
         <span aria-hidden="true" className="absolute -top-6 -right-6 size-[84px] rounded-full bg-trip-accent" />
         <p className="relative z-10 m-0 text-[13px] leading-[1.4] font-semibold">
-          {format(getStrings().tp.chatKicker, { trip: tripName })}
+          {format(useStrings().tp.chatKicker, { trip: tripName })}
         </p>
         <p className="relative z-10 m-0 mt-0.5 text-[17px] leading-[1.3] font-bold">{title}</p>
       </div>

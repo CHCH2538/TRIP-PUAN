@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { Amount, AvatarStack, List, ListRow, ProgressBar, Section } from "@/components/tp";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings";
 import { PartyFace, RecalculatedNotice, TransferStatus, partyLabel } from "./settlement-parts";
 import type { SettlementTransfer } from "./types";
+import { useStrings } from "@/strings/use-strings";
 
 export type SettlementListProps = {
   transfers: SettlementTransfer[];
@@ -17,7 +18,7 @@ export type SettlementListProps = {
  * part for the Pool wallet is named, never hidden behind กองกลาง.
  */
 export function SettlementList({ transfers, recalculatedOn, shareSlot }: SettlementListProps) {
-  const t = getStrings().settlement;
+  const t = useStrings().settlement;
   const done = transfers.filter((x) => x.status === "received").length;
   const total = transfers.length;
   const count = format(t.section.progress, { done, total });

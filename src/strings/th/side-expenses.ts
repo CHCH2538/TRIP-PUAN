@@ -142,7 +142,7 @@ export const sideExpenses = {
     owes: "ต้องคืน{name}",
     /** The viewer paid: "ต้องคืนคุณ" reads better than their own name. */
     owesViewer: "ต้องคืนคุณ",
-    settle: "รวมอยู่ในยอดของแต่ละคนแล้ว จ่ายคืนกันตอนเคลียร์เงิน",
+    settle: "รวมอยู่ในยอดของแต่ละคนแล้ว จ่ายคืนได้ระหว่างทริป หรือรวมตอนเคลียร์เงิน",
     history: "ดูประวัติการแก้ไขของรายการนี้",
     /** Everyone but the Member who recorded it. */
     onlyRecorder: "เฉพาะ{name}ที่บันทึกรายการนี้แก้ไขหรือลบได้",

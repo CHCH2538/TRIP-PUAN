@@ -3,17 +3,18 @@ import { TopBar } from "@/components/tp";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getItineraryFor } from "@/server/data/itinerary";
-import { getStrings } from "@/strings";
 import { deleteItineraryItemAction, moveItineraryItemAction, saveItineraryItemAction } from "./actions";
 import { DeleteItinerarySheet } from "./_components/delete-itinerary-sheet";
 import { ItineraryItemSheet } from "./_components/itinerary-item-sheet";
 import { ItineraryList } from "./_components/itinerary-list";
 import { itineraryHref, itineraryOpenerId, readItineraryTarget } from "./_components/itinerary-order";
+import { getLocale, getRequestStrings } from "@/server/locale";
 
 // SUC-19 Itinerary: every Member of the Trip reads it; anyone else gets "not found". Only the Trip
 // creator of a Trip that accepts changes (canEdit) gets the sheets, which open from the URL:
 // `?item=new` (`&date=` from a day's own add link), `?item=<id>` to edit, `&delete=1` to delete.
 export default async function ItineraryPage({ params, searchParams }: PageProps<"/trips/[tripId]/itinerary">) {
+  await getLocale();
   const { tripId } = await params;
   const query = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
@@ -33,7 +34,7 @@ export default async function ItineraryPage({ params, searchParams }: PageProps<
 
   return (
     <main className="flex flex-1 flex-col pb-8">
-      <TopBar title={getStrings().itinerary.title} backHref={tripPath} />
+      <TopBar title={getRequestStrings().itinerary.title} backHref={tripPath} />
       <ItineraryList
         tripId={tripId}
         startDate={startDate}

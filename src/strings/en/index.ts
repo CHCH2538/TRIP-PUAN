@@ -4,11 +4,15 @@ import { advances } from "./advances";
 import { app } from "./app";
 import { approvals } from "./approvals";
 import { balance } from "./balance";
+import { banks } from "./banks";
 import { bot } from "./bot";
 import { botCelebration } from "./bot-celebration";
 import { botMoney } from "./bot-money";
+import { botReceivingAccount } from "./bot-receiving-account";
+import { botDigest } from "./bot-digest";
 import { botReminder } from "./bot-reminder";
 import { botSlip } from "./bot-slip";
+import { claudeConnection } from "./claude-connection";
 import { closeTrip } from "./close-trip";
 import { collections } from "./collections";
 import { createTrip } from "./create-trip";
@@ -19,6 +23,7 @@ import { leftMember } from "./left-member";
 import { limits } from "./limits";
 import { itinerary } from "./itinerary";
 import { lineGroup } from "./line-group";
+import { linkPreview } from "./link-preview";
 import { members } from "./members";
 import { myPromptPay } from "./my-promptpay";
 import { account } from "./account";
@@ -37,10 +42,12 @@ import { tripHome } from "./trip-home";
 import { tripLifecycle } from "./trip-lifecycle";
 import { receivingAccount } from "./receiving-account";
 import { moneyHolder } from "./money-holder";
+import { noTripAccount } from "./no-trip-account";
 import { settlement } from "./settlement";
 import { receipts } from "./receipts";
+import { receiverDetails } from "./receiver-details";
+import { sidePayments } from "./side-payments";
 import { tripThemes } from "./trip-themes";
-import { claudeConnection } from "./claude-connection";
 import { voidPayment } from "./void-payment";
 
 export const en = {
@@ -49,6 +56,7 @@ export const en = {
   trip,
   members,
   myPromptPay,
+  banks,
   account,
   leftMember,
   createTrip,
@@ -73,17 +81,23 @@ export const en = {
   closeTrip,
   receivingAccount,
   moneyHolder,
+  noTripAccount,
   settlement,
+  receiverDetails,
+  sidePayments,
   receipts,
   balance,
   bot,
   botMoney,
+  botReceivingAccount,
   botSlip,
   botReminder,
+  botDigest,
   botCelebration,
   lineGroup,
   share,
+  linkPreview,
+  claudeConnection,
   errors,
   limits,
-  claudeConnection,
 } as const;

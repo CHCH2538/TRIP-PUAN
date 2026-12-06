@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { getStrings } from "@/strings";
 import AppError from "@/app/(app)/error";
 import { ErrorScreen } from "./error-screen";
+
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
 
 const t = getStrings();
 
@@ -15,6 +21,7 @@ afterEach(() => {
   cleanup();
   setOnline(true);
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("ErrorScreen (S20)", () => {
@@ -61,5 +68,36 @@ describe("ErrorScreen (S20)", () => {
     expect(log).toHaveBeenCalledWith(error);
     expect(screen.getByRole("main")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1, name: t.errors.failed.title })).toBeTruthy();
+  });
+
+  // SUC-78: a deploy went live while a form was open, so the open page's Server Action is gone.
+  it("a submit lost to a new deploy: says the app was updated, and the button loads the page again in full", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    const retry = vi.fn();
+    render(<AppError error={new UnrecognizedActionError("Failed to find Server Action")} retry={retry} />);
+    // The boundary replaced the whole page, so the notice is the screen: a heading, the body, one button.
+    expect(screen.getByRole("heading", { level: 1, name: t.errors.updated.title })).toBeTruthy();
+    expect(screen.getByText(t.errors.updated.body)).toBeTruthy();
+    expect(screen.queryByText(t.errors.failed.title)).toBeNull();
+    // No way back to ทริปของฉัน: that link would keep the old JavaScript, and the next submit would fail the same way.
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    // Next's retry() keeps the old JavaScript too, so the button loads the page in full.
+    const button = screen.getByRole("button", { name: t.errors.updated.action });
+    fireEvent.click(button);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(retry).not.toHaveBeenCalled();
+    // Busy once tapped, so a slow reload doesn't look dead, and a second tap does nothing.
+    expect(screen.getByRole("button").getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(screen.getByRole("button"));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("any other thrown error keeps the plain S20 screen", () => {
+    render(<ErrorScreen error={new Error("Failed to find Server Action")} retry={() => {}} />);
+    expect(screen.getByRole("heading", { level: 1, name: t.errors.failed.title })).toBeTruthy();
+    expect(screen.queryByText(t.errors.updated.title)).toBeNull();
   });
 });

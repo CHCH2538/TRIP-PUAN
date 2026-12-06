@@ -1,7 +1,6 @@
 import { useId, type ReactNode } from "react";
-import { ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getStrings } from "@/strings";
+import { useStrings } from "@/strings/use-strings";
 
 export type SkeletonProps = {
   /** block: a square-cornered bone (text lines, covers, cards). round: avatars and chips. */
@@ -42,7 +41,8 @@ export type SkeletonStatusProps = {
  */
 export function SkeletonStatus({ label, className, children }: SkeletonStatusProps) {
   const id = useId();
-  const text = label ?? getStrings().errors.loading;
+  const loading = useStrings().errors.loading;
+  const text = label ?? loading;
   return (
     <div role="status" aria-labelledby={id} className={className}>
       <div aria-hidden="true">{children}</div>
@@ -66,10 +66,11 @@ export type SkeletonTopBarProps = {
  */
 export function SkeletonTopBar({ title, back = true }: SkeletonTopBarProps) {
   return (
-    <div className={cn("flex min-h-[52px] items-center gap-1", back && "-ml-2.5")}>
+    <div className={cn("flex min-h-[52px] items-center gap-2", back && "-ml-0.5 py-1.5")}>
+      {/* SUC-66: the back disc's place (TopBar's solid 40px disc in a 44px target), so nothing jumps. */}
       {back ? (
-        <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center text-line">
-          <ChevronLeft size={24} strokeWidth={2.25} />
+        <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center">
+          <span className="size-10 rounded-full bg-line" />
         </span>
       ) : null}
       {title ? (

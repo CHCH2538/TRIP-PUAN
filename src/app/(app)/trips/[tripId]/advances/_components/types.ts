@@ -19,6 +19,8 @@ export type AdvancePayback = {
   /** The Money holder who recorded it. */
   recordedBy: ExpenseMember;
   note?: string;
+  /** SUC-84: money the Money holder took back from the Pool wallet for this own-money cost, not paid to a payer. */
+  takeBack?: true;
 };
 
 /** Where an Advance stands. Paid back (in part or in full) is derived from `paybacks`, never stored twice. */
@@ -60,12 +62,18 @@ export type Advance = {
   /** True only while the stored list still equals the Trip's Members now: "ทุกคน (6)". */
   chargedToAll: boolean;
   decision: AdvanceDecision;
+  /** SUC-84: the Money holder's own-money cost. It counts at once, so the detail shows no approval. */
+  ownMoney?: boolean;
+  /** An own-money cost with no Receipt photo: the detail says so plainly, to everyone, until one is attached. */
+  hasNoReceipt?: boolean;
 };
 
 /** What a list row shows (Trip home, a Member's list, the Trip home's "รออนุมัติ" block). */
 export type AdvanceRowData = Pick<Advance, "advanceId" | "title" | "satang" | "paidBy" | "category"> & {
   shareCount: number;
   state: AdvanceState;
+  /** SUC-84: the Money holder's own-money cost: its pill says "จ่ายเงินตัวเอง", not "อนุมัติแล้ว". */
+  ownMoney?: boolean;
 };
 
 /** The five ways an Advance can read. */

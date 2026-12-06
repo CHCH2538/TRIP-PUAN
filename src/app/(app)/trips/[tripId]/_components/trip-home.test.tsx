@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { collection, homeProps } from "./home-fixtures";
 import { TripHome } from "./trip-home";
 import type { TripHomeProps } from "./types";
+import { format, getStrings } from "@/strings";
 
 afterEach(cleanup);
 
@@ -164,6 +165,28 @@ describe("TripHome", () => {
     expect(within(nav).getByRole("link", { name: "กองกลาง" }).getAttribute("href")).toBe("/trips/t1/pool-log");
   });
 
+  it("SUC-85: the Side payment row sits under the Balance before and during the Trip; the confirm section shows while the Trip is open", () => {
+    for (const phaseInfo of [{ phase: "pre-trip" as const, daysToStart: 10 }, { phase: "trip" as const, day: 2, days: 5 }]) {
+      const { unmount, container } = render(
+        <TripHome {...homeProps({ phaseInfo, balance: { satang: -5_000, hasShares: true }, sidePaymentsOweSlot: <p>owe-row</p>, sidePaymentsAwaitingSlot: <p>awaiting</p> })} />,
+      );
+      const text = container.textContent ?? "";
+      expect(text).toContain("owe-row");
+      expect(text.indexOf("ยอดของฉัน")).toBeLessThan(text.indexOf("owe-row"));
+      expect(text).toContain("awaiting");
+      unmount();
+    }
+  });
+
+  it("SUC-85: neither Side payment slot shows once the Settling phase or Closed starts", () => {
+    for (const phaseInfo of [{ phase: "settling" as const }, { phase: "closed" as const, closedOn: "2027-04-12" }]) {
+      const { unmount, container } = render(<TripHome {...homeProps({ phaseInfo, sidePaymentsOweSlot: <p>owe-row</p>, sidePaymentsAwaitingSlot: <p>awaiting</p> })} />);
+      expect(container.textContent).not.toContain("owe-row");
+      if (phaseInfo.phase === "closed") expect(container.textContent).not.toContain("awaiting");
+      unmount();
+    }
+  });
+
   it("a Money holder request is one sun Banner under the hero that links to the request", () => {
     renderHome({
       moneyHolderRequest: { requestedBy: "ต้น", href: "/trips/t1/members#holder-request" },
@@ -257,5 +280,123 @@ describe("TripHome", () => {
   it("a plain Member gets no new Collection link", () => {
     renderHome();
     expect(screen.queryByRole("link", { name: "เก็บเงินรอบใหม่" })).toBeNull();
+  });
+});
+
+describe("TripHome while the Trip has no Trip account yet (SUC-86)", () => {
+  const n = getStrings().noTripAccount;
+  const CREATOR = { memberId: "m0", displayName: "ต้น", isCreator: true, isMoneyHolder: true, canCreateCollection: false };
+  const MEMBER = { memberId: "m2", displayName: "กาย", isCreator: false, isMoneyHolder: false, canCreateCollection: false };
+  const NONE = { collections: [], pool: { walletSatang: 0, collectedSatang: 0, targetSatang: 0, spentSatang: 0, shortfallSatang: 0 }, noTripAccount: { creatorName: "ต้น" } };
+  const holderRow = () => within(screen.getByRole("heading", { level: 2, name: n.row.section }).closest("section")!);
+  const payLinks = () => screen.queryAllByRole("link").filter((a) => /\/pay$|\/collections\/new/.test(a.getAttribute("href") ?? ""));
+
+  it("the Trip creator: one sun Banner saying they hold the money for now, with the way to choose a Money holder", () => {
+    renderHome({ ...NONE, viewer: CREATOR });
+    const banner = screen.getByText(n.holdsForNow.creator).closest("[role=status]")!;
+    expect(banner.textContent).toContain(n.banner.creatorBody);
+    expect(screen.getByRole("link", { name: n.banner.choose }).getAttribute("href")).toBe("/trips/t1/members");
+    // The Money holder row stands where the Collections would be, and opens the Members screen.
+    expect(h2s()).toEqual([n.row.section, "บันทึกกองกลาง"]);
+    const row = holderRow().getByRole("link");
+    // The viewer's own row carries "(ฉัน)", as every other row that names them.
+    expect(row.textContent).toContain(format(n.holdsForNow.short, { creator: "ต้น (ฉัน)" }));
+    expect(row.textContent).toContain(n.row.creatorSub);
+    expect(row.getAttribute("href")).toBe("/trips/t1/members");
+  });
+
+  it("after a Pool expense the role is locked: the Banner says so, with no button, and the row opens nothing", () => {
+    const locked = { creatorName: "ต้น", locked: true };
+    renderHome({ ...NONE, viewer: CREATOR, noTripAccount: locked });
+    const banner = screen.getByText(n.locked.creatorTitle).closest("[role=status]")!;
+    expect(banner.textContent).toContain(n.locked.creatorBody);
+    expect(banner.textContent).not.toContain("ใส่บัญชีทริปก่อน");
+    expect(screen.queryByRole("link", { name: n.banner.choose })).toBeNull();
+    expect(screen.queryByText(n.holdsForNow.creator)).toBeNull();
+    expect(holderRow().getByText(format(n.locked.rowTitle, { creator: "ต้น (ฉัน)" }))).toBeTruthy();
+    expect(holderRow().getByText(n.locked.rowSub)).toBeTruthy();
+    expect(holderRow().queryByRole("link")).toBeNull();
+    cleanup();
+    renderHome({ ...NONE, viewer: MEMBER, noTripAccount: locked });
+    const memberBanner = screen.getByText(format(n.locked.memberTitle, { creator: "ต้น" })).closest("[role=status]")!;
+    expect(memberBanner.textContent).toContain(n.locked.memberBody);
+    expect(holderRow().getByText(format(n.locked.rowTitle, { creator: "ต้น" }))).toBeTruthy();
+  });
+
+  it("offers nobody a Collection, a payment or a QR, and the hero wears no Money holder pill", () => {
+    for (const viewer of [CREATOR, MEMBER]) {
+      renderHome({ ...NONE, viewer });
+      expect(payLinks()).toEqual([]);
+      for (const name of ["เริ่มเก็บเงิน", "เก็บเงินรอบใหม่", "บันทึก QR"]) expect(screen.queryByRole("link", { name })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "รอบเก็บเงิน" })).toBeNull();
+      // The role is not chosen yet: the "คนถือเงิน" pill would say it is.
+      expect(screen.queryAllByText("คนถือเงิน").map((el) => el.tagName)).toEqual(["H2"]);
+      expect(screen.getByText(n.poolSub)).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/xxx-|···|พร้อมเพย์/);
+      cleanup();
+    }
+  });
+
+  it("any other Member: who holds the money for now and that there is nothing to pay; no button, and a plain row", () => {
+    renderHome({ ...NONE, viewer: MEMBER });
+    const banner = screen.getByText(format(n.holdsForNow.member, { creator: "ต้น" })).closest("[role=status]")!;
+    expect(banner.textContent).toContain(format(n.banner.memberBody, { creator: "ต้น" }));
+    expect(screen.queryByRole("link", { name: n.banner.choose })).toBeNull();
+    expect(holderRow().queryByRole("link")).toBeNull();
+    expect(holderRow().getByText(format(n.holdsForNow.short, { creator: "ต้น" }))).toBeTruthy();
+    expect(holderRow().getByText(n.row.memberSub)).toBeTruthy();
+  });
+
+  it("a Member was asked: everyone else waits for them by name, and the row shows who", () => {
+    for (const viewer of [CREATOR, MEMBER]) {
+      renderHome({ ...NONE, viewer, noTripAccount: { creatorName: "ต้น", askedName: "แพร" } });
+      const banner = screen.getByText(format(n.banner.askedTitle, { name: "แพร" })).closest("[role=status]")!;
+      expect(banner.textContent).toContain(format(n.banner.askedBody, { name: "แพร" }));
+      expect(screen.queryByRole("link", { name: n.banner.choose })).toBeNull();
+      expect(holderRow().getByText("แพร")).toBeTruthy();
+      expect(holderRow().getByText(n.row.askedSub)).toBeTruthy();
+      // The Trip creator can still open the Members screen (to cancel the request); a Member has nothing to open.
+      expect(holderRow().queryAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(viewer.isCreator ? ["/trips/t1/members"] : []);
+      cleanup();
+    }
+  });
+
+  it("the asked Member keeps their own request Banner: it is theirs to answer", () => {
+    renderHome({
+      ...NONE,
+      viewer: { ...MEMBER, displayName: "แพร" },
+      noTripAccount: { creatorName: "ต้น", askedName: "แพร" },
+      moneyHolderRequest: { requestedBy: "ต้น", href: "/trips/t1/members#holder-request" },
+    });
+    expect(screen.getByRole("link", { name: /ต้นขอให้คุณเป็นคนถือเงิน/ })).toBeTruthy();
+    expect(screen.queryByText(format(n.banner.askedTitle, { name: "แพร" }))).toBeNull();
+    expect(holderRow().getByText(n.row.askedSub)).toBeTruthy();
+  });
+
+  it("trip phase: a Shortfall Banner still wins, with no เก็บเงินเพิ่ม; the Money holder row follows the Balance", () => {
+    renderHome({
+      ...NONE,
+      viewer: CREATOR,
+      phaseInfo: { phase: "trip", day: 2, days: 5 },
+      pool: { walletSatang: 0, collectedSatang: 0, targetSatang: 0, spentSatang: 90_000, shortfallSatang: 90_000 },
+      balance: { satang: -30_000, hasShares: true },
+    });
+    expect(screen.getByText("เงินกองกลางขาด ฿900")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "เก็บเงินเพิ่ม" })).toBeNull();
+    expect(screen.queryByText(n.holdsForNow.creator)).toBeNull();
+    expect(holderRow().getByText(n.row.creatorSub)).toBeTruthy();
+  });
+
+  it("a Closed Trip shows none of it", () => {
+    renderHome({ ...NONE, viewer: CREATOR, phaseInfo: { phase: "closed", closedOn: "2027-04-12" } });
+    expect(screen.queryByText(n.holdsForNow.creator)).toBeNull();
+    expect(screen.queryByRole("heading", { level: 2, name: n.row.section })).toBeNull();
+    expect(screen.queryByText(n.poolSub)).toBeNull();
+  });
+
+  it("a Trip with a Trip account is unchanged: no Money holder row, no such Banner", () => {
+    renderHome();
+    expect(screen.queryByRole("heading", { level: 2, name: n.row.section })).toBeNull();
+    expect(screen.queryByText(n.poolSub)).toBeNull();
   });
 });

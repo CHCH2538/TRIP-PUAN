@@ -21,8 +21,8 @@ const loadCelebrationShare = vi.fn<(...args: unknown[]) => Promise<CelebrationTo
 vi.mock("../../_components/load-celebration-share", () => ({ loadCelebrationShare: (...args: unknown[]) => loadCelebrationShare(...args) }));
 const getCollectionFor = vi.fn(async (): Promise<CollectionView | null> => null);
 vi.mock("@/server/data/collections", () => ({ getCollectionFor: () => getCollectionFor() }));
-const accountChanged = vi.fn(async (): Promise<{ holderName: string; changedOn: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getAccountChangedNotice: () => accountChanged() }));
+const accountChanged = vi.fn(async (): Promise<{ holderName: string; changedOn: string; bank?: boolean } | null> => null);
+vi.mock("@/server/data/pool-wallets", () => ({ getAccountChangedNotice: () => accountChanged(), getReceivingAccountStatusFor: async () => ({ waiting: null, recent: null }), getWaitingReceivingAccountFor: async () => null }));
 const acceptsSlips = vi.fn(async () => true);
 vi.mock("@/server/data/settlement", () => ({ acceptsSlips: () => acceptsSlips() }));
 const tripState = { closed: false, archived: false };
@@ -99,7 +99,8 @@ describe("Collection page (S08)", () => {
     const share = screen.getByRole("link", { name: t.share.button }) as HTMLAnchorElement;
     const text = new URL(share.href).searchParams.get("text")!;
     expect(text).toContain("https://app.test/trips/t1/collections/c1/pay");
-    expect(text).toContain("฿10,000 ต่อคน");
+    // SUC-77: the text lands in a LINE group, so it carries no amount.
+    expect(text).not.toMatch(/฿|10,000/);
   });
 
   it("gives a plain Member no share, no record buttons, and their own pay button", async () => {
@@ -123,6 +124,16 @@ describe("Collection page (S08)", () => {
     accountChanged.mockResolvedValueOnce({ holderName: "แพร", changedOn: "2027-01-10" });
     render(await CollectionPage(props()));
     expect(screen.getByText(/แพรเปลี่ยนบัญชีรับเงินเมื่อ/)).toBeTruthy();
+  });
+
+  it("says 'the account', not 'the QR', when the Trip account is a bank account", async () => {
+    getCollectionFor.mockResolvedValueOnce(
+      view({ canManage: false, members: [row({ memberId: "m2", displayName: "กาย", isViewer: true, remainingSatang: 400000, status: "partial" })] }),
+    );
+    accountChanged.mockResolvedValueOnce({ holderName: "แพร", changedOn: "2027-01-10", bank: true });
+    render(await CollectionPage(props()));
+    expect(screen.getByText(getStrings().receivingAccount.notice.bodyBank)).toBeTruthy();
+    expect(screen.queryByText(getStrings().receivingAccount.notice.body)).toBeNull();
   });
 
   it("puts the Pool hero on the Trip's own colour (no wrapper sets it on this page)", async () => {

@@ -15,8 +15,8 @@ export const collections = {
   /** S08 created: the message LINE's share screen pre-fills. Never a Balance. */
   share: {
     button: "Share in group",
-    text: "{name}\n{amount} each · Due {date}\nTap to pay: {url}",
-    textNoAmount: "{name}\nDue {date}\nTap to pay: {url}",
+    /** No amount (SUC-77): the pay link shows each Member their own. */
+    text: "{name}\nDue {date}\nTap to pay: {url}",
   },
 
   new: {
@@ -32,7 +32,7 @@ export const collections = {
     dueLabel: "Due date",
     dueHelp: "The bot reminds anyone who hasn't paid before this day.",
     nameLabel: "Collection name (optional)",
-    nameHelp: "Leave blank to use {name}",
+    nameHelp: "Leave blank to use {name}. This name shows in the LINE group too, so don't put a person's name in it.",
     submit: "Start a Collection",
     saving: "Saving…",
     errorSummary: "Fix {count} {count|field|fields} to start the Collection",
@@ -111,7 +111,7 @@ export const collections = {
     holderPendingTitle: "Waiting for the new Money holder to accept",
     holderPendingBody: "Payments can't be recorded until then.",
     /** SUC-56 M5: the Settlement has started, so no payment is recorded by hand (the record buttons are gone). */
-    settlingTitle: "Settling up has started, so no more payments can be recorded",
+    settlingTitle: "The Settlement has started, so no more payments can be recorded",
     settlingBody: "Send the transfers listed on the Settlement page instead.",
     /** S08 manage: the Trip creator or Money holder, at the end of the screen. */
     manage: {
@@ -127,7 +127,7 @@ export const collections = {
   edit: {
     title: "Edit Collection {number}",
     nameLabel: "Collection name (optional)",
-    nameHelp: "Leave blank to use {name}",
+    nameHelp: "Leave blank to use {name}. This name shows in the LINE group too, so don't put a person's name in it.",
     dueLabel: "Due date",
     dueHelp: "The bot reminds anyone who hasn't paid before this day.",
     amountsFixed: "Amounts can't change once the Collection has started.",
@@ -186,7 +186,7 @@ export const collections = {
         required: "Enter the amount received",
         invalid: "Use numbers, like 5,000",
         too_small: "Enter more than ฿0",
-        settling: "Settling up has started, so no more payments can be recorded. Send the transfers listed on the Settlement page instead.",
+        settling: "The Settlement has started, so no more payments can be recorded. Send the transfers listed on the Settlement page instead.",
       },
       receivedDate: {
         invalid: "Pick a day from the calendar",

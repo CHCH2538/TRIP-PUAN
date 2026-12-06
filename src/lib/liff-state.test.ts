@@ -37,4 +37,35 @@ describe("liffStateTarget", () => {
     expect(target(`/trips/abc?liff.state=${encodeURIComponent("/trips/abc")}`)).toBeNull();
     expect(target("/trips/abc?liff.hback=2")).toBe("/trips/abc?liff.hback=2");
   });
+
+  describe("an Invite link on the LIFF URL (SUC-44): /join/<token> only, with a well-formed token", () => {
+    const TOKEN = "K7Q2abcdefghijklmnopqrstuvwxyz_-";
+
+    it("follows /join/<token>", () => {
+      expect(target(`/join/${TOKEN}`)).toBe(`/join/${TOKEN}`);
+    });
+
+    it("follows nothing else under /join", () => {
+      for (const state of [
+        "/join",
+        "/join/",
+        "/join/k7q2",
+        `/join/${TOKEN}x`,
+        `/join/${TOKEN}/`,
+        `/join/${TOKEN}/more`,
+        `/join/${TOKEN.slice(1)}=`,
+        "/join/%2F%2Fevil.example%2Fxxxxxxxxxxxxxxxxxx",
+        "/join/%5Cevil.example%5Cxxxxxxxxxxxxxxxxxxxxx",
+        `/join/${TOKEN}?liff.state=${encodeURIComponent("//evil.example")}`,
+        `/join/x/..//evil.example`,
+      ]) {
+        expect(target(state), state).toBeNull();
+      }
+    });
+
+    it("a dot segment that lands on /join/<token> is followed only as that canonical path", () => {
+      expect(target(`/trips/../join/${TOKEN}`)).toBe(`/join/${TOKEN}`);
+      expect(target(`/join/x/../${TOKEN}`)).toBe(`/join/${TOKEN}`);
+    });
+  });
 });

@@ -52,6 +52,12 @@ export const bot = {
     title: "This group is linked to another Trip",
     body: "It's linked to “{name}”. A group links to one Trip only.",
     next: "To change it, the Trip creator of “{name}” unlinks it in the app first.",
+    // To someone who isn't a Member of that Trip: its name is not theirs to learn (SUC-57 L4).
+    unnamed: {
+      alt: "This group is linked to another Trip. A group links to one Trip only.",
+      body: "A group links to one Trip only.",
+      next: "To change it, that Trip's creator unlinks it in the app first.",
+    },
   },
   notCreator: {
     alt: "Only the Trip creator can link the group. Ask the Trip creator of “{name}” to type this code.",
@@ -102,5 +108,13 @@ export const bot = {
     balanceChat: "See your own Balance, answered here",
     slipGroup: "Send a Slip photo in this group. The bot passes it to the Money holder to check.",
     slipChat: "Send a Slip photo in this chat. The bot passes it to the Money holder to check.",
+  },
+  // SUC-69: the first message in the 1:1 chat, on follow (added as a friend, or unblocked). The middle
+  // line is help.slipChat. No Trip name, Member name or amount: the person may not be a Member yet.
+  follow: {
+    alt: "Trip Puan: see your Balance, send a Slip, or open the app · Type “help” to see what the bot answers",
+    title: "The Trip Puan bot helps with Trip money",
+    balance: "Type “My Balance” to see your own Balance.",
+    app: "Start a Trip or see all your Trips in the app.",
   },
 } as const satisfies Strings["bot"];

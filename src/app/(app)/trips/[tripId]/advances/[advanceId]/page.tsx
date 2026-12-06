@@ -4,7 +4,8 @@ import { bangkokToday } from "@/domain/trip-phase";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getAdvanceFor, type AdvanceView } from "@/server/data/advances";
-import { format, getStrings } from "@/strings";
+import { getLocale, getRequestStrings } from "@/server/locale";
+import { format } from "@/strings/format";
 import { SavedToast } from "../../collections/[collectionId]/_components/saved-toast";
 import { addExpenseCategoryAction, attachReceiptAction, waiveReceiptAction } from "../../expenses/actions";
 import { AttachReceiptField, AttachReceiptSheet } from "../../expenses/_components/attach-receipt";
@@ -19,14 +20,15 @@ import { PayBackAdvanceSheet } from "../_components/pay-back-advance-sheet";
 import { RejectAdvanceSheet } from "../_components/reject-advance-sheet";
 import type { Advance } from "../_components/types";
 
-// SUC-22 Advance detail. A waiting or rejected Advance: its payer and its approvers only (the Trip
-// creator and the Money holder, or every other Member when the payer is both); approved: every Member. Anyone else (or a Pool expense's ID, or another Trip's) gets "not found".
+// SUC-22 Advance detail. A waiting or rejected Advance: its payer, the Money holder (who decides it) and
+// the Trip creator (who only reads it; ADR 0009 section 5); approved: every Member. Anyone else (or a Pool expense's ID, or another Trip's) gets "not found".
 // The sheets open from the query, each only for whoever the data layer says may use it:
 // `?edit=1`, `?delete=1`, `?reject=1`, `?payBack=1`, and SUC-21's `?receipt=1` / `?waive=1`.
 // Every action on it is bound to the version read here: if it changed meanwhile, the screen says so.
 // One-time toasts: `?sent=1`, `?edited=1`, `?resent=1`, `?approved=1`, `?rejected=1`, `?paidBack=<id>`.
 // `?from=home|approvals|pool-log` sends Back where the person came from (else the Trip home).
 export default async function AdvancePage({ params, searchParams }: PageProps<"/trips/[tripId]/advances/[advanceId]">) {
+  await getLocale();
   const { tripId, advanceId } = await params;
   const query = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
@@ -51,7 +53,8 @@ export default async function AdvancePage({ params, searchParams }: PageProps<"/
   const isRejecting = view.canDecide && asked("reject");
   const isPayingBack = view.canRepay && asked("payBack");
   // An approved Advance's Receipt is what it was approved on: nothing to attach or waive.
-  const canAttach = view.canAttachReceipt && !approved;
+  // SUC-84: an own-money cost's Receipt can be attached after it counts; nobody waives an approved one's.
+  const canAttach = view.canAttachReceipt && (!approved || Boolean(advance.ownMoney));
   const canWaive = view.canWaiveReceipt && !approved;
   const isAttaching = canAttach && asked("receipt");
   const isWaiving = canWaive && asked("waive");
@@ -85,6 +88,7 @@ export default async function AdvancePage({ params, searchParams }: PageProps<"/
         }
         historyHref={`${tripPath}/pool-log/history?record=${encodeURIComponent(id)}`}
         backHref={back.href}
+        lockedLine={lockedLineOf(view)}
         receiptSlot={
           <ExpenseReceipt
             receipt={receiptState(advance)}
@@ -184,6 +188,7 @@ function toUiAdvance({ advance }: AdvanceView): Advance {
             recordedBy: r.recordedBy,
             ...(r.method && { method: r.method }),
             ...(r.note && { note: r.note }),
+            ...(r.takeBack && { takeBack: true as const }),
           })),
         }
       : advance.status === "rejected"
@@ -202,7 +207,18 @@ function toUiAdvance({ advance }: AdvanceView): Advance {
     shares: advance.shares,
     chargedToAll: advance.chargedToAll,
     decision,
+    ...(advance.ownMoney ? { ownMoney: true, hasNoReceipt: !advance.receipt } : {}),
   };
+}
+
+/** An own-money cost this viewer can't change: who can (SUC-84, ADR 0009 section 3). */
+function lockedLineOf({ advance, canEdit, viewer }: AdvanceView): string | undefined {
+  if (!advance.ownMoney || canEdit) return undefined;
+  const d = getRequestStrings().advances.detail;
+  // The payer still holds the money: they alone. Otherwise the payer is barred, and the line says why.
+  if (advance.ownMoneyChange === "payer") return format(d.ownMoneyLocked, { name: advance.paidBy.displayName });
+  if (advance.paidBy.memberId === viewer.memberId) return d.ownMoneyLockedMine;
+  return advance.payerIsCreator ? d.ownMoneyLockedHolder : d.ownMoneyLockedManagers;
 }
 
 function editingOf({ advance }: AdvanceView): AdvanceFormProps["editing"] {
@@ -221,7 +237,7 @@ function receiptState(advance: AdvanceView["advance"]): ReceiptState {
 
 /** The one-time line after an action. The query only names what happened; the words come from the records. */
 function toastText({ advance }: AdvanceView, query: Record<string, string | string[] | undefined>): string | null {
-  const t = getStrings().advances.toast;
+  const t = getRequestStrings().advances.toast;
   const name = advance.paidBy.displayName;
   if (query.sent === "1") return t.sent;
   if (query.resent === "1") return t.resent;

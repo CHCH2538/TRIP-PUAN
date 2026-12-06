@@ -2,9 +2,10 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
+import { listEvery } from "./account-rows";
 import { defineMutation, ForbiddenError, type MutationContext } from "./mutation";
 import { DATABASE_ID, TABLES } from "./schema";
-import { acceptsChanges, creatorOfOpenTrip, creatorOfTrip, getTripRecord, rowId, type TripRecord } from "./trips";
+import { acceptsChanges, creatorOfOpenTrip, creatorOfTrip, getTripRecord, isMember, rowId, type TripRecord } from "./trips";
 
 /**
  * Group links (SUC-16): the LINE group chat a Trip is linked to. The Trip creator gets a one-time
@@ -92,6 +93,19 @@ export async function findLinkedTrip(db: Ctx["db"], groupId: string): Promise<Tr
   return row ? getTripRecord(db, row.tripId) : null;
 }
 
+/**
+ * The name of the Trip a group is linked to, for someone told the group is taken: only a Member of that
+ * Trip learns it (SUC-57 L4). Anyone else, and a Trip gone or being deleted, gets null: the reply names none.
+ */
+export async function takenTripNameFor(db: Ctx["db"], userId: string, trip: TripRecord | null): Promise<string | null> {
+  return trip && (await isMember(db, trip.id, userId)) ? trip.name : null;
+}
+
+/** The IDs of every Trip that has a LINE group linked, for the daily Pool digest (SUC-84). Never the group IDs. */
+export async function listLinkedTripIds(db: Ctx["db"]): Promise<string[]> {
+  return (await listEvery<GroupLinkRow>(db, TABLES.groupLinks, [Query.isNotNull("groupId")])).map((row) => row.tripId);
+}
+
 /** The LINE group ID a Trip is linked to, for the bot's pushes only. Never send it to the browser. */
 export async function findGroupIdForTrip(db: Ctx["db"], tripId: string): Promise<string | null> {
   return (await findRow(db, "tripId", tripId))?.groupId ?? null;
@@ -148,7 +162,8 @@ export const unlinkGroup = defineMutation({
   },
 });
 
-export type LinkGroupResult = { status: "linked"; trip: TripRecord } | { status: "taken"; tripName: string };
+/** `tripName`: the Trip holding the group, named only to one of its Members (takenTripNameFor). */
+export type LinkGroupResult = { status: "linked"; trip: TripRecord } | { status: "taken"; tripName: string | null };
 
 /**
  * The bot saw a code in a group chat. Only the Trip creator of the open Trip the live code points to
@@ -171,7 +186,7 @@ export const linkGroup = defineMutation({
     const taken = async (): Promise<LinkGroupResult | null> => {
       const linked = await findRow(db, "groupId", groupId);
       if (!linked || linked.tripId === row.tripId) return null;
-      return { status: "taken", tripName: (await getTripRecord(db, linked.tripId))?.name ?? "" };
+      return { status: "taken", tripName: await takenTripNameFor(db, ctx.actor!.userId, await getTripRecord(db, linked.tripId)) };
     };
     const linked = await findRow(db, "groupId", groupId);
     if (linked && linked.tripId !== row.tripId) {
@@ -191,7 +206,7 @@ export const linkGroup = defineMutation({
       });
     } catch (error) {
       // Another Trip linked this group at the same moment (unique groupId).
-      if (isConflict(error)) return (await taken()) ?? { status: "taken", tripName: "" };
+      if (isConflict(error)) return (await taken()) ?? { status: "taken", tripName: null };
       throw error;
     }
     return { status: "linked", trip: (await getTripRecord(db, row.tripId))! };

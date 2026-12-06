@@ -7,7 +7,8 @@ import { assertSatang, type Satang } from "./money";
  *
  *   paid into the Pool wallet + approved Advances they paid + Side expenses they paid for others
  *   − their shares of Pool expenses and approved Advances − their shares of others' Side expenses
- *   − what the Money holder paid them back early.
+ *   − what the Money holder paid them back early
+ *   + what they paid a Member in confirmed Side payments − what a Member paid them in confirmed ones (SUC-85).
  *
  * Every Balance plus the Pool wallet's position (in − out, where out is Pool expenses and early
  * pay-backs, never an approved Advance itself) adds up to zero.
@@ -26,6 +27,11 @@ export type BalanceRecords = {
   repayments: ReadonlyArray<Share>;
   /** Side expenses with their shares. Never in the Pool wallet. */
   sideExpenses: ReadonlyArray<{ paidByMemberId: string; satang: Satang; shares: ReadonlyArray<Share> }>;
+  /**
+   * SUC-85: Side payments the receiver confirmed, each a fact about money that moved: the sender's Balance
+   * goes up by the amount, the receiver's goes down by it. Needs no Side expense to be read. Absent: none.
+   */
+  sidePayments?: ReadonlyArray<{ fromMemberId: string; toMemberId: string; satang: Satang }>;
 };
 
 export type MemberBalance = {
@@ -37,6 +43,8 @@ export type MemberBalance = {
   sideExpensesPaidSatang: Satang;
   /** What the Money holder paid them back early on their Advances. */
   repaidSatang: Satang;
+  /** SUC-85, signed: plus for what they paid in confirmed Side payments, minus for what they were paid. */
+  sidePaymentsSatang: Satang;
   /** Their shares of Pool expenses, of approved Advances, and of Side expenses someone else paid. */
   sharesSatang: Satang;
   balanceSatang: Satang;
@@ -64,6 +72,7 @@ export function memberBalances(memberIds: readonly string[], records: BalanceRec
         advancesSatang: 0,
         sideExpensesPaidSatang: 0,
         repaidSatang: 0,
+        sidePaymentsSatang: 0,
         sharesSatang: 0,
         balanceSatang: 0,
         hasShares: false,
@@ -102,6 +111,16 @@ export function memberBalances(memberIds: readonly string[], records: BalanceRec
       else add(memberId, satang, "sharesSatang");
     }
     add(side.paidByMemberId, forOthers, "sideExpensesPaidSatang");
+  }
+  for (const { fromMemberId, toMemberId, satang } of records.sidePayments ?? []) {
+    assertSatang(satang);
+    for (const [memberId, signed] of [[fromMemberId, satang], [toMemberId, -satang]] as const) {
+      const balance = of(memberId);
+      balance.sidePaymentsSatang += signed;
+      balance.balanceSatang += signed;
+      balance.hasRecords = true;
+      balance.hasShares = true;
+    }
   }
   return balances;
 }

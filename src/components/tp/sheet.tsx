@@ -2,7 +2,6 @@
 
 import { useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
-import { getStrings } from "@/strings";
 import { cn } from "@/lib/utils";
 import {
   Drawer,
@@ -13,6 +12,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer";
 import { IconButton } from "./icon-button";
+import { useStrings } from "@/strings/client";
 
 export type SheetProps = {
   /** Controlled open state. Leave out (with `trigger`) to let the sheet manage itself. */
@@ -45,7 +45,7 @@ export function Sheet({
   footer,
   className,
 }: SheetProps) {
-  const t = getStrings().tp;
+  const t = useStrings().tp;
   // A controlled sheet with no `trigger` (opened from a row, a step in the URL) has nothing for Radix to
   // return focus to, so remember what had focus when it opened.
   const opener = useRef<HTMLElement | null>(null);

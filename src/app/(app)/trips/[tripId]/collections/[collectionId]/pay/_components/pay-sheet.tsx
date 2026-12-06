@@ -10,10 +10,11 @@ import { Amount, Button, Icon, Pill, PromptPayQR, Sheet, Toast, buttonVariants }
 import { formatBaht, type Satang } from "@/domain/money";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
-import { formatThaiDate } from "@/domain/thai-date";
+import { format } from "@/strings/format";
+import { formatDate } from "@/domain/dates";
 import { saveQrImage } from "./save-qr";
 import { AccountChangedNotice, type AccountChangedNoticeProps } from "../../../../../_components/receiving-account";
+import { useLocale, useStrings } from "@/strings/client";
 
 export type PaySheetProps = {
   qrSvg: string;                     // made by the server (EMVCo payload with the exact amount); shown by <PromptPayQR>
@@ -27,6 +28,8 @@ export type PaySheetProps = {
   closeHref: string;
   /** The Money holder changed the receiving account in the last 7 days (SUC-48): who and the day. */
   accountChanged?: AccountChangedNoticeProps;
+  /** SUC-62 §4c: a new account waits its 12 hours. One line above the QR, which stays this account's. */
+  accountChanging?: string;
 };
 
 type Notice = { ok: boolean; message: string };
@@ -42,8 +45,10 @@ export function PaySheet({
   slipHref,
   closeHref,
   accountChanged,
+  accountChanging,
 }: PaySheetProps) {
-  const t = getStrings().pay;
+  const locale = useLocale();
+  const t = useStrings().pay;
   const router = useRouter();
   const [open, setOpen] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -69,7 +74,7 @@ export function PaySheet({
   };
 
   const name = collectionName?.trim() || format(t.collection, { number: collectionNumber });
-  const collection = `${name} · ${format(t.due, { date: formatThaiDate(dueDate) })}`;
+  const collection = `${name} · ${format(t.due, { date: formatDate(dueDate, locale) })}`;
   const steps = [t.stepScan, t.stepTransfer, t.stepSlip];
 
   const footer = (
@@ -106,6 +111,7 @@ export function PaySheet({
         ) : null}
         <Amount satang={satang} size="lg" className="mt-2" />
         {/* No drag here, so a long press reaches the <img> and the browser offers to save it (LINE without share or download). */}
+        {accountChanging ? <p className="m-0 mt-3 text-small text-pretty">{accountChanging}</p> : null}
         <div data-vaul-no-drag="" className="mt-3.5 grid justify-items-center">
           <PromptPayQR svg={qrSvg} label={format(t.qrLabel, { amount: formatBaht(satang), name: holder.displayName })} />
           <p className="m-0 mt-2 text-small text-ink-muted">{t.longPressSave}</p>

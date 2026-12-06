@@ -1,5 +1,5 @@
 // Creates the Appwrite database, tables, columns and indexes in src/server/data/schema.ts that are missing.
-// Safe to run again: it only adds (and makes a column optional when the schema does). It also resets every table to no
+// Safe to run again: it only adds (and makes a column optional or longer when the schema does). It also resets every table to no
 // permissions and row security off, and every storage bucket to private (no permissions, file security off).
 //
 //   node --env-file=.env.local scripts/setup-appwrite.mjs
@@ -100,6 +100,15 @@ async function widenEnum(tableId, have, c) {
   console.log(`added ${missing.join(", ")} to ${tableId}.${c.key}`);
 }
 
+/** A varchar column the schema made longer is made longer live too (never shorter: rows may not fit). */
+async function widenVarchar(tableId, have, c) {
+  if (c.type !== "varchar" || typeof have?.size !== "number" || c.size <= have.size) return;
+  // Optional stays optional (relaxRequired may have just made it so; `have` is from before that).
+  const required = have.required && c.required;
+  await db.updateVarcharColumn({ databaseId: DATABASE_ID, tableId, key: c.key, required, xdefault: required ? null : (have.default ?? null), size: c.size });
+  console.log(`widened ${tableId}.${c.key} to ${c.size}`);
+}
+
 async function waitForColumns(tableId) {
   for (let i = 0; i < 60; i++) {
     const { columns } = await db.listColumns({ databaseId: DATABASE_ID, tableId });
@@ -120,6 +129,7 @@ for (const table of SCHEMA) {
     if (have.has(column.key)) {
       await relaxRequired(table.id, have.get(column.key), column);
       await widenEnum(table.id, have.get(column.key), column);
+      await widenVarchar(table.id, have.get(column.key), column);
       continue;
     }
     await createColumn(table.id, column);

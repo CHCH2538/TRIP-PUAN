@@ -8,6 +8,8 @@ import {
   linkGroup,
   unlinkGroup,
 } from "./group-links";
+import { createInviteLink } from "./invites";
+import { joinTrip } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { createTrip } from "./trips";
 
@@ -146,6 +148,23 @@ describe("linkGroup", () => {
     expect((await findTripByLinkCode(fake.db, code))?.trip.id).toBe(tokyo);
   });
 
+  it("names the Trip holding the group only to one of its Members: anyone else hears no name (SUC-57 L4)", async () => {
+    const khaoYai = await newTrip("เขาใหญ่ 2 วัน");
+    await linkGroup.execute(creator(), { code: (await createGroupLinkCode.execute(creator(), { tripId: khaoYai })).code, groupId: GROUP_A });
+    const { tripId: own } = await createTrip.execute(other(), {
+      details: { name: "ภูเก็ต", destination: "Phuket", startDate: "2027-06-01", endDate: "2027-06-02" },
+      look: { code: "HKT", theme: { kind: "preset", id: "tomato" }, sticker: "luggage" },
+      promptPayId: "0898765432",
+    });
+    const typed = async () => linkGroup.execute(other(), { code: (await createGroupLinkCode.execute(other(), { tripId: own })).code, groupId: GROUP_A });
+
+    expect(await typed()).toEqual({ status: "taken", tripName: null });
+    await createInviteLink.execute(creator(), { tripId: khaoYai });
+    await joinTrip.execute(other(), { token: fake.tables("invites").find((r) => r.tripId === khaoYai)!.token as string });
+    expect(await typed()).toEqual({ status: "taken", tripName: "เขาใหญ่ 2 วัน" });
+    expect((await findLinkedTrip(fake.db, GROUP_A))?.id).toBe(khaoYai);
+  });
+
   it("one Trip links to one group chat: a new code typed in another group moves the link there", async () => {
     const tripId = await newTrip();
     await linkGroup.execute(creator(), { code: (await createGroupLinkCode.execute(creator(), { tripId })).code, groupId: GROUP_A });
@@ -267,7 +286,8 @@ describe("a Closed Trip lets go of its group chat (SUC-28)", () => {
     const closed = await closedLinkedTrip();
     const { code } = await createGroupLinkCode.execute(other(), { tripId: await othersTrip() });
 
-    expect(await linkGroup.execute(other(), { code, groupId: GROUP_A })).toEqual({ status: "taken", tripName: "โตเกียว 5 วัน" });
+    // แพร is not a Member of the Closed Trip: its name is not hers to learn (SUC-57 L4).
+    expect(await linkGroup.execute(other(), { code, groupId: GROUP_A })).toEqual({ status: "taken", tripName: null });
     expect((await findLinkedTrip(fake.db, GROUP_A))?.id).toBe(closed);
   });
 

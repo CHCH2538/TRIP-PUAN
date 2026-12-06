@@ -5,15 +5,16 @@ import type { Satang } from "@/domain/money";
 import { isHolderChangeFlagged } from "@/domain/slips";
 import { bangkokDay } from "@/domain/thai-date";
 import { bangkokToday } from "@/domain/trip-phase";
-import { format, getStrings } from "@/strings";
 import { checkLimit, SLIP_IMAGES_PER_TRIP_PER_DAY } from "../limits";
 import type { SlipCheck, SlipChecker } from "../slip-check";
 import { cleanSlipImage } from "../slip-image";
 import { actorMemberRow, getCollectionRow, isLeftMember, listMemberRows, owedSatangOf, standingOf, writerMemberRow } from "./collections";
+import { keptName } from "./member-name";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { DATABASE_ID, TABLES } from "./schema";
 import { acceptsSlips } from "./settlement";
 import type { SlipImages } from "./slip-images";
+import { hasTripAccount } from "./receiving-account";
 import { acceptsChanges, getTripRecord, rowId } from "./trips";
 
 /**
@@ -50,7 +51,7 @@ export type SlipRow = Models.Row & {
   rejectReason: string | null;
 };
 export type PaymentRow = Models.Row & { memberId: string; amountSatang: number; status: "waiting" | "confirmed" };
-type WalletRow = Models.Row & { moneyHolderMemberId: string; pendingHolderMemberId?: string | null; holderSince?: string | null };
+type WalletRow = Models.Row & { moneyHolderMemberId: string; promptPayId: string; pendingHolderMemberId?: string | null; holderSince?: string | null };
 
 /** A draft (unreadable, not sent) lives this long before the daily cleanup deletes it and its image. */
 export const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -148,6 +149,8 @@ async function sendingFacts(db: Db, mutation: string, { tripId, collectionId, me
   if (!isAccepting) throw invalid(mutation, "slip", "settling");
   // Whose account the QR paid is unknown while a new Money holder is asked (security, SUC-9).
   if (wallet.pendingHolderMemberId) throw invalid(mutation, "slip", "holder_changing");
+  // SUC-86: with no Trip account there was nowhere to pay, so there is no Slip to take (ADR 0008 section 5).
+  if (!hasTripAccount(wallet.promptPayId)) throw invalid(mutation, "slip", "no_account");
   if (!collection) {
     const waiting = await listSlipRows(db, [Query.equal("tripId", tripId), Query.equal("memberId", me.$id), Query.equal("status", "waiting")]);
     if (waiting.some((s) => !s.collectionId)) throw invalid(mutation, "slip", "already_waiting");
@@ -431,7 +434,7 @@ export async function getSlipPageFor(ctx: Ctx, tripId: string, collectionId: str
 function deciderName(slip: SlipRow, members: ReadonlyArray<{ $id: string; name: string }>): string {
   const now = members.find((m) => m.$id === slip.decidedByMemberId)?.name;
   if (now) return now;
-  return slip.decidedByName ? format(getStrings().poolLog.history.removedMember, { name: slip.decidedByName }) : "";
+  return slip.decidedByName ? keptName(slip.decidedByName) : "";
 }
 
 /** A rejection the viewer should see on the Trip home: who rejected it, why and when. */
@@ -486,7 +489,10 @@ export async function deleteExpiredSlipDrafts(db: Db, images: SlipImages, now: D
   const drafts = await listSlipRows(db, [Query.equal("status", "draft"), Query.lessThan("$createdAt", cutoff), Query.select(["$id"])]);
   for (const draft of drafts) {
     await images.remove(draft.$id);
-    await db.deleteRow({ databaseId: DATABASE_ID, tableId: TABLES.slips, rowId: draft.$id });
+    // Already gone (a Trip delete or another run got there first) is fine: the rest still go.
+    await db.deleteRow({ databaseId: DATABASE_ID, tableId: TABLES.slips, rowId: draft.$id }).catch((error: unknown) => {
+      if ((error as { code?: number }).code !== 404) throw error;
+    });
   }
   return drafts.length;
 }

@@ -3,12 +3,13 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { Check, Copy, Link as LinkIcon, Lock, X } from "lucide-react";
-import { Banner, Button, buttonVariants, Field, ResultState, Toast } from "@/components/tp";
+import { Banner, Button, buttonVariants, ChangedNotice, Field, ResultState, Toast, type ChangedNoticeProps } from "@/components/tp";
 import type { ShareMessage } from "@/domain/share-cards";
 import type { ActionResult } from "@/lib/action-result";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { ShareToGroupButton } from "../../_components/share-to-group-button";
 import { createInviteLinkAction, turnOffInviteLinkAction } from "../actions";
+import { useStrings } from "@/strings/client";
 
 type Props = {
   tripId: string;
@@ -25,11 +26,11 @@ type Props = {
 
 /** S04 for the Trip creator: copy or share the link, turn it off (after a confirm), make a new one. */
 export function InvitePanel({ tripId, link, state, created }: Props) {
-  const t = getStrings().members;
+  const t = useStrings().members;
   const confirmId = useId();
   /** One toast for the whole screen: copy, a new link, and the share result (A-30). */
   const [toast, setToast] = useState<{ message: string; isSent?: boolean } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ChangedNoticeProps | null>(null);
   const [pending, startTransition] = useTransition();
   const [confirmingOff, setConfirmingOff] = useState(false);
   const [renewed, setRenewed] = useState(false);
@@ -101,7 +102,11 @@ export function InvitePanel({ tripId, link, state, created }: Props) {
 
   return (
     <>
-      {error ? <Banner live="alert" title={error} className="mt-4" /> : null}
+      {typeof error === "string" ? (
+          <Banner live="alert" title={error} className="mt-4" />
+        ) : error ? (
+          <ChangedNotice {...error} className="mt-4" />
+        ) : null}
       {created && state === "on" && link ? (
         <>
           <ResultState

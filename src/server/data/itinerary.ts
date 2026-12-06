@@ -3,16 +3,29 @@ import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import { isMapUrl, MAP_URL_MAX, moveItem, NOTE_MAX, TITLE_MAX, type ItineraryEntry } from "@/domain/itinerary";
 import { bangkokToday, isCalendarDate } from "@/domain/trip-phase";
+import { addChange, fieldsFit, type FieldChange } from "./change-history";
+import { actorMemberRow } from "./collections";
 import { choice, optionalName, requiredText } from "./fields";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { inTransaction } from "./pool-expenses";
+import { isThroughAiApp } from "./record-origin";
 import { DATABASE_ID, TABLES } from "./schema";
 import { acceptsChanges, creatorOfOpenTrip, getTripRecord, isMember, rowId, type TripRecord } from "./trips";
 
 /**
  * The Itinerary (SUC-19): a Trip's day-by-day list of planned items. Every Member reads it; only the
  * Trip creator adds, edits, moves or deletes an item, and only while the Trip is not Closed or archived.
- * No Change history: a deleted item is gone.
+ * In the app, no Change history: a deleted item is gone.
+ *
+ * Through an AI app (SUC-89), under the same rules, with three more:
+ * - a delete writes a Change history row that names the app's host and keeps the whole item, so a
+ *   person can add it back by hand. An item too long for the row to keep whole is not deleted
+ *   (deleteItineraryItem);
+ * - an edit writes a Change history row that names the app's host and keeps each field it replaced,
+ *   in the same transaction as the edit (saveItineraryItem). An add writes none: it is there to see,
+ *   and can be deleted;
+ * - the map link is never set or changed: an edit does not write the column at all. It is the one thing
+ *   here every Member can press, so it is typed by a Member, in the app (saveItineraryItem).
  *
  * Order: each item has a stored position, across the whole Trip. The screen shows each day with timed
  * items first by time, then untimed ones in saved order (sortDay), so a move only ever swaps an item
@@ -43,6 +56,18 @@ async function listItemRows(db: Ctx["db"], tripId: string): Promise<ItineraryIte
     total: false,
   });
   return rows.toSorted((a, b) => a.position - b.position || a.$createdAt.localeCompare(b.$createdAt) || a.$id.localeCompare(b.$id));
+}
+
+/**
+ * The Trip's items on a day outside these dates, in date order (SUC-79: a Trip's new dates must still
+ * cover every item).
+ */
+export async function listItemsOutside(db: Ctx["db"], tripId: string, startDate: string, endDate: string): Promise<Array<{ title: string; date: string }>> {
+  const rows = await listItemRows(db, tripId);
+  return rows
+    .filter((row) => row.date < startDate || row.date > endDate)
+    .toSorted((a, b) => a.date.localeCompare(b.date))
+    .map(({ title, date }) => ({ title, date }));
 }
 
 /** An item of this Trip, or null (also for one of another Trip). */
@@ -154,6 +179,44 @@ async function creatorOfOpenTripItem(ctx: Ctx, tripId: string, itemId: string | 
 
 const nextPosition = (rows: readonly ItineraryItemRow[]) => rows.reduce((max, r) => Math.max(max, r.position + 1), 0);
 
+// ---------------------------------------------------------------- SUC-89: what a change through an AI app records
+
+type ItemText = Pick<ItineraryItemRow, "date" | "time" | "title" | "note">;
+
+/**
+ * An item's fields as a Change history row keeps them. The title and note lose their control
+ * characters (a note keeps its line breaks): unseen characters take six characters each in the row and
+ * could crowd the rest out.
+ */
+const historyValues = <Item extends ItemText>(item: Item) => ({
+  ...item,
+  title: item.title.replace(/\p{Cc}/gu, ""),
+  note: item.note && item.note.replace(/[^\P{Cc}\n]/gu, ""),
+});
+
+/** What a deleted item held, as its Change history row keeps it: its title, and every other field that was filled in. */
+const deletedItemFields = (row: ItineraryItemRow): FieldChange[] => {
+  const held = historyValues(row);
+  return (["date", "time", "title", "note", "mapUrl"] as const).flatMap((field) => (held[field] || field === "title" ? [{ field, before: held[field] }] : []));
+};
+
+/**
+ * What an edit replaced, as its Change history row keeps it: the title the item had (`itemTitle`, which
+ * names the row), then each field that changed, before and after. Empty when nothing changed. Never
+ * the map link: through an AI app an edit does not touch it.
+ */
+function editedItemFields(before: ItineraryItemRow, after: ItemText): FieldChange[] {
+  const [was, now] = [historyValues(before), historyValues(after)];
+  const changed = (["date", "time", "title", "note"] as const).filter((field) => (before[field] ?? null) !== (after[field] ?? null));
+  if (changed.length === 0) return [];
+  return [{ field: "itemTitle", before: was.title }, ...changed.map((field) => ({ field, before: was[field] ?? null, after: now[field] ?? null }))];
+}
+
+/** A Change history row that must keep every field: refused (`item` / `too_long_for_history`) when it can't. */
+function mustFitHistory(mutation: string, fields: readonly FieldChange[]): void {
+  if (!fieldsFit(fields)) throw new InvalidInputError(mutation, [{ path: "item", code: "too_long_for_history" }]);
+}
+
 /** The Trip creator adds an item (last in saved order) or changes one. */
 export const saveItineraryItem = defineMutation({
   name: "saveItineraryItem",
@@ -169,20 +232,43 @@ export const saveItineraryItem = defineMutation({
     const inTrip = input.date >= trip.startDate && input.date <= trip.endDate;
     if (!inTrip && input.date !== before?.date) throw new InvalidInputError(saveItineraryItem.name, [{ path: "date", code: "out_of_range" }]);
 
-    const data = { date: input.date, time: input.time, title: input.title, note: input.note, mapUrl: input.mapUrl };
+    // SUC-89: through an AI app the map link is never set or changed, whatever was sent. An add gets
+    // none. An edit leaves the column out of the update, so a link a Member changes in the app in the
+    // meantime is not put back.
+    const viaAiApp = isThroughAiApp(ctx);
+    const data = { date: input.date, time: input.time, title: input.title, note: input.note };
     if (!before) {
       const itemId = ID.unique();
       await db.createRow({
         databaseId: DATABASE_ID,
         tableId: TABLES.itineraryItems,
         rowId: itemId,
-        data: { tripId: input.tripId, ...data, position: nextPosition(rows) },
+        data: { tripId: input.tripId, ...data, mapUrl: viaAiApp ? null : input.mapUrl, position: nextPosition(rows) },
       });
       return { itemId };
     }
     // Moved to another day: it goes last there, as a new item would.
     const position = input.date === before.date ? before.position : nextPosition(rows);
-    await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.itineraryItems, rowId: before.$id, data: { ...data, position } });
+    const item = { databaseId: DATABASE_ID, tableId: TABLES.itineraryItems, rowId: before.$id };
+    if (!viaAiApp) {
+      await db.updateRow({ ...item, data: { ...data, mapUrl: input.mapUrl, position } });
+      return { itemId: before.$id };
+    }
+    // SUC-89: through an AI app the edit and a Change history row are written together. The row names
+    // the app's host (withChangeSource) and keeps each field the edit replaced. Nothing changed: no row.
+    const fields = editedItemFields(before, data);
+    if (fields.length === 0) return { itemId: before.$id };
+    mustFitHistory(saveItineraryItem.name, fields);
+    const me = await actorMemberRow(ctx, input.tripId);
+    if (!me) throw new ForbiddenError(saveItineraryItem.name);
+    await inTransaction(db, async (transactionId) => {
+      await db.updateRow({ ...item, data: { ...data, position }, transactionId });
+      await addChange(
+        db,
+        { tripId: input.tripId, memberId: me.$id, memberName: me.name, action: "itinerary_item_edited", targetId: before.$id, fields },
+        transactionId,
+      );
+    });
     return { itemId: before.$id };
   },
 });
@@ -213,13 +299,36 @@ export const moveItineraryItem = defineMutation({
   },
 });
 
-/** The Trip creator deletes an item. It can't be brought back. */
+/**
+ * The Trip creator deletes an item. In the app it can't be brought back, and nothing records it.
+ * Through an AI app (SUC-89) the delete and a Change history row are written together: the row names
+ * the app's host (withChangeSource) and keeps the item, so a person can add it back by hand. When the
+ * row can't keep the item whole, nothing is deleted: the person deletes it in the app.
+ */
 export const deleteItineraryItem = defineMutation({
   name: "deleteItineraryItem",
   input: z.object(itemInput),
   authorize: async (ctx, input) => (await creatorOfOpenTripItem(ctx, input.tripId, input.itemId)) !== null,
   run: async (ctx, input) => {
-    if (!(await creatorOfOpenTripItem(ctx, input.tripId, input.itemId))) throw new ForbiddenError(deleteItineraryItem.name);
-    await ctx.db.deleteRow({ databaseId: DATABASE_ID, tableId: TABLES.itineraryItems, rowId: input.itemId });
+    const { db } = ctx;
+    const found = await creatorOfOpenTripItem(ctx, input.tripId, input.itemId);
+    if (!found?.row) throw new ForbiddenError(deleteItineraryItem.name);
+    const item = { databaseId: DATABASE_ID, tableId: TABLES.itineraryItems, rowId: input.itemId };
+    if (!isThroughAiApp(ctx)) {
+      await db.deleteRow(item);
+      return;
+    }
+    const me = await actorMemberRow(ctx, input.tripId);
+    if (!me) throw new ForbiddenError(deleteItineraryItem.name);
+    const fields = deletedItemFields(found.row);
+    mustFitHistory(deleteItineraryItem.name, fields);
+    await inTransaction(db, async (transactionId) => {
+      await db.deleteRow({ ...item, transactionId });
+      await addChange(
+        db,
+        { tripId: input.tripId, memberId: me.$id, memberName: me.name, action: "itinerary_item_deleted", targetId: input.itemId, fields },
+        transactionId,
+      );
+    });
   },
 });

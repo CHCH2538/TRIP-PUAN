@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { Icon, List, ListRow, Section, buttonVariants } from "@/components/tp";
-import { formatThaiDate } from "@/domain/thai-date";
+import { formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";
-import { getStrings } from "@/strings";
 import type { ItineraryItem } from "./types";
+import { useLocale, useStrings } from "@/strings/use-strings";
 
 export type ItineraryNextProps = {
   /** Up to 3, chosen by the server. Empty shows "ยังไม่มีกำหนดการ". */
@@ -17,7 +17,8 @@ export type ItineraryNextProps = {
 
 /** The next few Itinerary items: day ("วันนี้" or "3 เม.ย."), time, title and note. */
 export function ItineraryNext({ items, href, addHref }: ItineraryNextProps) {
-  const t = getStrings().tripHome.itinerary;
+  const locale = useLocale();
+  const t = useStrings().tripHome.itinerary;
   const empty = items.length === 0;
   return (
     <Section title={t.title} link={href && !(empty && addHref) ? { href, label: t.all } : undefined}>
@@ -39,7 +40,7 @@ export function ItineraryNext({ items, href, addHref }: ItineraryNextProps) {
               lead={
                 <span className="grid w-16 shrink-0 border-r-2 border-ink pr-2 text-left">
                   <span className="text-[13px] leading-[1.3] font-semibold">
-                    {item.isToday ? t.today : formatThaiDate(item.date)}
+                    {item.isToday ? t.today : formatDate(item.date, locale)}
                   </span>
                   {item.time ? <span className="font-display text-[15px] leading-[1.3] font-bold tabular-nums">{item.time}</span> : null}
                 </span>

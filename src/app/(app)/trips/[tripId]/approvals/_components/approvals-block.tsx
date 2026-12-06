@@ -4,9 +4,10 @@ import Link from "next/link";
 import { Clock } from "lucide-react";
 import { Amount, Avatar, Icon, List, ListRow, Section, buttonVariants } from "@/components/tp";
 import type { Satang } from "@/domain/money";
-import { formatThaiTime } from "@/domain/thai-date";
+import { formatTime } from "@/domain/dates";
 import type { SlipToReview } from "@/server/data/slip-review";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
+import { useLocale, useStrings } from "@/strings/use-strings";
 import { collectionLabel } from "../../collections/[collectionId]/slip/_components/slip-status";
 import { slipSenderName } from "./slip-blocker";
 import { approvalsReviewLabel } from "./review-label";
@@ -16,7 +17,7 @@ export type AdvanceWaiting = { advanceId: string; title: string; satang: Satang;
 
 export type ApprovalsBlockProps = {
   slips: SlipToReview[];
-  /** SUC-22: the Advances waiting for the viewer (the Trip creator or the Money holder), oldest first. */
+  /** SUC-22: the Advances waiting for the viewer (the Money holder), oldest first. */
   advances?: AdvanceWaiting[];
   /** "YYYY-MM-DD", Bangkok. */
   today: string;
@@ -25,8 +26,10 @@ export type ApprovalsBlockProps = {
 };
 
 export function ApprovalsBlock({ slips, advances = [], today, href }: ApprovalsBlockProps) {
-  const t = getStrings().approvals;
-  const a = getStrings().advances.queue;
+  const locale = useLocale();
+  const strings = useStrings();
+  const t = strings.approvals;
+  const a = strings.advances.queue;
   return (
     <Section
       title={
@@ -40,9 +43,9 @@ export function ApprovalsBlock({ slips, advances = [], today, href }: ApprovalsB
         {slips.map((slip) => (
           <ListRow
             key={slip.slipId}
-            lead={<Avatar name={slipSenderName(slip)} />}
-            title={format(t.homeRow, { name: slipSenderName(slip) })}
-            sub={`${slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined) : t.noCollection} · ${formatThaiTime(slip.sentAt, today)}`}
+            lead={<Avatar name={slipSenderName(slip, t)} />}
+            title={slip.isFromRemovedMember ? t.homeRowRemoved : format(t.homeRow, { name: slip.memberName })}
+            sub={`${slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined, strings.slip) : t.noCollection} · ${formatTime(slip.sentAt, today, locale)}`}
             end={slip.collection ? <Amount satang={slip.owedSatang} size="inline" /> : undefined}
           />
         ))}
@@ -51,14 +54,14 @@ export function ApprovalsBlock({ slips, advances = [], today, href }: ApprovalsB
             key={advance.advanceId}
             lead={<Avatar name={advance.payerName} />}
             title={format(a.homeRow, { name: advance.payerName })}
-            sub={`${advance.title} · ${formatThaiTime(advance.recordedAt, today)}`}
+            sub={`${advance.title} · ${formatTime(advance.recordedAt, today, locale)}`}
             end={<Amount satang={advance.satang} size="inline" />}
           />
         ))}
       </List>
       <div className="mt-3.5">
         <Link href={href} className={buttonVariants({ block: true })}>
-          {approvalsReviewLabel(slips.length, advances.length)}
+          {approvalsReviewLabel(t, slips.length, advances.length)}
         </Link>
       </div>
     </Section>

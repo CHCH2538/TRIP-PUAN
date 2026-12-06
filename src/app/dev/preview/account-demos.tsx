@@ -30,8 +30,8 @@ const lateBlockAction: FormAction = async () => {
 };
 
 const BLOCKERS: DeleteBlocker[] = [
-  { tripId: "a", tripName: "เชียงใหม่ ปีใหม่", role: "creator", href: HERE },
-  { tripId: "b", tripName: "ทริปทะเลหัวหิน", role: "holder", href: HERE },
+  { tripId: "a", tripName: "เชียงใหม่ ปีใหม่", role: "creator", todo: "unarchive", href: HERE },
+  { tripId: "b", tripName: "ทริปทะเลหัวหิน", role: "holder", todo: "askCreator", href: HERE },
 ];
 
 function State({ label, children }: { label: string; children: ReactNode }) {
@@ -107,6 +107,8 @@ export function AccountDemos() {
             me={{ name: "นุ่น" }}
             language={language}
             promptPayHref={HERE}
+            personalAccount={null}
+            claudeHref={HERE}
             exportHref="data:application/json,%7B%7D"
             deleteHref={sheetHref("confirm")}
           />

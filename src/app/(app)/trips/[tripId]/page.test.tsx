@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOAST_ANNOUNCE_DELAY } from "@/components/tp/toast";
+import type { MaskedBankAccount } from "@/domain/bank-account";
+import { formatDayTime } from "@/domain/dates";
 import { formatThaiDate } from "@/domain/thai-date";
 import type { TripHomeView } from "@/server/data/trip-home";
-import { format, getStrings } from "@/strings";
+import { format, getStrings, locales } from "@/strings";
+import { StringsProvider } from "@/strings/client";
 
 class NotFound extends Error {}
 vi.mock("next/navigation", () => ({
@@ -15,11 +18,14 @@ vi.mock("next/navigation", () => ({
 }));
 const requireActor = vi.fn(async (returnTo: string) => ({ userId: "U1", name: returnTo }));
 vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => requireActor(returnTo) }));
-vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
+// The request's own context: its actor is the signed-in person, as in the app (getReadContext).
+let readActor: { userId: string } = { userId: "U1" };
+vi.mock("@/server/data", () => ({ getReadContext: async () => ({ actor: readActor }) }));
 const getTripHomeFor = vi.fn(async (): Promise<TripHomeView | null> => null);
 vi.mock("@/server/data/trip-home", () => ({ getTripHomeFor: () => getTripHomeFor() }));
 const getMoneyHolderRequestFor = vi.fn(async (): Promise<{ requestedBy: string; currentHolder: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getMoneyHolderRequestFor: () => getMoneyHolderRequestFor() }));
+vi.mock("@/server/data/pool-wallets", () => ({ getMoneyHolderRequestFor: () => getMoneyHolderRequestFor(), getReceivingAccountStatusFor: () => accountStatus(), getWaitingReceivingAccountFor: async () => null }));
+const accountStatus = vi.fn(async (): Promise<{ waiting: object | null; recent: object | null }> => ({ waiting: null, recent: null }));
 type Queue = Awaited<ReturnType<typeof import("@/server/data/slip-review").listSlipsToReviewFor>>;
 const listSlipsToReviewFor = vi.fn(async (): Promise<Queue> => null);
 vi.mock("@/server/data/slip-review", () => ({ listSlipsToReviewFor: () => listSlipsToReviewFor() }));
@@ -29,6 +35,8 @@ vi.mock("@/server/data/slips", () => ({ myRejectionsFor: () => myRejectionsFor()
 type SideList = Awaited<ReturnType<typeof import("@/server/data/side-expenses").listSideExpensesFor>>;
 const listSideExpensesFor = vi.fn(async (): Promise<SideList> => null);
 vi.mock("@/server/data/side-expenses", () => ({ listSideExpensesFor: () => listSideExpensesFor() }));
+// SUC-85: the Side payment read is covered by side-payment-views.test.ts and the read budget test.
+vi.mock("@/server/data/side-payment-views", () => ({ getSidePaymentChoicesFor: async () => null }));
 type Pending = Awaited<ReturnType<typeof import("@/server/data/advances").listPendingAdvancesFor>>;
 const listPendingAdvancesFor = vi.fn(async (): Promise<Pending> => null);
 type Mine = Awaited<ReturnType<typeof import("@/server/data/advances").listMyAdvancesFor>>;
@@ -51,13 +59,32 @@ vi.mock("@/server/data/settlement", () => ({
   getSettlementFor: () => getSettlementFor(),
   isTryAgain: (state: object | null) => state !== null && "tryAgain" in state,
 }));
-type MyPromptPay = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").getMyPromptPayFor>>;
-const getMyPromptPayFor = vi.fn(async (): Promise<MyPromptPay> => null);
-vi.mock("@/server/data/account-promptpay", () => ({ getMyPromptPayFor: () => getMyPromptPayFor() }));
-vi.mock("./settlement/actions", () => ({ startSettlementAction: vi.fn() }));
+type MyAccount = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").getMyPersonalAccountFor>>;
+const noPersonalAccount = (): MyAccount => ({ method: null, waiting: null, rowWithNoMethodInUse: false });
+const getMyPersonalAccountFor = vi.fn(async (_ctx?: unknown): Promise<MyAccount> => noPersonalAccount());
+type PayeeMethod = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").payeeReceivingMethodOf>>;
+const payeeMethod = vi.fn<(tripId: string, payeeMemberId: string) => Promise<PayeeMethod>>(async () => null);
+vi.mock("@/server/data/account-promptpay", () => ({
+  getMyPersonalAccountFor: (ctx: unknown) => getMyPersonalAccountFor(ctx),
+  payeeReceivingMethodOf: (_ctx: unknown, tripId: string, payeeMemberId: string) => payeeMethod(tripId, payeeMemberId),
+}));
+const isClosedTripFor = vi.fn(async () => false);
+vi.mock("@/server/data/pool-expenses", () => ({ isClosedTripFor: () => isClosedTripFor() }));
+// A QR made for this page would hold its payload, so a test can see one (security's LOW 1 on #284).
+const qrSvg = vi.fn((payload: string) => `<svg xmlns="http://www.w3.org/2000/svg" data-made-from="${payload}"/>`);
+vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => qrSvg(payload) }));
+const revealAction = vi.fn();
+const loadPayQrAction = vi.fn();
+vi.mock("./settlement/actions", () => ({
+  startSettlementAction: vi.fn(),
+  markTransferSentAction: vi.fn(),
+  revealPayeeAccountAction: (...args: unknown[]) => revealAction(...args),
+  loadPayQrAction: (...args: unknown[]) => loadPayQrAction(...args),
+}));
 vi.mock("./settlement/close-actions", () => ({ closeTripAction: vi.fn() }));
 
-const { default: TripPage } = await import("./page");
+const page = await import("./page");
+const { default: TripPage } = page;
 const strings = getStrings();
 
 const home = (overrides: Partial<TripHomeView> = {}): TripHomeView => ({
@@ -74,6 +101,7 @@ const home = (overrides: Partial<TripHomeView> = {}): TripHomeView => ({
   phaseInfo: { phase: "pre-trip", daysToStart: 83 },
   viewer: { memberId: "m1", displayName: "ต้น", isCreator: true, isMoneyHolder: false, canCreateCollection: true },
   moneyHolderName: "แพร",
+  noTripAccount: null,
   pool: { walletSatang: 1_000_000, collectedSatang: 1_000_000, targetSatang: 3_000_000, spentSatang: 0, shortfallSatang: 0 },
   collections: [
     {
@@ -205,6 +233,55 @@ describe("Trip home page (S06)", () => {
     );
     render(await TripPage(props()));
     expect(screen.queryByRole("link", { name: strings.tripHome.collections.newRound })).toBeNull();
+  });
+
+  it("tells every Member about a receiving account that waits, with the Money holder's request banner still there (SUC-62 §4b)", async () => {
+    getTripHomeFor.mockResolvedValueOnce(home());
+    getMoneyHolderRequestFor.mockResolvedValueOnce({ requestedBy: "ต้น", currentHolder: "แพร" });
+    accountStatus.mockResolvedValueOnce({
+      waiting: {
+        last4: "5432",
+        oldLast4: "5678",
+        effectiveAt: "2027-01-10T19:30:00.000Z",
+        requestedAt: "2027-01-10T07:30:00.000Z",
+        requestedByName: "แพร",
+        holderName: "แพร",
+        creatorName: "ต้น",
+        holderIsCreator: false,
+        canCancel: false,
+      },
+      recent: null,
+    });
+    render(await TripPage(props()));
+    expect(screen.getByText("บัญชีรับเงินกำลังจะเปลี่ยน")).toBeTruthy();
+    expect(document.body.textContent).toContain("บอกแพรหรือต้นให้กดยกเลิก");
+    expect(screen.getByRole("link", { name: /ต้นขอให้คุณเป็นคนถือเงิน/ })).toBeTruthy();
+  });
+
+  it("a Trip with no Trip account yet (SUC-86): says who holds the money for now, and offers no Collection, payment or QR", async () => {
+    const n = strings.noTripAccount;
+    const none = {
+      collections: [],
+      recentPoolLog: [],
+      pool: { walletSatang: 0, collectedSatang: 0, targetSatang: 0, spentSatang: 0, shortfallSatang: 0 },
+      noTripAccount: { creatorName: "ต้น", askedName: null, locked: false },
+    };
+    getTripHomeFor.mockResolvedValueOnce(home({ ...none, viewer: { memberId: "m1", displayName: "ต้น", isCreator: true, isMoneyHolder: true, canCreateCollection: false } }));
+    render(await TripPage(props()));
+    expect(screen.getByText(n.holdsForNow.creator)).toBeTruthy();
+    expect(screen.getByRole("link", { name: n.banner.choose }).getAttribute("href")).toBe("/trips/t1/members/holder");
+    const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href") ?? "");
+    expect(hrefs.filter((href) => /\/pay$|\/collections\/new|\/slip/.test(href))).toEqual([]);
+    expect(screen.queryByRole("button", { name: strings.pay.saveQr })).toBeNull();
+    cleanup();
+
+    // A Member who was asked sees their own request; everyone else waits for them by name.
+    getTripHomeFor.mockResolvedValueOnce(
+      home({ ...none, noTripAccount: { creatorName: "ต้น", askedName: "แพร", locked: false }, viewer: { memberId: "m3", displayName: "กาย", isCreator: false, isMoneyHolder: false, canCreateCollection: false } }),
+    );
+    render(await TripPage(props()));
+    expect(screen.getByText(format(n.banner.askedTitle, { name: "แพร" }))).toBeTruthy();
+    expect(screen.queryByRole("link", { name: n.banner.choose })).toBeNull();
   });
 
   it("links the Member asked to become Money holder to the request", async () => {
@@ -419,7 +496,7 @@ describe("Trip home page (S06)", () => {
     getTripHomeFor.mockResolvedValueOnce(home());
     render(await TripPage(props({ deleted: "2" })));
     // The toast arrives with the page, so its words go in just after mount (Toast, C-6).
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("ลบเก็บเงินรอบที่ 2 แล้ว"));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("ลบเก็บเงินรอบที่\u00a02 แล้ว"));
     cleanup();
 
     for (const deleted of ["0", "-1", "2.5", "<b>x</b>", "99999"]) {
@@ -453,7 +530,7 @@ describe("Trip home page (S06)", () => {
       getTripHomeFor.mockResolvedValueOnce(home());
       getItineraryFor.mockResolvedValueOnce(itinerary());
       render(await TripPage(props()));
-      expect(getItineraryFor).toHaveBeenLastCalledWith({}, "t1", expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+      expect(getItineraryFor).toHaveBeenLastCalledWith(expect.anything(), "t1", expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
       const text = section()!.textContent!;
       expect(text.indexOf("เช็กอิน")).toBeLessThan(text.indexOf("ตลาดเย็น"));
       expect(text.indexOf("ตลาดเย็น")).toBeLessThan(text.indexOf("วัดอาซากุสะ"));
@@ -552,6 +629,94 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
     expect(hrefs).toContain("/account/promptpay?from=t1");
   });
 
+  it("SUC-87: a receiver with a bank account on file is not asked to add one: they see what payers see, and the way to change it", async () => {
+    settling();
+    getSettlementFor.mockResolvedValueOnce(settlementView());
+    // Example values only.
+    getMyPersonalAccountFor.mockResolvedValueOnce({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount }, waiting: null, rowWithNoMethodInUse: false });
+    render(await TripPage(props()));
+    expect(screen.queryByText(strings.settlement.section.addAccount)).toBeNull();
+    expect(screen.getByText("คนที่โอนให้คุณเห็น กสิกรไทย ···· 7890")).toBeTruthy();
+    expect(screen.getByRole("link", { name: strings.settlement.section.change }).getAttribute("href")).toBe("/account/promptpay?from=t1");
+    // A receiver pays nobody: no account of anyone else's is read.
+    expect(payeeMethod).not.toHaveBeenCalled();
+  });
+
+  describe("SUC-87: the payer's cards", () => {
+    // ต้น (the viewer) pays แพร ฿250 (a bank account) and กาย ฿100 (PromptPay). Example values only.
+    const paying = () =>
+      settlementView({
+        transfers: [
+          { transferId: "aaaaaaaaaaaaaaaaaaaaaaaa", from: { kind: "member", memberId: "m1", displayName: "ต้น", isMe: true }, to: { kind: "member", memberId: "m2", displayName: "แพร", isMe: false }, satang: 25_000 as never, status: "todo", receiverHasPromptPay: false },
+          {
+            transferId: "bbbbbbbbbbbbbbbbbbbbbbbb",
+            from: { kind: "member", memberId: "m1", displayName: "ต้น", isMe: true },
+            to: { kind: "member", memberId: "m3", displayName: "กาย", isMe: false },
+            satang: 10_000 as never,
+            status: "todo",
+            receiverHasPromptPay: true,
+            qr: { masked: "xxx-xxx-0001" as never, last4: "0001", payload: "PAYLOAD-WITH-0800000001" },
+          },
+        ],
+      });
+    const methods = (tripId: string, memberId: string): Promise<PayeeMethod> =>
+      Promise.resolve(
+        (memberId === "m2"
+          ? { payee: { memberId, displayName: "แพร" }, method: { kind: "bank", account: { bankCode: "004", last4: "0000", shortName: "ชื่อ ท." } }, payload: null }
+          : { payee: { memberId, displayName: "กาย" }, method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-0001", last4: "0001" }, payload: "PAYLOAD-WITH-0800000001" }) as PayeeMethod,
+      );
+
+    it("each receiver's account is read through the gate and shown masked, with the total and one button each", async () => {
+      settling();
+      getSettlementFor.mockResolvedValueOnce(paying());
+      payeeMethod.mockImplementation(methods);
+      render(await TripPage(props()));
+      expect(payeeMethod.mock.calls).toEqual([
+        ["t1", "m2"],
+        ["t1", "m3"],
+      ]);
+      expect(screen.getByText("2 คน · ฿350")).toBeTruthy();
+      expect(screen.getByText("กสิกรไทย")).toBeTruthy();
+      expect(screen.getByText("···· 0000")).toBeTruthy();
+      expect(screen.getByText("···· 0001")).toBeTruthy();
+      expect(screen.getByRole("link", { name: "ดู QR พร้อมเพย์ ฿100" }).getAttribute("href")).toBe("/trips/t1/settlement?transfer=bbbbbbbbbbbbbbbbbbbbbbbb");
+      expect(screen.getByRole("button", { name: "โอนให้แพรแล้ว" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "โอนให้กายแล้ว" })).toBeTruthy();
+      expect(document.querySelector<HTMLInputElement>('input[name="version"]')?.value).toBe("0123456789abcdef");
+      payeeMethod.mockReset();
+      payeeMethod.mockResolvedValue(null);
+    });
+
+    it("§10.2: the page holds no payload and asks nothing of the show / copy action", async () => {
+      settling();
+      getSettlementFor.mockResolvedValueOnce(paying());
+      payeeMethod.mockImplementation(methods);
+      const { container } = render(await TripPage(props()));
+      expect(container.ownerDocument.body.innerHTML).not.toContain("PAYLOAD");
+      expect(container.ownerDocument.body.innerHTML).not.toContain("0800000001");
+      expect(revealAction).not.toHaveBeenCalled();
+      // No transfer is opened on the Trip home, so its first render holds no QR, as payload or as
+      // picture, for any transfer: none is made here at all, and none is asked for before a tap.
+      expect(qrSvg).not.toHaveBeenCalled();
+      expect(loadPayQrAction).not.toHaveBeenCalled();
+      // The card still offers the QR: a link to the transfer's own sheet, and "บันทึก QR".
+      expect(screen.getByRole("button", { name: "บันทึก QR" })).toBeTruthy();
+      payeeMethod.mockReset();
+      payeeMethod.mockResolvedValue(null);
+    });
+
+    it("on a Trip that takes no marks the cards show no account and no button, and nothing is read", async () => {
+      settling();
+      getSettlementFor.mockResolvedValueOnce(paying());
+      isClosedTripFor.mockResolvedValueOnce(true);
+      render(await TripPage(props()));
+      expect(payeeMethod).not.toHaveBeenCalled();
+      expect(screen.getByRole("heading", { name: "โอนให้ แพร" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "โอนให้แพรแล้ว" })).toBeNull();
+      expect(screen.queryByText("···· 0000")).toBeNull();
+    });
+  });
+
   it("says when the transfers were worked out again, only when the data layer gives a day", async () => {
     settling();
     getSettlementFor.mockResolvedValueOnce(settlementView());
@@ -568,7 +733,8 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
     settling();
     getSettlementFor.mockResolvedValueOnce({ tryAgain: true });
     render(await TripPage(props()));
-    expect(screen.getByText(strings.settlement.tryAgain)).toBeTruthy();
+    expect(screen.getByText(strings.settlement.tryAgain.title)).toBeTruthy();
+    expect(screen.getByRole("button", { name: strings.settlement.tryAgain.action })).toBeTruthy();
   });
 
   it("SUC-28: the Trip creator gets \"ปิดทริป\" under it; anyone else no link", async () => {
@@ -609,5 +775,148 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
     expect(screen.getByText("ปิดตอนได้รับ 0 จาก 1 รายการ")).toBeTruthy();
     expect(screen.queryByRole("link", { name: strings.closeTrip.section.button })).toBeNull();
     expect(await screen.findByText(strings.closeTrip.toast)).toBeTruthy();
+  });
+});
+
+// SUC-63 item 5: back to the Trip home from one of its screens (a Link, not the browser's back) reused
+// nothing, so every back showed the skeleton for seconds. The page now asks the browser to keep it for a
+// short while. Short: another Member's change shows within it; this person's own changes clear it at once
+// (every Server Action revalidates: server-actions-revalidate.test.ts).
+describe("Trip home on back navigation (SUC-63)", () => {
+  it("is kept in the browser for about 30 seconds, never more than a minute", () => {
+    expect(page.unstable_dynamicStaleTime).toBeGreaterThanOrEqual(15);
+    expect(page.unstable_dynamicStaleTime).toBeLessThanOrEqual(60);
+    expect(Number.isInteger(page.unstable_dynamicStaleTime)).toBe(true);
+  });
+
+  it("uses a page option this Next.js still reads (an upgrade that drops it turns this red)", async () => {
+    const { parseAppSegmentConfig } = await import("next/dist/build/segment-config/app/app-segment-config");
+    const read = parseAppSegmentConfig({ unstable_dynamicStaleTime: page.unstable_dynamicStaleTime }, "/trips/[tripId]");
+    expect(read.unstable_dynamicStaleTime).toBe(page.unstable_dynamicStaleTime);
+  });
+});
+
+// SUC-95 (designer 7455160405): LINE notices can be skipped, so a waiting Personal account change shows
+// on the Trip home too, to the person whose change it is and nobody else. Security: no digits, bank or
+// account name on this screen (it gets screenshotted into the group), and worked out per request from the
+// session's own user, never cached or shared.
+describe("Trip home: a Personal account change that waits (SUC-95)", () => {
+  // Example values only. The new account is a bank account, so its masked form carries a short name.
+  const EFFECTIVE_AT = "2027-01-02T01:15:00.000Z"; // 08:15 in Bangkok
+  const waitingFor = (): MyAccount => ({
+    method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432", last4: "5432" } as never,
+    waiting: { method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount }, effectiveAt: EFFECTIVE_AT },
+    rowWithNoMethodInUse: false,
+  });
+  /** Each person's own Personal account, as getMyPersonalAccountFor reads it for the actor in the request's context. */
+  const accounts: Record<string, MyAccount> = {};
+  beforeEach(() => {
+    readActor = { userId: "U1" };
+    for (const key of Object.keys(accounts)) delete accounts[key];
+    getMyPersonalAccountFor.mockImplementation(async (ctx) => accounts[(ctx as { actor: { userId: string } }).actor.userId] ?? noPersonalAccount());
+  });
+  afterEach(() => {
+    readActor = { userId: "U1" };
+    getMyPersonalAccountFor.mockImplementation(async () => noPersonalAccount());
+  });
+
+  const t = locales.th.myPromptPay.homeWaiting;
+  const banner = () => screen.queryByRole("link", { name: new RegExp(t.title) });
+  const renderHome = async (phase: "pre-trip" | "trip" | "settling" | "closed" = "pre-trip", overrides: Partial<TripHomeView> = {}) => {
+    getTripHomeFor.mockResolvedValueOnce(home({ phaseInfo: (phase === "pre-trip" ? { phase, daysToStart: 83 } : phase === "closed" ? { phase, closedOn: "2027-04-10" } : { phase }) as TripHomeView["phaseInfo"], ...overrides }));
+    return render(await TripPage(props()));
+  };
+
+  it("shows the person whose change waits one banner: the title, when it starts, and the way to see or cancel it", async () => {
+    accounts.U1 = waitingFor();
+    await renderHome();
+    const link = banner()!;
+    expect(link.getAttribute("href")).toBe("/account/promptpay");
+    expect(link.textContent).toContain(format(t.body, { when: "2 ม.ค. 08:15\u00a0น." }));
+    expect(link.textContent!.endsWith(t.action)).toBe(true);
+  });
+
+  it("shows it in every phase a Trip takes changes, the Settling one too", async () => {
+    accounts.U1 = waitingFor();
+    for (const phase of ["pre-trip", "trip", "settling"] as const) {
+      await renderHome(phase);
+      expect(banner()).not.toBeNull();
+      cleanup();
+    }
+  });
+
+  it("security: another Member of the same Trip sees nothing, from the same page", async () => {
+    accounts.U1 = waitingFor();
+    readActor = { userId: "U2" };
+    await renderHome();
+    expect(banner()).toBeNull();
+    expect(document.body.textContent).not.toContain(t.title);
+    // It is read for the viewer's own context only.
+    expect(getMyPersonalAccountFor).toHaveBeenLastCalledWith(expect.objectContaining({ actor: { userId: "U2" } }));
+  });
+
+  it("security: worked out on each request, never kept between viewers: the person sees it only while their own change waits", async () => {
+    accounts.U1 = waitingFor();
+    await renderHome();
+    expect(banner()).not.toBeNull();
+    cleanup();
+    // Someone else, then the person again after cancelling (nothing waits any more).
+    readActor = { userId: "U2" };
+    await renderHome();
+    expect(banner()).toBeNull();
+    cleanup();
+    readActor = { userId: "U1" };
+    accounts.U1 = noPersonalAccount();
+    await renderHome();
+    expect(banner()).toBeNull();
+    cleanup();
+    accounts.U1 = waitingFor();
+    await renderHome();
+    expect(banner()).not.toBeNull();
+  });
+
+  it.each(["th", "en"] as const)("security: no number of any account, no bank and no account name, in %s", async (locale) => {
+    accounts.U1 = waitingFor();
+    getTripHomeFor.mockResolvedValueOnce(home());
+    render(<StringsProvider locale={locale} strings={locales[locale]}>{await TripPage(props())}</StringsProvider>);
+    const words = locales[locale].myPromptPay.homeWaiting;
+    const link = screen.getByRole("link", { name: new RegExp(words.title) });
+    // Only its own words, and the time its `when` stands for: that is the one place a number may be.
+    const when = formatDayTime(EFFECTIVE_AT, locale);
+    expect(link.textContent!.replace(when, "")).not.toMatch(/\d/);
+    expect(link.textContent).toBe(`${words.title}${format(words.body, { when })}${words.action}`);
+    for (const secret of ["7890", "5432", "บุญมา", "กสิกร", "Kasikorn", "xxx"]) expect(link.textContent).not.toContain(secret);
+  });
+
+  it("English: the words from the design", async () => {
+    accounts.U1 = waitingFor();
+    getTripHomeFor.mockResolvedValueOnce(home());
+    render(<StringsProvider locale="en" strings={locales.en}>{await TripPage(props())}</StringsProvider>);
+    const link = screen.getByRole("link", { name: /You asked to change your Personal account/ });
+    expect(link.textContent).toContain("If you didn't ask for this, cancel before then.");
+    expect(link.textContent!.endsWith("See or cancel")).toBe(true);
+  });
+
+  it("sits above the Trip's own receiving-account status", async () => {
+    accounts.U1 = waitingFor();
+    accountStatus.mockResolvedValueOnce({
+      waiting: { last4: "5432", oldLast4: "5678", effectiveAt: "2027-01-10T19:30:00.000Z", requestedAt: "2027-01-10T07:30:00.000Z", requestedByName: "แพร", holderName: "แพร", creatorName: "ต้น", holderIsCreator: false, canCancel: false },
+      recent: null,
+    });
+    await renderHome();
+    const status = screen.getByText("บัญชีรับเงินกำลังจะเปลี่ยน");
+    expect(banner()!.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("is left out of a Closed or Archived Trip, and where the Left-member banner already shows (one banner per screen)", async () => {
+    accounts.U1 = waitingFor();
+    await renderHome("closed");
+    expect(banner()).toBeNull();
+    cleanup();
+    await renderHome("trip", { trip: { ...home().trip, archived: true } });
+    expect(banner()).toBeNull();
+    cleanup();
+    await renderHome("trip", { viewer: { ...home().viewer, isLeft: true } });
+    expect(banner()).toBeNull();
   });
 });

@@ -2,14 +2,15 @@
 
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Wallet } from "lucide-react";
-import { Avatar, Banner, Button, Field, Icon } from "@/components/tp";
+import { AmountField, Avatar, Banner, Button, Field, Icon } from "@/components/tp";
 import { bahtParts, formatBaht, parseBaht, type Satang } from "@/domain/money";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { joinNames } from "../../../../_components/left-pill";
 import { DueHelp } from "../../_components/due-help";
 import { formErrors } from "../../_components/issues";
 import type { FormAction } from "../../_components/types";
+import { useStrings } from "@/strings/client";
 
 export type NewCollectionMember = { memberId: string; displayName: string };
 
@@ -60,7 +61,9 @@ function previewTotal(members: NewCollectionMember[], amount: string, overrides:
 
 /** S07: start a Collection. Same amount for everyone, with an optional per-Member override list. */
 export function NewCollectionForm({ members, leftMembers = [], collectionNumber, defaultDueDate, today, topUp, action }: NewCollectionFormProps) {
-  const t = getStrings().collections;
+  const strings = useStrings();
+  const t = strings.collections;
+  const tryLater = strings.limits.tryLater;
   const [state, formAction, isPending] = useActionState(action, null);
   // Controlled fields: React resets uncontrolled ones after every submit, and an error must keep them.
   // A top-up starts at the suggested amount, as the person would type it ("540").
@@ -70,7 +73,7 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
 
-  const errors = formErrors(state, t.new.issues, t.failed, issueGroup);
+  const errors = formErrors(state, t.new.issues, t.failed, issueGroup, tryLater);
   // A per-Member issue opens the list, so the message is never hidden (adjusting state on a new result).
   const [seenState, setSeenState] = useState(state);
   if (state !== seenState) {
@@ -106,20 +109,17 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
       ) : null}
 
       {topUp ? (
-        <p className="m-0 mt-2 flex items-start gap-2 border-2 border-ink bg-surface-raised p-3 text-[14px] leading-[1.5] font-semibold">
+        <p className="m-0 mt-2 flex items-start gap-2 border-l-4 border-ink bg-surface-raised p-3 text-[14px] leading-[1.5] font-semibold">
           <Icon icon={Wallet} size={18} className="mt-0.5" />
           <span>{format(t.new.topUp, { amount: formatBaht(topUp.shortfallSatang) })}</span>
         </p>
       ) : null}
 
-      <Field
+      <AmountField
         label={t.new.amountLabel}
         name="amount"
-        prefix="฿"
-        inputMode="decimal"
-        autoComplete="off"
         value={amount}
-        onChange={(event) => setAmount(event.target.value)}
+        onValueChange={setAmount}
         error={errors.fields.get("amount")}
         help={preview ? format(t.new.total, { amount: formatBaht(preview.total), count: preview.count }) : t.new.amountHelp}
       />
@@ -146,7 +146,7 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
               const value = overrides[member.memberId] ?? "";
               return (
                 <li key={member.memberId}>
-                  <Field
+                  <AmountField
                     className="mt-0 grid-cols-[minmax(0,1fr)_9rem] items-center gap-x-3 border-b border-line py-2 last:border-b-0 [&>p]:col-span-2"
                     label={
                       <span className="flex min-w-0 items-center gap-2 text-[15px]">
@@ -159,12 +159,9 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
                     }
                     // Sent only when changed: an empty box means "same as everyone".
                     name={value.trim() ? `amount.${member.memberId}` : undefined}
-                    prefix="฿"
-                    inputMode="decimal"
-                    autoComplete="off"
                     placeholder={amount.trim() || "0"}
                     value={value}
-                    onChange={(event) => setOverrides({ ...overrides, [member.memberId]: event.target.value })}
+                    onValueChange={(text) => setOverrides({ ...overrides, [member.memberId]: text })}
                     error={errors.fields.get(`amount.${member.memberId}`)}
                   />
                 </li>
@@ -175,7 +172,7 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
       </div>
       {leftMembers.length > 0 ? (
         <p className="m-0 mt-2 text-small text-ink-muted">
-          {format(getStrings().leftMember.newCollectionNote, { names: joinNames(leftMembers.map((m) => m.displayName)) })}
+          {format(strings.leftMember.newCollectionNote, { names: joinNames(leftMembers.map((m) => m.displayName), strings.leftMember) })}
         </p>
       ) : null}
 

@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { cn } from "@/lib/utils";
 import { Glass } from "./glass";
 import { Icon } from "./icon";
+import { useStrings } from "@/strings/use-strings";
 
 export type TabItem = {
   href: string;
@@ -26,9 +27,9 @@ export type TabBarProps = {
  * The dense lens keeps the 13px labels at least 4.5:1 whatever scrolls under the bar (C-7).
  */
 export function TabBar({ items, label, className }: TabBarProps) {
-  const t = getStrings().tp;
+  const t = useStrings().tp;
   return (
-    <Glass as="nav" dense aria-label={label ?? t.tripMenu} className={cn("flex max-w-full gap-1 p-1.5", className)}>
+    <Glass as="nav" dense aria-label={label ?? t.tripMenu} className={cn("flex max-w-full gap-2 p-1.5", className)}>
       {items.map((item) => (
         <Link
           key={item.href}

@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PoolExpenseView } from "@/server/data/pool-expenses";
 
 class NotFound extends Error {}
+const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new NotFound();
   },
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), refresh }),
 }));
 const requireActor = vi.fn(async (returnTo: string) => ({ userId: "U1", name: returnTo }));
 vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => requireActor(returnTo) }));
@@ -17,15 +18,19 @@ const getPoolExpenseFor = vi.fn<(ctx: unknown, tripId: string, expenseId: string
 vi.mock("@/server/data/pool-expenses", () => ({
   getPoolExpenseFor: (ctx: unknown, tripId: string, expenseId: string) => getPoolExpenseFor(ctx, tripId, expenseId),
 }));
+let answer: unknown = null;
+const updatePoolExpenseAction = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => answer);
 vi.mock("../actions", () => ({
   addExpenseCategoryAction: async () => null,
   attachReceiptAction: async () => null,
   deletePoolExpenseAction: async () => null,
-  updatePoolExpenseAction: async () => null,
+  updatePoolExpenseAction: (...args: unknown[]) => updatePoolExpenseAction(...args),
   waiveReceiptAction: async () => null,
 }));
 
 const { default: ExpensePage } = await import("./page");
+
+const V = "0123456789abcdef";
 
 const view = (manage: boolean): PoolExpenseView => ({
   expense: {
@@ -61,9 +66,11 @@ const view = (manage: boolean): PoolExpenseView => ({
         poolSatang: 100_000,
         moneyHolderName: "แพร",
         canAddCategory: false,
+        askToSetHolder: false,
         initial: { title: "ราเมน", satang: 10_000, spentOn: "2027-01-01", categoryId: "food", chargedTo: "all" },
       }
     : null,
+  version: V,
 });
 
 /** The same view with other Receipt facts or permissions. */
@@ -212,6 +219,39 @@ describe("Expense page (S13)", () => {
       const sheet = screen.getByRole("dialog", { name: "แก้ไขรายจ่าย" });
       expect(sheet.querySelector('[role="group"] input[type="file"]')).toBeTruthy();
     });
+  });
+
+  it("binds the version into the edit, and says so when someone changed the expense meanwhile (SUC-57 L5)", async () => {
+    getPoolExpenseFor.mockResolvedValue(view(true));
+    render(await ExpensePage(props({ edit: "1" })));
+    answer = { ok: false, error: "invalid", issues: [{ path: "version", code: "changed" }] };
+    await act(async () => {
+      fireEvent.submit(screen.getByRole("dialog").querySelector("form")!);
+    });
+    expect(updatePoolExpenseAction.mock.calls[0]!.slice(0, 3)).toEqual(["t1", "x1", V]);
+    expect(screen.getByRole("alert").textContent).toContain("มีคนแก้รายจ่ายนี้ก่อนคุณบันทึก");
+    answer = null;
+  });
+
+  it("the changed notice reloads in place: the sheet fills with the latest, and the notice goes (SUC-76)", async () => {
+    getPoolExpenseFor.mockResolvedValue(view(true));
+    const { rerender } = render(await ExpensePage(props({ edit: "1" })));
+    answer = { ok: false, error: "invalid", issues: [{ path: "version", code: "changed" }] };
+    await act(async () => {
+      fireEvent.submit(screen.getByRole("dialog").querySelector("form")!);
+    });
+    answer = null;
+    const reload = screen.getByRole("button", { name: "โหลดข้อมูลล่าสุด" });
+    expect(document.activeElement).toBe(reload);
+    await act(async () => fireEvent.click(reload));
+    expect(refresh).toHaveBeenCalled();
+
+    // The refresh renders the page again with the other browser's save.
+    const latest = view(true);
+    getPoolExpenseFor.mockResolvedValue({ ...latest, version: "fedcba9876543210", form: { ...latest.form!, initial: { ...latest.form!.initial!, title: "ราเมนชุดใหญ่" } } });
+    await act(async () => rerender(await ExpensePage(props({ edit: "1" }))));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((screen.getByRole("dialog").querySelector('input[name="title"]') as HTMLInputElement).value).toBe("ราเมนชุดใหญ่");
   });
 
   it("says the edit was saved, once", async () => {

@@ -8,8 +8,9 @@ import { Amount, Banner, Button, CheckChoices, Icon, Pill, Section, Sheet, butto
 import type { Satang } from "@/domain/money";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { useReturnFocus } from "../collections/_components/return-focus";
+import { useStrings } from "@/strings/client";
 
 /** A Settlement transfer nobody has confirmed yet, as the close sheet lists it. Names already as the list shows them. */
 export type CloseTripOpenTransfer = {
@@ -45,7 +46,7 @@ export type CloseTripSectionProps = {
  * is allowed but not the way to go.
  */
 export function CloseTripSection({ canClose, received, total, creatorName, sheetHref, openerId }: CloseTripSectionProps) {
-  const t = getStrings().closeTrip.section;
+  const t = useStrings().closeTrip.section;
   const ready = received >= total;
   if (!canClose) {
     return ready ? (
@@ -100,7 +101,7 @@ export type CloseTripSheetProps = {
  * Not a destructive style: nothing is deleted, but it can't be undone, so it says so.
  */
 export function CloseTripSheet({ tripId, version, open, total, action, closeHref, openerId }: CloseTripSheetProps) {
-  const t = getStrings().closeTrip;
+  const t = useStrings().closeTrip;
   const router = useRouter();
   useReturnFocus(openerId);
   const [state, formAction, pending] = useActionState(action, null);

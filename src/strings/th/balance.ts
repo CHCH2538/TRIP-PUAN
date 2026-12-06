@@ -29,6 +29,8 @@ export const balance = {
     /** Side expenses they paid, less their own share (SUC-23). */
     sideExpensesPaid: "จ่ายแยกแทนคนอื่น",
     shares: "ส่วนที่ต้องหาร",
+    /** SUC-85, signed. */
+    sidePayments: "โอนจ่ายแยก",
     /** What the Money holder paid them back on their Advances before the Settlement. */
     repaid: "คืนก่อนเคลียร์",
   },
@@ -50,7 +52,7 @@ export const balance = {
   },
 
   row: {
-    payment: "จ่ายรอบที่ {number}",
+    payment: "จ่ายรอบที่\u00a0{number}",
     paymentSub: "เข้ากองกลาง",
     /** A confirmed payment with no Collection (a Slip sent in chat while none was open). */
     poolPayment: "โอนเข้ากองกลาง",
@@ -64,14 +66,28 @@ export const balance = {
     advance: "สำรองจ่าย",
     /** Their share of an approved Advance: "ต้นสำรองจ่าย · ฿600 หาร 6 คน". */
     advanceShareSub: "{name}สำรองจ่าย · {total} หาร {count} คน",
+    /** SUC-84, an own-money cost counts like an approved Advance, with its own words (designer, PR 292). */
+    ownMoney: "จ่ายเงินตัวเอง",
+    ownMoneyShareSub: "{name}จ่ายเงินตัวเอง · {total} หาร {count} คน",
     /** The Money holder paid them back early; the sub is the Advance's title. */
     payback: "คืนเงินสำรองจ่าย",
     paidBack: "คืนก่อนเคลียร์",
+    /** SUC-84: the Money holder took money back from the Pool wallet. */
+    takeBack: "เอาเงินคืนจากกองกลาง",
+    takeBackSub: "ค่าที่จ่ายเงินตัวเองไปก่อน",
+    /** SUC-97: the sub line of a pay-back or take-back whose Advance or own-money cost was deleted. */
+    deletedAdvance: "สำรองจ่ายที่ลบไปแล้ว",
+    deletedOwnMoneyCost: "รายจ่ายเงินตัวเองที่ลบไปแล้ว",
     /** A Side expense they paid: "จ่ายแยก · ฿300 หาร 3 คน". */
     sideExpenseSub: "จ่ายแยก · {total} หาร {count} คน",
     sideExpensePaid: "จ่ายแทน",
     /** Their share of someone else's Side expense: "กายจ่ายแยก · ฿90 หาร 3 คน". */
     sideExpenseShareSub: "{name}จ่ายแยก · {total} หาร {count} คน",
+    /** SUC-85, a confirmed Side payment. */
+    sidePaymentSent: "โอนจ่ายแยกให้{name}",
+    sidePaymentReceived: "{name}โอนจ่ายแยกให้คุณ",
+    sidePaymentSub: "จ่ายแยก {count} รายการ",
+    sidePaymentWord: "โอนจ่ายแยก",
   },
 
   empty: {

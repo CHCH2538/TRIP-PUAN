@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { Section, Sticker, Toast } from "@/components/tp";
-import { getStrings } from "@/strings";
 import { SCREEN_TOAST_EVENT, type ScreenToastDetail } from "../collections/[collectionId]/_components/saved-toast";
 import type { CelebrationToShareView } from "./load-celebration-share";
 import { ShareToGroupButton } from "./share-to-group-button";
+import { useStrings } from "@/strings/client";
 
 /**
  * SUC-45: "แชร์ในกลุ่ม" for the celebration card the bot couldn't push, on the confirmation's result.
@@ -17,7 +17,7 @@ import { ShareToGroupButton } from "./share-to-group-button";
  * focus and goes with the section, so focus moves to the screen's title rather than dropping to <body>.
  */
 export function CelebrationShare({ share }: { share: CelebrationToShareView }) {
-  const t = getStrings().share.celebration;
+  const t = useStrings().share.celebration;
   const router = useRouter();
   const [isShared, setIsShared] = useState(false);
   const [ownToast, setOwnToast] = useState<ScreenToastDetail | null>(null);

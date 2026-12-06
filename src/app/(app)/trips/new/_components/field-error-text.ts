@@ -1,3 +1,6 @@
+import { TRIP_MAX_DAYS } from "@/domain/trip-input-limits";
+import { format } from "@/strings/format";
+import { getStrings } from "@/strings/thai";
 import type { Strings } from "@/strings";
 import { isCollectionField, type FieldError, type FieldErrors, type FieldName } from "./create-trip-steps";
 
@@ -10,13 +13,18 @@ export function fieldErrorText(t: Strings["createTrip"]["errors"], errors: Field
     return messages[error] ?? messages.invalid;
   }
   switch (field) {
-    case "endDate":
-      return error === "beforeStart" ? t.beforeStart : t.endDate;
+    case "dates":
+      if (error === "tooLong") return format(t.datesTooLong, { days: TRIP_MAX_DAYS });
+      if (error === "tooFar") return t.datesTooFar;
+      return error === "beforeStart" ? t.beforeStart : t.dates;
     case "code":
       return t.code;
     case "promptPayId":
+      // SUC-53: one message for every screen that saves a PromptPay, kept with the receiving account.
+      if (error === "unavailable") return getStrings().receivingAccount.unavailable;
       return error === "required" ? t.promptPayRequired : error === "qr" ? t.promptPayQr : t.promptPayInvalid;
     default:
-      return t[field];
+      // name or destination
+      return error === "badCharacter" ? t.badCharacter : t[field];
   }
 }

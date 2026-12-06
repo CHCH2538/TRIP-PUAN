@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { UserRoundX } from "lucide-react";
 import { ResultState, buttonVariants } from "@/components/tp";
-import { getStrings } from "@/strings";
+import { useStrings } from "@/strings/use-strings";
 
 export type AccountDeletedProps = {
   /** The sign-in page: the person is signed out by now. */
@@ -13,7 +13,7 @@ export type AccountDeletedProps = {
  * records for the others, and offers the one way on, to sign in again (a new, empty account).
  */
 export function AccountDeleted({ signInHref }: AccountDeletedProps) {
-  const t = getStrings().account.deleted;
+  const t = useStrings().account.deleted;
   return (
     <main className="flex flex-1 flex-col pb-8">
       <ResultState

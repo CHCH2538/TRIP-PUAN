@@ -1,15 +1,19 @@
 // Trip Puan design system components. Spec: docs/design/system/README.md and components/*/README.md.
 // Live preview of every component and state: /dev/preview (development only).
 export { Amount, type AmountProps } from "./amount";
+export { AmountField, type AmountFieldProps } from "./amount-field";
 export { Avatar, AvatarStack, headFor, type AvatarHead, type AvatarProps } from "./avatar";
 export { Banner, type BannerProps } from "./banner";
 export { Button, type ButtonProps } from "./button";
 export { buttonVariants, type ButtonVariants } from "./button-variants";
 export { Celebration, type CelebrationProps } from "./celebration";
+export { ChangedNotice, type ChangedNoticeProps } from "./changed-notice";
 export { ChatCard, ChatKV, type ChatCardProps } from "./chat-card";
 export { CheckChoices, RadioChoices, type ChoiceOption } from "./choice";
 export { Cover, type CoverProps } from "./cover";
+export { DateRangeField, type DateRangeFieldProps } from "./date-range-field";
 export { DueBlock, type DueBlockProps } from "./due-block";
+export { liftOnPress } from "./lift";
 export {
   Field,
   SelectField,
@@ -21,7 +25,11 @@ export {
 export {
   FreshSignIn,
   FreshSignInDone,
+  FreshSignInRoute,
+  freshSignInIntro,
+  freshSignInTitle,
   type FreshSignInDoneProps,
+  type FreshSignInPanel,
   type FreshSignInProps,
   type FreshSignInReason,
 } from "./fresh-sign-in";
@@ -56,3 +64,4 @@ export { Toast, type ToastProps } from "./toast";
 export { TopBar, type TopBarProps } from "./top-bar";
 export { AddTripTile, TripTile, TripTiles, type TripTileProps } from "./trip-tile";
 export { tripStyle, type TripThemeProp } from "./trip-style";
+export { ViaAppLabel, type ViaAppLabelProps } from "./via-app-label";

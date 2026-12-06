@@ -1,19 +1,20 @@
 import "server-only";
-import { getStrings } from "@/strings";
+
 import { findLinkedTrip } from "../data/group-links";
 import { InvalidInputError, type Actor } from "../data/mutation";
 import { createSlipPick, dropSlipPick, findSlipPick, getSlipPick, takeSlipPick } from "../data/slip-picks";
 import { getSlipRow, receiveSlip, sendUnreadableSlip, type SlipOutcome } from "../data/slips";
 import { getTripHomeFor, type HomeCollectionView, type TripHomeView } from "../data/trip-home";
-import { acceptsChanges, listTripsFor, rowId } from "../data/trips";
+import { acceptsChanges, getTripRecord, listTripsFor, rowId } from "../data/trips";
 import type { SlipCheck } from "../slip-check";
 import { IMAGE_UPLOAD_MAX_BYTES } from "../limits";
 import { cleanSlipImage } from "../slip-image";
 import { parseSlipPostback, slipReply, type SlipTrip } from "./cards/slip-replies";
 import type { LineMessage } from "./client";
 import { signInMessage, tripColors } from "./messages";
-import { forTripMessage, nearestOpenTrip } from "./money-replies";
+import { forTripMessage, groupLabel, nearestOpenTrip } from "./money-replies";
 import type { BotDeps } from "./webhook";
+import { botStrings } from "./reply-language";
 
 /**
  * Slips sent to the bot (SUC-17), through the shared intake `receiveSlip`.
@@ -26,8 +27,9 @@ import type { BotDeps } from "./webhook";
  * - The Collection: the one open Collection the sender owes; with several, the sender taps which (the
  *   image waits server-side as a pick, the button carries only its ID, and only the sender's own tap
  *   counts); with none, the Slip goes with no Collection and adds to their Balance once confirmed.
- * - Group replies carry no amount, no Balance and no rejection (the group card inputs have no field
- *   for them). Every answer is a reply, never a push.
+ * - Group replies carry no Member name (the sender's and the Money holder's included), no amount, no
+ *   Balance and no rejection: the group card inputs have no field for them (SUC-77). Every answer is a
+ *   reply, never a push.
  *
  * Never log the image, its QR or an amount: errors reach handleLineEvents and are logged by name only.
  */
@@ -36,11 +38,11 @@ type Where = "dm" | "group";
 type ChatSource = { type: "user"; userId: string } | { type: "group"; groupId: string; userId?: string };
 /** The sender, placed as a Member of the Trip, and where the reply goes. */
 type Sender = { actor: Actor; home: TripHomeView; where: Where };
-type Refusal = "settling" | "holder_changing" | "already_waiting" | "nothing_owed" | "not_image" | "too_big" | "too_many_today";
+type Refusal = "settling" | "holder_changing" | "no_account" | "already_waiting" | "nothing_owed" | "not_image" | "too_big" | "too_many_today";
 /** A downloaded image, cleaned and its QR read once (receiveSlip reuses the check). */
 type Fetched = { ok: true; jpeg: Uint8Array; check: SlipCheck } | { ok: false; code: "not_image" | "too_big" };
 
-const REFUSALS = new Set<string>(["settling", "holder_changing", "already_waiting", "nothing_owed", "not_image", "too_big", "too_many_today"]);
+const REFUSALS = new Set<string>(["settling", "holder_changing", "no_account", "already_waiting", "nothing_owed", "not_image", "too_big", "too_many_today"]);
 
 // ---------------------------------------------------------------- an image arrives
 
@@ -96,6 +98,9 @@ const owedCollections = (home: TripHomeView) =>
 
 async function memberImage(deps: BotDeps, sender: Sender, fetch: () => Promise<Fetched>): Promise<LineMessage | null> {
   const { home } = sender;
+  // SUC-86: no Trip account yet, so there was nowhere to pay and there is no Slip to take. Said in one
+  // line, before anything more is read or kept (in 1:1 the image is never even downloaded).
+  if (home.noTripAccount) return refusalReply("no_account");
   const owed = owedCollections(home);
   const memberId = home.viewer.memberId;
   const waiting = await findSlipPick(deps.db, deps.slips.images, memberId);
@@ -137,9 +142,11 @@ export async function slipPostbackReply(deps: BotDeps, source: ChatSource, data:
 async function collectionPicked(deps: BotDeps, actor: Actor, where: Where, pickId: string, collectionId: string) {
   const pick = await getSlipPick(deps.db, pickId);
   if (!pick) return gone(where);
-  const home = await getTripHomeFor({ actor, db: deps.db }, pick.tripId);
+  const [home, trip] = await Promise.all([getTripHomeFor({ actor, db: deps.db }, pick.tripId), getTripRecord(deps.db, pick.tripId)]);
   // Someone else's tap on the sender's buttons (anyone in a group sees them) is ignored.
   if (!home || home.viewer.memberId !== pick.memberId) return null;
+  // A stale tap on a Closed or archived Trip: refused before the pick is touched; the daily cleanup drops it (SUC-57 I3).
+  if (!trip || !acceptsChanges(trip)) return null;
   // A pick from before they left: nothing is sent; the daily cleanup drops it.
   if (home.viewer.isLeft) return leftMemberReply(where);
   const collection = home.collections.find((c) => c.collectionId === collectionId);
@@ -171,11 +178,11 @@ async function sendAnyway(deps: BotDeps, actor: Actor, where: Where, slipId: str
 
 /** The pick or draft expired or was already used. Said in 1:1 only; a group hears nothing. */
 const gone = (where: Where): LineMessage | null =>
-  where === "dm" ? { type: "text", text: getStrings().slip.issues.slipId.invalid } : null;
+  where === "dm" ? { type: "text", text: botStrings().slip.issues.slipId.invalid } : null;
 
 /** SUC-26: the sender is a Left member, who sends no Slips. Names no Trip and no person. */
 function leftMemberMessage(): LineMessage {
-  return { type: "text", text: getStrings().leftMember.bot.noSlip };
+  return { type: "text", text: botStrings().leftMember.bot.noSlip };
 }
 
 /** Said in 1:1 only; a group hears nothing. */
@@ -219,13 +226,15 @@ function refusalOf(error: unknown): Refusal | null {
  * chat, the bot's own otherwise. Nothing here names an amount, so the same text serves 1:1 and group.
  */
 function refusalReply(code: Refusal): LineMessage {
-  const s = getStrings();
+  const s = botStrings();
   const text =
     code === "settling"
       ? s.botSlip.refusal.settling
       : code === "holder_changing"
         ? s.botSlip.refusal.holderChanging
-        : code === "not_image"
+        : code === "no_account"
+          ? s.noTripAccount.bot
+          : code === "not_image"
           ? s.botSlip.refusal.notImage
           : code === "nothing_owed"
             ? s.slip.issues.other
@@ -245,14 +254,13 @@ function outcomeReply(
   const tripId = home.trip.tripId;
   const trip = slipTrip(home);
   const holderName = home.moneyHolderName;
-  const senderName = home.viewer.displayName;
   switch (outcome.outcome) {
     case "sent":
       if (!collection) {
         // No Collection, so no S10 screen for it: the button goes to the Trip home.
         return where === "dm"
           ? slipReply({ kind: "noOpenCollection", where, trip, holderName, links: { slip: deps.links.trip(tripId) } })
-          : slipReply({ kind: "noOpenCollection", where, trip, holderName });
+          : slipReply({ kind: "noOpenCollection", where, trip });
       }
       return where === "dm"
         ? slipReply({
@@ -264,17 +272,18 @@ function outcomeReply(
             reuseChecked,
             links: { slip: deps.links.slip(tripId, collection.collectionId) },
           })
-        : slipReply({ kind: "received", where, trip, senderName, holderName, collection: { name: collection.name } });
+        : slipReply({ kind: "received", where, trip, collection: { name: groupLabel(collection) } });
     case "unreadable":
       // In a group an unreadable image gets no reply (its draft expires in 24 hours).
       return where === "dm" ? slipReply({ kind: "unreadable", where, slipId: outcome.slipId, holderName }) : null;
     case "used": {
+      const usedFor = home.collections.find((c) => c.collectionId === outcome.usedForCollectionId);
       const usedIn = outcome.usedOn
         ? {
             trip: "same" as const,
             on: outcome.usedOn,
-            // An earlier Slip with no Collection was for the Trip as a whole.
-            collectionName: home.collections.find((c) => c.collectionId === outcome.usedForCollectionId)?.name ?? home.trip.name,
+            // An earlier Slip with no Collection was for the Trip as a whole. In a group, SUC-64's default name.
+            collectionName: usedFor ? (where === "group" ? groupLabel(usedFor) : usedFor.name) : home.trip.name,
           }
         : { trip: "other" as const };
       return where === "dm" ? slipReply({ kind: "used", where, usedIn }) : slipReply({ kind: "used", where, trip, usedIn });
@@ -303,10 +312,8 @@ function pickReply(deps: BotDeps, { home, where }: Sender, pickId: string, owed:
     where,
     trip: slipTrip(home),
     slipId: pickId,
-    senderName: home.viewer.displayName,
-    holderName: home.moneyHolderName,
-    // No amounts: a group never sees what one Member owes.
-    choices: owed.map((c) => ({ collectionId: c.collectionId, number: c.collectionNumber, name: c.name, due: c.dueDate })),
+    // No names, no amounts: a group never sees what one Member owes. SUC-64: nor the typed name of one only they owe.
+    choices: owed.map((c) => ({ collectionId: c.collectionId, number: c.collectionNumber, name: groupLabel(c), due: c.dueDate })),
     links: { pick: deps.links.trip(home.trip.tripId) },
   });
 }

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { locales } from "@/strings";
+import { StringsProvider } from "@/strings/client";
 import { splitEqually } from "@/domain/split";
 import { AdvanceCard, type AdvanceToReview } from "../../approvals/_components/advance-card";
 import { approvalsReviewLabel } from "../../approvals/_components/review-label";
@@ -9,7 +11,7 @@ import { PoolLogRow } from "../../pool-log/_components/pool-log-list";
 import type { ExpenseCategory, ExpenseMember } from "../../expenses/_components/types";
 import { AdvanceDetail } from "./advance-detail";
 import { AdvanceForm } from "./advance-form";
-import { advancePaidBack, advanceState, approversText } from "./advance-format";
+import { advancePaidBack, advanceState } from "./advance-format";
 import { AdvanceRow, PaidBySwitch } from "./advance-row";
 import { DeleteAdvanceSheet } from "./delete-advance-sheet";
 import { PayBackAdvanceSheet } from "./pay-back-advance-sheet";
@@ -90,11 +92,6 @@ describe("advance state", () => {
     expect(advancePaidBack(approved([50_000]))).toEqual({ paidSatang: 50_000, owedSatang: 30_000 });
     expect(advancePaidBack(ICE)).toEqual({ paidSatang: 0, owedSatang: 80_000 });
   });
-
-  it("names each approver once", () => {
-    expect(approversText(["ต้น", "แพร"])).toBe("ต้นหรือแพร");
-    expect(approversText(["แพร", "แพร"])).toBe("แพร");
-  });
 });
 
 describe("AdvanceRow", () => {
@@ -129,19 +126,25 @@ describe("PaidBySwitch", () => {
 
 describe("AdvanceDetail", () => {
   const renderDetail = (props: Partial<Parameters<typeof AdvanceDetail>[0]> = {}) =>
-    render(<AdvanceDetail tripId="t1" advance={ICE} approvers={{ kind: "named", names: ["ต้น", "แพร"] }} historyHref="/h" backHref="/b" {...props} />);
+    render(<AdvanceDetail tripId="t1" advance={ICE} approvers={{ kind: "holder", name: "แพร" }} historyHref="/h" backHref="/b" {...props} />);
 
   it("pending: not counted yet, who approves, and the approver's approve and reject", () => {
     renderDetail({ decide: { approveAction: ok, rejectHref: "?reject=a1", hasReceiptOrWaiver: true } });
-    expect(screen.getByText("ยังไม่นับในยอดของใคร รอต้นหรือแพรอนุมัติ")).toBeTruthy();
+    expect(screen.getByText("ยังไม่นับในยอดของใคร รอแพร (คนถือเงิน) อนุมัติ")).toBeTruthy();
     expect(screen.getByText("ยังไม่นับ จะหักจากยอดของแต่ละคนเมื่ออนุมัติ")).toBeTruthy();
     expect(screen.getByRole("button", { name: "อนุมัติ" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "ไม่อนุมัติ" }).getAttribute("href")).toBe("?reject=a1");
   });
 
+  it("shows แก้ไขแล้ว as a plain pill, not a link; the History link is the way to the history (SUC-73)", () => {
+    renderDetail({ advance: { ...ICE, isEdited: true } });
+    expect(screen.getByText("แก้ไขแล้ว").closest("a")).toBeNull();
+    expect(screen.getByRole("link", { name: /ประวัติ/ }).getAttribute("href")).toBe("/h");
+  });
+
   it("the payer's pending view says they can still change it, and offers no approve", () => {
     renderDetail({ advance: { ...ICE, paidBy: { ...BEAM, isViewer: true } } });
-    expect(screen.getByText("ยังไม่นับ รอต้นหรือแพรอนุมัติ แก้หรือลบได้จนกว่าจะอนุมัติ")).toBeTruthy();
+    expect(screen.getByText("ยังไม่นับ รอแพรอนุมัติ แก้หรือลบได้จนกว่าจะอนุมัติ")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "อนุมัติ" })).toBeNull();
   });
 
@@ -166,36 +169,34 @@ describe("AdvanceDetail", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "อนุมัติ" }));
     });
-    expect(screen.getByRole("alert").textContent).toContain("รายการนี้เพิ่งเปลี่ยน");
+    expect(screen.getByRole("alert").textContent).toContain("มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ");
     expect(screen.queryByRole("button", { name: "อนุมัติ" })).toBeNull();
-    const reload = screen.getByRole("button", { name: "ดูรายการล่าสุด" });
+    const reload = screen.getByRole("button", { name: "โหลดข้อมูลล่าสุด" });
     expect(document.activeElement).toBe(reload);
     await act(async () => {
       fireEvent.click(reload);
     });
     expect(refresh).toHaveBeenCalled();
-    expect(screen.queryByText("รายการนี้เพิ่งเปลี่ยน")).toBeNull();
+    expect(screen.queryByText("มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ")).toBeNull();
     expect(screen.getByRole("button", { name: "อนุมัติ" })).toBeTruthy();
   });
 
-  it("the payer who is both Trip creator and Money holder waits for any other Member", () => {
-    renderDetail({ advance: { ...ICE, paidBy: { ...TON, isViewer: true } }, approvers: { kind: "anyOtherMember" } });
-    expect(screen.getByText("ยังไม่นับ รอคนอื่นในทริปคนไหนก็ได้อนุมัติ แก้หรือลบได้จนกว่าจะอนุมัติ")).toBeTruthy();
+  it("a Trip with no Trip account yet names the Trip creator as holding the money for now", () => {
+    renderDetail({ approvers: { kind: "creatorForNow", name: "ต้น" } });
+    expect(screen.getByText("ยังไม่นับในยอดของใคร รอต้น (คนสร้างทริป ถือเงินไปก่อน) อนุมัติ")).toBeTruthy();
   });
 
-  it("tells another Member why they may approve the Trip creator's own Advance, and offers approve", () => {
-    renderDetail({
-      advance: { ...ICE, paidBy: TON },
-      approvers: { kind: "anyOtherMember" },
-      decide: { approveAction: ok, rejectHref: "?reject=a1", hasReceiptOrWaiver: true },
-    });
-    expect(screen.getByText("ยังไม่นับในยอดของใคร ต้นเป็นทั้งคนสร้างทริปและคนถือเงิน เลยให้คนอื่นในทริปอนุมัติแทน")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "อนุมัติ" })).toBeTruthy();
+  it("a pending Advance whose payer holds the money: nobody can approve it, for the payer", () => {
+    renderDetail({ advance: { ...ICE, paidBy: { ...TON, isViewer: true } }, approvers: { kind: "payerHoldsMoney" } });
+    expect(screen.getByText("สำรองจ่ายนี้อนุมัติไม่ได้ เพราะตอนนี้คุณถือเงินของทริปเอง")).toBeTruthy();
+    expect(screen.getByText("อนุมัติไม่ได้")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "อนุมัติ" })).toBeNull();
   });
 
-  it("in a Trip of one Member, tells the payer nobody can approve it yet", () => {
-    renderDetail({ advance: { ...ICE, paidBy: { ...TON, isViewer: true } }, approvers: { kind: "nobody" } });
-    expect(screen.getByText("ยังไม่นับ ทริปนี้ยังไม่มีคนอื่นที่อนุมัติให้ได้ ชวนเพื่อนเข้าทริปก่อนแล้วให้เพื่อนอนุมัติ")).toBeTruthy();
+  it("a pending Advance whose payer holds the money: nobody can approve it, for another Member", () => {
+    renderDetail({ advance: { ...ICE, paidBy: TON }, approvers: { kind: "payerHoldsMoney" } });
+    expect(screen.getByText("ยังไม่นับในยอดของใคร และอนุมัติไม่ได้ เพราะตอนนี้ต้นถือเงินของทริปเอง")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "อนุมัติ" })).toBeNull();
   });
 
   it("approved: the Pool wallet owes the payer, and the Money holder can pay back now", () => {
@@ -227,7 +228,7 @@ describe("AdvanceForm", () => {
     categories: CATEGORIES,
     defaultCategoryId: "drinks",
     today: "2027-04-05",
-    approvers: { kind: "named" as const, names: ["ต้น", "แพร"] },
+    approvers: { kind: "holder" as const, name: "แพร" },
     closeHref: "/close",
   };
 
@@ -235,25 +236,25 @@ describe("AdvanceForm", () => {
     render(<AdvanceForm {...base} action={ok} />);
     const dialog = screen.getByRole("dialog", { name: "บันทึกสำรองจ่าย" });
     expect(within(dialog).getByText("บีม (ฉัน)")).toBeTruthy();
-    expect(within(dialog).getByText("นับเมื่อต้นหรือแพรอนุมัติ แล้วกองกลางจะติดเงินคุณเท่านี้ คืนให้ตอนเคลียร์เงิน")).toBeTruthy();
+    expect(within(dialog).getByText("นับเมื่อแพร (คนถือเงิน) อนุมัติ แล้วกองกลางจะติดเงินคุณเท่านี้ คืนให้ตอนเคลียร์เงิน")).toBeTruthy();
     expect(dialog.querySelector<HTMLInputElement>('input[name="tripId"]')?.value).toBe("t1");
     expect(within(dialog).getByRole("button", { name: "ส่งให้อนุมัติ" })).toBeTruthy();
   });
 
   it("waits for approval whoever records it: the Trip creator names the Money holder", () => {
-    render(<AdvanceForm {...base} payer={{ ...TON, isViewer: true }} approvers={{ kind: "named", names: ["แพร"] }} action={ok} />);
-    expect(screen.getByText("นับเมื่อแพรอนุมัติ แล้วกองกลางจะติดเงินคุณเท่านี้ คืนให้ตอนเคลียร์เงิน")).toBeTruthy();
+    render(<AdvanceForm {...base} payer={{ ...TON, isViewer: true }} approvers={{ kind: "holder", name: "แพร" }} action={ok} />);
+    expect(screen.getByText("นับเมื่อแพร (คนถือเงิน) อนุมัติ แล้วกองกลางจะติดเงินคุณเท่านี้ คืนให้ตอนเคลียร์เงิน")).toBeTruthy();
     expect(screen.getByRole("button", { name: "ส่งให้อนุมัติ" })).toBeTruthy();
   });
 
-  it("tells the Trip creator who holds the money that any other Member approves it", () => {
-    render(<AdvanceForm {...base} payer={{ ...TON, isViewer: true }} approvers={{ kind: "anyOtherMember" }} action={ok} />);
-    expect(screen.getByText("นับเมื่อคนอื่นในทริปคนไหนก็ได้อนุมัติ แล้วกองกลางจะติดเงินคุณเท่านี้ คืนให้ตอนเคลียร์เงิน")).toBeTruthy();
+  it("a Trip with no Trip account yet names the Trip creator as holding the money for now", () => {
+    render(<AdvanceForm {...base} approvers={{ kind: "creatorForNow", name: "ต้น" }} action={ok} />);
+    expect(screen.getByText("นับเมื่อต้น (คนสร้างทริป ถือเงินไปก่อน) อนุมัติ แล้วกองกลางจะติดเงินคุณเท่านี้ คืนให้ตอนเคลียร์เงิน")).toBeTruthy();
   });
 
-  it("says plainly when nobody else can approve it: a Trip of one Member", () => {
-    render(<AdvanceForm {...base} payer={{ ...TON, isViewer: true }} approvers={{ kind: "nobody" }} action={ok} />);
-    expect(screen.getByText("ทริปนี้ยังไม่มีคนอื่นที่อนุมัติให้ได้ สำรองจ่ายจึงยังไม่นับ ชวนเพื่อนเข้าทริปก่อนแล้วให้เพื่อนอนุมัติ")).toBeTruthy();
+  it("tells a payer who holds the money that nobody can approve it", () => {
+    render(<AdvanceForm {...base} payer={{ ...TON, isViewer: true }} approvers={{ kind: "payerHoldsMoney" }} action={ok} />);
+    expect(screen.getByText("สำรองจ่ายนี้อนุมัติไม่ได้ เพราะตอนนี้คุณถือเงินของทริปเอง")).toBeTruthy();
   });
 
   it("has no Pool wallet note, however large the amount", () => {
@@ -287,9 +288,9 @@ describe("AdvanceForm", () => {
     await act(async () => {
       fireEvent.submit(document.querySelector("form")!);
     });
-    expect(screen.getByRole("alert").textContent).toContain("ยังไม่ได้บันทึกอะไร");
+    expect(screen.getByRole("alert").textContent).toContain("ที่คุณเพิ่งทำยังไม่ได้บันทึก");
     expect(screen.queryByText(/แก้ .* ช่องก่อนบันทึก/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "ดูรายการล่าสุด" }));
+    fireEvent.click(screen.getByRole("button", { name: "โหลดข้อมูลล่าสุด" }));
     expect(replace).toHaveBeenCalledWith("/close", { scroll: false });
   });
 
@@ -298,7 +299,7 @@ describe("AdvanceForm", () => {
     await act(async () => {
       fireEvent.submit(document.querySelector("form")!);
     });
-    expect(screen.getByRole("alert").textContent).toContain("สำรองจ่ายที่อนุมัติแล้ว แก้ได้เฉพาะคนสร้างทริปหรือคนถือเงิน");
+    expect(screen.getByRole("alert").textContent).toContain("ได้เฉพาะคนที่ถือเงินของทริปตอนนี้");
   });
 });
 
@@ -317,8 +318,22 @@ describe("RejectAdvanceSheet", () => {
     await act(async () => {
       fireEvent.submit(document.querySelector("form")!);
     });
-    expect(screen.getByText("รายการนี้เพิ่งเปลี่ยน")).toBeTruthy();
+    expect(screen.getByText("มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ")).toBeTruthy();
     expect(screen.queryByText("เช็กช่องนี้อีกครั้ง")).toBeNull();
+  });
+
+  it("changed meanwhile, in English: the notice is in the reader's language (SUC-76)", async () => {
+    const en = locales.en.advances.changed;
+    render(
+      <StringsProvider locale="en" strings={locales.en}>
+        <RejectAdvanceSheet tripId="t1" advance={ICE} deciderName="แพร" action={changed} closeHref="/c" />
+      </StringsProvider>,
+    );
+    await act(async () => {
+      fireEvent.submit(document.querySelector("form")!);
+    });
+    expect(screen.getByRole("alert").textContent).toContain(en.title);
+    expect(screen.getByRole("button", { name: en.action })).toBeTruthy();
   });
 
   it("a missing reason is said under the field", async () => {
@@ -369,9 +384,9 @@ describe("DeleteAdvanceSheet, changed meanwhile", () => {
     await act(async () => {
       fireEvent.submit(document.querySelector("form")!);
     });
-    expect(screen.getByText("รายการนี้เพิ่งเปลี่ยน")).toBeTruthy();
+    expect(screen.getByText("มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "ลบสำรองจ่ายนี้" })).toBeNull();
-    expect(screen.getByRole("link", { name: "ดูรายการล่าสุด" }).getAttribute("href")).toBe("/c");
+    expect(screen.getByRole("link", { name: "โหลดข้อมูลล่าสุด" }).getAttribute("href")).toBe("/c");
   });
 });
 
@@ -419,9 +434,9 @@ describe("สำรองจ่ายของฉัน", () => {
 
 describe("approvalsReviewLabel", () => {
   it("names what is waiting", () => {
-    expect(approvalsReviewLabel(2, 0)).toBe("ตรวจสลิป");
-    expect(approvalsReviewLabel(0, 1)).toBe("ตรวจสำรองจ่าย");
-    expect(approvalsReviewLabel(2, 1)).toBe("ตรวจทั้งหมด");
+    expect(approvalsReviewLabel(locales.th.approvals, 2, 0)).toBe("ตรวจสลิป");
+    expect(approvalsReviewLabel(locales.th.approvals, 0, 1)).toBe("ตรวจสำรองจ่าย");
+    expect(approvalsReviewLabel(locales.th.approvals, 2, 1)).toBe("ตรวจทั้งหมด");
   });
 });
 

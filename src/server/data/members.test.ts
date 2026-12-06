@@ -380,7 +380,7 @@ describe("listMembersFor", () => {
 
     const page = await listMembersFor(prae(), tripId);
     expect(page).toMatchObject({ isViewerCreator: false, isMoneyHolderLocked: false, closed: false, pendingClaims: [] });
-    const flags = { isMe: false, isCreator: false, isMoneyHolder: false, isPendingMoneyHolder: false, isNameOnly: false, hasMoneyRecorded: false, isLeft: false };
+    const flags = { isMe: false, isCreator: false, isMoneyHolder: false, isPendingMoneyHolder: false, isNameOnly: false, hasMoneyRecorded: false, isLeft: false, isDeletedAccount: false };
     expect(page?.members).toEqual([
       { ...flags, id: memberIdOf("ต้น"), name: "ต้น", isCreator: true, isPendingMoneyHolder: true },
       { ...flags, id: memberIdOf("แพร"), name: "แพร", isMe: true, isMoneyHolder: true },

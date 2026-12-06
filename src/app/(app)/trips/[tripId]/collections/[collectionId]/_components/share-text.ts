@@ -1,35 +1,26 @@
-import { groupMayShowPerPersonAmount } from "@/domain/group-disclosure";
-import { formatBaht, type Satang } from "@/domain/money";
+import { collectionName } from "@/domain/collection-name";
+import { groupCollectionName } from "@/domain/group-disclosure";
 import { formatThaiDate } from "@/domain/thai-date";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings";
+import { getRawRequestStrings } from "@/server/locale";
 
-/**
- * The Collection notice for the LINE group (C2): name, due date, the pay link, and the amount per
- * person only when everyone who pays owes the same. Never a Member's own amount, payments or Balance.
- */
-export function collectionShareText({
-  name,
-  dueDate,
-  owedSatang,
-  payUrl,
-}: {
-  name: string;
+type CollectionShareTextInput = {
+  /** The name as typed, or null for the default one. */
+  name: string | null;
+  number: number;
+  /** Members who owe on it (exempt Members left out). */
+  owingCount: number;
   dueDate: string;
-  /** Every Member's amount in this Collection (0 = exempt). */
-  owedSatang: readonly Satang[];
   payUrl: string;
-}): string {
-  const t = getStrings().collections.share;
-  const same = samePerMember(owedSatang);
-  const values = { name, date: formatThaiDate(dueDate), url: payUrl };
-  return same === undefined ? format(t.textNoAmount, values) : format(t.text, { ...values, amount: formatBaht(same) });
-}
+};
 
 /**
- * The one amount every paying Member owes, or undefined when amounts differ, or when fewer than 2
- * Members pay: one Member's amount never goes to the group (SUC-55).
+ * The Collection notice for the LINE group (C2), as the share link's text: name, due date and the pay
+ * link. No amount (SUC-77): the link shows each Member their own. The name follows the group rule
+ * (SUC-64): with one Member owing it is the default name, decided here and not by the caller.
  */
-export function samePerMember(owedSatang: readonly Satang[]): Satang | undefined {
-  const paying = owedSatang.filter((satang) => satang > 0);
-  return groupMayShowPerPersonAmount(paying.length) && paying.every((satang) => satang === paying[0]) ? paying[0] : undefined;
+export function collectionShareText({ name, number, owingCount, dueDate, payUrl }: CollectionShareTextInput): string {
+  const strings = getRawRequestStrings();
+  const shown = collectionName(groupCollectionName(name, owingCount), number, strings);
+  return format(strings.collections.share.text, { name: shown, date: formatThaiDate(dueDate), url: payUrl });
 }

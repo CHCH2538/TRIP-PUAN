@@ -2,17 +2,18 @@
 // pending, approved, paid back in part or in full, rejected with a reason. Modelled on S13.
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowUpRight, History, Pencil, Trash2, Wallet } from "lucide-react";
+import { ArrowUpRight, History, Pencil, ReceiptText, Trash2, Wallet } from "lucide-react";
 import { Amount, Avatar, Icon, List, ListRow, Pill, Reason, RowIcon, Section, TopBar, buttonVariants } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
-import { formatThaiDate, formatThaiTime } from "@/domain/thai-date";
+import { formatDate, formatDayTime } from "@/domain/dates";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
+import { useLocale, useStrings } from "@/strings/use-strings";
 import { categoryIcon, memberLabel, perPersonText } from "../../expenses/_components/expense-format";
 import { LeftPill } from "../../../_components/left-pill";
 import { AdvanceDecision } from "./advance-decision";
 import type { ApproversView } from "@/server/data/advances";
-import { advancePaidBack, advanceState, approversLine } from "./advance-format";
+import { ADVANCE_PILL, advancePaidBack, advanceState, approversLine, cantBeApproved } from "./advance-format";
 import { AdvanceStatusPill } from "./advance-row";
 import type { Advance, AdvanceFormAction } from "./types";
 
@@ -20,12 +21,12 @@ export type AdvanceDetailProps = {
   tripId: string;
   advance: Advance;
   /**
-   * Who may approve it, for "รอต้นหรือแพรอนุมัติ": the Trip creator and the Money holder, never the
-   * payer; any other Member when the payer is both; nobody in a Trip of one Member.
+   * Who approves it, for "รอแพร (คนถือเงิน) อนุมัติ": the Money holder, never the payer (ADR 0009
+   * section 5). When the payer holds the money nobody can, and the pill and the line say so.
    */
   approvers: ApproversView;
   /**
-   * One of its approvers, while it is pending and the Trip isn't Closed, and never on their
+   * Its approver (the Money holder), while it is pending and the Trip isn't Closed, and never on their
    * own Advance. `hasReceiptOrWaiver` false: approve gives way to what it needs; reject still works.
    */
   decide?: { approveAction: AdvanceFormAction; rejectHref: string; hasReceiptOrWaiver: boolean };
@@ -35,7 +36,7 @@ export type AdvanceDetailProps = {
    */
   payBackHref?: string;
   /**
-   * The payer while pending or rejected; the Trip creator and the Money holder at any time while the
+   * The payer while pending or rejected; the Money holder once it is approved, while the
    * Trip is open. Leave `deleteHref` out once it is paid back (money has moved: see the report).
    */
   manage?: { editHref?: string; deleteHref?: string };
@@ -47,6 +48,8 @@ export type AdvanceDetailProps = {
    * `attachHref`, `waive` or `undo`.
    */
   receiptSlot?: ReactNode;
+  /** SUC-84: why an own-money cost can't be edited or deleted by this viewer, when it can't. */
+  lockedLine?: string;
 };
 
 /** IDs the sheets hand focus back to. */
@@ -75,8 +78,10 @@ function DangerIcon() {
   );
 }
 
-export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref, manage, historyHref, backHref, receiptSlot }: AdvanceDetailProps) {
-  const t = getStrings().advances;
+export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref, manage, historyHref, backHref, receiptSlot, lockedLine }: AdvanceDetailProps) {
+  const locale = useLocale();
+  const strings = useStrings();
+  const t = strings.advances;
   const d = t.detail;
   const state = advanceState(advance);
   const { paidSatang, owedSatang } = advancePaidBack(advance);
@@ -87,10 +92,11 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
   const perPerson = count > 0 ? perPersonText(advance.shares.map((s) => ({ memberId: s.member.memberId, satang: s.satang }))) : null;
 
   const explain = {
-    pending: approversLine(approvers, { payerName: payer.displayName, mine: Boolean(payer.isViewer) }),
-    approved: format(d.explain.approved, { name: payer.displayName, amount: formatBaht(advance.satang) }),
-    partlyPaidBack: format(d.explain.partlyPaidBack, { name: payer.displayName, paid: formatBaht(paidSatang), left: formatBaht(owedSatang) }),
-    paidBack: format(d.explain.paidBack, { name: payer.displayName }),
+    pending: approversLine(t, approvers, { payerName: payer.displayName, mine: Boolean(payer.isViewer) }),
+    approved: format(advance.ownMoney ? d.ownMoneyExplain : d.explain.approved, { name: payer.displayName, amount: formatBaht(advance.satang) }),
+    // An own-money cost is taken back by its payer from the Pool wallet, not paid back to them (SUC-84).
+    partlyPaidBack: format(advance.ownMoney ? d.ownMoneyTakenPart : d.explain.partlyPaidBack, { name: payer.displayName, paid: formatBaht(paidSatang), left: formatBaht(owedSatang) }),
+    paidBack: format(advance.ownMoney ? d.ownMoneyTakenAll : d.explain.paidBack, { name: payer.displayName }),
     rejected: payer.isViewer ? d.explain.rejectedMine : d.explain.rejected,
   }[state];
 
@@ -107,20 +113,32 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
         <Amount satang={advance.satang} size="lg" className={cn(state === "rejected" && "text-ink-muted line-through decoration-[3px]")} />
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1">
-        <AdvanceStatusPill state={state} />
-        {advance.isEdited ? (
-          <Link href={historyHref} className="group/edited inline-flex min-h-11 items-center text-inherit no-underline">
-            <Pill icon={Pencil} className="group-hover/edited:underline group-hover/edited:underline-offset-3">
-              {getStrings().expenses.detail.edited}
-            </Pill>
-          </Link>
-        ) : null}
+        {state === "pending" && cantBeApproved(approvers) ? (
+          <Pill variant={ADVANCE_PILL.pending.variant} icon={ADVANCE_PILL.pending.icon}>
+            {t.cantApprove}
+          </Pill>
+        ) : (
+          <AdvanceStatusPill state={state} ownMoney={advance.ownMoney} />
+        )}
+        {/* Plain, like the status pill beside it: the History link below is the way in (SUC-73). */}
+        {advance.isEdited ? <Pill icon={Pencil}>{strings.expenses.detail.edited}</Pill> : null}
       </div>
       {/* What the state means, in one line: the pill is the word, this is the consequence. */}
       <p className="m-0 mt-1 flex items-start gap-1.5 text-[15px] leading-[1.45] font-semibold">
         <Icon icon={Wallet} size={18} className="mt-0.5 shrink-0" />
         {explain}
       </p>
+
+      {/* SUC-84: visibility is the only control on an own-money cost, so no Receipt is said plainly, to everyone. */}
+      {advance.ownMoney && advance.hasNoReceipt ? (
+        <p className="m-0 mt-2 flex items-start gap-1.5 border-l-4 border-sun pl-2 text-[14px] leading-[1.45] font-semibold">
+          <Icon icon={ReceiptText} size={16} className="mt-0.5 shrink-0" />
+          {format(payer.isViewer ? d.noReceipt.mine : d.noReceipt.others, { name: payer.displayName })}
+        </p>
+      ) : null}
+      {lockedLine ? <p className="m-0 mt-2 text-small text-ink-muted">{lockedLine}</p> : null}
+      {/* SUC-84: money taken back from the Pool wallet is a floor under this cost: it can't be deleted or lowered below it. */}
+      {advance.ownMoney && paidSatang > 0 ? <p className="m-0 mt-2 text-small text-ink-muted">{format(d.takenLocked, { taken: formatBaht(paidSatang) })}</p> : null}
 
       {decision.status === "rejected" && decision.reason ? (
         <Reason
@@ -164,14 +182,15 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
       ) : null}
 
       <dl className="m-0 mt-4 border-t-2 border-ink">
-        <Fact label={d.paidBy}>{format(d.paidByValue, { name: memberLabel(payer) })}</Fact>
-        <Fact label={d.recordedAt}>{formatThaiTime(advance.recordedAt, "")}</Fact>
-        {decision.status !== "pending" ? (
+        <Fact label={d.paidBy}>{format(d.paidByValue, { name: memberLabel(payer, strings.expenses) })}</Fact>
+        <Fact label={d.recordedAt}>{formatDayTime(advance.recordedAt, locale)}</Fact>
+        {/* Nobody approved an own-money cost, so there is no "approved by" row for it (ADR 0009 section 1). */}
+        {decision.status !== "pending" && !advance.ownMoney ? (
           <Fact label={decision.status === "approved" ? d.approvedBy : d.rejectedBy}>
-            {format(d.byValue, { name: memberLabel(decision.decidedBy), time: formatThaiTime(decision.decidedAt, "") })}
+            {format(d.byValue, { name: memberLabel(decision.decidedBy, strings.expenses), time: formatDayTime(decision.decidedAt, locale) })}
           </Fact>
         ) : null}
-        <Fact label={d.spentOn}>{formatThaiDate(advance.spentOn)}</Fact>
+        <Fact label={d.spentOn}>{formatDate(advance.spentOn, locale)}</Fact>
         <Fact label={d.category}>{advance.category.name}</Fact>
         <Fact label={d.split}>
           {advance.chargedToAll ? format(d.splitAll, { count }) : advance.shares.map((s) => s.member.displayName).join(d.nameSeparator)}
@@ -189,8 +208,17 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
               <ListRow
                 key={p.paybackId}
                 lead={<RowIcon icon={ArrowUpRight} />}
-                title={formatThaiDate(p.paidOn)}
-                sub={[p.method ? format(d.paybackBy, { name: p.recordedBy.displayName, method: t.payBack[p.method] }) : format(d.paybackByName, { name: p.recordedBy.displayName }), p.note].filter(Boolean).join(" · ")}
+                title={formatDate(p.paidOn, locale)}
+                sub={[
+                  p.takeBack
+                    ? format(d.takeBackBy, { name: p.recordedBy.displayName })
+                    : p.method
+                      ? format(d.paybackBy, { name: p.recordedBy.displayName, method: t.payBack[p.method] })
+                      : format(d.paybackByName, { name: p.recordedBy.displayName }),
+                  p.note,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
                 end={<Amount satang={p.satang} size="sm" />}
               />
             ))}
@@ -208,11 +236,11 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
               title={
                 member.isLeft ? (
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    {memberLabel(member)}{" "}
+                    {memberLabel(member, strings.expenses)}{" "}
                     <LeftPill />
                   </span>
                 ) : (
-                  memberLabel(member)
+                  memberLabel(member, strings.expenses)
                 )
               }
               end={<Amount satang={satang} size="sm" />}

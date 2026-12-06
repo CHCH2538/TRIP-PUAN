@@ -8,6 +8,7 @@ export const approvals = {
   /** On the Trip home, for the Money holder (S06a approval). */
   tripLink: "{count} to approve",
   homeRow: "{name}'s Slip",
+  homeRowRemoved: "Slip from someone no longer in the Trip",
   homeReview: "Check Slip",
   /** The same button when only Advances are waiting (SUC-22), and when both kinds are. */
   homeReviewAdvances: "Check Advances",
@@ -21,6 +22,14 @@ export const approvals = {
 
   // one Slip card
   slipAlt: "{name}'s Slip",
+  /** SUC-75: the Slip thumbnail is a button that opens it full screen, to check against the bank app. */
+  slipViewer: {
+    view: "View Slip full screen",
+    title: "Slip photo",
+    close: "Close Slip photo",
+    failed: "Couldn't load the photo",
+    failedBody: "Maybe the connection. The Slip photo is still saved.",
+  },
   who: "{name} · {collection}",
   sent: "Slip sent {time}",
   qrOk: "QR not used before",
@@ -39,7 +48,7 @@ export const approvals = {
   removedSender: "Someone no longer in the Trip",
   removedMember: "Sender has left the Trip",
   removedMemberHelp: "This Slip can't be confirmed. Tap “Reject” to clear it.",
-  settling: "Settling up has started",
+  settling: "The Settlement has started",
   settlingHelp:
     "This Slip can't be confirmed now. Tap “Reject”, then have them send the transfers on the Settlement page instead.",
   reject: "Reject",
@@ -88,7 +97,7 @@ export const approvals = {
         invalid: "Use numbers, like 5,000",
         too_small: "Enter more than ฿0",
         // SUC-56 M4: the Settlement started after this Slip was sent.
-        settling: "Settling up has started, so this Slip can't be confirmed. Tap “Reject”, then have them send the transfers on the Settlement page instead.",
+        settling: "The Settlement has started, so this Slip can't be confirmed. Tap “Reject”, then have them send the transfers on the Settlement page instead.",
         member_removed: "Whoever sent this Slip has left the Trip, so it can't be confirmed. Tap “Reject” to clear it.",
       },
       checkedBank: {

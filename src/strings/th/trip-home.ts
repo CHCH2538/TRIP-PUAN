@@ -69,7 +69,7 @@ export const tripHome = {
       over: "เกินมา {amount} เก็บไว้ในยอด",
     },
     pay: "จ่าย {amount}",
-    payEarly: "จ่ายรอบที่ {number} ก่อน {amount}",
+    payEarly: "จ่ายรอบที่\u00a0{number} ก่อน {amount}",
     payRest: "จ่ายที่เหลือ {amount}",
     resend: "ส่งสลิปใหม่",
     exempt: "ไม่ต้องจ่ายรอบนี้",

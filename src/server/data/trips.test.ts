@@ -37,7 +37,7 @@ describe("createTripInput", () => {
   it("trims names and normalizes the PromptPay ID", () => {
     const parsed = createTripInput.parse(newTrip());
     expect(parsed.details.name).toBe("ญี่ปุ่นหน้าหนาว");
-    expect(parsed.promptPayId).toBe("0812345678");
+    expect(parsed.account).toEqual({ source: "separate", method: { kind: "promptpay", id: { kind: "phone", value: "0812345678" } } });
   });
 
   it("refuses an end date before the start, a bad code, a bad mixed colour or a bad PromptPay ID", () => {
@@ -460,5 +460,146 @@ describe("tripNameFor (the browser tab title)", () => {
     expect(await tripNameFor(signedOut(), tripId)).toBeNull();
     expect(await tripNameFor(creator(), "../trips")).toBeNull();
     expect(await tripNameFor(creator(), "nope")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------- SUC-93: Trip input limits
+
+describe("createTrip: the Trip input limits on every field (SUC-93)", () => {
+  // 6 Dec 2026 in Bangkok: Trip years 2025 to 2029 pass.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-06T03:00:00.000Z"));
+  });
+
+  const withDetails = (patch: Partial<Record<"name" | "destination" | "startDate" | "endDate", string>>) => {
+    const base = newTrip();
+    return { ...base, details: { ...base.details, ...patch } };
+  };
+  /** The issues createTrip refuses `input` with; nothing may be saved. */
+  async function refusal(input: object) {
+    const error = await createTrip.execute(creator(), input).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(InvalidInputError);
+    expect(fake.tables("trips")).toEqual([]);
+    return (error as InvalidInputError).issues;
+  }
+
+  it.each([
+    ["starts the year before last", { startDate: "2024-12-30", endDate: "2025-01-03" }, [{ path: "details.startDate", code: "too_far" }]],
+    ["ends 4 years ahead", { startDate: "2029-12-30", endDate: "2030-01-02" }, [{ path: "details.endDate", code: "too_far" }]],
+    [
+      "starts and ends 5 years ahead",
+      { startDate: "2031-01-01", endDate: "2031-01-05" },
+      [
+        { path: "details.startDate", code: "too_far" },
+        { path: "details.endDate", code: "too_far" },
+      ],
+    ],
+    [
+      "is in the year 0001",
+      { startDate: "0001-01-01", endDate: "0001-01-02" },
+      [
+        { path: "details.startDate", code: "too_far" },
+        { path: "details.endDate", code: "too_far" },
+      ],
+    ],
+    ["runs 367 days", { startDate: "2027-01-01", endDate: "2028-01-02" }, [{ path: "details.endDate", code: "too_long" }]],
+    [
+      "runs from last year to 3 years ahead",
+      { startDate: "2025-01-01", endDate: "2029-12-31" },
+      [{ path: "details.endDate", code: "too_long" }],
+    ],
+    [
+      "is too far and too long at once",
+      { startDate: "2024-06-01", endDate: "2026-06-01" },
+      [
+        { path: "details.startDate", code: "too_far" },
+        { path: "details.endDate", code: "too_long" },
+      ],
+    ],
+  ])("refuses a Trip that %s", async (_what, dates, issues) => {
+    expect(await refusal(withDetails(dates))).toEqual(issues);
+  });
+
+  it.each([
+    ["one day at the start of last year", { startDate: "2025-01-01", endDate: "2025-01-01" }],
+    ["the last day of the year 3 years ahead", { startDate: "2029-12-25", endDate: "2029-12-31" }],
+    ["exactly 366 days", { startDate: "2027-01-01", endDate: "2028-01-01" }],
+    ["a whole leap year", { startDate: "2028-01-01", endDate: "2028-12-31" }],
+  ])("accepts a Trip of %s", async (_what, dates) => {
+    const { tripId } = await createTrip.execute(creator(), withDetails(dates));
+    expect(fake.tables("trips")).toEqual([expect.objectContaining({ $id: tripId, ...dates })]);
+  });
+
+  it("goes by the Bangkok calendar year, not UTC's", async () => {
+    // 1 Jan 2027, 00:30 in Bangkok: still 31 Dec 2026 in UTC.
+    vi.setSystemTime(new Date("2026-12-31T17:30:00.000Z"));
+    expect(await refusal(withDetails({ startDate: "2025-12-30", endDate: "2025-12-31" }))).toEqual([
+      { path: "details.startDate", code: "too_far" },
+      { path: "details.endDate", code: "too_far" },
+    ]);
+    await createTrip.execute(creator(), withDetails({ startDate: "2030-12-30", endDate: "2030-12-31" }));
+    expect(fake.tables("trips")).toHaveLength(1);
+  });
+
+  // One of each refused class, written as an escape. In the middle of the text: `trim` already drops
+  // some of them at the ends.
+  const REFUSED: Array<[string, string]> = [
+    ["a control character (tab)", "\u0009"],
+    ["a control character (null)", "\u0000"],
+    ["a C1 control character", "\u0085"],
+    ["the Arabic letter mark", "\u061C"],
+    ["a left-to-right mark", "\u200E"],
+    ["a right-to-left mark", "\u200F"],
+    ["a right-to-left embedding", "\u202B"],
+    ["a right-to-left override", "\u202E"],
+    ["a right-to-left isolate", "\u2067"],
+    ["a pop directional isolate", "\u2069"],
+    ["a line separator", "\u2028"],
+    ["a paragraph separator", "\u2029"],
+    ["a byte order mark", "\uFEFF"],
+    ["a soft hyphen", "\u00AD"],
+  ];
+
+  describe.each(["name", "destination"] as const)("in the Trip's %s", (field) => {
+    it.each(REFUSED)("refuses %s", async (_what, character) => {
+      expect(await refusal(withDetails({ [field]: `ญี่ปุ่น${character}หน้าหนาว` }))).toEqual([{ path: `details.${field}`, code: "bad_character" }]);
+    });
+
+    it("keeps Thai with tone marks, a ZWJ emoji, a zero-width non-joiner and ordinary punctuation", async () => {
+      const typed = "เที่ยวญี่ปุ่น ครั้งที่ ๒ ก๊วนเพื่อนซี้ \u{1F468}\u200D\u{1F469}\u200D\u{1F467} \u0645\u06CC\u200C\u062E (5 วัน)!";
+      const { tripId } = await createTrip.execute(creator(), withDetails({ [field]: typed }));
+      expect(fake.tables("trips")).toEqual([expect.objectContaining({ $id: tripId, [field]: typed })]);
+    });
+  });
+
+  it("a date that is no calendar day is still refused as before: the limits never throw on it", () => {
+    for (const dates of [
+      { startDate: "abc", endDate: "" },
+      { startDate: "2027-02-30", endDate: "2027-13-01" },
+    ]) {
+      expect(createTripInput.safeParse(withDetails(dates)).success).toBe(false);
+    }
+  });
+
+  it("refuses both fields and the dates in one answer, each under its own path", async () => {
+    expect(await refusal(withDetails({ name: "ญี่ปุ่น\u202E", destination: "Tok\u200Eyo", startDate: "2031-01-01", endDate: "2031-01-02" }))).toEqual([
+      { path: "details.name", code: "bad_character" },
+      { path: "details.destination", code: "bad_character" },
+      { path: "details.startDate", code: "too_far" },
+      { path: "details.endDate", code: "too_far" },
+    ]);
+  });
+});
+
+describe("Trips saved before the input limits still load (SUC-93): no read applies them", () => {
+  it("getTripFor and listTripsFor read a Trip with out-of-window dates, a 10-year range and refused characters", async () => {
+    const { tripId } = await createTrip.execute(creator(), newTrip());
+    const old = { name: "ทริป\u202Eเก่า\u0007", destination: "Tok\u200Eyo\u00AD", startDate: "1999-12-25", endDate: "2009-12-31" };
+    Object.assign(fake.tables("trips")[0]!, old);
+
+    expect(await getTripFor(creator(), tripId, "2026-12-06")).toMatchObject({ id: tripId, ...old });
+    expect(await listTripsFor(creator(), "2026-12-06")).toEqual([expect.objectContaining({ id: tripId, ...old })]);
+    expect(await tripNameFor(creator(), tripId)).toBe(old.name);
   });
 });

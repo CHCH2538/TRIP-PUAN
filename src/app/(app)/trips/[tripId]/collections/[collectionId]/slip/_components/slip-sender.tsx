@@ -7,15 +7,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Camera, ImageIcon, Lock, TriangleAlert, X } from "lucide-react";
 import { Amount, Banner, Button, Icon, Reason, buttonVariants } from "@/components/tp";
-import { formatThaiDate } from "@/domain/thai-date";
+import { formatDate } from "@/domain/dates";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { formErrors } from "../../../_components/issues";
 import { PICKED_IMAGE_MAX_BYTES, prepareSlipImage } from "@/lib/slip-image";
 import { SlipGlyph, SlipResult, SlipThumb } from "./slip-result";
 import { SlipStatus } from "./slip-status";
 import type { SlipAction, SlipContext, SlipOutcome, SlipView } from "./types";
+import { useLocale, useStrings } from "@/strings/client";
 
 export type SlipSenderProps = SlipContext & {
   /** Bound by the page to this Trip and Collection. The form sends no IDs. */
@@ -32,7 +33,10 @@ const invalid = (path: string, code: string): Result => ({ ok: false, error: "in
 const objectUrl = (file: File) => (typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null);
 
 export function SlipSender({ action, previousRejection, ...context }: SlipSenderProps) {
-  const t = getStrings().slip;
+  const locale = useLocale();
+  const strings = useStrings();
+  const t = strings.slip;
+  const tryLater = strings.limits.tryLater;
   const router = useRouter();
   const holder = context.holder.displayName;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -97,7 +101,7 @@ export function SlipSender({ action, previousRejection, ...context }: SlipSender
   const openCamera = () => cameraRef.current?.click();
 
   const failure = state && !state.ok ? state : null;
-  const errors = formErrors(failure, t.issues, t.failed);
+  const errors = formErrors(failure, t.issues, t.failed, undefined, tryLater);
   const fieldError = errors.fields.get("slip") ?? errors.fields.get("slipId");
   const isAlreadyWaiting =
     failure?.error === "invalid" && failure.issues.some((i) => i.path === "slip" && i.code === "already_waiting");
@@ -199,7 +203,7 @@ export function SlipSender({ action, previousRejection, ...context }: SlipSender
       <SlipResult
         visual={<SlipGlyph tone="err" icon={X} />}
         title={t.usedTitle}
-        body={usedOn ? format(t.usedHere, { date: formatThaiDate(usedOn) }) : t.usedElsewhere}
+        body={usedOn ? format(t.usedHere, { date: formatDate(usedOn, locale) }) : t.usedElsewhere}
         actions={
           <>
             <Button block icon={ImageIcon} onClick={pickAgain}>

@@ -20,6 +20,7 @@ const removeReceipt = vi.fn<(fileId: string) => Promise<undefined>>(async () => 
 vi.mock("@/server/data/receipt-images", () => ({ appwriteReceiptImages: () => ({ remove: (fileId: string) => removeReceipt(fileId) }) }));
 vi.mock("@/server/data/advances", () => ({
   recordAdvance: { name: "recordAdvance" },
+  recordOwnMoneyCost: { name: "recordOwnMoneyCost" },
   updateAdvance: { name: "updateAdvance" },
   deleteAdvance: { name: "deleteAdvance" },
   approveAdvance: { name: "approveAdvance" },
@@ -32,6 +33,7 @@ const {
   deleteAdvanceAction,
   recordAdvanceAction,
   recordAdvanceRepaymentAction,
+  recordOwnMoneyCostAction,
   rejectAdvanceAction,
   updateAdvanceAction,
 } = await import("./actions");
@@ -78,6 +80,23 @@ describe("Advance actions", () => {
     expect(await redirectOf(recordAdvanceAction("t1", null, expenseForm))).toBe("/trips/t1/advances/x1?sent=1");
     expect(runAction).toHaveBeenCalledWith({ name: "recordAdvance" }, { tripId: "t1", ...expenseInput });
     expect(revalidatePath).toHaveBeenCalledWith("/trips/[tripId]", "layout");
+  });
+
+  it("own-money cost (SUC-84): the same text fields, never who paid or the status, through runAction (the per-person write limit), then the Advance, already counted", async () => {
+    runAction.mockResolvedValue({ ok: true, data: { expenseId: "x2" } });
+    expect(await redirectOf(recordOwnMoneyCostAction("t1", null, expenseForm))).toBe("/trips/t1/advances/x2?approved=1");
+    expect(runAction).toHaveBeenCalledWith({ name: "recordOwnMoneyCost" }, { tripId: "t1", ...expenseInput });
+    expect(revalidatePath).toHaveBeenCalledWith("/trips/[tripId]", "layout");
+  });
+
+  it("own-money cost: a refusal comes back as it is: the write limit, someone who no longer holds the money, a closed Trip", async () => {
+    runAction.mockResolvedValue({ ok: false, error: "rate_limited" });
+    expect(await recordOwnMoneyCostAction("t1", null, expenseForm)).toEqual({ ok: false, error: "rate_limited" });
+    runAction.mockResolvedValue({ ok: false, error: "forbidden" });
+    expect(await recordOwnMoneyCostAction("t1", null, expenseForm)).toEqual({ ok: false, error: "forbidden" });
+    isClosedTripFor.mockResolvedValue(true);
+    expect(await recordOwnMoneyCostAction("t1", null, expenseForm)).toEqual({ ok: false, error: "closed" });
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it("update: the bound tripId, expenseId and version, and the form; back to the Advance, saying if it went back to wait", async () => {

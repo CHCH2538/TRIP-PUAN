@@ -3,13 +3,14 @@ import Link from "next/link";
 import { HandCoins, Lock, Plus } from "lucide-react";
 import { Amount, Icon, List, ListRow, Section, TopBar, buttonVariants } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
-import { formatThaiDate } from "@/domain/thai-date";
+import { formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";
 import { format, getStrings } from "@/strings";
 import { memberLabel } from "../../expenses/_components/expense-format";
 import { DayHeading, ResultBlock } from "../../pool-log/_components/day-group";
 import { SideNote, SideTile } from "./side-mark";
 import type { SideExpenseRowData } from "./types";
+import { useLocale, useStrings } from "@/strings/use-strings";
 
 type Strings = ReturnType<typeof getStrings>["sideExpenses"];
 
@@ -40,9 +41,10 @@ export type SideExpenseRowProps = {
  * paid and how many share it, then the whole amount and what it means for the viewer in words.
  */
 export function SideExpenseRow({ row, showDay, id }: SideExpenseRowProps) {
-  const t = getStrings().sideExpenses.list.row;
+  const locale = useLocale();
+  const t = useStrings().sideExpenses.list.row;
   const mine = viewerLine(row, t);
-  const day = showDay ? formatThaiDate(row.spentOn) : null;
+  const day = showDay ? formatDate(row.spentOn, locale) : null;
   return (
     <ListRow
       id={id}
@@ -98,7 +100,7 @@ export const SIDE_ADD_ID = "side-expense-add";
  * home's "จ่ายแยก" section; never part of the Pool log. Grouped by the day it was paid.
  */
 export function SideExpensesScreen({ rows, backHref, addHref, closed, moreHref }: SideExpensesScreenProps) {
-  const t = getStrings().sideExpenses.list;
+  const t = useStrings().sideExpenses.list;
   const canAdd = Boolean(addHref) && !closed;
   const add = canAdd ? (
     <Link id={SIDE_ADD_ID} href={addHref!} scroll={false} className={buttonVariants({ variant: "secondary", size: "sm" })}>
@@ -163,7 +165,7 @@ export type SideExpensesSectionProps = {
  * list; the latest rows carry their day; one round "บันทึกจ่ายแยก" under them while the Trip is open.
  */
 export function SideExpensesSection({ rows, listHref, addHref }: SideExpensesSectionProps) {
-  const t = getStrings().sideExpenses.section;
+  const t = useStrings().sideExpenses.section;
   return (
     <Section title={t.title} link={{ href: listHref, label: t.all }}>
       {rows.length === 0 ? (

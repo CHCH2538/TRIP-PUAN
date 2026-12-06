@@ -1,6 +1,7 @@
 import { AppwriteException } from "node-appwrite";
 import { describe, expect, it, vi, type Mock } from "vitest";
 import { findLineActor, LineAccountConflictError, signInLineProfile, type AccountUsersApi, type AppwriteAccount } from "./account";
+import { FORMER_MEMBER } from "../data/member-name";
 
 const profile = { lineUserId: "U0123456789abcdef0123456789abcdef", displayName: "แพร", pictureUrl: "https://profile.line-scdn.net/p" };
 
@@ -31,7 +32,7 @@ function fakeUsers(existing: AppwriteAccount | null): FakeUsers {
     updateLabels: vi.fn(async () => ({})),
     updateName: vi.fn(async () => ({})),
     updatePrefs: vi.fn(async () => ({})),
-    createSession: vi.fn(async () => ({ secret: "session-secret", expire: "2027-01-01T00:00:00.000+00:00" })),
+    createSession: vi.fn(async () => ({ $id: "session-id", secret: "session-secret", expire: "2027-01-01T00:00:00.000+00:00" })),
   };
 }
 
@@ -44,7 +45,15 @@ describe("signInLineProfile", () => {
     expect(users.updateLabels).toHaveBeenCalledWith({ userId: profile.lineUserId, labels: ["line"] });
     expect(users.updatePrefs).toHaveBeenCalledWith({ userId: profile.lineUserId, prefs: { linePictureUrl: profile.pictureUrl } });
     expect(users.createSession).toHaveBeenCalledWith({ userId: profile.lineUserId });
-    expect(session).toEqual({ secret: "session-secret", expiresAt: new Date("2027-01-01T00:00:00.000Z") });
+    expect(session).toEqual({ id: "session-id", secret: "session-secret", expiresAt: new Date("2027-01-01T00:00:00.000Z"), savedLocale: null });
+  });
+
+  it("returns the language the person saved (SUC-30), and null for none or one it doesn't know", async () => {
+    const saved = (prefs: Record<string, unknown>) => signInLineProfile(profile, fakeUsers(account({ prefs })));
+    expect((await saved({ linePictureUrl: profile.pictureUrl, locale: "en" })).savedLocale).toBe("en");
+    expect((await saved({ linePictureUrl: profile.pictureUrl, locale: "th" })).savedLocale).toBe("th");
+    expect((await saved({ linePictureUrl: profile.pictureUrl })).savedLocale).toBeNull();
+    expect((await saved({ linePictureUrl: profile.pictureUrl, locale: "en-US" })).savedLocale).toBeNull();
   });
 
   it("refreshes the name and picture of a returning LINE account, keeping other prefs", async () => {
@@ -119,6 +128,14 @@ describe("signInLineProfile", () => {
     const users = fakeUsers(null);
     await signInLineProfile({ ...profile, displayName: "ก".repeat(300) }, users);
     expect(users.create.mock.calls[0]![0].name).toHaveLength(128);
+  });
+
+  it("never takes the deleted-account marker as a name, so a live Member can't read as a former member (SUC-54)", async () => {
+    const users = fakeUsers(null);
+    await signInLineProfile({ ...profile, displayName: FORMER_MEMBER }, users);
+    const name = users.create.mock.calls[0]![0].name;
+    expect(name).not.toBe(FORMER_MEMBER);
+    expect(name).toBe("former member");
   });
 
   it("does not swallow errors other than not-found", async () => {

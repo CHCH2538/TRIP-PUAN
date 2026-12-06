@@ -2,6 +2,7 @@
 import { cleanup, render, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { MoneyHolderSection, type MoneyHolderSectionProps } from "./money-holder-section";
 
 beforeAll(() => {
@@ -24,10 +25,10 @@ beforeAll(() => {
 
 afterEach(cleanup);
 
-const masked = "xxx-xxx-5678" as MaskedPromptPayId;
+const account: MaskedReceivingMethod = { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" };
 const base: MoneyHolderSectionProps = {
   holder: { name: "ต้น", isMe: true },
-  promptPay: { kind: "phone", masked },
+  account,
   changeHref: "/trips/t1/promptpay?from=settings",
   membersHref: "/trips/t1/members",
 };
@@ -42,9 +43,9 @@ describe("MoneyHolderSection", () => {
     const section = renderSection();
     expect(within(section).getByRole("heading", { name: "คนถือเงิน" })).toBeTruthy();
     expect(within(section).getByText("ต้น (ฉัน)")).toBeTruthy();
-    const account = within(section).getByRole("link", { name: /พร้อมเพย์รับเงิน/ });
-    expect(account.getAttribute("href")).toBe("/trips/t1/promptpay?from=settings");
-    expect(account.textContent).toContain("เบอร์มือถือ xxx-xxx-5678");
+    const link = within(section).getByRole("link", { name: /บัญชีทริป/ });
+    expect(link.getAttribute("href")).toBe("/trips/t1/promptpay?from=settings");
+    expect(link.textContent).toContain("พร้อมเพย์ ···· 5678");
     expect(within(section).queryByText(/เฉพาะ/)).toBeNull();
   });
 
@@ -52,9 +53,9 @@ describe("MoneyHolderSection", () => {
     const section = renderSection({ holder: { name: "แพร", isMe: false }, changeHref: undefined });
     expect(within(section).getByText("แพร")).toBeTruthy();
     expect(within(section).queryByText(/\(ฉัน\)/)).toBeNull();
-    expect(within(section).getByText("เบอร์มือถือ xxx-xxx-5678")).toBeTruthy();
-    expect(within(section).queryByRole("link", { name: /พร้อมเพย์รับเงิน/ })).toBeNull();
-    expect(within(section).getByText("เฉพาะแพรเปลี่ยนบัญชีรับเงินได้")).toBeTruthy();
+    expect(within(section).getByText("พร้อมเพย์ ···· 5678 · สมาชิกโอนเงินกองกลางเข้าบัญชีนี้")).toBeTruthy();
+    expect(within(section).queryByRole("link", { name: /บัญชีทริป/ })).toBeNull();
+    expect(within(section).getByText("เฉพาะแพรเปลี่ยนบัญชีทริปได้")).toBeTruthy();
   });
 
   it("links who holds the money to the Members screen while it can still change", () => {
@@ -72,25 +73,25 @@ describe("MoneyHolderSection", () => {
     expect(within(section).queryByText("เปลี่ยนคนถือเงินได้ในหน้าสมาชิก")).toBeNull();
   });
 
-  // Every Pool wallet has a PromptPay (dev-lead): null is a data error, and the change screen has no
-  // account to show, so the row never links there.
-  it("says no PromptPay is set yet, with no link even for the Money holder", () => {
-    const section = renderSection({ promptPay: null });
-    expect(within(section).getByText("ยังไม่ได้ใส่")).toBeTruthy();
-    expect(within(section).queryByRole("link", { name: /พร้อมเพย์รับเงิน/ })).toBeNull();
+  // SUC-86: a Trip created with "decide later" has no Trip account yet. Its Money holder opens the first set.
+  it("says no Trip account is set yet, and gives the Money holder the way in to set the first", () => {
+    const section = renderSection({ account: null });
+    const link = within(section).getByRole("link", { name: /บัญชีทริป/ });
+    expect(link.getAttribute("href")).toBe("/trips/t1/promptpay?from=settings");
+    expect(link.textContent).toContain("ยังไม่ได้ใส่");
     expect(section.textContent).not.toContain("xxx");
   });
 
-  it("says no PromptPay is set yet to anyone else, with no link", () => {
-    const section = renderSection({ promptPay: null, holder: { name: "แพร", isMe: false }, changeHref: undefined });
+  it("says no Trip account is set yet to anyone else, with no link", () => {
+    const section = renderSection({ account: null, holder: { name: "แพร", isMe: false }, changeHref: undefined });
     expect(within(section).getByText("ยังไม่ได้ใส่")).toBeTruthy();
-    expect(within(section).queryByRole("link", { name: /พร้อมเพย์รับเงิน/ })).toBeNull();
-    expect(within(section).getByText("เฉพาะแพรเปลี่ยนบัญชีรับเงินได้")).toBeTruthy();
+    expect(within(section).queryByRole("link", { name: /บัญชีทริป/ })).toBeNull();
+    expect(within(section).getByText("เฉพาะแพรเปลี่ยนบัญชีทริปได้")).toBeTruthy();
   });
 
   it("on a Closed Trip shows the account read-only, without saying who can change it", () => {
     const section = renderSection({ changeHref: undefined, closed: true });
-    expect(within(section).queryByRole("link", { name: /พร้อมเพย์รับเงิน/ })).toBeNull();
-    expect(within(section).queryByText(/เปลี่ยนบัญชีรับเงินได้/)).toBeNull();
+    expect(within(section).queryByRole("link", { name: /บัญชีทริป/ })).toBeNull();
+    expect(within(section).queryByText(/เปลี่ยนบัญชีทริปได้/)).toBeNull();
   });
 });

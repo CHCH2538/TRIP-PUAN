@@ -1,6 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { AppwriteException } from "node-appwrite";
+import { isLocale, LOCALE_PREF, type Locale } from "@/strings/locale";
+import { liveName } from "../data/member-name";
 import type { Actor } from "../data/mutation";
 import type { LineProfile } from "./line";
 
@@ -23,10 +25,14 @@ export type AccountUsersApi = {
   updateLabels(params: { userId: string; labels: string[] }): Promise<unknown>;
   updateName(params: { userId: string; name: string }): Promise<unknown>;
   updatePrefs(params: { userId: string; prefs: Record<string, unknown> }): Promise<unknown>;
-  createSession(params: { userId: string }): Promise<{ secret: string; expire: string }>;
+  createSession(params: { userId: string }): Promise<{ $id: string; secret: string; expire: string }>;
 };
 
-export type NewSession = { secret: string; expiresAt: Date };
+/**
+ * `id`: the Appwrite session ID (not a secret; a fresh session is recorded under a hash of it).
+ * `savedLocale`: the language the person saved in their prefs (SUC-30), or null for none or one we don't know.
+ */
+export type NewSession = { id: string; secret: string; expiresAt: Date; savedLocale: Locale | null };
 
 /** Only the server can set labels, so this marks accounts our LINE sign-in created. */
 export const LINE_ACCOUNT_LABEL = "line";
@@ -88,8 +94,8 @@ async function findOrCreateAccount(users: AccountUsersApi, userId: string, name:
   return { ...created, labels };
 }
 
-/** A LINE user ID: "U" and 32 hex characters. */
-const LINE_USER_ID = /^U[0-9a-f]{32}$/;
+/** A LINE user ID: "U" and 32 hex characters. A group ID starts with "C" and a room ID with "R". */
+export const LINE_USER_ID = /^U[0-9a-f]{32}$/;
 
 /**
  * The bot's account match: the person behind a LINE user ID from a signature-checked webhook event,
@@ -112,7 +118,7 @@ export async function findLineActor(users: Pick<AccountUsersApi, "get">, lineUse
  */
 export async function signInLineProfile(profile: LineProfile, users: AccountUsersApi): Promise<NewSession> {
   const userId = profile.lineUserId;
-  const name = [...profile.displayName].slice(0, MAX_NAME_LENGTH).join("");
+  const name = liveName([...profile.displayName].slice(0, MAX_NAME_LENGTH).join(""));
 
   const account = await findOrCreateAccount(users, userId, name);
   if (!isLineOnlyAccount(account)) throw new LineAccountConflictError();
@@ -123,5 +129,6 @@ export async function signInLineProfile(profile: LineProfile, users: AccountUser
   }
 
   const session = await users.createSession({ userId });
-  return { secret: session.secret, expiresAt: new Date(session.expire) };
+  const saved = account.prefs[LOCALE_PREF];
+  return { id: session.$id, secret: session.secret, expiresAt: new Date(session.expire), savedLocale: isLocale(saved) ? saved : null };
 }

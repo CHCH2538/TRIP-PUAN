@@ -10,6 +10,8 @@ import { addChange, type FieldChange } from "./change-history";
 import { actorMemberRow, isLeftMember, listMemberRows, writerMemberRow } from "./collections";
 import { bahtAmount, choice, optionalName, requiredText, spentOn } from "./fields";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
+import { mayEditRecord, originOf, type RecordOrigin } from "./record-origin";
+import { isSideExpenseLocked } from "./side-payment-rows";
 import {
   categoryIdField,
   chargedMemberIds,
@@ -54,14 +56,14 @@ export type SideExpenseRow = Models.Row & {
   note: string | null;
   /** The Member who recorded it, who is also who paid. */
   paidByMemberId: string;
-};
+} & RecordOrigin;
 export type SideExpenseShareRow = Models.Row & { tripId: string; sideExpenseId: string; memberId: string; amountSatang: number };
 
 /** Enough for any Trip in v1. */
 const ROW_LIMIT = 5000;
 
 /** A Side expense of this Trip, or null (also for one of another Trip). */
-async function getSideExpenseRow(db: Ctx["db"], tripId: string, sideExpenseId: string): Promise<SideExpenseRow | null> {
+export async function getSideExpenseRow(db: Ctx["db"], tripId: string, sideExpenseId: string): Promise<SideExpenseRow | null> {
   try {
     const row = await db.getRow<SideExpenseRow>({ databaseId: DATABASE_ID, tableId: TABLES.sideExpenses, rowId: sideExpenseId });
     return row.tripId === tripId ? row : null;
@@ -71,7 +73,7 @@ async function getSideExpenseRow(db: Ctx["db"], tripId: string, sideExpenseId: s
   }
 }
 
-async function listShareRows(db: Ctx["db"], sideExpenseId: string): Promise<SideExpenseShareRow[]> {
+export async function listShareRows(db: Ctx["db"], sideExpenseId: string): Promise<SideExpenseShareRow[]> {
   const { rows } = await db.listRows<SideExpenseShareRow>({
     databaseId: DATABASE_ID,
     tableId: TABLES.sideExpenseShares,
@@ -364,7 +366,8 @@ export const recordSideExpense = defineMutation({
       paidByMemberId: me.$id,
     };
     await inTransaction(db, async (transactionId) => {
-      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.sideExpenses, rowId: sideExpenseId, data, transactionId });
+      // SUC-89: through an AI app, the row also keeps where it came from (record-origin.ts).
+      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.sideExpenses, rowId: sideExpenseId, data: { ...data, ...originOf(ctx, me.$id) }, transactionId });
       for (const share of shares) {
         await db.createRow({
           databaseId: DATABASE_ID,
@@ -387,11 +390,17 @@ export const recordSideExpense = defineMutation({
   },
 });
 
-/** The Member who recorded a Side expense changes it. The split is computed again; only changed fields are recorded. */
+/**
+ * The Member who recorded a Side expense changes it. The split is computed again; only changed fields are recorded.
+ * Through an AI app (SUC-89): only a Side expense they added through that same app (mayEditRecord).
+ */
 export const updateSideExpense = defineMutation({
   name: "updateSideExpense",
   input: updateInput,
-  authorize: async (ctx, input) => (await recorderOfOpenTrip(ctx, input.tripId, input.sideExpenseId)) !== null,
+  authorize: async (ctx, input) => {
+    const recorder = await recorderOfOpenTrip(ctx, input.tripId, input.sideExpenseId);
+    return recorder !== null && mayEditRecord(ctx, recorder.row, recorder.me.$id);
+  },
   run: async (ctx, input) => {
     const { db } = ctx;
     // Re-read just before writing: the Trip may have closed since authorize.
@@ -421,6 +430,11 @@ export const updateSideExpense = defineMutation({
     // The Side expense, each share created or changed, each share dropped, and the Change history row.
     const changedShares = shares.filter((share) => stored.find((s) => s.memberId === share.memberId)?.amountSatang !== share.satang).length;
     const droppedShares = stored.filter((s) => !shares.some((share) => share.memberId === s.memberId)).length;
+    // SUC-85 (ADR 0010 section 2): in a live Side payment, the amount and who shares it are locked for
+    // everyone. Title, date, category and note move no money, so they stay editable.
+    if ((changedShares > 0 || droppedShares > 0 || input.amount !== before.amountSatang) && (await isSideExpenseLocked(db, input.tripId, input.sideExpenseId))) {
+      throw new InvalidInputError(updateSideExpense.name, [{ path: "sideExpense", code: "in_payment" }]);
+    }
     mustFitOneTransaction(updateSideExpense.name, 1 + changedShares + droppedShares + 1);
 
     await inTransaction(db, async (transactionId) => {
@@ -472,6 +486,8 @@ export const deleteSideExpense = defineMutation({
     ]);
     if (!recorder) throw new ForbiddenError(deleteSideExpense.name);
     const { me, row: before } = recorder;
+    // SUC-85 (ADR 0010 section 2): a Side expense in a live Side payment is not deleted.
+    if (await isSideExpenseLocked(db, input.tripId, input.sideExpenseId)) throw new InvalidInputError(deleteSideExpense.name, [{ path: "sideExpense", code: "in_payment" }]);
     const fields = recordFields(before, splitMemberIds(stored, inTripOrder(memberRows)))
       .filter(([, value]) => value !== null)
       .map(([field, value]): FieldChange => ({ field, before: value as FieldChange["before"] }));

@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
 import { ResultState, buttonVariants } from "@/components/tp";
-import { getStrings } from "@/strings";
+import { useStrings } from "@/strings/use-strings";
 
 /**
  * What a Member sees on an old link to a Trip its creator deleted: the whole screen, calm, with the
  * way back to My Trips. No Trip name: the Trip is gone, and the link may reach someone who never saw it.
  */
 export function TripDeletedScreen() {
-  const t = getStrings().tripLifecycle.deleted;
+  const t = useStrings().tripLifecycle.deleted;
   return (
     <main className="flex flex-1 flex-col pb-8">
       <ResultState

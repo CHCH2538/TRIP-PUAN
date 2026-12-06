@@ -5,16 +5,17 @@ import { bangkokToday } from "@/domain/trip-phase";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getSlipPageFor } from "@/server/data/slips";
-import { getStrings } from "@/strings";
 import { sendSlipAction } from "./actions";
 import { SlipSender } from "./_components/slip-sender";
 import { collectionLabel, SlipStatus } from "./_components/slip-status";
 import type { SlipContext } from "./_components/types";
+import { getLocale, getRequestStrings } from "@/server/locale";
 
 // S09 upload and S10: the viewer's own Slip for this Collection. Members only ("not found" otherwise).
 // The latest Slip's state shows by default; `?new=1` (from the Pay sheet, "ส่งสลิปใหม่" and "จ่ายส่วนที่
 // เหลือ") opens the picker while something is still owed and nothing waits. Nothing in the URL sets an amount.
 export default async function SlipPage({ params, searchParams }: PageProps<"/trips/[tripId]/collections/[collectionId]/slip">) {
+  await getLocale();
   const { tripId, collectionId } = await params;
   const query = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
@@ -26,8 +27,8 @@ export default async function SlipPage({ params, searchParams }: PageProps<"/tri
   // Collection still shows where they stand.
   if (view.viewOnly) redirect(collectionPath);
 
-  const t = getStrings();
-  const title = collectionLabel(view.collection.number, view.collection.name ?? undefined);
+  const t = getRequestStrings();
+  const title = collectionLabel(view.collection.number, view.collection.name ?? undefined, t.slip);
   const context: SlipContext = {
     collectionNumber: view.collection.number,
     collectionName: view.collection.name ?? undefined,

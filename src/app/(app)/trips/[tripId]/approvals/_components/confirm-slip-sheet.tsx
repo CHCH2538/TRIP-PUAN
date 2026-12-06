@@ -3,14 +3,15 @@
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TriangleAlert, Wallet } from "lucide-react";
-import { Banner, Button, CheckChoices, Field, Icon, Sheet } from "@/components/tp";
+import { AmountField, Banner, Button, CheckChoices, Icon, Sheet } from "@/components/tp";
 import { bahtParts, formatBaht, parseBaht } from "@/domain/money";
 import type { SlipToReview } from "@/server/data/slip-review";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
+import { useStrings } from "@/strings/use-strings";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { FormAction } from "../../collections/_components/types";
-import { SlipThumb } from "../../collections/[collectionId]/slip/_components/slip-result";
+import { SlipZoom } from "./slip-zoom";
 import { collectionLabel } from "../../collections/[collectionId]/slip/_components/slip-status";
 import { slipSenderName } from "./slip-blocker";
 
@@ -31,7 +32,8 @@ export type ConfirmSlipSheetProps = {
  * one with no Collection, needs the "found it in my bank app" tick; the server refuses it without.
  */
 export function ConfirmSlipSheet({ slip, action, closeHref, openerId, sentTime }: ConfirmSlipSheetProps) {
-  const t = getStrings().approvals;
+  const strings = useStrings();
+  const t = strings.approvals;
   const c = t.confirm;
   const router = useRouter();
   useReturnFocus(openerId);
@@ -39,7 +41,7 @@ export function ConfirmSlipSheet({ slip, action, closeHref, openerId, sentTime }
   const owed = slip.owedSatang;
   const [amount, setAmount] = useState(owed > 0 ? bahtParts(owed).digits : "");
   const [ticked, setTicked] = useState<string[]>([]);
-  const errors = formErrors(state, c.issues, t.failed);
+  const errors = formErrors(state, c.issues, t.failed, undefined, strings.limits.tryLater);
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -47,7 +49,7 @@ export function ConfirmSlipSheet({ slip, action, closeHref, openerId, sentTime }
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid] [role="checkbox"]')?.focus();
   }, [state]);
 
-  const name = slipSenderName(slip);
+  const name = slipSenderName(slip, t);
   const received = amount.trim() ? parseBaht(amount) : null;
   let status: string = c.statusHint;
   if (received !== null && received > 0) {
@@ -85,24 +87,21 @@ export function ConfirmSlipSheet({ slip, action, closeHref, openerId, sentTime }
         {errors.form ? <Banner live="alert" title={errors.form} className="mt-2" /> : null}
 
         <div className="mt-2 grid grid-cols-[auto_1fr] items-start gap-3">
-          <SlipThumb src={slip.imageSrc} alt={format(t.slipAlt, { name })} size="sm" />
+          <SlipZoom src={slip.imageSrc} alt={format(t.slipAlt, { name })} size="sm" />
           <div className="min-w-0">
             <p className="m-0 [overflow-wrap:anywhere]">
-              <b>{name}</b> · {slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined) : t.noCollection}
+              <b>{name}</b> · {slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined, strings.slip) : t.noCollection}
             </p>
             {slip.collection ? <p className="m-0 text-small text-ink-muted">{format(c.owes, { amount: formatBaht(owed) })}</p> : null}
             <p className="m-0 text-small text-ink-muted">{format(t.sent, { time: sentTime })}</p>
           </div>
         </div>
 
-        <Field
+        <AmountField
           label={c.amountLabel}
           name="amount"
-          prefix="฿"
-          inputMode="decimal"
-          autoComplete="off"
           value={amount}
-          onChange={(event) => setAmount(event.target.value)}
+          onValueChange={setAmount}
           error={errors.fields.get("amount")}
           help={status}
         />

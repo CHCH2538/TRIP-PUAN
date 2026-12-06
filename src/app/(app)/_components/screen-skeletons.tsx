@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { Skeleton, SkeletonStatus, SkeletonTopBar } from "@/components/tp";
 import { cn } from "@/lib/utils";
-import { getStrings } from "@/strings";
+import { useStrings } from "@/strings/use-strings";
 
 /** ListRow shape: a lead (avatar or icon square), two lines, an amount at the end. */
 function Rows({ count, lead = "round", end = true }: { count: number; lead?: "round" | "square"; end?: boolean }) {
@@ -67,7 +67,8 @@ function ButtonBone({ className }: { className?: string }) {
 export function TripHomeSkeleton() {
   return (
     <SkeletonStatus className="pb-28">
-      <Skeleton className="-mx-4 h-[330px]" />
+      {/* The hero: 342px since its top row moved 12px down, clear of LINE's header (SUC-73). */}
+      <Skeleton className="-mx-4 h-[342px]" />
       <SectionBone>
         <DueBone />
         <DueBone />
@@ -83,7 +84,7 @@ export function TripHomeSkeleton() {
 export function PoolLogSkeleton() {
   return (
     <>
-      <SkeletonTopBar title={getStrings().poolLog.title} />
+      <SkeletonTopBar title={useStrings().poolLog.title} />
       <SkeletonStatus>
         <div className="grid grid-cols-3 gap-2">
           {[0, 1, 2].map((i) => (
@@ -108,7 +109,7 @@ export function PoolLogSkeleton() {
 export function ChangeHistorySkeleton() {
   return (
     <>
-      <SkeletonTopBar title={getStrings().poolLog.history.title} />
+      <SkeletonTopBar title={useStrings().poolLog.history.title} />
       <SkeletonStatus>
         <Skeleton className="mt-3 h-3 w-24" />
         <Rows count={5} end={false} />
@@ -136,7 +137,7 @@ export function CollectionSkeleton() {
 export function PaySkeleton() {
   return (
     <>
-      <SkeletonTopBar title={getStrings().pay.title} />
+      <SkeletonTopBar title={useStrings().pay.title} />
       <SkeletonStatus>
         <Skeleton className="mt-3 h-3 w-32" />
         <Skeleton className="mt-2 h-9 w-40" />
@@ -147,11 +148,37 @@ export function PaySkeleton() {
   );
 }
 
+/**
+ * S10 Send a Slip (SUC-63): the Collection's name (a bone, it is data), "ส่งสลิปที่โอนแล้ว" with who
+ * it goes to and the amount, then the help line, the gallery button (square), the camera button
+ * (round outline), the privacy line and the "not paid yet" link.
+ */
+export function SlipSkeleton() {
+  return (
+    <>
+      <SkeletonTopBar />
+      {/* The real screen pins its buttons to the bottom (mt-auto), so the skeleton does too: no jump on load. */}
+      <SkeletonStatus className="flex flex-1 flex-col [&>div]:flex [&>div]:flex-1 [&>div]:flex-col">
+        <Skeleton className="mt-4 h-6 w-[55%]" />
+        <Skeleton className="mt-3 h-3.5 w-40" />
+        <Skeleton className="mt-2 h-9 w-36" />
+        <div className="mt-auto grid gap-3 pt-space-6">
+          <Skeleton className="h-3 w-[70%]" />
+          <Skeleton className="h-12" />
+          <Skeleton shape="round" className="h-12" />
+          <Skeleton className="mt-1 h-3.5 w-[80%]" />
+          <Skeleton shape="round" className="h-8 w-36 justify-self-center" />
+        </div>
+      </SkeletonStatus>
+    </>
+  );
+}
+
 /** S07 New Collection: its fields, then the main button. */
 export function NewCollectionSkeleton() {
   return (
     <>
-      <SkeletonTopBar title={getStrings().collections.new.title} />
+      <SkeletonTopBar title={useStrings().collections.new.title} />
       <SkeletonStatus>
         <FieldBone />
         <FieldBone />
@@ -179,7 +206,7 @@ export function MembersSkeleton() {
 export function InviteSkeleton() {
   return (
     <>
-      <SkeletonTopBar title={getStrings().members.invite.title} />
+      <SkeletonTopBar title={useStrings().members.invite.title} />
       <SkeletonStatus>
         <Skeleton className="mt-2 h-[112px]" />
         <Skeleton className="mt-3 h-6 w-[55%]" />
@@ -219,7 +246,7 @@ export function JoinSkeleton() {
 export function NewTripSkeleton() {
   return (
     <div className="py-2">
-      <SkeletonTopBar title={getStrings().createTrip.title} />
+      <SkeletonTopBar title={useStrings().createTrip.title} />
       <SkeletonStatus>
         <div className="flex gap-1.5">
           {[0, 1, 2].map((i) => (
@@ -243,7 +270,7 @@ export function NewTripSkeleton() {
 export function SettingsSkeleton() {
   return (
     <>
-      <SkeletonTopBar title={getStrings().trip.settings.title} />
+      <SkeletonTopBar title={useStrings().trip.settings.title} />
       <SkeletonStatus>
         <Skeleton className="mt-2 h-[112px]" />
         <div className="mt-4 flex gap-2">
@@ -259,11 +286,30 @@ export function SettingsSkeleton() {
   );
 }
 
+/**
+ * Any Trip screen without a skeleton of its own (SUC-63): the title (a bone when it is data), a short
+ * text block, then rows. Plain on purpose: designer to review, and give a screen its own shape later.
+ */
+export function ScreenSkeleton({ title }: { title?: string }) {
+  return (
+    <>
+      <SkeletonTopBar title={title} />
+      <SkeletonStatus>
+        <Skeleton className="mt-3 h-3.5 w-[85%]" />
+        <Skeleton className="mt-2 h-3.5 w-[60%]" />
+        <SectionBone>
+          <Rows count={3} end={false} />
+        </SectionBone>
+      </SkeletonStatus>
+    </>
+  );
+}
+
 /** LINE group link: the explanation, then the main button. */
 export function LineGroupSkeleton() {
   return (
     <>
-      <SkeletonTopBar title={getStrings().lineGroup.title} />
+      <SkeletonTopBar title={useStrings().lineGroup.title} />
       <SkeletonStatus>
         <Skeleton className="mt-3 h-3.5 w-[85%]" />
         <Skeleton className="mt-2 h-3.5 w-[60%]" />

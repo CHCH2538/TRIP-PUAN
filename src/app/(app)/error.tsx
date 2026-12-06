@@ -10,5 +10,5 @@ export default function AppError({ error, retry }: { error: unknown; retry: () =
     // The digest matches the server log; the message is generic in production.
     console.error(error);
   }, [error]);
-  return <ErrorScreen retry={retry} />;
+  return <ErrorScreen error={error} retry={retry} />;
 }

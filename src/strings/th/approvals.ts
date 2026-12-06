@@ -6,6 +6,7 @@ export const approvals = {
   /** On the Trip home, for the Money holder (S06a approval). */
   tripLink: "รออนุมัติ {count} รายการ",
   homeRow: "สลิปของ{name}",
+  homeRowRemoved: "สลิปของคนที่ไม่ได้อยู่ในทริปแล้ว",
   homeReview: "ตรวจสลิป",
   /** The same button when only Advances are waiting (SUC-22), and when both kinds are. */
   homeReviewAdvances: "ตรวจสำรองจ่าย",
@@ -19,6 +20,14 @@ export const approvals = {
 
   // one Slip card
   slipAlt: "สลิปของ{name}",
+  /** SUC-75: the Slip thumbnail is a button that opens it full screen, to check against the bank app. */
+  slipViewer: {
+    view: "ดูสลิปเต็มจอ",
+    title: "รูปสลิป",
+    close: "ปิดรูปสลิป",
+    failed: "โหลดรูปไม่ได้",
+    failedBody: "อาจเป็นเพราะสัญญาณเน็ต รูปสลิปยังเก็บไว้ครบ ไม่ได้หายไป",
+  },
   who: "{name} · {collection}",
   sent: "ส่งสลิป {time}",
   qrOk: "QR นี้ยังไม่เคยใช้",

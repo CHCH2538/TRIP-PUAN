@@ -6,9 +6,9 @@ import { useRouter } from "next/navigation";
 import { Archive, Check } from "lucide-react";
 import { Banner, Button, Icon, Sheet, buttonVariants } from "@/components/tp";
 import { cn } from "@/lib/utils";
-import { getStrings } from "@/strings";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { FormAction } from "../../collections/_components/types";
+import { useStrings } from "@/strings/client";
 
 export type ArchiveTripSheetProps = {
   /** Sent as the form's hidden `tripId`. */
@@ -29,7 +29,7 @@ export type ArchiveTripSheetProps = {
  * Not a destructive style: nothing is lost.
  */
 export function ArchiveTripSheet({ tripId, action, closeHref, openerId }: ArchiveTripSheetProps) {
-  const t = getStrings().tripLifecycle;
+  const t = useStrings().tripLifecycle;
   const router = useRouter();
   useReturnFocus(openerId);
   const [state, formAction, isPending] = useActionState(action, null);

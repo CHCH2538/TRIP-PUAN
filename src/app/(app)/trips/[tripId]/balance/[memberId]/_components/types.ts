@@ -57,7 +57,7 @@ export type BalanceItem =
       itemId: string;
       at: string;
       satang: Satang;
-      advance: { title: string; shareCount: number; categoryName: string };
+      advance: { title: string; shareCount: number; categoryName: string; ownMoney?: true };
       /** The Advance's detail. */
       href: string;
     }
@@ -67,7 +67,7 @@ export type BalanceItem =
       itemId: string;
       at: string;
       satang: Satang;
-      advance: { title: string; satang: Satang; shareCount: number; paidByName: string };
+      advance: { title: string; satang: Satang; shareCount: number; paidByName: string; ownMoney?: true };
       /** The Advance's detail. */
       href: string;
     }
@@ -79,6 +79,17 @@ export type BalanceItem =
       satang: Satang;
       advance: { title: string };
       /** The Advance's detail, where its pay-backs are listed. */
+      href: string;
+    }
+  | {
+      /** SUC-84: the Money holder took money back from the Pool wallet for their own-money costs. One item per take-back. */
+      kind: "takeBack";
+      itemId: string;
+      at: string;
+      satang: Satang;
+      /** SUC-97: a cost this take-back covered was deleted, so the row says so. */
+      costGone?: true;
+      /** The Pool log, where the take-back is a row. */
       href: string;
     }
   | {
@@ -100,6 +111,26 @@ export type BalanceItem =
       sideExpense: { title: string; satang: Satang; shareCount: number; paidByName: string };
       /** The Side expense's detail. */
       href: string;
+    }
+  | {
+      /** SUC-85: a confirmed Side payment this Member sent: it raises their Balance. No screen to open yet. */
+      kind: "sidePaymentSent";
+      itemId: string;
+      at: string;
+      satang: Satang;
+      otherName: string;
+      itemCount: number;
+      href?: undefined;
+    }
+  | {
+      /** SUC-85: a confirmed Side payment this Member received: it lowers their Balance. */
+      kind: "sidePaymentReceived";
+      itemId: string;
+      at: string;
+      satang: Satang;
+      otherName: string;
+      itemCount: number;
+      href?: undefined;
     };
 
 export type BalanceEffect = "plus" | "minus";
@@ -112,8 +143,11 @@ export const BALANCE_EFFECT = {
   advance: "plus",
   advanceShare: "minus",
   payback: "minus",
+  takeBack: "minus",
   sideExpensePaid: "plus",
   sideExpenseShare: "minus",
+  sidePaymentSent: "plus",
+  sidePaymentReceived: "minus",
 } as const satisfies Record<BalanceItem["kind"], BalanceEffect>;
 
 export type BalanceBreakdownProps = {
@@ -128,7 +162,7 @@ export type BalanceBreakdownProps = {
    * คืนก่อนเคลียร์ ฿R = ฿Z". A term at 0 is left out, except paid in and shares. `sharesSatang` is every
    * share: of Pool expenses, of approved Advances and of others' Side expenses.
    */
-  totals: { paidInSatang: Satang; advancesSatang: Satang; sideExpensesPaidSatang: Satang; repaidSatang: Satang; sharesSatang: Satang };
+  totals: { paidInSatang: Satang; advancesSatang: Satang; sideExpensesPaidSatang: Satang; repaidSatang: Satang; sharesSatang: Satang; /** SUC-85, signed: sent (+) less received (−). Absent: 0. */ sidePaymentsSatang?: Satang };
   /** Newest first. The component groups them by Bangkok day. */
   items: BalanceItem[];
   /** Sent Slips not yet confirmed. They don't count yet: "รอยืนยัน ฿X ยังไม่นับ". */

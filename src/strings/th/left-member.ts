@@ -20,6 +20,8 @@ export const leftMember = {
     bringBack: "เอา{name}กลับเข้าทริป",
     bringBackSub: "{name}จะกลับมาอยู่ใน “ทุกคน” ตอนหารรายจ่าย และในรอบเก็บเงินใหม่",
     bringBackPending: "กำลังเอากลับ…",
+    /** SUC-54: in place of bring back, and the refusal if the screen was stale. */
+    cantBringBackDeleted: "คนนี้ลบบัญชีแล้ว จึงเอากลับเข้าทริปไม่ได้",
   },
 
   // The confirm step. Two short lists: what changes from now on, and what stays.

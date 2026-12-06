@@ -7,10 +7,13 @@ import { Avatar, Banner, Icon, List, ListRow, Pill, PoolHero, RowIcon, Section, 
 import { formatBaht, type Satang } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import { format, getStrings } from "@/strings";
-import { bangkokDay, formatThaiDate } from "@/domain/thai-date";
+import { bangkokDay } from "@/domain/thai-date";
+import { formatDate } from "@/domain/dates";
 import { LeftPill } from "../../../../_components/left-pill";
 import { SavedToast } from "./saved-toast";
 import type { CollectionMemberRow, CollectionSummary, PaymentStatus } from "./types";
+import { useLocale, useStrings } from "@/strings/use-strings";
+import type { Locale } from "@/strings/locale";
 
 export type CollectionDetailProps = {
   summary: CollectionSummary;
@@ -56,8 +59,8 @@ const GROUP_ORDER: readonly PaymentStatus[] = ["unpaid", "partial", "waiting", "
 type Strings = ReturnType<typeof getStrings>["collections"]["detail"];
 
 /** How a payment was confirmed: "ยืนยันสลิปแล้ว 3 ม.ค." or "แพรบันทึกเอง 16 ม.ค. · เงินสด". */
-function confirmedLine(member: CollectionMemberRow, t: Strings): string | null {
-  const date = member.confirmedAt ? formatThaiDate(bangkokDay(member.confirmedAt)) : "";
+function confirmedLine(member: CollectionMemberRow, t: Strings, locale: Locale): string | null {
+  const date = member.confirmedAt ? formatDate(bangkokDay(member.confirmedAt), locale) : "";
   if (member.paidVia === "slip") return format(t.sub.slip, { date }).trim();
   if (member.paidVia === "manual") {
     const who = format(t.sub.manual, { name: member.recordedByName ?? "", date }).trim();
@@ -87,6 +90,7 @@ function MemberRow({
   recordHref?: (memberId: string) => string;
   t: Strings;
 }) {
+  const locale = useLocale();
   const owes = formatBaht(member.remainingSatang);
   let sub: string | null = null;
   let end: ReactNode = null;
@@ -113,7 +117,7 @@ function MemberRow({
       }
       break;
     case "partial":
-      sub = join(format(t.sub.received, { amount: formatBaht(member.paidSatang) }), confirmedLine(member, t));
+      sub = join(format(t.sub.received, { amount: formatBaht(member.paidSatang) }), confirmedLine(member, t, locale));
       // The pill stays, with the button under it: the Money holder records the rest.
       end = (
         <>
@@ -128,7 +132,7 @@ function MemberRow({
       break;
     case "paid": {
       const over = member.paidSatang - member.owedSatang;
-      sub = join(confirmedLine(member, t), over > 0 && format(t.sub.over, { amount: formatBaht(over), name: member.displayName }));
+      sub = join(confirmedLine(member, t, locale), over > 0 && format(t.sub.over, { amount: formatBaht(over), name: member.displayName }));
       end = <Pill variant="paid">{t.pill.paid}</Pill>;
       break;
     }
@@ -205,9 +209,10 @@ export function CollectionDetail({
   recordedToast,
   hasPayBar,
 }: CollectionDetailProps) {
-  const t = getStrings().collections.detail;
-  const recordT = getStrings().collections.record;
-  const due = formatThaiDate(summary.dueDate);
+  const locale = useLocale();
+  const t = useStrings().collections.detail;
+  const recordT = useStrings().collections.record;
+  const due = formatDate(summary.dueDate, locale);
   const unpaidCount = summary.memberCount - summary.paidCount;
 
   // "฿10,000 ต่อคน" only when everyone who pays owes the same.

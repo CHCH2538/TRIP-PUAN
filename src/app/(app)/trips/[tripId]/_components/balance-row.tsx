@@ -1,6 +1,6 @@
 import { Amount, Avatar, List, ListRow } from "@/components/tp";
-import { getStrings } from "@/strings";
 import type { HomeBalance } from "./types";
+import { useStrings } from "@/strings/use-strings";
 
 export type BalanceRowProps = {
   balance: HomeBalance;
@@ -16,7 +16,7 @@ export type BalanceRowProps = {
  * shown without a sign so it does not read as a refund.
  */
 export function BalanceRow({ balance, displayName, href }: BalanceRowProps) {
-  const t = getStrings().tripHome.balance;
+  const t = useStrings().tripHome.balance;
   const word = balance.satang > 0 ? t.owed : balance.satang < 0 ? t.owes : t.even;
   return (
     <List className="mt-space-4">

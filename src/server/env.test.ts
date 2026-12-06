@@ -1,6 +1,7 @@
+import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { parseEnv, readAppOriginEnv, readAppwriteEnv, readLineBotEnv, readLineLoginEnv } from "./env";
+import { parseEnv, readAppOriginEnv, readAppwriteEnv, readLineBotEnv, readLineLoginEnv, readPromptPayKeyEnv } from "./env";
 
 describe("readAppOriginEnv", () => {
   it("defaults to the production site and refuses a non-URL", () => {
@@ -67,5 +68,33 @@ describe("readLineBotEnv", () => {
     expect(readLineBotEnv({ ...base, NEXT_PUBLIC_LIFF_ID: "" }).liffId).toBeUndefined();
     expect(readLineBotEnv({ ...base, NEXT_PUBLIC_LIFF_ID: "../evil" }).liffId).toBeUndefined();
     expect(readLineBotEnv({ ...base, NEXT_PUBLIC_LIFF_ID: "1234567890-AbCdEfGh" }).liffId).toBe("1234567890-AbCdEfGh");
+  });
+});
+
+describe("readPromptPayKeyEnv (SUC-53)", () => {
+  // Made here, per run: no key value is ever written down.
+  const hex = randomBytes(32).toString("hex");
+
+  it("reads a 64-hex-character key as 32 bytes, trimmed", () => {
+    expect(readPromptPayKeyEnv({ PROMPTPAY_KEY: `${hex}\n` }).PROMPTPAY_KEY).toEqual(Buffer.from(hex, "hex"));
+  });
+
+  it("unset or blank means no key", () => {
+    expect(readPromptPayKeyEnv({}).PROMPTPAY_KEY).toBeUndefined();
+    expect(readPromptPayKeyEnv({ PROMPTPAY_KEY: "  " }).PROMPTPAY_KEY).toBeUndefined();
+  });
+
+  it("refuses a key of the wrong length or not hex, naming the variable but never the value", () => {
+    for (const bad of [hex.slice(2), `${hex}00`, `${hex.slice(1)}z`]) {
+      expect(() => readPromptPayKeyEnv({ PROMPTPAY_KEY: bad })).toThrow(/PROMPTPAY_KEY/);
+      expect(() => readPromptPayKeyEnv({ PROMPTPAY_KEY: bad })).not.toThrow(bad);
+    }
+  });
+
+  it("PROMPTPAY_STRICT (SUC-60) is on only for exactly \"on\": unset, blank or anything else is off", () => {
+    expect(readPromptPayKeyEnv({ PROMPTPAY_STRICT: "on" }).PROMPTPAY_STRICT).toBe(true);
+    for (const off of [undefined, "", "off", "ON", "On", " on", "on\n", "true", "1", "yes"]) {
+      expect(readPromptPayKeyEnv({ PROMPTPAY_STRICT: off }).PROMPTPAY_STRICT).toBe(false);
+    }
   });
 });

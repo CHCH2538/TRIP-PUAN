@@ -1,8 +1,9 @@
 import "server-only";
 import { mixKey, resolveTripColors, type TripColors } from "@/domain/trip-theme";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings";
 import type { TripLook } from "../data/trips";
 import type { LineMessage } from "./client";
+import { botStrings } from "./reply-language";
 
 /**
  * The bot's replies as Flex Messages, built like docs/design/bot-replies-v1.html (SUC-36) builds them:
@@ -16,7 +17,7 @@ type Flex = Record<string, unknown>;
 const C = { navy: "#0A0F2C", muted: "#4A4F66", rule: "#E6E1D6", white: "#FFFFFF", sun: "#FFD84D" };
 const BRAND: TripColors = { bg: C.navy, fg: C.white, ac: C.sun, mg: C.white };
 
-const t = () => getStrings().bot;
+const t = () => botStrings().bot;
 /** The words the bot answers today, in the order the design lists them. */
 const keywords = () => Object.values(t().keywords);
 /** [a, b, c, d, e] as [[a, b], [c, d], [e]]. */
@@ -211,9 +212,13 @@ export function badCodeMessage(): LineMessage {
   return flex(s.alt, compact(s.title, [s.body, s.next]));
 }
 
-/** E_taken: this group is linked to another Trip. Names that Trip: the group already sees it. */
-export function takenMessage(tripName: string): LineMessage {
+/**
+ * E_taken: this group is linked to another Trip. Names that Trip only when the sender is one of its
+ * Members (SUC-57 L4: `tripName` from takenTripNameFor); null says the same with no name.
+ */
+export function takenMessage(tripName: string | null): LineMessage {
   const s = t().taken;
+  if (tripName === null) return flex(s.unnamed.alt, compact(s.title, [s.unnamed.body, s.unnamed.next]));
   return flex(format(s.alt, { name: tripName }), compact(s.title, [format(s.body, { name: tripName }), format(s.next, { name: tripName })]));
 }
 
@@ -242,9 +247,12 @@ const kv = (key: string, value: string, margin?: string): Flex =>
     ...(margin ? { margin } : {}),
   });
 
-/** G_app: one Trip, opened in the app. No money in it, so it is safe in a group. */
+/**
+ * G_app: one Trip, opened in the app. No money in it. `moneyHolderName` is for a 1:1 chat only: a group
+ * card names no Member (SUC-77), so the group caller passes none and the row is left out.
+ */
 export function appMessage(
-  trip: { name: string; look: TripLook; dates: string; memberCount: number; moneyHolderName: string | null },
+  trip: { name: string; look: TripLook; dates: string; memberCount: number; moneyHolderName?: string | null },
   links: { trip: string },
 ): LineMessage {
   const s = t().app;
@@ -352,4 +360,26 @@ export function helpMessage(
       footer: foot(input.audience === "group" ? button(t().openTrip, input.links.trip) : button(t().openApp, input.links.trips)),
     }),
   );
+}
+
+/**
+ * The first message in the 1:1 chat (SUC-69), on follow: added as a friend or unblocked. The help card's
+ * layout cut to three lines; the keywords and the help word ride as quick replies, My Balance first
+ * because it is this chat's main job. No Trip, no Member's name and no amount: the person may not be a
+ * Member yet.
+ */
+export function followMessage(links: { trips: string }): LineMessage {
+  const s = t().follow;
+  const { balance, pool, status, app } = t().keywords;
+  const words = [balance, pool, status, app, t().help.word];
+  return {
+    ...flex(
+      s.alt,
+      bubble("mega", {
+        body: body([text(s.title, { size: "16px", weight: "bold" }), bullet(s.balance), bullet(t().help.slipChat), bullet(s.app)]),
+        footer: foot(button(t().openApp, links.trips)),
+      }),
+    ),
+    quickReply: { items: words.map((word) => ({ type: "action", action: messageAction(word) })) },
+  };
 }

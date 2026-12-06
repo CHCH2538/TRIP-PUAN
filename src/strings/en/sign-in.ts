@@ -8,7 +8,8 @@ export const signIn = {
   /** The boarding pass (decorative). */
   passLabel: "Next Trip",
   passengerLabel: "Passenger",
-  passengerValue: "You & friends",
+  // One line on the pass beside the seats ("You & friends" wrapped and pushed the LINE button off a short screen).
+  passengerValue: "The gang",
   lineButton: "Sign in with LINE",
   retryButton: "Try again",
   signingIn: "Signing in…",

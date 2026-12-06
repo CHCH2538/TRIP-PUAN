@@ -3,10 +3,10 @@
 // submits a form, even without JavaScript; the click guard only matters when there is an onClick.
 import type { ComponentProps, MouseEvent } from "react";
 import type { LucideIcon } from "lucide-react";
-import { getStrings } from "@/strings";
 import { cn } from "@/lib/utils";
 import { Icon } from "./icon";
 import { buttonVariants, type ButtonVariants } from "./button-variants";
+import { useStrings } from "@/strings/use-strings";
 
 export type ButtonProps = ComponentProps<"button"> &
   ButtonVariants & {
@@ -36,7 +36,8 @@ export function Button({
   ...props
 }: ButtonProps) {
   const inert = Boolean(busy || disabled);
-  const label = busyLabel ?? getStrings().tp.busy;
+  const busyDefault = useStrings().tp.busy;
+  const label = busyLabel ?? busyDefault;
 
   // aria-disabled (not `disabled`) keeps a busy button focusable, so keyboard focus is not lost.
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {

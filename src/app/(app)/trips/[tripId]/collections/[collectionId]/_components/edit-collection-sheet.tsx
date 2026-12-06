@@ -4,11 +4,12 @@ import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { History, Lock } from "lucide-react";
 import { Banner, Button, Field, Icon, Sheet } from "@/components/tp";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { DueHelp } from "../../_components/due-help";
 import { formErrors } from "../../_components/issues";
 import { useReturnFocus } from "../../_components/return-focus";
 import type { FormAction } from "../../_components/types";
+import { useStrings } from "@/strings/client";
 
 export type EditCollectionSheetProps = {
   collection: {
@@ -31,7 +32,9 @@ export type EditCollectionSheetProps = {
 
 /** S08 edit: the Trip creator or Money holder changes the name or the due date. Amounts stay as they are. */
 export function EditCollectionSheet({ collection, today, action, closeHref, openerId }: EditCollectionSheetProps) {
-  const t = getStrings().collections;
+  const strings = useStrings();
+  const t = strings.collections;
+  const tryLater = strings.limits.tryLater;
   const router = useRouter();
   useReturnFocus(openerId);
   const [state, formAction, isPending] = useActionState(action, null);
@@ -39,7 +42,7 @@ export function EditCollectionSheet({ collection, today, action, closeHref, open
   const [name, setName] = useState(collection.name ?? "");
   const [dueDate, setDueDate] = useState(collection.dueDate);
 
-  const errors = formErrors(state, t.edit.issues, t.failed);
+  const errors = formErrors(state, t.edit.issues, t.failed, undefined, tryLater);
   const formRef = useRef<HTMLFormElement>(null);
   const touched = useRef(false);
   useEffect(() => {

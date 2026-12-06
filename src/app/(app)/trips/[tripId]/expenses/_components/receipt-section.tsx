@@ -3,11 +3,12 @@ import Link from "next/link";
 import { Camera, ShieldCheck } from "lucide-react";
 import { Icon, Section, buttonVariants } from "@/components/tp";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings";
 import { ReceiptMissingPill, ReceiptWaivedLine } from "./receipt-mark";
 import type { ReceiptState } from "./receipt-src";
 import { ReceiptThumb } from "./receipt-viewer";
 import { UndoReceiptWaiver, type UndoReceiptWaiverProps } from "./receipt-waiver";
+import { useStrings } from "@/strings/use-strings";
 
 export type ExpenseReceiptProps = {
   /** Where this expense stands on its Receipt (dev-lead derives it). */
@@ -36,7 +37,7 @@ const linkClass = cn(buttonVariants({ variant: "secondary", size: "sm" }));
  * completes it. Every Member sees the same; only the actions depend on who is looking.
  */
 export function ExpenseReceipt({ receipt, expenseTitle, attachHref, waive, undo }: ExpenseReceiptProps) {
-  const t = getStrings().receipts;
+  const t = useStrings().receipts;
   const attach = attachHref ? (
     <Link href={attachHref} className={linkClass}>
       <Icon icon={Camera} />

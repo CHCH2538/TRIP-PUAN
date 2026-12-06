@@ -1,38 +1,43 @@
 import type { ReactNode } from "react";
-import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, HandCoins } from "lucide-react";
 import { Amount, List, ListRow, RowIcon } from "@/components/tp";
-import { bangkokDay, formatThaiDate } from "@/domain/thai-date";
+import { bangkokDay } from "@/domain/thai-date";
+import { formatDate } from "@/domain/dates";
+import { hasOwnCollectionName } from "@/domain/collection-name";
 import { format, getStrings } from "@/strings";
 import { ReceiptMarkedTitle } from "../../expenses/_components/receipt-mark";
 import { DayHeading, groupByDay } from "./day-group";
-import { ENTRY_DIRECTION, type PoolLogEntry, type PoolLogMemberRef } from "./types";
+import { ENTRY_DIRECTION, type PoolLogMemberRef, type PoolLogRowEntry } from "./types";
+import { useLocale, useStrings } from "@/strings/use-strings";
 
 type Strings = ReturnType<typeof getStrings>;
 
 /** "นุ่น" or "นุ่น (ฉัน)". */
-export function memberName(member: PoolLogMemberRef, t: Strings["poolLog"] = getStrings().poolLog): string {
+export function memberName(member: PoolLogMemberRef, t: Strings["poolLog"]): string {
   return member.isViewer ? format(t.viewer, { name: member.displayName }) : member.displayName;
 }
 
-/** A Collection's own name, only when it is not the default "เก็บเงินรอบที่ n". */
+/** A Collection's own name, only when it is not the default "เก็บเงินรอบที่ n" (SUC-30: in any language). */
 export function customCollectionName(collection: { collectionNumber: number; name: string }): string | null {
-  const fallback = format(getStrings().collections.defaultName, { number: collection.collectionNumber });
-  return collection.name.trim() && collection.name !== fallback ? collection.name : null;
+  return hasOwnCollectionName(collection.name, collection.collectionNumber) ? collection.name : null;
 }
 
 const join = (...parts: Array<string | null | false | undefined>) => parts.filter(Boolean).join(" · ");
 
 export type PoolLogRowProps = {
-  entry: PoolLogEntry;
+  entry: PoolLogRowEntry;
   /** Compact lists have no day headings, so the day leads the second line. */
   showDay?: boolean;
 };
 
 /** One movement: tile (round in, square out), who and what, the signed amount and its direction in words. */
 export function PoolLogRow({ entry, showDay }: PoolLogRowProps) {
-  const t = getStrings().poolLog;
-  const direction = ENTRY_DIRECTION[entry.kind];
-  const day = showDay ? formatThaiDate(bangkokDay(entry.at)) : null;
+  const locale = useLocale();
+  const strings = useStrings();
+  const t = strings.poolLog;
+  // SUC-84: an own-money cost moves no money, so it has no direction.
+  const direction = entry.kind === "ownMoneyCost" ? null : ENTRY_DIRECTION[entry.kind];
+  const day = showDay ? formatDate(bangkokDay(entry.at), locale) : null;
 
   let title: ReactNode;
   let sub: string;
@@ -43,7 +48,7 @@ export function PoolLogRow({ entry, showDay }: PoolLogRowProps) {
         entry.via === "slip"
           ? format(t.row.slip, { name: entry.confirmedByName })
           : join(format(t.row.manual, { name: entry.confirmedByName }), entry.method && t.method[entry.method]);
-      sub = join(day, customCollectionName(entry.collection), by, entry.isEdited && t.row.edited, entry.isVoided && getStrings().voidPayment.voided);
+      sub = join(day, customCollectionName(entry.collection), by, entry.isEdited && t.row.edited, entry.isVoided && strings.voidPayment.voided);
       break;
     }
     case "poolExpense": {
@@ -58,6 +63,18 @@ export function PoolLogRow({ entry, showDay }: PoolLogRowProps) {
       sub = join(day, format(t.row.advancePaybackFor, { title: entry.title }), entry.method && t.method[entry.method], entry.isEdited && t.row.edited);
       break;
     }
+    case "takeBack": {
+      // "แพร เอาเงินคืนจากกองกลาง": one row per take-back, however many costs it covers (SUC-84).
+      title = format(t.row.takeBack, { name: memberName(entry.member, t) });
+      sub = join(day);
+      break;
+    }
+    case "ownMoneyCost": {
+      // "รายจ่ายเงินตัวเอง": the title, then "อาหาร · แพร จ่ายเงินตัวเอง · หาร 6 คน". The pill says there is no Receipt.
+      title = <ReceiptMarkedTitle missing={entry.hasNoReceipt} label={t.row.noReceipt}>{entry.title}</ReceiptMarkedTitle>;
+      sub = join(day, entry.category.name, format(t.row.ownMoneyBy, { name: memberName(entry.payer, t) }), format(t.row.split, { count: entry.shareCount }), entry.isEdited && t.row.edited);
+      break;
+    }
     default: {
       // A new kind (SUC-23) must be rendered here before it compiles.
       const unhandled: never = entry;
@@ -65,7 +82,13 @@ export function PoolLogRow({ entry, showDay }: PoolLogRowProps) {
     }
   }
 
-  const amount = <Amount satang={direction === "in" ? entry.satang : -entry.satang} plus={direction === "in"} size="sm" />;
+  // An own-money cost is shown plain, with no sign: it is neither money in nor money out.
+  const amount =
+    direction === null ? (
+      <Amount satang={entry.satang} size="sm" />
+    ) : (
+      <Amount satang={direction === "in" ? entry.satang : -entry.satang} plus={direction === "in"} size="sm" />
+    );
   // SUC-56 M5: a voided payment stays in the list, its amount struck through; the second line says why.
   const isVoided = entry.kind === "collectionPayment" && entry.isVoided;
 
@@ -73,13 +96,13 @@ export function PoolLogRow({ entry, showDay }: PoolLogRowProps) {
     <ListRow
       href={entry.href}
       chevron={Boolean(entry.href)}
-      lead={<RowIcon icon={direction === "in" ? ArrowDownLeft : ArrowUpRight} direction={direction} />}
+      lead={<RowIcon icon={direction === null ? HandCoins : direction === "in" ? ArrowDownLeft : ArrowUpRight} direction={direction ?? "out"} />}
       title={title}
       sub={sub}
       end={
         <>
           {isVoided ? <del className="text-ink-muted decoration-2">{amount}</del> : amount}
-          <span className="text-small text-ink-muted">{direction === "in" ? t.row.in : t.row.out}</span>
+          <span className="text-small text-ink-muted">{direction === null ? t.row.ownMoneyEnd : direction === "in" ? t.row.in : t.row.out}</span>
         </>
       }
     />
@@ -88,7 +111,7 @@ export function PoolLogRow({ entry, showDay }: PoolLogRowProps) {
 
 export type PoolLogListProps = {
   /** Newest first, as the server sorted them. */
-  entries: PoolLogEntry[];
+  entries: PoolLogRowEntry[];
   /** "day": a heading per Bangkok day (the Pool log). "none": one list, the day in each row (compact). */
   grouping?: "day" | "none";
 };

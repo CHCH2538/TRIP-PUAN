@@ -7,9 +7,10 @@ import { Trash2 } from "lucide-react";
 import { Banner, Button, Sheet, buttonVariants } from "@/components/tp";
 import { formatBaht, type Satang } from "@/domain/money";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { SideExpenseFormAction } from "./types";
+import { useStrings } from "@/strings/client";
 
 export type DeleteSideExpenseSheetProps = {
   /** Sent as the form's hidden `tripId`. */
@@ -29,7 +30,7 @@ export type DeleteSideExpenseSheetProps = {
 
 /** The confirm step: the Balances change back, the Pool wallet does not, Change history keeps it. */
 export function DeleteSideExpenseSheet({ tripId, sideExpense, action, closeHref, openerId }: DeleteSideExpenseSheetProps) {
-  const t = getStrings().sideExpenses;
+  const t = useStrings().sideExpenses;
   const router = useRouter();
   useReturnFocus(openerId);
   const [state, formAction, isPending] = useActionState(action, null);

@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import {
@@ -15,13 +16,16 @@ import { poolWalletFigures, topUpPerMember } from "@/domain/pool-wallet";
 import { splitEqually } from "@/domain/split";
 import { bangkokDay } from "@/domain/thai-date";
 import { bangkokToday } from "@/domain/trip-phase";
-import { getStrings } from "@/strings";
+import { getStrings, locales } from "@/strings";
+import { getRawRequestStrings } from "@/strings/use-strings";
 import { listRepaymentRows, repaidSatangOf } from "./advance-repayments";
 import { addChange, type FieldChange } from "./change-history";
+import { cancelHolderRequestOnLock } from "./holder-request-lock";
 import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, isLeftMember, listMemberRows, poolWalletRoles } from "./collections";
 import { bahtAmount, choice, optionalName, requiredText, spentOn } from "./fields";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { canAttachReceiptFor, receiptViewOf, type ReceiptView } from "./receipts";
+import { mayEditRecord, originOf, type RecordOrigin } from "./record-origin";
 import { DATABASE_ID, TABLES } from "./schema";
 import { acceptsChanges, getTripRecord, rowId } from "./trips";
 
@@ -49,12 +53,14 @@ export type ExpenseRow = Models.Row & {
   recordedByMemberId: string;
   /** SUC-22: set on an Advance (advances.ts), which the Pool wallet reads below skip. */
   paidByMemberId?: string | null;
+  /** SUC-84: true on an own-money cost, an Advance the Money holder paid (recordOwnMoneyCost sets it; nothing else does). Empty: not one. */
+  ownMoney?: boolean | null;
   // SUC-21 Receipts (receipts.ts). Missing on rows from before the columns existed.
   receiptFileId?: string | null;
   receiptWaivedByMemberId?: string | null;
   receiptWaivedByName?: string | null;
   receiptWaivedAt?: string | null;
-};
+} & RecordOrigin;
 export type ShareRow = Models.Row & { tripId: string; expenseId: string; memberId: string; amountSatang: number };
 type CategoryRow = Models.Row & { tripId: string; name: string; nameKey: string };
 
@@ -93,6 +99,8 @@ export type PoolExpenseView = {
   canWaiveReceipt: boolean;
   /** The edit form's props, for whoever can manage. */
   form: (PoolExpenseForm & { initial: PoolExpenseInitial }) | null;
+  /** poolExpenseVersionOf, as read here: the page binds it into the edit (SUC-57 L5). */
+  version: string;
 };
 
 export type PoolExpenseInitial = {
@@ -115,6 +123,11 @@ export type PoolExpenseForm = {
   moneyHolderName: string;
   /** The Trip creator and the Money holder may add categories (the form is only theirs). */
   canAddCategory: boolean;
+  /**
+   * SUC-86 (designer 12322 point 4): the Trip has no Trip account yet and the viewer is its creator, who
+   * holds the role meanwhile. The form says the Money holder can't change once money moves.
+   */
+  askToSetHolder: boolean;
 };
 
 // ---------------------------------------------------------------- rows
@@ -155,17 +168,20 @@ export async function listExpenseRows(db: Db, tripId: string): Promise<ExpenseRo
   return (await listAllExpenseRows(db, tripId)).filter((row) => !isAdvanceRow(row));
 }
 
+/** Every share of every pool_expenses row of the Trip, Advances' included, in one read. */
+export async function listAllShareRowsOfTrip(db: Db, tripId: string): Promise<ShareRow[]> {
+  const { rows } = await db.listRows<ShareRow>({
+    databaseId: DATABASE_ID,
+    tableId: TABLES.poolExpenseShares,
+    queries: [Query.equal("tripId", tripId), Query.limit(ROW_LIMIT)],
+    total: false,
+  });
+  return rows;
+}
+
 /** Every share of every Pool expense of the Trip. SUC-22: not the shares of Advances, like listExpenseRows. */
 export async function listShareRowsOfTrip(db: Db, tripId: string): Promise<ShareRow[]> {
-  const [{ rows }, expenses] = await Promise.all([
-    db.listRows<ShareRow>({
-      databaseId: DATABASE_ID,
-      tableId: TABLES.poolExpenseShares,
-      queries: [Query.equal("tripId", tripId), Query.limit(ROW_LIMIT)],
-      total: false,
-    }),
-    listAllExpenseRows(db, tripId),
-  ]);
+  const [rows, expenses] = await Promise.all([listAllShareRowsOfTrip(db, tripId), listAllExpenseRows(db, tripId)]);
   const advanceIds = new Set(expenses.filter(isAdvanceRow).map((e) => e.$id));
   return rows.filter((s) => !advanceIds.has(s.expenseId));
 }
@@ -223,9 +239,9 @@ async function listCategoryRows(db: Db, tripId: string): Promise<CategoryRow[]> 
   return inTripOrder(rows);
 }
 
-/** Trip order: the six defaults (named from strings), then the ones the Trip creator added. */
+/** Trip order: the six defaults (named in the reader's language, SUC-30), then the ones the Trip creator added. */
 export async function listCategories(db: Db, tripId: string): Promise<ExpenseCategory[]> {
-  const names = getStrings().expenses.categories;
+  const names = getRawRequestStrings().expenses.categories;
   const added = await listCategoryRows(db, tripId);
   return [
     ...DEFAULT_CATEGORY_KEYS.map((key) => ({ categoryId: key, name: names[key], defaultKey: key })),
@@ -237,7 +253,7 @@ export async function listCategories(db: Db, tripId: string): Promise<ExpenseCat
 type CountedRow = Models.Row & { amountSatang: number; status: "confirmed"; voidedAt?: string | null };
 
 /** Confirmed money in; Pool expenses and (SUC-22) Advance repayments out, as the Pool log totals them. */
-async function poolSatangOf(db: Db, tripId: string, expenses: readonly ExpenseRow[]): Promise<Satang> {
+export async function poolSatangOf(db: Db, tripId: string, expenses: readonly ExpenseRow[]): Promise<Satang> {
   const [{ rows: payments }, repayments] = await Promise.all([
     db.listRows<CountedRow>({
       databaseId: DATABASE_ID,
@@ -294,17 +310,18 @@ export function isChargedToAll(
 /** A Member as the expense screens name them: a Left member (still a row, or removed) is flagged `isLeft`. */
 export function memberRef(memberId: string, members: readonly MemberRow[], viewerId: string): ExpenseMember {
   const row = members.find((m) => m.$id === memberId);
-  if (!row) return { memberId, displayName: getStrings().poolLog.history.formerMember, isLeft: true };
+  if (!row) return { memberId, displayName: getStrings().account.formerMember, isLeft: true };
   return { memberId, displayName: row.name, ...(memberId === viewerId && { isViewer: true }), ...(isLeftMember(row) && { isLeft: true }) };
 }
 
 /** The form's props that don't depend on one expense. */
 async function formBase(ctx: Ctx, tripId: string, me: MemberRow, members: MemberRow[], expenses: ExpenseRow[], editing?: ExpenseRow) {
   const { db } = ctx;
-  const [categories, { holderId }, poolSatang] = await Promise.all([
+  const [categories, { holderId, hasTripAccount }, poolSatang, trip] = await Promise.all([
     listCategories(db, tripId),
     poolWalletRoles(db, tripId),
     poolSatangOf(db, tripId, expenses.filter((e) => e.$id !== editing?.$id)),
+    getTripRecord(db, tripId),
   ]);
   // The viewer's last-used category in this Trip, else food.
   const mine = expenses.filter((e) => e.recordedByMemberId === me.$id).toSorted((a, b) => b.$createdAt.localeCompare(a.$createdAt));
@@ -318,6 +335,7 @@ async function formBase(ctx: Ctx, tripId: string, me: MemberRow, members: Member
     moneyHolderName: members.find((m) => m.$id === holderId)?.name ?? "",
     // Only the Trip creator or Money holder of an open Trip gets this form; both may add categories.
     canAddCategory: true,
+    askToSetHolder: !hasTripAccount && trip !== null && me.userId === trip.creatorUserId,
   };
 }
 
@@ -350,7 +368,7 @@ export async function getPoolExpenseFor(ctx: Ctx, tripId: string, expenseId: str
   const order = splitMemberIds(shares, members);
   const satangOf = new Map(shares.map((s) => [s.memberId, s.amountSatang]));
   const chargedToAll = isChargedToAll(shares, members);
-  const category = categories.find((c) => c.categoryId === row.categoryId) ?? { categoryId: row.categoryId, name: getStrings().expenses.categories.other };
+  const category = categories.find((c) => c.categoryId === row.categoryId) ?? { categoryId: row.categoryId, name: getRawRequestStrings().expenses.categories.other };
 
   const expense: PoolExpenseView["expense"] = {
     expenseId: row.$id,
@@ -385,7 +403,7 @@ export async function getPoolExpenseFor(ctx: Ctx, tripId: string, expenseId: str
       },
     };
   }
-  return { expense, canManage: managerId !== null, canAttachReceipt, canWaiveReceipt, form };
+  return { expense, canManage: managerId !== null, canAttachReceipt, canWaiveReceipt, form, version: poolExpenseVersionOf(row, shares) };
 }
 
 /** True when the actor may record Pool expenses: the Trip creator or Money holder of an open Trip. */
@@ -456,7 +474,9 @@ export const someoneChosen = (input: { chargedTo?: unknown; member?: readonly un
 export const noOneChosen = () => ({ path: ["member"], message: "too_small", params: { code: "too_small" }, when: () => true });
 
 const recordInput = z.object({ tripId: rowId, ...expenseFields }).refine(someoneChosen, noOneChosen());
-const updateInput = z.object({ tripId: rowId, expenseId: rowId, ...expenseFields }).refine(someoneChosen, noOneChosen());
+/** poolExpenseVersionOf, as the editor's screen had it. */
+const version = z.string().regex(/^[0-9a-f]{16}$/);
+const updateInput = z.object({ tripId: rowId, expenseId: rowId, version, ...expenseFields }).refine(someoneChosen, noOneChosen());
 
 export type ExpenseInput = Omit<z.output<typeof recordInput>, "tripId">;
 
@@ -552,7 +572,8 @@ export const recordPoolExpense = defineMutation({
       recordedByMemberId: me.$id,
     };
     await inTransaction(db, async (transactionId) => {
-      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.poolExpenses, rowId: expenseId, data, transactionId });
+      // SUC-89: through an AI app, the row also keeps where it came from (record-origin.ts).
+      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.poolExpenses, rowId: expenseId, data: { ...data, ...originOf(ctx, me.$id) }, transactionId });
       for (const share of shares) {
         await db.createRow({
           databaseId: DATABASE_ID,
@@ -570,6 +591,7 @@ export const recordPoolExpense = defineMutation({
         { tripId: input.tripId, memberId: me.$id, memberName: me.name, action: "pool_expense_created", targetId: expenseId, fields },
         transactionId,
       );
+      await cancelHolderRequestOnLock(db, input.tripId, transactionId);
     });
     return { expenseId };
   },
@@ -635,12 +657,35 @@ export async function stageShares(
   }
 }
 
-/** S11 edit: the Trip creator or Money holder changes a Pool expense. The split is computed again; only changed fields are recorded. */
+/**
+ * What an editor saw of a Pool expense: every field an edit writes, and its split (SUC-57 L5). The page
+ * binds it into the edit; `run` refuses (`version` / `changed`) when the expense moved on since, so two
+ * editors at once never mix their splits into shares that don't add up.
+ */
+export function poolExpenseVersionOf(expense: ExpenseRow, shares: readonly Pick<ShareRow, "memberId" | "amountSatang">[]): string {
+  const parts = [
+    expense.title,
+    expense.amountSatang,
+    expense.spentOn,
+    expense.categoryId,
+    expense.note ?? "",
+    shares.map((s) => `${s.memberId}:${s.amountSatang}`).toSorted(),
+  ];
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);
+}
+
+/**
+ * S11 edit: the Trip creator or Money holder changes a Pool expense. The split is computed again; only changed fields are recorded.
+ * Through an AI app (SUC-89): only a Pool expense that same person added through that same app (mayEditRecord).
+ */
 export const updatePoolExpense = defineMutation({
   name: "updatePoolExpense",
   input: updateInput,
-  authorize: async (ctx, input) =>
-    (await creatorOrMoneyHolderOfOpenTrip(ctx, input.tripId)) !== null && (await getExpenseRow(ctx.db, input.tripId, input.expenseId)) !== null,
+  authorize: async (ctx, input) => {
+    const memberId = await creatorOrMoneyHolderOfOpenTrip(ctx, input.tripId);
+    const expense = memberId === null ? null : await getExpenseRow(ctx.db, input.tripId, input.expenseId);
+    return memberId !== null && expense !== null && mayEditRecord(ctx, expense, memberId);
+  },
   run: async (ctx, input) => {
     const { db } = ctx;
     const me = await managerNow(ctx, input.tripId, updatePoolExpense.name);
@@ -650,6 +695,7 @@ export const updatePoolExpense = defineMutation({
       listShareRows(db, input.expenseId),
     ]);
     if (!before) throw new ForbiddenError(updatePoolExpense.name);
+    if (input.version !== poolExpenseVersionOf(before, stored)) throw new InvalidInputError(updatePoolExpense.name, [{ path: "version", code: "changed" }]);
     await checkCategory(updatePoolExpense.name, db, input.tripId, input.categoryId);
     const { after, shares, fields } = planExpenseUpdate(updatePoolExpense.name, input, before, stored, inTripOrder(memberRows));
     if (fields.length === 0) return;
@@ -710,7 +756,8 @@ export const deletePoolExpense = defineMutation({
 
 /**
  * S11: the Trip creator or the Money holder adds a category for the whole Trip. A name the Trip already has (a default or
- * an added one, after NFC and trimming, ignoring case) is not added again: its ID comes back instead.
+ * an added one, after NFC and trimming, ignoring case) is not added again: its ID comes back instead. A default
+ * matches its name in any language (SUC-30): "Food" and "อาหาร" are both food, whatever the adder reads.
  */
 export const addExpenseCategory = defineMutation({
   name: "addExpenseCategory",
@@ -719,6 +766,9 @@ export const addExpenseCategory = defineMutation({
   run: async (ctx, input): Promise<{ category: ExpenseCategory } | { duplicateOf: string }> => {
     const { db } = ctx;
     const nameKey = categoryNameKey(input.name);
+    const isNamed = (key: DefaultCategoryKey) => Object.values(locales).some((s) => categoryNameKey(s.expenses.categories[key]) === nameKey);
+    const asDefault = DEFAULT_CATEGORY_KEYS.find(isNamed);
+    if (asDefault) return { duplicateOf: asDefault };
     const existing = async () => (await listCategories(db, input.tripId)).find((c) => categoryNameKey(c.name) === nameKey);
     const found = await existing();
     if (found) return { duplicateOf: found.categoryId };

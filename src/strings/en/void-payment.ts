@@ -8,7 +8,7 @@ export const voidPayment = {
   sheet: {
     /** "฿1,000 · Cash · Received 1 Jan". */
     received: "Received {date}",
-    body: "Recorded twice, or the money never came in? Cancel it. It won't count in the Pool or in {name}'s total any more, but it stays in the Pool log and the change history.",
+    body: "Recorded twice, or the money never came in? Cancel it. It won't count in the Pool wallet or in {name}'s Balance any more, but it stays in the Pool log and the Change history.",
     reasonLabel: "Reason (optional)",
     reasonTooBig: "That reason is too long. Keep it to 200 characters.",
     confirm: "Cancel this Payment",
@@ -18,7 +18,7 @@ export const voidPayment = {
     /** Cancelled already, or the Money holder changed, after the sheet opened. */
     forbidden: "This Payment can't be cancelled any more.",
     /** The Settlement started after the sheet opened. */
-    settling: "Settling up has started, so Payments can't be cancelled any more.",
+    settling: "The Settlement has started, so Payments can't be cancelled any more.",
     failed: "Couldn't cancel. Try again.",
   },
 

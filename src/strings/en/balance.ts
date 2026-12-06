@@ -31,6 +31,8 @@ export const balance = {
     /** Side expenses they paid, less their own share (SUC-23). */
     sideExpensesPaid: "Side expenses paid",
     shares: "Share of costs",
+    /** SUC-85, signed. */
+    sidePayments: "Side payments",
     /** What the Money holder paid them back on their Advances before the Settlement. */
     repaid: "Paid back early",
   },
@@ -66,14 +68,27 @@ export const balance = {
     advance: "Advance",
     /** Their share of an approved Advance: "Ton's Advance · ฿600 split 6 ways". */
     advanceShareSub: "{name}'s Advance · {total} split {count} {count|way|ways}",
+    ownMoney: "Own money",
+    ownMoneyShareSub: "{name}'s own money · {total} split {count} {count|way|ways}",
     /** The Money holder paid them back early; the sub is the Advance's title. */
     payback: "Advance paid back",
-    paidBack: "Paid back early",
+    /** SUC-84: the Money holder took money back from the Pool wallet. */
+    takeBack: "Took money back from the Pool wallet",
+    takeBackSub: "For costs paid with own money",
+    /** SUC-97: the sub line of a pay-back or take-back whose Advance or own-money cost was deleted. */
+    deletedAdvance: "Deleted Advance",
+    deletedOwnMoneyCost: "Deleted own-money cost",
+    paidBack:"Paid back early",
     /** A Side expense they paid: "Side expense · ฿300 split 3 ways". */
     sideExpenseSub: "Side expense · {total} split {count} {count|way|ways}",
     sideExpensePaid: "Paid for others",
     /** Their share of someone else's Side expense: "Guy's Side expense · ฿90 split 3 ways". */
     sideExpenseShareSub: "{name}'s Side expense · {total} split {count} {count|way|ways}",
+    /** SUC-85, a confirmed Side payment. */
+    sidePaymentSent: "Side payment to {name}",
+    sidePaymentReceived: "Side payment from {name}",
+    sidePaymentSub: "{count} Side {count|expense|expenses}",
+    sidePaymentWord: "Side payment",
   },
 
   empty: {

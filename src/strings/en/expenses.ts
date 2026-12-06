@@ -9,6 +9,12 @@ export const expenses = {
   failed: "Couldn't save. Try again.",
   /** `{ ok: false, error: "closed" }`: the Trip was Closed while the form was open. */
   closed: "This Trip is Closed. Money records can't be added, edited or deleted.",
+  /** `invalid` / `version` / `changed`: someone saved this Pool expense after the edit sheet opened (SUC-57). */
+  changed: {
+    title: "Someone edited this expense before you saved",
+    body: "Your changes weren't saved. Load the latest, then make your changes again.",
+    action: "Load the latest",
+  },
 
   /** The six categories every Trip starts with, by `defaultKey`. Added ones carry their own name. */
   categories: {

@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation";
 import { Ban } from "lucide-react";
 import { Amount, Banner, Button, Sheet, TextAreaField, buttonVariants } from "@/components/tp";
 import type { Satang } from "@/domain/money";
-import { formatThaiDate } from "@/domain/thai-date";
+import { formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
+import { useLocale, useStrings } from "@/strings/client";
 import type { FormAction } from "../../collections/_components/types";
 
 export type VoidPaymentSheetProps = {
@@ -33,7 +34,8 @@ const REASON_MAX = 200;
  * voiding does (it stays on record and counts nowhere), takes an optional reason, and is the confirm step.
  */
 export function VoidPaymentSheet({ payment, action, closeHref, collectionHref }: VoidPaymentSheetProps) {
-  const s = getStrings();
+  const locale = useLocale();
+  const s = useStrings();
   const t = s.voidPayment.sheet;
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(action, null);
@@ -53,7 +55,7 @@ export function VoidPaymentSheet({ payment, action, closeHref, collectionHref }:
     if (isDone) closeRef.current?.focus();
   }, [isDone]);
 
-  const facts = [payment.method && s.poolLog.method[payment.method], payment.receivedDate && format(t.received, { date: formatThaiDate(payment.receivedDate) })]
+  const facts = [payment.method && s.poolLog.method[payment.method], payment.receivedDate && format(t.received, { date: formatDate(payment.receivedDate, locale) })]
     .filter(Boolean)
     .join(" · ");
 

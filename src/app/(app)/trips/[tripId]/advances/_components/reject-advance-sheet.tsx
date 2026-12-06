@@ -4,20 +4,20 @@ import { useActionState, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
-import { Amount, Avatar, Banner, Button, QuickPick, QuickPicks, Reason, Sheet, TextAreaField, buttonVariants } from "@/components/tp";
+import { Amount, Avatar, Banner, Button, ChangedNotice, QuickPick, QuickPicks, Reason, Sheet, TextAreaField, buttonVariants } from "@/components/tp";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { ActionResult } from "@/lib/action-result";
-import { AdvanceChanged } from "./advance-changed";
+import { useStrings } from "@/strings/client";
 import { advanceBlock } from "./advance-format";
 import type { Advance, AdvanceFormAction } from "./types";
 
 export type RejectAdvanceSheetProps = {
   tripId: string;
   advance: Pick<Advance, "advanceId" | "title" | "satang" | "paidBy" | "category">;
-  /** The Trip creator or Money holder deciding: the preview shows their words under their name. */
+  /** The Money holder deciding: the preview shows their words under their name. */
   deciderName: string;
   /**
    * The Server Action. FormData: `tripId`, `advanceId`, `reason` (1–200 characters). `invalid` with
@@ -38,7 +38,9 @@ const REASON_MAX = 200;
  * "ไม่อนุมัติ".
  */
 export function RejectAdvanceSheet({ tripId, advance, deciderName, action, closeHref, openerId }: RejectAdvanceSheetProps) {
-  const t = getStrings().advances;
+  const t = useStrings().advances;
+  // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
+  const changed = useStrings().advances.changed;
   const r = t.reject;
   const router = useRouter();
   useReturnFocus(openerId);
@@ -80,7 +82,7 @@ export function RejectAdvanceSheet({ tripId, advance, deciderName, action, close
         <input type="hidden" name="advanceId" value={advance.advanceId} />
         {blocked ? (
           blocked === "changed" ? (
-            <AdvanceChanged closeHref={closeHref} />
+            <ChangedNotice {...changed} closeHref={closeHref} />
           ) : (
             <Banner live="alert" title={blocked === "closed" ? t.closed : t.forbidden} className="mt-2" />
           )

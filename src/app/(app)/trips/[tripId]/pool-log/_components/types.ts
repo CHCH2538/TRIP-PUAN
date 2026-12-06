@@ -81,8 +81,54 @@ export type AdvancePaybackEntry = PoolLogEntryBase & {
   method?: "transfer" | "cash";
 };
 
+/**
+ * SUC-84 (ADR 0009 section 4): the Money holder took money back from the Pool wallet for their own-money
+ * costs. Money out. One row per take-back, however many costs it covers; it opens nothing.
+ */
+export type TakeBackEntry = PoolLogEntryBase & {
+  kind: "takeBack";
+  /** Who took it back: the Money holder, who paid those costs. */
+  member: PoolLogMemberRef;
+};
+
 /** Every movement into or out of the Pool wallet. Renderers switch on `kind` exhaustively. */
-export type PoolLogEntry = CollectionPaymentEntry | PoolExpenseEntry | AdvancePaybackEntry;
+export type PoolLogEntry = CollectionPaymentEntry | PoolExpenseEntry | AdvancePaybackEntry | TakeBackEntry;
+
+/**
+ * SUC-84 (ADR 0009): a cost the Money holder paid with their own money. It is no money moving in or out
+ * of the Pool wallet, so it is in no total and no direction: a row every Member sees, with a "no Receipt"
+ * pill while it has none.
+ */
+export type OwnMoneyCostEntry = PoolLogEntryBase & {
+  kind: "ownMoneyCost";
+  /** Where the page points the row: the Advance detail. */
+  expenseId: string;
+  title: string;
+  category: PoolLogCategoryRef;
+  shareCount: number;
+  /** Who paid: the Money holder when it was recorded. */
+  payer: PoolLogMemberRef;
+  /** No Receipt photo: the row says so plainly. */
+  hasNoReceipt: boolean;
+};
+
+/** What the Pool log screen lists: money moving, and an own-money cost, which moves none. */
+export type PoolLogRowEntry = PoolLogEntry | OwnMoneyCostEntry;
+
+/**
+ * What the Pool wallet owes one Member for their own-money costs: the "กองกลางติดเงิน{name}" box. For the
+ * Money holder's own box, `PoolOwed` also gets `takeBack` (the way into the take-back sheet).
+ */
+export type PoolOwedBox = {
+  member: PoolLogMemberRef;
+  /** Still owed, above 0. */
+  satang: Satang;
+  costCount: number;
+  /** Of those costs, how many have no Receipt. */
+  noReceiptCount: number;
+  /** They hold the money now. False: the role has moved on, and the debt stays theirs. */
+  isHolder: boolean;
+};
 
 export type PoolLogDirection = "in" | "out";
 
@@ -91,6 +137,7 @@ export const ENTRY_DIRECTION = {
   collectionPayment: "in",
   poolExpense: "out",
   advancePayback: "out",
+  takeBack: "out",
 } as const satisfies Record<PoolLogEntry["kind"], PoolLogDirection>;
 
 /** The whole Trip, never filtered. The data layer keeps poolSatang = inSatang − outSatang, floored at 0. */
@@ -113,6 +160,8 @@ export type PoolLogFilters = {
   collection?: string;
   /** "YYYY-MM-DD", one Bangkok day. */
   date?: string;
+  /** SUC-84: "YYYY-MM-DD", the digest window ending 20:00 Bangkok that day, starting 20:00 the day before. */
+  window?: string;
   /** Money in or money out only. */
   dir?: PoolLogDirection;
   /** A categoryId: Pool expenses in that category (so money out only). */
@@ -155,7 +204,64 @@ export type ChangeSubject =
     }
   | { kind: "collection"; recordId: string; collection: PoolLogCollectionRef }
   /** A Pool expense, by its title now (a deleted one: its title when deleted). */
-  | { kind: "poolExpense"; recordId: string; title: string };
+  | { kind: "poolExpense"; recordId: string; title: string }
+  /**
+   * SUC-84: an own-money cost, by its title and amount now (a deleted one: when deleted). `payer` only
+   * when someone other than the payer added, edited or deleted it, so a reader never takes them for it.
+   */
+  | { kind: "ownMoneyCost"; recordId: string; title: string; satang: Satang; was?: Satang; payer?: PoolLogMemberRef }
+  /** SUC-84: money taken back from the Pool wallet (create), by the amount at that row. The title says all; no fields. */
+  | { kind: "takeBack"; recordId: string; satang: Satang }
+  /** SUC-61: a Member added (create) or removed (delete). */
+  | { kind: "member"; recordId: string; member: PoolLogMemberRef }
+  /** SUC-61: someone joined by the Invite link (create). No actor in the title: they are the subject. */
+  | { kind: "memberJoined"; recordId: string; member: PoolLogMemberRef }
+  /** SUC-86: a Money holder request cancelled by the lock (create). No actor: the app did it. */
+  | { kind: "holderRequest"; recordId: string; member: PoolLogMemberRef }
+  /** SUC-61: the Invite link made (create) or turned off (edit). Never its token. */
+  | { kind: "inviteLink"; recordId: string }
+  /** SUC-61: a Slip the Money holder rejected (edit), by whose it was. Never the reason. */
+  | { kind: "slip"; recordId: string; member: PoolLogMemberRef }
+  /**
+   * SUC-61: a Settlement transfer the payer marked sent (create), by who gets it; its amount is a field.
+   * SUC-82: or took that back (edit, no fields).
+   */
+  | { kind: "settlementTransfer"; recordId: string; member: PoolLogMemberRef }
+  /**
+   * SUC-82: a Settlement transfer to a Name-only Member (`member`), marked received on their behalf by the
+   * row's actor (create). `sole`: its payer closed it, as nobody else could confirm. The title names the
+   * payer and the amount, so the row has no fields.
+   */
+  | { kind: "settlementReceivedOnBehalf"; recordId: string; member: PoolLogMemberRef; payer: PoolLogMemberRef; satang: Satang; sole: boolean }
+  /**
+   * SUC-85: one move of a Side payment, by its sender and receiver, the amount and the number of bills (never a
+   * Side expense title or an account). `onBehalf`: a confirm for a Name-only receiver; `sole`: by the sender, as
+   * nobody else could. The title says it all, so the row has no fields.
+   */
+  | {
+      kind: "sidePayment";
+      recordId: string;
+      event: "created" | "sent" | "sentUndone" | "notReceived" | "confirmed" | "cancelled";
+      sender: PoolLogMemberRef;
+      receiver: PoolLogMemberRef;
+      satang: Satang;
+      count: number;
+      onBehalf: boolean;
+      sole: boolean;
+    }
+  /** SUC-85: the Settlement started and `count` unconfirmed Side payments were cancelled. No actor line. */
+  | { kind: "sidePaymentsCancelled"; recordId: string; count: number }
+  /** SUC-79: the Trip's name, destination or dates changed (edit). The title says old and new; no fields. */
+  | { kind: "tripDetails"; recordId: string; change: TripDetailsChange }
+  /** SUC-89: an Itinerary item deleted (delete) or edited (edit) through an AI app, by the title it had before; its fields keep the rest. */
+  | { kind: "itineraryItem"; recordId: string; title: string };
+
+type TripDates = { startDate: string; endDate: string };
+
+/** One changed detail of the Trip, from what to what. Dates are YYYY-MM-DD. */
+export type TripDetailsChange =
+  | { detail: "name" | "destination"; before: string; after: string }
+  | { detail: "dates"; before: TripDates; after: TripDates };
 
 /**
  * One changed field. create: `after` only. delete: `before` only. edit: changed fields only, both
@@ -166,10 +272,11 @@ export type ChangeField =
   | { field: "amount"; before?: Satang; after?: Satang }
   /** A Collection: one Member's owed amount. */
   | { field: "memberAmount"; member: PoolLogMemberRef; before?: Satang; after?: Satang }
-  /** "YYYY-MM-DD". */
-  | { field: "receivedDate" | "dueDate" | "spentOn"; before?: string; after?: string }
+  /** "YYYY-MM-DD". itemDate: a deleted Itinerary item's day (SUC-89). */
+  | { field: "receivedDate" | "dueDate" | "spentOn" | "itemDate"; before?: string; after?: string }
   | { field: "method"; before?: "transfer" | "cash"; after?: "transfer" | "cash" }
-  | { field: "name" | "note" | "title"; before?: string; after?: string }
+  /** itemTime ("HH:MM") and mapUrl: a deleted Itinerary item's (SUC-89). The link is text here, never pressable. */
+  | { field: "name" | "note" | "title" | "itemTime" | "mapUrl"; before?: string; after?: string }
   /** A Pool expense's category, by name. */
   | { field: "category"; before?: string; after?: string }
   /**
@@ -189,4 +296,6 @@ export type ChangeEntry = {
   fields: ChangeField[];
   /** The actor's reason, in their words. */
   reason?: string;
+  /** SUC-90: the host of the AI app the change was made through. Absent: the app or the bot. */
+  via?: string;
 };

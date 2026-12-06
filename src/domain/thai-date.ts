@@ -50,12 +50,12 @@ export function bangkokDay(isoTimestamp: string): string {
 }
 
 /**
- * A moment in Bangkok time: "14:32 น." when it is on `today` (YYYY-MM-DD, Bangkok), otherwise with
+ * A moment in Bangkok time: "14:32 น." (a no-break space before น., SUC-99) when it is on `today` (YYYY-MM-DD, Bangkok), otherwise with
  * the day, "3 ม.ค. 14:32 น.".
  */
 export function formatThaiTime(isoTimestamp: string, today: string): string {
   const shifted = new Date(Date.parse(isoTimestamp) + BANGKOK_OFFSET_MS).toISOString();
   const day = shifted.slice(0, 10);
-  const time = `${shifted.slice(11, 16)} น.`;
+  const time = `${shifted.slice(11, 16)}\u00a0น.`;
   return day === today ? time : `${formatThaiDate(day)} ${time}`;
 }

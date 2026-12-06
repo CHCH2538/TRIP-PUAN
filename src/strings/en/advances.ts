@@ -1,5 +1,5 @@
-// Advances (SUC-22): a Member pays a trip cost with their own money and records it. Once the Trip
-// creator or the Money holder approves it, the Pool wallet owes that Member the amount: cleared at the
+// Advances (SUC-22): a Member pays a trip cost with their own money and records it. Once the Money
+// holder approves it (ADR 0009 section 5), the Pool wallet owes that Member the amount: cleared at the
 // Settlement, or paid back earlier by the Money holder.
 // Thai terms: สำรองจ่าย (Advance), กองกลาง (Pool wallet), คนถือเงิน (Money holder), คนสร้างทริป (Trip creator),
 // ยอด (Balance), เคลียร์เงิน (Settlement), บันทึกกองกลาง (Pool log), ประวัติการแก้ไข (Change history),
@@ -9,23 +9,21 @@ import type { Strings } from "@/strings";
 export const advances = {
   name: "Advance",
   viewer: "{name} (you)",
-  /** Who approves, by name: "Ton or Prae". One name when the Trip creator is the Money holder. */
-  approversJoin: " or ",
   /** One generic line for `failed`. */
   failed: "Couldn't save. Try again.",
   /** `closed`: the Trip was Closed while the sheet was open. */
   closed: "This Trip is Closed. Money records can't be added, edited or deleted.",
   /** `forbidden`: approved meanwhile (the payer can't change it now), or the viewer lost the role. */
-  forbidden: "You can't do this anymore. Only the Trip creator or Money holder can change an approved Advance.",
+  forbidden: "You can't do this anymore. Only the person holding the Trip's money now can approve an Advance or change an approved one.",
 
   /**
    * `invalid` / `version` / `changed`: someone edited it, decided it or recorded a pay-back after this
    * screen was opened. Nothing was saved; the person sees the latest before trying again.
    */
   changed: {
-    title: "This item just changed",
-    body: "Someone edited it or paid it back after you opened this page. Nothing was saved. Check the latest, then try again.",
-    action: "See the latest",
+    title: "Someone changed this Advance before you",
+    body: "Someone edited, decided or paid back this Advance after you opened it. What you just did wasn't saved. Load the latest, check it, then do it again.",
+    action: "Load the latest",
   },
 
   /** One word per state, always beside its icon: never colour alone. */
@@ -36,6 +34,8 @@ export const advances = {
     paidBack: "Paid back",
     rejected: "Not approved",
   },
+  /** In place of `status.pending`, on a waiting Advance that nobody can approve (designer, Jira SUC-84 12360). */
+  cantApprove: "Can't be approved",
 
   /** The "who paid" switch, first in both sheets for the Trip creator and the Money holder. */
   paidBySwitch: {
@@ -44,26 +44,43 @@ export const advances = {
     own: "I paid with my own money",
   },
 
+  paidFrom: {
+    label: "Paid from",
+    pool: "Pool wallet",
+    own: "Own money",
+    poolSub: "Leaves the Pool wallet now",
+    ownSubBefore: "The Pool wallet owes you. Take it back until the Settlement starts",
+    ownSubAfter: "The Pool wallet owes you. It's paid back in the Settlement",
+  },
+
   form: {
     titleNew: "Record Advance",
     titleEdit: "Edit Advance",
     paidBy: "Paid by",
     ownMoney: "Own money",
     titlePlaceholder: "e.g. Ice",
-    /** {approvers}: "Ton or Prae". */
-    help: "Counts once {approvers} approves it. Then the Pool wallet owes you this amount, paid back at the Settlement.",
-    /** The payer is both Trip creator and Money holder: any other Member approves it. */
-    helpAnyMember: "Counts once any other Member approves it. Then the Pool wallet owes you this amount, paid back at the Settlement.",
-    /** The payer is both, and nobody else in the Trip can approve (a Trip of one Member). */
-    helpNoApprover: "Nobody else in this Trip can approve it yet, so the Advance doesn't count. Invite friends first, then have one of them approve it.",
+    /** {holder}: the Money holder, who approves it (designer, Jira SUC-84 12289). */
+    help: "Counts once {holder} (Money holder) approves it. Then the Pool wallet owes you this amount, paid back at the Settlement.",
+    /** A Trip with no Trip account yet: {creator}, the Trip creator, holds the money for now (designer, Jira SUC-84 12353). */
+    helpCreatorForNow: "Counts once {creator} (the Trip creator, holding the money for now) approves it. The Pool wallet then owes you this amount and pays it back at the Settlement.",
     /** Editing a rejected Advance sends it back to be approved. */
     editRejected: "Fix it based on the reason, then save. It goes back for approval.",
-    /** The Trip creator or Money holder edits an approved Advance. */
+    /** The Money holder edits an approved Advance. */
     editApproved: "Already approved. Your edit changes {name}'s Balance and the Balances of everyone splitting it right away.",
     footnoteNew: "Everyone in the Trip sees this Advance. It doesn't count until it's approved.",
     footnoteEdit: "Edits show in the Change history, which everyone can see.",
     submitNew: "Send for approval",
     submitEdit: "Save changes",
+    titleOwn: "Add expense",
+    submitOwn: "Save expense",
+    footnoteOwn: "Everyone in the Trip sees this, with the amount, Receipt and Change history. If you attach no Receipt, everyone sees that there is none.",
+    ownNote: {
+      title: "Counts right away, no approval",
+      bodyBefore: "The Pool wallet will owe you {amount}. Take it back from the Pool wallet until the Settlement starts. The rest is paid back in the Settlement.",
+      bodyAfter: "The Pool wallet will owe you {amount}. The Settlement has started, so it's paid back in the Settlement.",
+      bodyNoAmount: "The Pool wallet will owe you the amount you enter.",
+    },
+    holderRefused: "This can't be saved as an Advance, because you hold the Trip's money now. Choose Paid from “Own money” instead.",
     submitResend: "Save and resend",
   },
 
@@ -78,14 +95,18 @@ export const advances = {
     /** "Advance · Drinks". */
     kind: "Advance · {category}",
     explain: {
-      /** {approvers}: "Ton or Prae". */
-      pending: "Not counted in anyone's Balance yet. Waiting for {approvers} to approve.",
+      /** {holder}: the Money holder, who approves it (designer, Jira SUC-84 12289). */
+      pending: "Not counted in anyone's Balance yet. Waiting for {holder} (Money holder) to approve.",
+      /** A Trip with no Trip account yet: {creator}, the Trip creator, holds the money for now (designer, Jira SUC-84 12353). */
+      pendingCreatorForNow: "Not counted for anyone yet. Waiting for {creator} (the Trip creator, holding the money for now) to approve.",
+      /** The payer's own. {approvers}: the approver's name. */
       pendingMine: "Not counted yet. Waiting for {approvers} to approve. You can edit or delete it until then.",
-      /** {name}, the payer, is Trip creator and Money holder: the viewer, another Member, may approve it. */
-      pendingAnyMember: "Not counted in anyone's Balance yet. {name} is both Trip creator and Money holder, so another Member approves it.",
-      pendingMineAnyMember: "Not counted yet. Waiting for any other Member to approve. You can edit or delete it until then.",
-      /** The payer's own, when nobody else in the Trip can approve it (a Trip of one Member). */
-      pendingNoApprover: "Not counted yet. Nobody else in this Trip can approve it. Invite friends first, then have one of them approve it.",
+      /**
+       * The payer holds the Trip's money now, so nobody can approve it (designer, Jira SUC-84 12360: the
+       * first sentence of each line; the rest names the own-money path and arrives with it).
+       */
+      pendingPayerHoldsMoney: "Not counted for anyone yet, and nobody can approve it, because {payer} holds the Trip's money now.",
+      pendingMinePayerHoldsMoney: "This Advance can't be approved, because you hold the Trip's money now.",
       approved: "The Pool wallet owes {name} {amount}, paid back at the Settlement.",
       partlyPaidBack: "{paid} paid back. The Pool wallet still owes {name} {left}, paid back at the Settlement.",
       paidBack: "{name} is paid back in full. Nothing left for the Settlement.",
@@ -112,6 +133,16 @@ export const advances = {
     shares: "Each person's share",
     /** Pending or rejected: the shares are what it will be, not what counts. */
     sharesNotCounted: "Not counted yet. Comes off each person's Balance once approved.",
+    noReceipt: {
+      others: "No Receipt · {name} hasn't attached one. This cost already counts.",
+      mine: "No Receipt · everyone in the Trip can see this cost has none. You can attach one any time.",
+    },
+    ownMoneyPill: "Own money",
+    ownMoneyExplain: "{name} paid this with their own money while holding the Trip's money, so it counts at once with no approval. The Pool wallet owes {name} {amount}.",
+    ownMoneyLocked: "Only {name}, who holds the Trip's money, can edit or delete this.",
+    ownMoneyLockedManagers: "Only the current Money holder and the Trip creator can edit or delete this.",
+    ownMoneyLockedHolder: "Only the current Money holder can edit or delete this.",
+    ownMoneyLockedMine: "You no longer hold the Trip's money, so you can't edit or delete this yourself. The current Money holder can.",
     history: "See this item's Change history",
 
     decide: {
@@ -125,6 +156,11 @@ export const advances = {
     paybackBy: "{name} paid back · {method}",
     /** The same, while how it was paid back isn't stored (dev, for the designer to check). */
     paybackByName: "{name} paid back",
+    /** SUC-84 (designer, PR #294 comment 7454903838). */
+    takenLocked: "{taken} already taken back. You can't delete this or lower it below that.",
+    takeBackBy: "{name} took it back from the Pool wallet",
+    ownMoneyTakenPart: "{name} took {paid} back from the Pool wallet. It still owes {name} {left}.",
+    ownMoneyTakenAll: "{name} took all of it back from the Pool wallet. Nothing is left to pay back in the Settlement.",
     payBack: "Pay {name} back now",
     payBackHelp: "No rush. If you don't pay back now, it's paid back at the Settlement.",
 

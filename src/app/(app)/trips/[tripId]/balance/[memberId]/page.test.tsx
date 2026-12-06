@@ -23,7 +23,7 @@ const view: BalanceView = {
   member: { memberId: "m2", displayName: "Guy" },
   isViewer: false,
   balanceSatang: 74_998,
-  totals: { paidInSatang: 100_000, advancesSatang: 0, sideExpensesPaidSatang: 0, repaidSatang: 0, sharesSatang: 25_002 },
+  totals: { paidInSatang: 100_000, advancesSatang: 0, sideExpensesPaidSatang: 0, repaidSatang: 0, sharesSatang: 25_002, sidePaymentsSatang: 0 },
   items: [
     {
       kind: "poolExpenseShare",
@@ -71,7 +71,7 @@ describe("Balance page (S16 breakdown)", () => {
     render(await BalancePage(props()));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Guy");
     expect(screen.getByRole("link", { name: /ราเมน/ }).getAttribute("href")).toBe("/trips/t1/expenses/x1?from=balance&member=m2");
-    expect(screen.getByRole("link", { name: /จ่ายรอบที่ 1/ }).getAttribute("href")).toBe("/trips/t1/collections/c1");
+    expect(screen.getByRole("link", { name: /จ่ายรอบที่\u00a01/ }).getAttribute("href")).toBe("/trips/t1/collections/c1");
   });
 
   it("links Advances, their shares and pay-backs to the Advance, and Side expenses to the Side expense", async () => {

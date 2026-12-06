@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOAST_ANNOUNCE_DELAY } from "@/components/tp/toast";
 import type { AdvanceView } from "@/server/data/advances";
+import { locales } from "@/strings";
+import { StringsProvider } from "@/strings/client";
 
 class NotFound extends Error {}
 vi.mock("next/navigation", () => ({
@@ -11,6 +13,13 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
+// The session's language. A page sets it with getLocale(); React's server-only cache that holds it
+// for the helpers doesn't exist in jsdom, so this stands in for both: unset is Thai.
+let sessionLocale: "th" | "en" | undefined;
+vi.mock("@/server/locale", async () => {
+  const { locales } = await import("@/strings");
+  return { getLocale: async () => sessionLocale ?? "th", getRequestStrings: () => locales[sessionLocale ?? "th"] };
+});
 const requireActor = vi.fn(async (returnTo: string) => ({ userId: "U1", name: returnTo }));
 vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => requireActor(returnTo) }));
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
@@ -70,7 +79,7 @@ function view(viewer: typeof TON, advance: Partial<AdvanceView["advance"]> = {},
       ...advance,
     },
     viewer: me(viewer),
-    approvers: { kind: "named", names: ["ต้น", "แพร"] },
+    approvers: { kind: "holder", name: "แพร" },
     form: null,
     canAttachReceipt: false,
     canWaiveReceipt: false,
@@ -124,7 +133,10 @@ beforeEach(() => {
   answer = { ok: false, error: "failed" };
   for (const action of Object.values(actions)) action.mockClear();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  sessionLocale = undefined;
+});
 
 describe("Advance page (SUC-22)", () => {
   it("asks for sign-in back to the Advance, and is not found for anyone not allowed to see it (a waiting one included)", async () => {
@@ -153,7 +165,7 @@ describe("Advance page (SUC-22)", () => {
       fireEvent.click(screen.getByRole("button", { name: "อนุมัติ" }));
     });
     expect(actions.approveAdvanceAction.mock.calls[0]!.slice(0, 4)).toEqual(["t1", "x1", V, "detail"]);
-    expect(screen.getByText("รายการนี้เพิ่งเปลี่ยน")).toBeTruthy();
+    expect(screen.getByText("มีคนเปลี่ยนสำรองจ่ายนี้ก่อนคุณ")).toBeTruthy();
   });
 
   it("says why approving was refused when the Receipt went meanwhile", async () => {
@@ -212,6 +224,88 @@ describe("Advance page (SUC-22)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     // The toast's amount comes from the record the query names.
     await act(() => new Promise((resolve) => setTimeout(resolve, TOAST_ANNOUNCE_DELAY + 50)));
-    expect(screen.getByRole("status").textContent).toBe("บันทึกแล้ว คืนเงินให้Guy ฿100");
+    expect(screen.getByRole("status").textContent).toBe("บันทึกแล้ว คืนเงินให้ Guy ฿100");
+  });
+
+  describe("an own-money cost (SUC-84)", () => {
+    const own: Partial<AdvanceView["advance"]> = {
+      status: "approved",
+      ownMoney: true,
+      ownMoneyChange: "payer",
+      decision: undefined,
+      receipt: null,
+      receiptWaiver: null,
+      isIncomplete: true,
+    };
+
+    it("says plainly it has no Receipt: to the others that the payer hasn't attached one, to the payer that everyone can see", async () => {
+      // Another Member.
+      getAdvanceFor.mockResolvedValue(view(TON, own));
+      render(await AdvancePage(props()));
+      expect(screen.getByText("ไม่มีใบเสร็จ · Guy ยังไม่ได้แนบใบเสร็จ รายจ่ายนี้นับแล้ว")).toBeTruthy();
+      // Counted at once: the explain line names no approver.
+      expect(screen.getByText(/จึงนับทันที ไม่ต้องอนุมัติ กองกลางติดเงิน Guy ฿500$/)).toBeTruthy();
+      expect(screen.queryByText(/รอ.*อนุมัติ$/)).toBeNull();
+      // Nobody approved it: the pill says whose money, and no "approved by" row (with an empty name) is shown.
+      expect(screen.getByText("จ่ายเงินตัวเอง")).toBeTruthy();
+      expect(screen.queryByText("อนุมัติแล้ว")).toBeNull();
+      expect(screen.queryByText("อนุมัติโดย")).toBeNull();
+      cleanup();
+
+      // The payer.
+      getAdvanceFor.mockResolvedValue(view(GUY, own, { canEdit: true, canDelete: true }));
+      render(await AdvancePage(props()));
+      expect(screen.getByText("ไม่มีใบเสร็จ · ทุกคนในทริปเห็นว่ารายจ่ายนี้ไม่มีใบเสร็จ แนบได้ทุกเมื่อ")).toBeTruthy();
+    });
+
+    it("stops saying it once a Receipt is attached, and lets the Receipt be attached after it counts, never waived", async () => {
+      getAdvanceFor.mockResolvedValue(view(GUY, { ...own, receipt: { imageSrc: "/api/trips/t1/expenses/x1/receipt" } }));
+      render(await AdvancePage(props()));
+      expect(screen.queryByText(/^ไม่มีใบเสร็จ ·/)).toBeNull();
+      cleanup();
+
+      getAdvanceFor.mockResolvedValue(view(GUY, own, { canAttachReceipt: true, canWaiveReceipt: true }));
+      render(await AdvancePage(props({ receipt: "1", waive: "1" })));
+      expect(screen.getByRole("dialog", { name: /ใบเสร็จ/ })).toBeTruthy();
+      expect(screen.queryByRole("link", { name: /ยกเว้นใบเสร็จ/ })).toBeNull();
+    });
+
+    it("tells whoever can't change it who can", async () => {
+      getAdvanceFor.mockResolvedValue(view(TON, own));
+      render(await AdvancePage(props()));
+      expect(screen.getByText("แก้หรือลบได้เฉพาะ Guy ที่ถือเงินของทริปอยู่")).toBeTruthy();
+      cleanup();
+
+      // The payer no longer holds the money: another Member sees who can; the payer is told why they can't.
+      getAdvanceFor.mockResolvedValue(view(TON, { ...own, ownMoneyChange: "managers", payerIsCreator: false }));
+      render(await AdvancePage(props()));
+      expect(screen.getByText("แก้หรือลบได้เฉพาะคนถือเงินตอนนี้และคนสร้างทริป")).toBeTruthy();
+      cleanup();
+
+      getAdvanceFor.mockResolvedValue(view(GUY, { ...own, ownMoneyChange: "managers", payerIsCreator: false }));
+      render(await AdvancePage(props()));
+      expect(screen.getByText("คุณไม่ได้ถือเงินของทริปแล้ว จึงแก้หรือลบรายจ่ายนี้เองไม่ได้ คนถือเงินตอนนี้แก้ให้ได้")).toBeTruthy();
+      cleanup();
+
+      // The payer is the Trip creator: only the Money holder can, so the creator is not named.
+      getAdvanceFor.mockResolvedValue(view(TON, { ...own, ownMoneyChange: "managers", payerIsCreator: true, paidBy: GUY }));
+      render(await AdvancePage(props()));
+      expect(screen.getByText("แก้หรือลบได้เฉพาะคนถือเงินตอนนี้")).toBeTruthy();
+      expect(screen.queryByText(/และคนสร้างทริป/)).toBeNull();
+    });
+  });
+});
+
+describe("in an English session (SUC-98)", () => {
+  it("the one-time toast and the locked line are English", async () => {
+    sessionLocale = "en";
+    getAdvanceFor.mockResolvedValue(
+      view(TON, { status: "approved", ownMoney: true, ownMoneyChange: "payer", decision: undefined, receipt: null, receiptWaiver: null }),
+    );
+    const page = await AdvancePage(props({ sent: "1" }));
+    render(<StringsProvider locale="en" strings={locales.en}>{page}</StringsProvider>);
+    expect(screen.getByText("Only Guy, who holds the Trip's money, can edit or delete this.")).toBeTruthy();
+    await act(() => new Promise((resolve) => setTimeout(resolve, TOAST_ANNOUNCE_DELAY + 50)));
+    expect(screen.getByRole("status").textContent).toBe("Sent for approval");
   });
 });

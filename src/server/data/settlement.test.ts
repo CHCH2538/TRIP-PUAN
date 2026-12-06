@@ -1,20 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
-import { advanceVersionOf, approveAdvance, recordAdvance, recordAdvanceRepayment, rejectAdvance, type AdvanceRow } from "./advances";
+import {
+  advanceVersionOf,
+  approveAdvance,
+  deleteAdvance,
+  recordAdvance,
+  recordAdvanceRepayment,
+  recordOwnMoneyCost,
+  rejectAdvance,
+  updateAdvance,
+  type AdvanceRow,
+} from "./advances";
 import { listBalancesFor } from "./balance";
-import { getPayeePromptPayFor, setMyPromptPay } from "./account-promptpay";
+import { getPayeePromptPayFor, setMyPersonalAccount } from "./account-promptpay";
 import { createCollection } from "./collections";
+import { dedupeReads } from "./dedupe-reads";
 import { promptPayPayload } from "@/domain/promptpay-qr";
 import { bringBackMember, joinTrip, markMemberLeft } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { recordPayment } from "./payments";
-import { recordPoolExpense, updatePoolExpense } from "./pool-expenses";
+import { getPoolExpenseFor, recordPoolExpense, updatePoolExpense } from "./pool-expenses";
 import { acceptMoneyHolder, changeReceivingAccount, proposeMoneyHolder } from "./pool-wallets";
 import { getSettlementFor, markTransferReceived, markTransferSent, startSettlement, type SettlementView } from "./settlement";
 import { recordSideExpense } from "./side-expenses";
 import { archiveTrip } from "./trip-lifecycle";
 import { createTrip } from "./trips";
 import { signedInJustNow } from "@/test/fresh-sign-in";
+import { PromptPayCipherError } from "../crypto/promptpay-envelope";
 
 const TON = "U0123456789abcdef0123456789abcdef"; // Trip creator
 const PRAE = "Ufedcba9876543210fedcba9876543210"; // Money holder
@@ -88,7 +100,7 @@ async function everyRecordTrip() {
   at("2027-01-11T03:00:00Z");
   await recordPoolExpense.execute(prae(), { tripId, title: "ราเมน", amount: "1,200", spentOn: "2027-01-11", categoryId: "food", note: "", chargedTo: "all" });
   const taxi = await advanceBy(guy(), tripId, "ค่าแท็กซี่", "400");
-  await approveAdvance.execute(ton(), { tripId, expenseId: taxi, version: versionNow(taxi) });
+  await approveAdvance.execute(prae(), { tripId, expenseId: taxi, version: versionNow(taxi) });
   await recordAdvanceRepayment.execute(prae(), { tripId, expenseId: taxi, amount: "100", paidOn: "2027-01-11", method: "transfer", version: versionNow(taxi) });
   await advanceBy(guy(), tripId, "รอ", "999");
   const rejected = await advanceBy(ton(), tripId, "ไม่ผ่าน", "777");
@@ -190,7 +202,7 @@ describe("getSettlementFor", () => {
     const waiting = fake.tables("pool_expenses").find((e) => e.title === "รอ")!.$id;
     expect(before.transfers.reduce((sum, t) => sum + t.satang, 0)).toBe(100_000);
 
-    await approveAdvance.execute(ton(), { tripId, expenseId: waiting, version: versionNow(waiting) });
+    await approveAdvance.execute(prae(), { tripId, expenseId: waiting, version: versionNow(waiting) });
     const after = await viewOf(ton(), tripId);
     expect(after.transfers).not.toEqual(before.transfers);
     expect(after.version).not.toBe(before.version);
@@ -224,6 +236,14 @@ describe("getSettlementFor", () => {
     errors.mockRestore();
   });
 
+  it("reads again for real on a page's database that reads once per request (SUC-65)", async () => {
+    const { tripId } = await everyRecordTrip();
+    const steady = await getSettlementFor(guy(), tripId);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await getSettlementFor({ actor: guy().actor, db: dedupeReads(racing(1)) }, tripId)).toEqual(steady);
+    errors.mockRestore();
+  });
+
   it("asks to try again when the second read disagrees too, logging no amount", async () => {
     const { tripId } = await everyRecordTrip();
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -237,12 +257,12 @@ describe("getSettlementFor", () => {
  * ต้น (Trip creator and Money holder), Guy and มิ้นท์, ฿300 Pool expense each, so only the Pool wallet
  * moves money. "left": each paid ฿500, so ฿600 is left; "short": each paid ฿100, so ฿600 is short.
  */
-async function poolOnlyTrip(kind: "left" | "short") {
+async function poolOnlyTrip(kind: "left" | "short", promptPayId = "0812345678") {
   at("2027-01-01T03:00:00Z");
   const { tripId } = await createTrip.execute(ton(), {
     details: { name: "ญี่ปุ่น", destination: "Tokyo", startDate: "2027-01-10", endDate: "2027-01-12" },
     look: { code: "HND", theme: { kind: "preset", id: "tomato" }, sticker: "tokyo_tower" },
-    promptPayId: "0812345678",
+    promptPayId,
   });
   const token = fake.tables("invites")[0]!.token as string;
   for (const ctx of [guy(), mint()]) await joinTrip.execute(ctx, { token });
@@ -290,11 +310,31 @@ describe("the Pool wallet as a side of a transfer", () => {
           satang: 20_000,
           status: "todo",
           receiverHasPromptPay: true,
-          qr: { masked: "xxx-xxx-5678", payload: promptPayPayload({ kind: "phone", value: "0812345678" }, 20_000) },
+          qr: { masked: "xxx-xxx-5678", last4: "5678", payload: promptPayPayload({ kind: "phone", value: "0812345678" }, 20_000) },
         },
         { transferId: expect.any(String), from: member("มิ้นท์", "Guy"), to: pool, satang: 20_000, status: "todo", receiverHasPromptPay: true },
       ]),
     );
+  });
+
+  // Security's LOW 2 on #284: the mask of a national ID ends "70-8", so its last 4 digits can't be cut
+  // from the masked form. A fake number with a valid check digit.
+  it("a Trip account that is a national ID number: the QR carries its last 4 digits as digits", async () => {
+    const { tripId } = await poolOnlyTrip("short", "1101700230708");
+    settling();
+    await startSettlement.execute(ton(), { tripId });
+    const mine = todoOf(await viewOf(guy(), tripId)).find((t) => t.qr);
+    expect(mine?.qr).toEqual({ masked: "x-xxxx-xxxx0-70-8", last4: "0708", payload: promptPayPayload({ kind: "national-id", value: "1101700230708" }, 20_000) });
+  });
+
+  it("gives no QR into the Pool wallet once the Trip is archived: paying follows acceptsChanges (SUC-57 L1)", async () => {
+    const { tripId } = await poolOnlyTrip("short");
+    settling();
+    await startSettlement.execute(ton(), { tripId });
+    await archiveTrip.execute(ton(), { tripId });
+    const view = await viewOf(guy(), tripId);
+    expect(todoOf(view)).toHaveLength(2);
+    expect(view.transfers.filter((t) => t.qr)).toEqual([]);
   });
 });
 
@@ -385,7 +425,7 @@ describe("the receiver's PromptPay in the Settlement (through SUC-38's getPayeeP
   async function settlingTrip() {
     const { tripId } = await everyRecordTrip();
     settling();
-    await setMyPromptPay.execute(guy(), { promptPayId: GUY_PHONE });
+    await setMyPersonalAccount.execute(signedInJustNow(guy()), { promptPayId: GUY_PHONE });
     return { tripId };
   }
 
@@ -399,10 +439,10 @@ describe("the receiver's PromptPay in the Settlement (through SUC-38's getPayeeP
       // Not ต้น's to pay: whether Guy has one is not his to know.
       { to: "Guy", hasIt: false, qr: undefined },
       // ต้น's own transfer to Guy: the QR carries its amount, so the bank app fills it in.
-      { to: "Guy", hasIt: true, qr: { masked: "xxx-xxx-5678", payload: promptPayPayload(GUY_ID, 20_000) } },
+      { to: "Guy", hasIt: true, qr: { masked: "xxx-xxx-5678", last4: "5678", payload: promptPayPayload(GUY_ID, 20_000) } },
       { to: "มิ้นท์", hasIt: false, qr: undefined },
     ]);
-    expect(qrs(await viewOf(prae(), tripId))).toEqual([expect.objectContaining({ satang: 70_000, qr: { masked: "xxx-xxx-5678", payload: promptPayPayload(GUY_ID, 70_000) } })]);
+    expect(qrs(await viewOf(prae(), tripId))).toEqual([expect.objectContaining({ satang: 70_000, qr: { masked: "xxx-xxx-5678", last4: "5678", payload: promptPayPayload(GUY_ID, 70_000) } })]);
     // The receiver, and anyone else, never gets it.
     for (const ctx of [guy(), mint()]) expect(qrs(await viewOf(ctx, tripId))).toEqual([]);
   });
@@ -422,6 +462,27 @@ describe("the receiver's PromptPay in the Settlement (through SUC-38's getPayeeP
     await markTransferReceived.execute(guy(), { tripId, transferId: toGuy.transferId, version: view.version });
     expect(await getPayeePromptPayFor(ton(), tripId, memberIdOf("Guy"))).toBeNull();
     expect(qrs(await viewOf(ton(), tripId))).toEqual([]);
+  });
+
+  it("with PROMPTPAY_STRICT on (SUC-60), a PromptPay still stored plain is refused: the Settlement doesn't load, no QR, no number", async () => {
+    // Saved before the conversion: no key here, so every number in this Trip is stored plain.
+    const { tripId } = await settlingTrip();
+    await startSettlement.execute(ton(), { tripId });
+    vi.stubEnv("PROMPTPAY_STRICT", "on");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const error = await getSettlementFor(ton(), tripId).catch((e: unknown) => e);
+      // The same refusal as a value that won't open: the screen shows S20 ((app)/error.tsx), not a QR.
+      expect(error).toBeInstanceOf(PromptPayCipherError);
+      expect((error as Error).message).not.toMatch(/\d{4}/);
+      await expect(getPayeePromptPayFor(ton(), tripId, memberIdOf("Guy"))).rejects.toBeInstanceOf(PromptPayCipherError);
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/0812345678|0898765432|5678|5432/);
+    } finally {
+      vi.unstubAllEnvs();
+      warn.mockRestore();
+    }
+    // Off again: read as before.
+    expect(qrs(await viewOf(ton(), tripId))).toHaveLength(1);
   });
 
   it("SUC-38's gate gives nothing while the reads disagree, logging only the Trip ID", async () => {
@@ -447,9 +508,10 @@ async function started() {
 
 describe("recalculatedOn: the Bangkok day of the latest money-record change after the Settlement started", () => {
   /** The ฿1,200 ราเมน, edited to ฿1,500 for all four. */
-  const editRamen = (tripId: string) => {
+  const editRamen = async (tripId: string) => {
     const expenseId = fake.tables("pool_expenses").find((e) => e.title === "ราเมน")!.$id;
-    return updatePoolExpense.execute(prae(), { tripId, expenseId, title: "ราเมน", amount: "1,500", spentOn: "2027-01-11", categoryId: "food", note: "", chargedTo: "all" });
+    const { version } = (await getPoolExpenseFor(prae(), tripId, expenseId))!;
+    return updatePoolExpense.execute(prae(), { tripId, expenseId, version, title: "ราเมน", amount: "1,500", spentOn: "2027-01-11", categoryId: "food", note: "", chargedTo: "all" });
   };
 
   it("is null before it starts, and with no money record changed since", async () => {
@@ -503,7 +565,43 @@ describe("recalculatedOn: the Bangkok day of the latest money-record change afte
     at("2027-01-14T03:00:00Z");
     const expenseId = await advanceBy(guy(), tripId, "ค่าเรือ", "300");
     at("2027-01-15T03:00:00Z");
-    await approveAdvance.execute(ton(), { tripId, expenseId, version: versionNow(expenseId) });
+    await approveAdvance.execute(prae(), { tripId, expenseId, version: versionNow(expenseId) });
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-15");
+  });
+
+  // SUC-84, ADR 0009 test 25: an own-money cost moves a Balance at once, so each of its three actions counts.
+  it("counts an own-money cost recorded, edited and deleted after the start", async () => {
+    const { tripId } = await started();
+    const cost = { tripId, title: "มัดจำ", amount: "400", spentOn: "2027-01-11", categoryId: "stay", note: "", chargedTo: "all" };
+    at("2027-01-14T03:00:00Z");
+    const { expenseId } = await recordOwnMoneyCost.execute(prae(), cost);
+    expect(actions(tripId)).toContain("own_money_cost_added");
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-14");
+    at("2027-01-15T03:00:00Z");
+    await updateAdvance.execute(prae(), { ...cost, amount: "450", expenseId, version: versionNow(expenseId) });
+    expect(actions(tripId)).toContain("own_money_cost_edited");
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-15");
+    at("2027-01-16T03:00:00Z");
+    await deleteAdvance.execute(prae(), { tripId, expenseId, version: versionNow(expenseId) });
+    expect(actions(tripId)).toContain("own_money_cost_deleted");
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-16");
+  });
+
+  // SUC-84, ADR 0009 test 25: `pool_take_back` is in the same list. takeBackFromPool refuses once the
+  // Settlement has started, so only a take-back saved in the same instant as the start lands here.
+  it("counts a take-back that raced the start: it moves the payer's Balance and the Pool wallet", async () => {
+    const { tripId } = await started();
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBeNull();
+    fake.tables("change_history").push({
+      $id: "take-back-race",
+      $createdAt: "2027-01-15T03:00:00.000Z",
+      tripId,
+      memberId: memberIdOf("แพร"),
+      action: "pool_take_back",
+      targetId: "take-back-race",
+      fields: "[]",
+      reason: null,
+    });
     expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-15");
   });
 
@@ -530,7 +628,8 @@ describe("recalculatedOn: the Bangkok day of the latest money-record change afte
     await bringBackMember.execute(ton(), { tripId, memberId: memberIdOf("มิ้นท์") });
     // Changing it needs a fresh LINE sign-in (SUC-48): signed in just now.
     await changeReceivingAccount.execute(as({ userId: PRAE, name: "แพร", signedInAt: new Date().toISOString() }), { tripId, promptPayId: "0811111111" });
-    expect(actions(tripId)).toEqual(expect.arrayContaining(["settlement_transfer_received", "member_brought_back", "promptpay_changed"]));
+    // SUC-62: money was paid, so the new account waits 12 hours (a request, not yet a change).
+    expect(actions(tripId)).toEqual(expect.arrayContaining(["settlement_transfer_received", "member_brought_back", "promptpay_change_requested"]));
     expect((await viewOf(guy(), tripId)).recalculatedOn).toBeNull();
   });
 });
@@ -774,6 +873,30 @@ describe("markTransferReceived", () => {
     expect(rowsOf("settlements", tripId)[0]).toEqual(expect.objectContaining({ settledAt: "2027-01-14T03:00:00.000Z" }));
     expect(actions(tripId).filter((a) => a === "settlement_settled")).toHaveLength(1);
     expect(await viewOf(ton(), tripId)).toEqual(expect.objectContaining({ settled: true, settledAt: "2027-01-14T03:00:00.000Z" }));
+  });
+
+  it("writes no settled mark when the Trip closed just after the last transfer was stored (SUC-57 I4)", async () => {
+    const { tripId, idOf } = await started();
+    await bringBackMember.execute(ton(), { tripId, memberId: memberIdOf("มิ้นท์") });
+    const receive = async (ctx: MutationContext, from: string, to: string, db = fake.db) =>
+      markTransferReceived.execute({ actor: ctx.actor, db }, { tripId, transferId: idOf(from, to), version: (await viewOf(ctx, tripId)).version });
+    await receive(guy(), "แพร", "Guy");
+    await receive(guy(), "ต้น", "Guy");
+    // closeTrip lands right after the last transfer's transaction commits, before the settled mark is written.
+    const closing = new Proxy(fake.db, {
+      get(target, prop, receiver) {
+        if (prop !== "updateTransaction") return Reflect.get(target, prop, receiver);
+        return async (args: { commit?: boolean }) => {
+          const result = await (target.updateTransaction as (a: unknown) => Promise<unknown>)(args);
+          if (args.commit) fake.tables("trips").find((t) => t.$id === tripId)!.closedAt ??= new Date().toISOString();
+          return result;
+        };
+      },
+    });
+    expect((await receive(mint(), "ต้น", "มิ้นท์", closing)).settled).toBe(false);
+    expect(rowsOf("settlement_transfers", tripId)).toHaveLength(3);
+    expect(rowsOf("settlements", tripId)[0]).toEqual(expect.objectContaining({ settledAt: null }));
+    expect(actions(tripId)).not.toContain("settlement_settled");
   });
 
   it("comes back `closed` on an archived Trip, and `try_again` when its reads disagree twice", async () => {

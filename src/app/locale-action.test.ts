@@ -37,12 +37,18 @@ describe("setLocaleAction", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("signed in: saves to the person's prefs as them, and sets the cookie", async () => {
+  it("before sign-in: also marks the choice for about 10 minutes, so signing in saves it over the saved one", async () => {
+    await setLocaleAction(form("en"));
+    expect(set).toHaveBeenCalledWith("tp_locale_chosen", "en", expect.objectContaining({ httpOnly: true, sameSite: "lax", path: "/", maxAge: 600 }));
+  });
+
+  it("signed in: saves to the person's prefs as them, and sets the cookie (no sign-in marker)", async () => {
     jar.set("tp_session", "secret-1");
     await setLocaleAction(form("en"));
     expect(sessionClient).toHaveBeenCalledWith("secret-1");
     expect(prefs.updatePrefs).toHaveBeenCalledWith({ prefs: { linePictureUrl: "p", locale: "en" } });
     expect(jar.get("tp_locale")).toBe("en");
+    expect(jar.has("tp_locale_chosen")).toBe(false);
   });
 
   it("if Appwrite fails, this device still remembers", async () => {

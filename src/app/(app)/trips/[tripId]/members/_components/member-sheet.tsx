@@ -3,13 +3,15 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Clock, Lock, LogOut, Send, Undo2, Wallet, X, type LucideIcon } from "lucide-react";
-import { Avatar, Banner, Button, Icon, List, ListRow, RowIcon, Sheet, Toast } from "@/components/tp";
+import { Avatar, Banner, Button, ChangedNotice, Icon, List, ListRow, RowIcon, Sheet, Toast, type ChangedNoticeProps } from "@/components/tp";
 import type { ActionResult } from "@/lib/action-result";
 import type { MemberView } from "@/server/data/members";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
+import type { getStrings } from "@/strings";
 import { LeftPill } from "../../../_components/left-pill";
 import type { FormAction } from "../../collections/_components/types";
 import { cancelMoneyHolderRequestAction, proposeMoneyHolderAction, removeMemberAction } from "../actions";
+import { useStrings } from "@/strings/client";
 
 export type SheetStep = "actions" | "remove" | "holder" | "leave";
 
@@ -123,12 +125,12 @@ export function MemberSheet({
   bringBackAction,
   calls,
 }: Props) {
-  const t = getStrings().members;
-  const l = getStrings().leftMember;
+  const t = useStrings().members;
+  const l = useStrings().leftMember;
   const leaveFormId = useId();
   const backFormId = useId();
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ChangedNoticeProps | null>(null);
   const [toast, setToast] = useState("");
   const [pending, startTransition] = useTransition();
   /** The open Member and the rows around theirs, so focus has somewhere to go if theirs is removed. */
@@ -210,7 +212,8 @@ export function MemberSheet({
         close();
         return;
       }
-      setError(result.error === "forbidden" ? t.errors.forbidden : t.errors.failed);
+      const deletedAccount = result.error === "invalid" && result.issues.some((issue) => issue.code === "account_deleted");
+      setError(result.error === "forbidden" ? t.errors.forbidden : deletedAccount ? l.sheet.cantBringBackDeleted : t.errors.failed);
     });
   };
   // The SUC-26 forms post FormData (hidden tripId and memberId), then end like every action.
@@ -281,14 +284,18 @@ export function MemberSheet({
                 {l.confirm.submit}
               </Button>
             </div>
-          ) : current === "actions" && member?.isLeft && bringBackAction ? (
+          ) : current === "actions" && member?.isLeft && !member.isDeletedAccount && bringBackAction ? (
             <Button type="submit" form={backFormId} variant="secondary" block icon={Undo2} busy={pending} busyLabel={l.sheet.bringBackPending}>
               {format(l.sheet.bringBack, { name })}
             </Button>
           ) : undefined
         }
       >
-        {error ? <Banner live="alert" title={error} className="mt-3" /> : null}
+        {typeof error === "string" ? (
+          <Banner live="alert" title={error} className="mt-3" />
+        ) : error ? (
+          <ChangedNotice {...error} className="mt-3" />
+        ) : null}
         {member && current === "actions" ? (
           <>
             <div className="mt-2 flex items-center gap-3">
@@ -306,7 +313,9 @@ export function MemberSheet({
               <form id={backFormId} action={bringBack}>
                 {ids}
                 <p className="m-0 mt-3 text-pretty">{format(l.sheet.leftNote, { name })}</p>
-                {bringBackAction ? (
+                {member.isDeletedAccount ? (
+                  <p className="m-0 mt-1 text-small text-pretty text-ink-muted">{l.sheet.cantBringBackDeleted}</p>
+                ) : bringBackAction ? (
                   <p className="m-0 mt-1 text-small text-pretty text-ink-muted">{format(l.sheet.bringBackSub, { name })}</p>
                 ) : null}
               </form>
@@ -319,7 +328,7 @@ export function MemberSheet({
                   sub={format(t.sheet.pendingHolderSub, { name: member.name })}
                 />
               ) : isMoneyHolderLocked ? (
-                <ListRow lead={<RowIcon icon={Lock} />} title={t.sheet.holderLocked} sub={t.sheet.holderLockedWhy} />
+                <ListRow lead={<RowIcon icon={Lock} />} title={t.sheet.holderLockedReason} />
               ) : member.isNameOnly ? (
                 <ListRow lead={<RowIcon icon={Lock} />} title={t.sheet.askHolder} sub={t.sheet.holderNeedsLine} />
               ) : (

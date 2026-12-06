@@ -3,14 +3,15 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Archive, Clock, Link as LinkIcon, Lock } from "lucide-react";
 import { Avatar, buttonVariants, ResultState, type ResultStateProps } from "@/components/tp";
-import { formatThaiDateRange } from "@/domain/thai-date";
+import { formatDateRange } from "@/domain/dates";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getJoinPreview } from "@/server/data/members";
 import { MAX_OPEN_TRIPS } from "@/server/data/trips";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings";
 import { TripLookCover } from "../../_components/trip-look-cover";
 import { JoinForm } from "./_components/join-form";
+import { getLocale, getRequestStrings } from "@/server/locale";
 
 // The token is a bearer secret: keep the page out of search engines. next.config.ts also sends
 // Referrer-Policy: no-referrer on /join/*, so the token never leaves in a Referer header.
@@ -19,10 +20,11 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 // S05 Join trip. The link is /join/<token>. Signed-out visitors are sent through LINE sign-in by the
 // proxy and come back here (returnTo).
 export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
+  const locale = await getLocale();
   const { token } = await params;
   await requireActor(`/join/${encodeURIComponent(token)}`);
   const preview = await getJoinPreview(await getDataContext(), token);
-  const t = getStrings().members.join;
+  const t = getRequestStrings().members.join;
 
   if (preview.state === "member") redirect(`/trips/${encodeURIComponent(preview.tripId)}`);
   if (preview.state === "invalid") return <Result icon={LinkIcon} tone="error" title={t.invalidTitle} body={t.invalidBody} />;
@@ -30,7 +32,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
     return <Result icon={Lock} title={t.closedTitle} body={format(t.closedBody, { name: preview.tripName })} />;
   }
   if (preview.state === "archived") {
-    const archived = getStrings().tripLifecycle.join;
+    const archived = getRequestStrings().tripLifecycle.join;
     return <Result icon={Archive} title={archived.archivedTitle} body={archived.archivedBody} />;
   }
   if (preview.state === "claim-pending") {
@@ -46,7 +48,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
       <p className="m-0 mt-4 text-small text-ink-muted">{inviterName ? format(t.invitedBy, { name: inviterName }) : t.invited}</p>
       <h1 className="m-0 text-heading">{trip.name}</h1>
       <p className="m-0 text-small text-ink-muted">
-        {trip.destination} · {formatThaiDateRange(trip.startDate, trip.endDate)}
+        {trip.destination} · {formatDateRange(trip.startDate, trip.endDate, locale)}
       </p>
       {unclaimed.length === 0 ? (
         <section className="mt-space-5 border-t-2 border-ink pt-3">
@@ -70,7 +72,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
 
 /** S05 invite invalid, Trip closed or claim pending: the shared result screen, whose one way on is My Trips. */
 function Result(props: Pick<ResultStateProps, "icon" | "tone" | "glyph" | "title" | "body">) {
-  const t = getStrings().members.join;
+  const t = getRequestStrings().members.join;
   return (
     <main className="flex flex-1 flex-col pb-8">
       <ResultState

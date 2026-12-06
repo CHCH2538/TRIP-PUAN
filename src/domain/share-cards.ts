@@ -2,12 +2,12 @@
  * Share cards (SUC-42): LINE Flex messages a person sends into a group with LIFF shareTargetPicker,
  * as their own message (ui-v1 C1, C2). Built like the bot's Flex in docs/design/bot-replies-v1.html:
  * fixed hex colours (LINE draws Flex on white, dark mode too), sizes in px, nothing under 13px.
- * Owner rule: a share card never shows a Balance or a Settlement transfer amount, so no input here
- * carries one. Pure: no react, next or server imports.
+ * Group rule (SUC-77, ./group-disclosure.ts): a share card lands in a group like a bot card, so it
+ * carries no Member name and no ฿ figure of any kind, and no input here has a field for one. Pure: no
+ * react, next or server imports.
  */
 import { format, getStrings } from "@/strings";
-import { groupMayShowAmounts, groupMayShowPerPersonAmount } from "./group-disclosure";
-import { bahtParts, formatBaht, type Satang } from "./money";
+import { groupCollectionName } from "./group-disclosure";
 import { formatThaiDate, formatThaiDateRange } from "./thai-date";
 import { contrastRatio, MIN_UI_CONTRAST, resolveTripColors, type TripColors } from "./trip-theme";
 
@@ -54,28 +54,12 @@ const kvList = (rows: Array<[string, string]>, firstMargin?: string): Flex[] =>
       }),
     ];
   });
-/** The big amount: ฿ smaller, as a span. */
-const bigAmount = (satang: Satang): Flex => {
-  const { digits } = bahtParts(satang);
-  return {
-    type: "text",
-    contents: [
-      { type: "span", text: "฿", size: "20px" },
-      { type: "span", text: digits, size: "36px" },
-    ],
-    size: "36px",
-    weight: "bold",
-    color: C.navy,
-    wrap: false,
-  };
-};
-
 function head(tripName: string, title: string, colors: TripColors): Flex {
   return vbox(
     [
       disc(84, -24, colors.ac),
-      text(format(getStrings().tp.chatKicker, { trip: tripName }), { size: "13px", color: colors.fg, wrap: false }),
-      // Flex text has no padding: the box keeps the title clear of the corner disc.
+      // Flex text has no padding: the boxes keep the kicker (wrap: false, so LINE ends it with "…") and the title clear of the corner disc.
+      vbox([text(format(getStrings().tp.chatKicker, { trip: tripName }), { size: "13px", color: colors.fg, wrap: false })], { paddingEnd: "56px" }),
       vbox([text(title, { size: "17px", weight: "bold", color: colors.fg })], { paddingEnd: "56px", margin: "2px" }),
     ],
     { backgroundColor: colors.bg, paddingAll: "16px" },
@@ -102,12 +86,9 @@ export type CollectionStartedCardInput = {
   /** The Trip's stored colour key ("mint", "mix-200-sod"); unknown keys draw tomato. */
   themeKey: string;
   collectionNumber: number;
-  /** Shown under the news when it is a custom name, not "เก็บเงินรอบที่ 1". */
+  /** The typed name. Shown under the news when it is a custom name, not "เก็บเงินรอบที่ 1", and two or more Members owe (SUC-64). */
   collectionName?: string;
-  /** Only when every Member pays the same amount: the big number. */
-  perMemberSatang?: Satang;
-  /** The Collection's total, from every Member who owes. */
-  totalSatang: Satang;
+  /** Members who owe on it (exempt Members left out). */
   memberCount: number;
   /** "YYYY-MM-DD". */
   dueDate: string;
@@ -115,43 +96,28 @@ export type CollectionStartedCardInput = {
   payUrl: string;
 };
 
-/** C2 "Collection started": the news, the amount per person, the due date, the total; one Pay button. */
+/** C2 "Collection started": the news, the due date, how many it collects from; one Pay button. No amount (SUC-77). */
 export function collectionStartedCard(input: CollectionStartedCardInput): FlexShareMessage {
   const t = getStrings().share.collectionStarted;
   const title = format(t.title, { number: input.collectionNumber });
   const date = formatThaiDate(input.dueDate);
-  // SUC-55 (H1): with one Member owing, any amount on the card is theirs, so it shows none.
-  const mayShow = groupMayShowPerPersonAmount(input.memberCount);
-  const perMember = mayShow ? input.perMemberSatang : undefined;
-  const isCustomName =
-    input.collectionName !== undefined &&
-    input.collectionName !== format(getStrings().collections.defaultName, { number: input.collectionNumber });
+  // The group rule decides here, not at the call site: with one Member owing, the typed name never shows.
+  const typedName = groupCollectionName(input.collectionName ?? null, input.memberCount);
+  const isCustomName = typedName !== null && typedName !== format(getStrings().collections.defaultName, { number: input.collectionNumber });
 
-  const altText =
-    perMember === undefined
-      ? format(t.alt, { trip: input.tripName, title, date })
-      : format(t.altPerMember, { trip: input.tripName, title, amount: formatBaht(perMember), date });
-
-  const body: Flex[] = [
-    ...(isCustomName ? [text(input.collectionName!, { size: "15px", weight: "bold" })] : []),
-    ...(perMember === undefined
-      ? [text(t.perMemberVaries, { size: "13px", color: C.muted, ...(isCustomName ? { margin: "8px" } : {}) })]
-      : [
-          { ...bigAmount(perMember), ...(isCustomName ? { margin: "8px" } : {}) },
-          text(t.perMember, { size: "13px", color: C.muted }),
-        ]),
-    ...kvList(
-      [
-        [t.due, date],
-        ...(mayShow ? [[t.total, format(t.totalValue, { amount: formatBaht(input.totalSatang), count: input.memberCount })] satisfies [string, string]] : []),
-      ],
-      "12px",
-    ),
-  ];
-
-  return card(altText, {
+  return card(format(t.alt, { trip: input.tripName, title, count: input.memberCount, date }), {
     header: head(input.tripName, title, resolveTripColors(input.themeKey)),
-    body,
+    body: [
+      ...(isCustomName ? [text(typedName, { size: "15px", weight: "bold" })] : []),
+      ...kvList(
+        [
+          [t.due, date],
+          [t.from, format(t.fromValue, { count: input.memberCount })],
+        ],
+        isCustomName ? "12px" : undefined,
+      ),
+      text(t.amountInApp, { size: "13px", color: C.muted, margin: "12px" }),
+    ],
     footer: button(t.pay, input.payUrl),
   });
 }
@@ -159,8 +125,6 @@ export function collectionStartedCard(input: CollectionStartedCardInput): FlexSh
 export type TripInviteCardInput = {
   tripName: string;
   themeKey: string;
-  /** The person sharing: the card goes out as their message. */
-  inviterName: string;
   destination: string;
   /** "YYYY-MM-DD". */
   startDate: string;
@@ -169,11 +133,11 @@ export type TripInviteCardInput = {
   joinUrl: string;
 };
 
-/** C1 "Trip invite": who invites to which Trip, where and when; one Join button. Carries no money. */
+/** C1 "Trip invite": which Trip, where and when; one Join button. No money, and no inviter's name (SUC-77): LINE shows who sent it. */
 export function tripInviteCard(input: TripInviteCardInput): FlexShareMessage {
   const t = getStrings().share.invite;
-  return card(format(t.alt, { name: input.inviterName, trip: input.tripName }), {
-    header: head(input.tripName, format(t.title, { name: input.inviterName }), resolveTripColors(input.themeKey)),
+  return card(format(t.alt, { trip: input.tripName }), {
+    header: head(input.tripName, t.title, resolveTripColors(input.themeKey)),
     body: kvList(
       [
         [t.route, input.destination],
@@ -185,16 +149,12 @@ export function tripInviteCard(input: TripInviteCardInput): FlexShareMessage {
 }
 
 // ---------------------------------------------------------------- Settlement (C6, C7)
-// Group rule (SUC-55, SUC-56 M6): the group sees counts and the Trip's total spent, never a Balance, a
-// transfer amount or a name. The inputs below carry none, so a card can't show one.
+// Group rule (SUC-77): the group sees counts only, never a Balance, a transfer amount, the Trip's total
+// spent or a name. The inputs below carry none, so a card can't show one.
 
 export type SettlementStartedCardInput = {
   tripName: string;
   colors: TripColors;
-  /** What the Trip spent in total: one figure for the whole group, not anyone's own. */
-  totalSpentSatang: Satang;
-  /** The Trip's Members: the total shows only when a group may see it (groupMayShowAmounts). */
-  memberCount: number;
   /** How many transfers the Settlement made. */
   transferCount: number;
   /** Opens the Settling home (S06c transfers). */
@@ -213,9 +173,6 @@ export type SettlementProgressCardInput = {
 export type SettlementClosedCardInput = {
   tripName: string;
   colors: TripColors;
-  totalSpentSatang: Satang;
-  /** The Trip's Members: the total shows only when a group may see it (groupMayShowAmounts). */
-  memberCount: number;
   /** Opens the Closed home (S06d). */
   url: string;
 };
@@ -231,22 +188,16 @@ const progressBar = (done: number, total: number, colors: TripColors): Flex => {
 };
 
 /**
- * C6 "Settlement started": the Trip is over, what it spent, how many transfers; one button to the
+ * C6 "Settlement started": the Trip is over, how many transfers; one button to the
  * Settling home. With no transfers (everyone already square) there is nothing to settle, so this is the
  * closed card (C7b): the one place that rule lives.
  */
 export function settlementStartedCard(input: SettlementStartedCardInput): FlexShareMessage {
   if (input.transferCount === 0) return settlementClosedCard(input);
   const t = getStrings().share.settlementStarted;
-  // M6: with 2 Members each could work out the other's share from the total, so it shows from 3.
-  const total = groupMayShowAmounts(input.memberCount) ? formatBaht(input.totalSpentSatang) : null;
-  const values = { trip: input.tripName, title: t.title, count: input.transferCount };
-  return card(total === null ? format(t.altNoSpent, values) : format(t.alt, { ...values, total }), {
+  return card(format(t.alt, { trip: input.tripName, title: t.title, count: input.transferCount }), {
     header: head(input.tripName, t.title, input.colors),
-    body: kvList([
-      ...(total === null ? [] : ([[t.spent, total]] as Array<[string, string]>)),
-      [t.transfers, format(t.transfersValue, { count: input.transferCount })],
-    ]),
+    body: kvList([[t.transfers, format(t.transfersValue, { count: input.transferCount })]]),
     footer: button(t.open, input.url),
   });
 }
@@ -263,14 +214,12 @@ export function settlementProgressCard(input: SettlementProgressCardInput): Flex
   });
 }
 
-/** C7b "Trip closed": everyone is settled, said in words (never a ฿0 Balance row), and what the Trip spent. */
+/** C7b "Trip closed": everyone is settled, said in words (never a ฿0 Balance row, never the total). */
 export function settlementClosedCard(input: SettlementClosedCardInput): FlexShareMessage {
   const t = getStrings().share.settlementClosed;
-  const total = groupMayShowAmounts(input.memberCount) ? formatBaht(input.totalSpentSatang) : null;
-  const values = { trip: input.tripName, title: t.title };
-  return card(total === null ? format(t.altNoSpent, values) : format(t.alt, { ...values, total }), {
+  return card(format(t.alt, { trip: input.tripName, title: t.title }), {
     header: head(input.tripName, t.title, input.colors),
-    body: [text(t.everyone, { size: "15px", weight: "bold" }), ...(total === null ? [] : kvList([[t.spent, total]], "12px"))],
+    body: [text(t.everyone, { size: "15px", weight: "bold" })],
     footer: button(t.open, input.url),
   });
 }

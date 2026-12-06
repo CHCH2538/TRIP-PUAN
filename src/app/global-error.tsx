@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { Anuphan, Unbounded } from "next/font/google";
-import { getStrings } from "@/strings";
+import { useStrings } from "@/strings/client";
 import { ErrorScreen } from "@/app/_components/error-screen";
 import "./globals.css";
 
@@ -12,15 +12,17 @@ const text = Anuphan({ subsets: ["thai", "latin"], variable: "--font-anuphan", d
 const display = Unbounded({ subsets: ["latin"], variable: "--font-unbounded", display: "swap" });
 
 export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
+  // Replaces the root layout, so no StringsProvider is above it: this is the Thai default.
+  const strings = useStrings();
   useEffect(() => {
     console.error(error);
   }, [error]);
   return (
     <html lang="th" className={`${text.variable} ${display.variable}`}>
       <body className="min-h-dvh font-sans antialiased">
-        <title>{getStrings().app.name}</title>
+        <title>{strings.app.name}</title>
         <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-          <ErrorScreen retry={retry} />
+          <ErrorScreen error={error} retry={retry} />
         </div>
       </body>
     </html>

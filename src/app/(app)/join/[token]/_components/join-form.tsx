@@ -3,9 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LogIn, Plus } from "lucide-react";
-import { Avatar, Banner, Button, RadioChoices, RowIcon } from "@/components/tp";
-import { format, getStrings } from "@/strings";
+import { Avatar, Banner, Button, ChangedNotice, RadioChoices, RowIcon, type ChangedNoticeProps } from "@/components/tp";
+import { format } from "@/strings/format";
 import { joinTripAction } from "../actions";
+import { useStrings } from "@/strings/client";
 
 const NEW_PERSON = "new";
 
@@ -22,10 +23,11 @@ type Props = {
  * someone new is always a choice and is the default, so nobody takes a name by accident.
  */
 export function JoinForm({ token, inviterName, unclaimed, maxOpenTrips }: Props) {
-  const t = getStrings().members.join;
+  const strings = useStrings();
+  const t = strings.members.join;
   const router = useRouter();
   const [choice, setChoice] = useState(NEW_PERSON);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ChangedNoticeProps | null>(null);
   const [pending, startTransition] = useTransition();
   const claimed = unclaimed.find((m) => m.id === choice);
 
@@ -48,8 +50,8 @@ export function JoinForm({ token, inviterName, unclaimed, maxOpenTrips }: Props)
         router.refresh();
         return;
       }
-      if (result.error === "rate_limited") setError(getStrings().limits.tryLater);
-      else setError(getStrings().members.errors[result.error === "failed" ? "failed" : "forbidden"]);
+      if (result.error === "rate_limited") setError(strings.limits.tryLater);
+      else setError(strings.members.errors[result.error === "failed" ? "failed" : "forbidden"]);
       router.refresh();
     });
   };
@@ -82,7 +84,11 @@ export function JoinForm({ token, inviterName, unclaimed, maxOpenTrips }: Props)
           />
         </section>
       ) : null}
-      {error ? <Banner live="alert" title={error} className="mt-4" /> : null}
+      {typeof error === "string" ? (
+          <Banner live="alert" title={error} className="mt-4" />
+        ) : error ? (
+          <ChangedNotice {...error} className="mt-4" />
+        ) : null}
       <div className="mt-auto pt-6">
         <Button block icon={LogIn} busy={pending} onClick={join}>
           {claimed ? format(t.joinAs, { name: claimed.name }) : t.join}

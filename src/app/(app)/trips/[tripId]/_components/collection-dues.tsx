@@ -1,13 +1,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Check, ChevronRight, Clock, Plus, Wallet, X } from "lucide-react";
-import { Avatar, DueBlock, Icon, Pill, Reason, Section, Sticker, buttonVariants } from "@/components/tp";
+import { Avatar, DueBlock, Icon, Pill, Reason, Section, Sticker, buttonVariants, liftOnPress } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
-import { formatThaiDate } from "@/domain/thai-date";
+import { formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";
 import { format, getStrings } from "@/strings";
 import { leftPayNote } from "../../_components/left-pill";
 import type { HomeCollection, WhoPaidMember } from "./types";
+import { useLocale, useStrings } from "@/strings/use-strings";
 
 export type CollectionDuesProps = {
   /** Sorted by dueDate. Empty shows the no-Collection state. */
@@ -53,12 +54,14 @@ const noteRow = (icon: typeof Check, text: ReactNode) => (
 );
 
 function Due({ c, primary, viewOnly, holder, t }: { c: HomeCollection; primary: boolean; viewOnly: boolean; holder: string; t: Strings }) {
+  const locale = useLocale();
+  const strings = useStrings();
   const s = t.collections;
   const v = c.viewer;
-  const due = format(s.due, { date: formatThaiDate(c.dueDate) });
+  const due = format(s.due, { date: formatDate(c.dueDate, locale) });
   const owes = formatBaht(v.remainingSatang);
   // SUC-26: a Left member sends no Slip; where the pay action would be, they're told who records it.
-  const payNote = viewOnly ? leftPayNote(holder) : null;
+  const payNote = viewOnly ? leftPayNote(holder, strings.leftMember) : null;
 
   let status: ReactNode = null;
   let note: ReactNode = null;
@@ -76,7 +79,7 @@ function Due({ c, primary, viewOnly, holder, t }: { c: HomeCollection; primary: 
         // As S10: someone other than the Money holder now (or who has left) is named as such; with no
         // name known, nobody is named.
         const by = v.rejection.byName.trim();
-        const slipT = getStrings().slip;
+        const slipT = strings.slip;
         const heading = !by ? slipT.reasonNoName : by === holder ? undefined : format(slipT.reasonFromEarlier, { name: by });
         after = <Reason name={by} heading={heading} text={v.rejection.reason} className="mt-3" />;
         action = { label: s.resend, href: c.slipHref ?? c.payHref };
@@ -103,12 +106,12 @@ function Due({ c, primary, viewOnly, holder, t }: { c: HomeCollection; primary: 
       status = <Pill variant="wait">{s.pill.waiting}</Pill>;
       note = noteRow(
         Clock,
-        format(s.note.waiting, { date: v.slipSentOn ? formatThaiDate(v.slipSentOn) : "", holder }).replace(/\s+·/, " ·"),
+        format(s.note.waiting, { date: v.slipSentOn ? formatDate(v.slipSentOn, locale) : "", holder }).replace(/\s+·/, " ·"),
       );
       break;
     case "paid": {
       status = <Pill variant="paid">{s.pill.paid}</Pill>;
-      const date = v.confirmedOn ? formatThaiDate(v.confirmedOn) : "";
+      const date = v.confirmedOn ? formatDate(v.confirmedOn, locale) : "";
       const who = v.confirmedByName ?? holder;
       const line = v.paidVia === "manual" ? format(s.note.manual, { name: who, date }) : format(s.note.slip, { name: who, date });
       const over = v.paidSatang - v.owedSatang;
@@ -124,28 +127,38 @@ function Due({ c, primary, viewOnly, holder, t }: { c: HomeCollection; primary: 
       break;
   }
 
+  // The box is the one link to the Collection (SUC-70); this line is plain text. Its words ride on the box
+  // link as sr-only text, so screen readers hear them once, on the link.
+  const paidCount = format(s.paidCount, { paid: c.paidCount, count: c.memberCount });
+  const paidCountOnLink = <span className="sr-only"> · {paidCount}</span>;
   const count = (
-    <Link
-      href={c.detailHref}
-      className="group/count mt-1 flex min-h-11 items-center justify-between gap-2 text-[14px] leading-[1.4] font-medium text-inherit no-underline"
-    >
-      <span className="group-hover/count:underline group-hover/count:underline-offset-3">
-        {format(s.paidCount, { paid: c.paidCount, count: c.memberCount })}
-        <span className="sr-only"> · {c.name}</span>
-      </span>
-      <Icon icon={ChevronRight} size={18} className="text-ink-muted" />
-    </Link>
+    <p aria-hidden="true" className="m-0 mt-1 flex min-h-11 items-center text-[14px] leading-[1.4] font-medium">
+      {paidCount}
+    </p>
   );
 
   if (v.status === "exempt") {
     return (
       <li>
-        <div className="mt-3 flex min-h-[60px] flex-wrap items-center justify-between gap-x-3 gap-y-1 border-2 border-dashed border-ink px-4 py-3">
-          <span className="text-small text-ink-muted">
-            {c.name} · {due}
+        <Link
+          href={c.detailHref}
+          className={cn(
+            "mt-3 flex min-h-[60px] items-center gap-2 border-2 border-ink px-4 py-3 text-ink no-underline",
+            liftOnPress,
+          )}
+        >
+          <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <span className="text-small text-ink-muted">
+              {c.name} · {due}
+            </span>
+            {/* A space for the link's accessible name; flex ignores it in the layout. */}{" "}
+            <span className="text-[14px] leading-[1.3] font-semibold">
+              {s.exempt}
+              {paidCountOnLink}
+            </span>
           </span>
-          <span className="text-[14px] leading-[1.3] font-semibold">{s.exempt}</span>
-        </div>
+          <Icon icon={ChevronRight} size={18} className="text-ink-muted" />
+        </Link>
         {count}
       </li>
     );
@@ -154,13 +167,17 @@ function Due({ c, primary, viewOnly, holder, t }: { c: HomeCollection; primary: 
   return (
     <li>
       <DueBlock
+        href={c.detailHref}
         collection={c.name}
         due={<span className="whitespace-nowrap">{due}</span>}
         satang={v.owedSatang}
-        status={status}
+        status={
+          <>
+            {status}
+            {paidCountOnLink}
+          </>
+        }
         note={note}
-        aria-label={`${c.name} · ${s.mine}`}
-        role="group"
       />
       {after}
       {viewOnly && hasAction(c) && payNote ? (
@@ -271,7 +288,7 @@ export function CollectionDues({
   empty = "start",
   viewOnly = false,
 }: CollectionDuesProps) {
-  const t = getStrings().tripHome;
+  const t = useStrings().tripHome;
   const newLink = canCreateCollection ? { href: newCollectionHref, label: t.collections.newRound, icon: Plus, named: true } : undefined;
   if (collections.length === 0 && empty === "allPaid") {
     return (

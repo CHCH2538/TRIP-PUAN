@@ -68,6 +68,13 @@ describe("Pool expense actions", () => {
     );
   });
 
+  it("sends the edit with the version the page bound, and returns a `changed` refusal as it is (SUC-57 L5)", async () => {
+    const changed = { ok: false, error: "invalid", issues: [{ path: "version", code: "changed" }] };
+    runAction.mockResolvedValue(changed);
+    expect(await updatePoolExpenseAction("t1", "x1", "0123456789abcdef", null, form([["title", "ราเมน"]]))).toEqual(changed);
+    expect(runAction).toHaveBeenCalledWith({ name: "updatePoolExpense" }, expect.objectContaining({ tripId: "t1", expenseId: "x1", version: "0123456789abcdef" }));
+  });
+
   it("says the Trip is Closed when that is why it was refused; otherwise keeps the refusal", async () => {
     runAction.mockResolvedValue({ ok: false, error: "forbidden" });
     expect(await deletePoolExpenseAction("t1", "x1")).toEqual({ ok: false, error: "forbidden" });
@@ -78,7 +85,7 @@ describe("Pool expense actions", () => {
   it("goes back with a one-time toast: recorded and deleted to the Pool log, edited to the expense", async () => {
     runAction.mockResolvedValue({ ok: true, data: { expenseId: "x1" } });
     await expect(recordPoolExpenseAction("t1", null, form([]))).rejects.toThrow(/^redirect \/trips\/t1\/pool-log\?added=1$/);
-    await expect(updatePoolExpenseAction("t1", "x1", null, form([]))).rejects.toThrow(/^redirect \/trips\/t1\/expenses\/x1\?edited=1$/);
+    await expect(updatePoolExpenseAction("t1", "x1", "0123456789abcdef", null, form([]))).rejects.toThrow(/^redirect \/trips\/t1\/expenses\/x1\?edited=1$/);
     runAction.mockResolvedValue({ ok: true, data: { receiptFileId: null } });
     await expect(deletePoolExpenseAction("t1", "x1")).rejects.toThrow(/^redirect \/trips\/t1\/pool-log\?deletedExpense=1$/);
     expect(removeReceiptFile).not.toHaveBeenCalled();

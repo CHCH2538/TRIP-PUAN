@@ -1,17 +1,19 @@
 import { Landmark, RefreshCw } from "lucide-react";
 import { Avatar, Banner, Icon, Pill } from "@/components/tp";
-import { formatThaiDate } from "@/domain/thai-date";
+import { formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
+import type { getStrings } from "@/strings";
 import type { SettlementParty, SettlementStatus } from "./types";
+import { useLocale, useStrings } from "@/strings/use-strings";
 
 type Strings = ReturnType<typeof getStrings>["settlement"];
 
 /** A party's plain name: the Member's, or กองกลาง. */
-export const partyName = (p: SettlementParty, t: Strings = getStrings().settlement) => (p.kind === "member" ? p.displayName : t.pool);
+export const partyName = (p: SettlementParty, t: Strings) => (p.kind === "member" ? p.displayName : t.pool);
 
 /** In the full list: "นุ่น (ฉัน)", or "กองกลาง (แพรโอน)" so the Money holder's part is never hidden. */
-export function partyLabel(p: SettlementParty, side: "from" | "to", t: Strings = getStrings().settlement) {
+export function partyLabel(p: SettlementParty, side: "from" | "to", t: Strings) {
   if (p.kind === "member") return p.isMe ? format(t.me, { name: p.displayName }) : p.displayName;
   return format(side === "from" ? t.poolBy : t.poolTo, { name: p.holderName });
 }
@@ -32,7 +34,7 @@ export function PartyFace({ party, size = "md", className }: { party: Settlement
 
 /** The status as a word and an icon: dashed for not yet, clock for told, ink tick for received. */
 export function TransferStatus({ status }: { status: SettlementStatus }) {
-  const t = getStrings().settlement.status;
+  const t = useStrings().settlement.status;
   if (status === "received") return <Pill variant="paid">{t.received}</Pill>;
   if (status === "sent") return <Pill variant="wait">{t.sent}</Pill>;
   return <Pill variant="unpaid">{t.todo}</Pill>;
@@ -40,6 +42,7 @@ export function TransferStatus({ status }: { status: SettlementStatus }) {
 
 /** A record changed after the Settlement was made. Sun, like any wait: nothing is wrong, nothing was lost. */
 export function RecalculatedNotice({ on, className }: { on: string; className?: string }) {
-  const t = getStrings().settlement.recalculated;
-  return <Banner variant="info" icon={RefreshCw} title={format(t.title, { date: formatThaiDate(on) })} body={t.body} className={className} />;
+  const locale = useLocale();
+  const t = useStrings().settlement.recalculated;
+  return <Banner variant="info" icon={RefreshCw} title={format(t.title, { date: formatDate(on, locale) })} body={t.body} className={className} />;
 }

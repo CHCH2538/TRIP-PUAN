@@ -1,16 +1,16 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Pencil } from "lucide-react";
-import { Avatar, Icon, Reason } from "@/components/tp";
-import { format, getStrings } from "@/strings";
+import { Pencil, Wallet } from "lucide-react";
+import { Avatar, ChangedNotice, Icon, Reason } from "@/components/tp";
+import { format } from "@/strings/format";
 import { ExpenseSheetForm } from "../../expenses/_components/pool-expense-form";
 import type { AddCategoryAction, ExpenseCategory, ExpenseMember } from "../../expenses/_components/types";
-import { AdvanceChanged } from "./advance-changed";
+import { useStrings } from "@/strings/client";
 import { approversLine, payerLabel } from "./advance-format";
 import { PaidBySwitch } from "./advance-row";
 import type { AdvanceFormAction } from "./types";
-import type { Satang } from "@/domain/money";
+import { formatBaht, type Satang } from "@/domain/money";
 import type { ApproversView } from "@/server/data/advances";
 
 export type AdvanceFormProps = {
@@ -37,13 +37,12 @@ export type AdvanceFormProps = {
   };
   /**
    * Edit only: where it stands now. `rejected` shows the reason and says saving sends it back to be
-   * approved; `approved` (Trip creator or Money holder) says Balances change at once.
+   * approved; `approved` (Money holder) says Balances change at once.
    */
   editing?: { status: "pending" } | { status: "rejected"; decidedByName: string; reason?: string } | { status: "approved" };
   /**
-   * Who may approve it, for "นับเมื่อต้นหรือแพรอนุมัติ": the Trip creator and the Money holder,
-   * never the payer; any other Member when the payer is both; nobody in a Trip of one Member, and
-   * the form says so. Every Advance waits for approval, whoever records it.
+   * Who approves it, for "นับเมื่อแพร (คนถือเงิน) อนุมัติ": the Money holder, never the payer (ADR
+   * 0009 section 5). When the payer holds the money nobody can, and the form says so.
    */
   approvers: ApproversView;
   /** Trip creator only: the dashed "เพิ่มหมวด" chip, as S11. */
@@ -60,6 +59,12 @@ export type AdvanceFormProps = {
   poolExpenseHref?: string;
   /** SUC-21: the Receipt photo control. */
   receiptSlot?: ReactNode;
+  /**
+   * SUC-84: the payer is the Money holder, so this sheet records an own-money cost (ADR 0009): it counts
+   * at once, nobody approves it, and the note says what taking it back looks like for now.
+   * `settlementStarted`: the Settlement has begun, so it is paid back in the Settlement, not taken back.
+   */
+  ownMoney?: { settlementStarted: boolean };
 };
 
 /**
@@ -73,33 +78,51 @@ export function AdvanceForm({
   approvers,
   poolExpenseHref,
   receiptSlot,
+  ownMoney,
   ...form
 }: AdvanceFormProps) {
-  const t = getStrings().advances;
+  const t = useStrings().advances;
+  const changed = t.changed;
   const f = t.form;
   const isEdit = form.initial !== undefined;
 
   const submit = !isEdit
-    ? f.submitNew
+    ? ownMoney
+      ? f.submitOwn
+      : f.submitNew
     : editing?.status === "rejected"
       ? f.submitResend
       : f.submitEdit;
-  const footnote = isEdit ? f.footnoteEdit : f.footnoteNew;
+  const footnote = isEdit ? f.footnoteEdit : ownMoney ? f.footnoteOwn : f.footnoteNew;
+  const note = f.ownNote;
+  const ownNote = ownMoney
+    ? (satang: Satang | null) => (
+        <span className="mt-1.5 flex items-start gap-1.5 border-l-4 border-sun pl-2 text-[14px] leading-[1.45] font-semibold text-ink">
+          <Icon icon={Wallet} size={16} className="mt-0.5" />
+          <span>
+            {note.title}
+            <span className="block font-medium text-ink-muted">
+              {satang === null ? note.bodyNoAmount : format(ownMoney.settlementStarted ? note.bodyAfter : note.bodyBefore, { amount: formatBaht(satang) })}
+            </span>
+          </span>
+        </span>
+      )
+    : undefined;
 
   const payerBlock = (
     <>
       <input type="hidden" name="tripId" value={tripId} />
-      {poolExpenseHref ? <PaidBySwitch current="own" otherHref={poolExpenseHref} /> : null}
+      {poolExpenseHref ? <PaidBySwitch current="own" otherHref={poolExpenseHref} holder={ownMoney} /> : null}
       <div className="mt-4 grid gap-1.5">
         <p className="m-0 text-label">{f.paidBy}</p>
         <div className="flex items-center gap-3">
           <Avatar name={payer.displayName} size="sm" still />
           <p className="m-0 min-w-0 text-[16px] leading-[1.35] font-semibold [overflow-wrap:anywhere]">
-            {payerLabel(payer)} <span className="font-medium text-ink-muted">· {f.ownMoney}</span>
+            {payerLabel(t, payer)} <span className="font-medium text-ink-muted">· {f.ownMoney}</span>
           </p>
         </div>
-        {isEdit ? null : (
-          <p className="m-0 text-small text-ink-muted">{approversLine(approvers, { form: true })}</p>
+        {isEdit || ownMoney ? null : (
+          <p className="m-0 text-small text-ink-muted">{approversLine(t, approvers, { form: true })}</p>
         )}
       </div>
       {editing?.status === "rejected" ? (
@@ -126,13 +149,14 @@ export function AdvanceForm({
       kind="advance"
       {...form}
       copy={{
-        title: isEdit ? f.titleEdit : f.titleNew,
+        title: isEdit ? f.titleEdit : ownMoney ? f.titleOwn : f.titleNew,
         submit,
         footnote,
         titlePlaceholder: f.titlePlaceholder,
         forbidden: t.forbidden,
+        amountNote: ownNote,
       }}
-      changedSlot={<AdvanceChanged closeHref={form.closeHref} />}
+      changedSlot={<ChangedNotice {...changed} closeHref={form.closeHref} />}
       paidBySlot={payerBlock}
       receiptSlot={receiptSlot}
     />

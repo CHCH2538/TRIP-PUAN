@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { ExternalLink, MapPin } from "lucide-react";
 import { Icon, buttonVariants } from "@/components/tp";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { mapHref, type ItineraryEntry } from "./itinerary-order";
+import { useStrings } from "@/strings/use-strings";
 
 export type ItineraryRowProps = {
   item: ItineraryEntry;
@@ -18,7 +19,7 @@ export type ItineraryRowProps = {
  * as written (line breaks kept), and the map link as a round button that leaves the app.
  */
 export function ItineraryRow({ item, trailing, showMap = true }: ItineraryRowProps) {
-  const t = getStrings().itinerary;
+  const t = useStrings().itinerary;
   const map = showMap ? mapHref(item.mapUrl) : undefined;
   return (
     <li className="flex items-start gap-3 border-b border-line py-3">

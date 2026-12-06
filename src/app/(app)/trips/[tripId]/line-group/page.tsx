@@ -3,8 +3,8 @@ import { TopBar } from "@/components/tp";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getGroupLinkFor } from "@/server/data/group-links";
-import { getStrings } from "@/strings";
 import { LineGroupPanel } from "./_components/line-group-panel";
+import { getLocale, getRequestStrings } from "@/server/locale";
 
 const bangkokTime = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -12,6 +12,7 @@ const bangkokTime = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok",
 // or unlinks it. On a Closed Trip only the unlink (SUC-28). Anyone else, or an archived Trip, gets
 // "not found", like a Trip they can't see.
 export default async function LineGroupPage({ params }: PageProps<"/trips/[tripId]/line-group">) {
+  await getLocale();
   const { tripId } = await params;
   await requireActor(`/trips/${encodeURIComponent(tripId)}/line-group`);
   const link = await getGroupLinkFor(await getDataContext(), tripId);
@@ -19,7 +20,7 @@ export default async function LineGroupPage({ params }: PageProps<"/trips/[tripI
 
   return (
     <main className="flex flex-1 flex-col pb-8">
-      <TopBar title={getStrings().lineGroup.title} backHref={`/trips/${encodeURIComponent(tripId)}/settings`} />
+      <TopBar title={getRequestStrings().lineGroup.title} backHref={`/trips/${encodeURIComponent(tripId)}/settings`} />
       <LineGroupPanel
         tripId={tripId}
         isLinked={link.isLinked}

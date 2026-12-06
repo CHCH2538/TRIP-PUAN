@@ -1,28 +1,20 @@
 "use client";
 
-import { createContext, use } from "react";
 import type { Strings } from ".";
-import { defaultLocale, type Locale } from "./locale";
+import type { Locale } from "./locale";
+import { keepCatalogueTogether } from "./keep-together";
 import { th } from "./th";
+import { StringsContext } from "./use-strings";
 
-// Client components read UI text from here, never from getStrings(): the root layout passes the chosen
-// catalogue down, so the browser bundle carries Thai (the default) and no other language.
+export { useLocale, useStrings } from "./use-strings";
 
-type StringsContextValue = { locale: Locale; strings: Strings };
-
-const StringsContext = createContext<StringsContextValue>({ locale: defaultLocale, strings: th });
-
-/** Set once by the root layout. `strings` is left out for Thai, which the bundle already has. */
+/**
+ * Set once by the root layout, for every client component. `strings` is left out for Thai, which the
+ * bundle already has, so only another language's catalogue crosses to the browser. Glossary terms are kept
+ * whole across a line wrap (SUC-99, keep-together.ts).
+ */
 export function StringsProvider({ locale, strings, children }: { locale: Locale; strings?: Strings; children: React.ReactNode }) {
-  return <StringsContext value={{ locale, strings: strings ?? th }}>{children}</StringsContext>;
-}
-
-/** The UI text in the person's language. */
-export function useStrings(): Strings {
-  return use(StringsContext).strings;
-}
-
-/** The person's language, for formatting dates. */
-export function useLocale(): Locale {
-  return use(StringsContext).locale;
+  // Always set in the browser and in SSR; only React's server build lacks context, and this is a client module.
+  const Context = StringsContext!;
+  return <Context value={{ locale, strings: keepCatalogueTogether(strings ?? th) }}>{children}</Context>;
 }

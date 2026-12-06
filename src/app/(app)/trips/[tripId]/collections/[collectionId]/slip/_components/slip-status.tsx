@@ -4,11 +4,15 @@ import Link from "next/link";
 import { Check, Clock, ScanLine, X } from "lucide-react";
 import { Amount, Icon, Pill, Reason, buttonVariants } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
-import { format, getStrings } from "@/strings";
+import { hasOwnCollectionName } from "@/domain/collection-name";
+import { format } from "@/strings/format";
+import { getStrings } from "@/strings/thai";
+import type { Strings } from "@/strings";
 import { CelebrateOnce } from "./celebrate-once";
-import { formatThaiTime } from "@/domain/thai-date";
+import { formatTime } from "@/domain/dates";
 import { SlipDetails, SlipGlyph, SlipResult, SlipThumb, safeSlipSrc } from "./slip-result";
 import type { SlipContext, SlipState } from "./types";
+import { useLocale, useStrings } from "@/strings/use-strings";
 
 export type SlipStatusProps = SlipContext & {
   slip: Exclude<SlipState, { status: "none" }>;
@@ -18,14 +22,16 @@ export type SlipStatusProps = SlipContext & {
   localPreviewSrc?: string;
 };
 
-export function collectionLabel(collectionNumber: number, collectionName?: string): string {
-  return collectionName?.trim() || format(getStrings().slip.collection, { number: collectionNumber });
+// SUC-30: the Thai default for `t` stays only until approvals (SUC-22) passes the viewer's.
+export function collectionLabel(collectionNumber: number, collectionName: string | undefined, t: Strings["slip"] = getStrings().slip): string {
+  return hasOwnCollectionName(collectionName, collectionNumber) ? collectionName!.trim() : format(t.collection, { number: collectionNumber });
 }
 
 export function SlipStatus({ slip, newSlipHref, localPreviewSrc, ...context }: SlipStatusProps) {
-  const t = getStrings().slip;
+  const locale = useLocale();
+  const t = useStrings().slip;
   const holder = context.holder.displayName;
-  const collection = collectionLabel(context.collectionNumber, context.collectionName);
+  const collection = collectionLabel(context.collectionNumber, context.collectionName, t);
   const backToTrip = (primary: boolean) => (
     <Link href={context.tripHref} className={buttonVariants({ variant: primary ? "primary" : "secondary", block: true })}>
       {t.backToTrip}
@@ -46,7 +52,7 @@ export function SlipStatus({ slip, newSlipHref, localPreviewSrc, ...context }: S
           <Pill variant="wait">{t.waitingPill}</Pill>
         </div>
         {slip.isUnchecked ? (
-          <p className="m-0 mt-4 flex items-start gap-2.5 border-2 border-ink bg-surface-raised px-3.5 py-3 text-[14px] leading-normal font-medium">
+          <p className="m-0 mt-4 flex items-start gap-2.5 border-l-4 border-ink bg-surface-raised px-3.5 py-3 text-[14px] leading-normal font-medium">
             <Icon icon={ScanLine} className="mt-0.5" />
             {format(t.unchecked, { name: holder })}
           </p>
@@ -54,7 +60,7 @@ export function SlipStatus({ slip, newSlipHref, localPreviewSrc, ...context }: S
         <SlipDetails
           rows={[
             { label: t.kvCollection, value: collection },
-            { label: t.kvSent, value: formatThaiTime(slip.sentAt, context.today) },
+            { label: t.kvSent, value: formatTime(slip.sentAt, context.today, locale) },
             ...(src ? [{ label: t.kvSlip, value: <span className="flex justify-end"><SlipThumb src={src} alt={format(t.sentAlt, { collection })} size="sm" /></span> }] : []),
           ]}
         />
@@ -71,7 +77,7 @@ export function SlipStatus({ slip, newSlipHref, localPreviewSrc, ...context }: S
         body={
           <>
             <Amount satang={slip.satang} size="inline" className="font-bold text-ink" />{" "}
-            {format(t.confirmedBody, { time: formatThaiTime(slip.confirmedAt, context.today) })}
+            {format(t.confirmedBody, { time: formatTime(slip.confirmedAt, context.today, locale) })}
           </>
         }
         actions={
@@ -130,7 +136,7 @@ export function SlipStatus({ slip, newSlipHref, localPreviewSrc, ...context }: S
         heading={!decider ? t.reasonNoName : decider === holder ? undefined : format(t.reasonFromEarlier, { name: decider })}
       />
       <p className="m-0 mt-2 text-small text-ink-muted">
-        {format(t.rejectedAt, { time: formatThaiTime(slip.rejectedAt, context.today) })}
+        {format(t.rejectedAt, { time: formatTime(slip.rejectedAt, context.today, locale) })}
       </p>
       <p className="m-0 mt-2 text-small text-ink-muted">{format(t.rejectedHelp, { name: holder })}</p>
     </SlipResult>

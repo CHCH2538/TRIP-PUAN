@@ -26,9 +26,9 @@ export const botSlip = {
     unchecked: "อ่าน QR ในสลิปไม่ได้ {holder}จะเห็นว่าสลิปนี้ยังเช็กไม่ได้ว่าเคยใช้หรือยัง",
   },
   receivedGroup: {
-    alt: "ส่งสลิปของ{sender}ให้{holder}แล้ว · {collection} · รอ{holder}ตรวจ ดูผลได้ในแอป หรือพิมพ์ “สถานะ”",
-    title: "ส่งสลิปของ{sender}ให้{holder}แล้ว",
-    body: "ไม่ต้องส่งซ้ำ ดูผลได้ในแอป หรือพิมพ์ “สถานะ”",
+    alt: "ส่งสลิปให้คนถือเงินแล้ว · {collection} · รอคนถือเงินตรวจ ไม่ต้องส่งซ้ำ",
+    title: "ส่งสลิปให้คนถือเงินแล้ว",
+    body: "รอคนถือเงินตรวจ ไม่ต้องส่งซ้ำ ดูผลได้ในแอป",
   },
 
   // 2. Which Collection (1:1 only; the group gets a pointer to the app)
@@ -38,15 +38,15 @@ export const botSlip = {
     lead: "ยังต้องจ่ายอยู่ {count} รอบ เลือกรอบที่สลิปนี้จ่าย แล้วบอทจะส่งให้คนถือเงินตรวจ",
     due: "ภายใน {date}",
     /** A quick reply label, at most 20 characters. */
-    choice: "รอบที่ {number} · {amount}",
-    choiceShort: "รอบที่ {number}",
+    choice: "รอบที่\u00a0{number} · {amount}",
+    choiceShort: "รอบที่\u00a0{number}",
     /** What the chat shows as the Member's answer. */
-    picked: "สลิปนี้จ่ายรอบที่ {number}",
+    picked: "สลิปนี้จ่ายรอบที่\u00a0{number}",
   },
   pickGroup: {
-    alt: "{sender}ส่งสลิปแล้ว เลือกว่าจ่ายรอบไหน: {choices}",
-    title: "{sender}ส่งสลิปแล้ว เลือกว่าจ่ายรอบไหน",
-    body: "{sender}กดเลือกรอบด้านล่าง แล้ว{holder}จะตรวจให้",
+    alt: "ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน: {choices}",
+    title: "ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน",
+    body: "คนส่งสลิปกดเลือกรอบ แล้วคนถือเงินจะตรวจให้",
     /** When two labels would read the same: "รอบที่ 1 · 15 ม.ค.". */
     choiceDue: "{label} · {date}",
     button: "เลือกในแอป",
@@ -58,11 +58,11 @@ export const botSlip = {
     title: "ตอนนี้ไม่มีรอบที่ต้องจ่าย ส่งให้{holder}ดูแล้ว",
     body: "ถ้า{holder}ยืนยัน เงินนี้จะนับรวมใน “ยอดของฉัน” ดูผลได้ในแอป หรือพิมพ์ “สถานะ”",
   },
-  // No sender name (M6): a payment with no Collection adds to the Pool total, so a name would pin it on them.
+  // Group replies (SUC-77) name nobody: the sender is "คนส่งสลิป" and the Money holder "คนถือเงิน".
   noOpenCollectionGroup: {
-    alt: "ส่งสลิปให้{holder}แล้ว · ตอนนี้ไม่มีรอบที่ต้องจ่าย {holder}จะดูเอง",
-    title: "ส่งสลิปให้{holder}แล้ว",
-    body: "ตอนนี้ไม่มีรอบที่ต้องจ่าย {holder}จะดูเอง ไม่ต้องส่งซ้ำ",
+    alt: "ส่งสลิปให้คนถือเงินแล้ว · ตอนนี้ไม่มีรอบที่ต้องจ่าย คนถือเงินจะดูเอง",
+    title: "ส่งสลิปให้คนถือเงินแล้ว",
+    body: "ตอนนี้ไม่มีรอบที่ต้องจ่าย คนถือเงินจะดูเอง ไม่ต้องส่งซ้ำ",
   },
 
   // 3. QR unreadable (1:1 only; in a group an unreadable image is ignored)

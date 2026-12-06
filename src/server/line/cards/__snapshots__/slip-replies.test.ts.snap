@@ -141,48 +141,14 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
     "type": "flex",
   },
   "noOpenGroup": {
-    "altText": "ส่งสลิปให้แพรแล้ว · ตอนนี้ไม่มีรอบที่ต้องจ่าย แพรจะดูเอง",
+    "altText": "ส่งสลิปให้คนถือเงินแล้ว · ตอนนี้ไม่มีรอบที่ต้องจ่าย คนถือเงินจะดูเอง",
     "contents": {
       "body": {
         "contents": [
           {
-            "contents": [
-              {
-                "backgroundColor": "#FFFFFF",
-                "borderColor": "#0A0F2C",
-                "borderWidth": "1px",
-                "contents": [
-                  {
-                    "color": "#0A0F2C",
-                    "flex": 0,
-                    "size": "13px",
-                    "text": "รอแพรตรวจ",
-                    "type": "text",
-                    "weight": "bold",
-                    "wrap": false,
-                  },
-                ],
-                "cornerRadius": "14px",
-                "flex": 0,
-                "layout": "horizontal",
-                "paddingBottom": "3px",
-                "paddingEnd": "10px",
-                "paddingStart": "10px",
-                "paddingTop": "3px",
-                "type": "box",
-              },
-              {
-                "type": "filler",
-              },
-            ],
-            "layout": "horizontal",
-            "type": "box",
-          },
-          {
             "color": "#4A4F66",
-            "margin": "10px",
             "size": "13px",
-            "text": "ตอนนี้ไม่มีรอบที่ต้องจ่าย แพรจะดูเอง ไม่ต้องส่งซ้ำ",
+            "text": "ตอนนี้ไม่มีรอบที่ต้องจ่าย คนถือเงินจะดูเอง ไม่ต้องส่งซ้ำ",
             "type": "text",
             "wrap": true,
           },
@@ -221,7 +187,7 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
             "color": "#FFFFFF",
             "margin": "2px",
             "size": "17px",
-            "text": "ส่งสลิปให้แพรแล้ว",
+            "text": "ส่งสลิปให้คนถือเงินแล้ว",
             "type": "text",
             "weight": "bold",
             "wrap": true,
@@ -527,7 +493,7 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
     "type": "flex",
   },
   "pickDm": {
-    "altText": "สลิปนี้จ่ายรอบไหน · รอบที่ 1 · ฿10,000, รอบที่ 2 · ฿5,000 · เลือกรอบ แล้วบอทจะส่งให้คนถือเงินตรวจ",
+    "altText": "สลิปนี้จ่ายรอบไหน · รอบที่ 1 · ฿10,000, รอบที่ 2 · ฿5,000 · เลือกรอบ แล้วบอทจะส่งให้คนถือเงินตรวจ",
     "contents": {
       "body": {
         "contents": [
@@ -553,8 +519,8 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
           {
             "action": {
               "data": "a=slip_collection&slip=slip1&c=col1",
-              "displayText": "สลิปนี้จ่ายรอบที่ 1",
-              "label": "รอบที่ 1 · ฿10,000",
+              "displayText": "สลิปนี้จ่ายรอบที่ 1",
+              "label": "รอบที่ 1 · ฿10,000",
               "type": "postback",
             },
             "alignItems": "center",
@@ -617,8 +583,8 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
           {
             "action": {
               "data": "a=slip_collection&slip=slip1&c=col2",
-              "displayText": "สลิปนี้จ่ายรอบที่ 2",
-              "label": "รอบที่ 2 · ฿5,000",
+              "displayText": "สลิปนี้จ่ายรอบที่ 2",
+              "label": "รอบที่ 2 · ฿5,000",
               "type": "postback",
             },
             "alignItems": "center",
@@ -727,8 +693,8 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
         {
           "action": {
             "data": "a=slip_collection&slip=slip1&c=col1",
-            "displayText": "สลิปนี้จ่ายรอบที่ 1",
-            "label": "รอบที่ 1 · ฿10,000",
+            "displayText": "สลิปนี้จ่ายรอบที่ 1",
+            "label": "รอบที่ 1 · ฿10,000",
             "type": "postback",
           },
           "type": "action",
@@ -736,8 +702,8 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
         {
           "action": {
             "data": "a=slip_collection&slip=slip1&c=col2",
-            "displayText": "สลิปนี้จ่ายรอบที่ 2",
-            "label": "รอบที่ 2 · ฿5,000",
+            "displayText": "สลิปนี้จ่ายรอบที่ 2",
+            "label": "รอบที่ 2 · ฿5,000",
             "type": "postback",
           },
           "type": "action",
@@ -747,14 +713,14 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
     "type": "flex",
   },
   "pickGroup": {
-    "altText": "นุ่นส่งสลิปแล้ว เลือกว่าจ่ายรอบไหน: รอบที่ 1, รอบที่ 2",
+    "altText": "ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน: รอบที่ 1, รอบที่ 2",
     "contents": {
       "body": {
         "contents": [
           {
             "color": "#0A0F2C",
             "size": "14px",
-            "text": "นุ่นกดเลือกรอบด้านล่าง แล้วแพรจะตรวจให้",
+            "text": "คนส่งสลิปกดเลือกรอบ แล้วคนถือเงินจะตรวจให้",
             "type": "text",
             "wrap": true,
           },
@@ -813,7 +779,7 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
             "color": "#FFFFFF",
             "margin": "2px",
             "size": "17px",
-            "text": "นุ่นส่งสลิปแล้ว เลือกว่าจ่ายรอบไหน",
+            "text": "ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน",
             "type": "text",
             "weight": "bold",
             "wrap": true,
@@ -832,7 +798,7 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
         {
           "action": {
             "data": "a=slip_collection&slip=slip1&c=col1",
-            "label": "รอบที่ 1",
+            "label": "รอบที่ 1",
             "type": "postback",
           },
           "type": "action",
@@ -840,7 +806,7 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
         {
           "action": {
             "data": "a=slip_collection&slip=slip1&c=col2",
-            "label": "รอบที่ 2",
+            "label": "รอบที่ 2",
             "type": "postback",
           },
           "type": "action",
@@ -1244,7 +1210,7 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
     "type": "flex",
   },
   "receivedGroup": {
-    "altText": "ส่งสลิปของนุ่นให้แพรแล้ว · เก็บเงินรอบที่ 1 · รอแพรตรวจ ดูผลได้ในแอป หรือพิมพ์ “สถานะ”",
+    "altText": "ส่งสลิปให้คนถือเงินแล้ว · เก็บเงินรอบที่ 1 · รอคนถือเงินตรวจ ไม่ต้องส่งซ้ำ",
     "contents": {
       "body": {
         "contents": [
@@ -1257,44 +1223,10 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
             "wrap": true,
           },
           {
-            "contents": [
-              {
-                "backgroundColor": "#FFFFFF",
-                "borderColor": "#0A0F2C",
-                "borderWidth": "1px",
-                "contents": [
-                  {
-                    "color": "#0A0F2C",
-                    "flex": 0,
-                    "size": "13px",
-                    "text": "รอแพรตรวจ",
-                    "type": "text",
-                    "weight": "bold",
-                    "wrap": false,
-                  },
-                ],
-                "cornerRadius": "14px",
-                "flex": 0,
-                "layout": "horizontal",
-                "paddingBottom": "3px",
-                "paddingEnd": "10px",
-                "paddingStart": "10px",
-                "paddingTop": "3px",
-                "type": "box",
-              },
-              {
-                "type": "filler",
-              },
-            ],
-            "layout": "horizontal",
-            "margin": "8px",
-            "type": "box",
-          },
-          {
             "color": "#4A4F66",
-            "margin": "10px",
+            "margin": "6px",
             "size": "13px",
-            "text": "ไม่ต้องส่งซ้ำ ดูผลได้ในแอป หรือพิมพ์ “สถานะ”",
+            "text": "รอคนถือเงินตรวจ ไม่ต้องส่งซ้ำ ดูผลได้ในแอป",
             "type": "text",
             "wrap": true,
           },
@@ -1333,7 +1265,7 @@ exports[`slipReply: every reply > matches the snapshots 1`] = `
             "color": "#FFFFFF",
             "margin": "2px",
             "size": "17px",
-            "text": "ส่งสลิปของนุ่นให้แพรแล้ว",
+            "text": "ส่งสลิปให้คนถือเงินแล้ว",
             "type": "text",
             "weight": "bold",
             "wrap": true,

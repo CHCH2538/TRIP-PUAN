@@ -25,10 +25,13 @@ export const TABLES = {
   slips: "slips",
   unlinkedNotices: "unlinked_notices",
   remindersSent: "reminders_sent",
+  digestsSent: "digests_sent",
   celebrationsSent: "celebrations_sent",
   slipPicks: "slip_picks",
   loginRequests: "login_requests",
   pendingSignIns: "pending_sign_ins",
+  freshSessions: "fresh_sessions",
+  usedLiffTokens: "used_liff_tokens",
   poolExpenses: "pool_expenses",
   poolExpenseShares: "pool_expense_shares",
   expenseCategories: "expense_categories",
@@ -41,9 +44,12 @@ export const TABLES = {
   settlements: "settlements",
   settlementTransfers: "settlement_transfers",
   settlementSent: "settlement_sent",
+  sideExpensePayments: "side_expense_payments",
+  sideExpensePaymentItems: "side_expense_payment_items",
   rateLimits: "rate_limits",
   claudeGrants: "claude_grants",
   oauthTokens: "oauth_tokens",
+  oauthRequests: "oauth_requests",
 } as const;
 
 /**
@@ -80,6 +86,9 @@ const ID_SIZE = 36;
  * these columns as 64-bit integers, and still far below Number.MAX_SAFE_INTEGER.
  */
 export const MAX_SATANG = 1_000_000_000_000;
+
+/** The highest Collection number. Numbers are never reused, so no Trip ever has more Collections than this. */
+export const MAX_COLLECTION_NUMBER = 1000;
 
 export const SCHEMA: TableSpec[] = [
   {
@@ -138,9 +147,11 @@ export const SCHEMA: TableSpec[] = [
       { key: "tripId", type: "varchar", size: ID_SIZE, required: true },
       { key: "moneyHolderMemberId", type: "varchar", size: ID_SIZE, required: true },
       // Normalized digits: a Thai mobile number, a national ID, or a 15-digit e-Wallet ID read from the
-      // holder's own QR (SUC-48). Never queried, never logged, masked in the UI. Not encrypted:
-      // Appwrite's free plan has no encrypted columns (accepted risk, SUC-31).
-      { key: "promptPayId", type: "varchar", size: 15, required: true },
+      // holder's own QR (SUC-48). Never queried, never logged, masked in the UI. Encrypted in the app
+      // (SUC-53, src/server/crypto/promptpay-cipher.ts): `v1:<iv>:<ciphertext+tag>`, at most 62
+      // characters; older rows hold plain digits until scripts/encrypt-promptpay-ids.mjs converts them.
+      // 128 leaves room for a later key version. Read and written only through promptpay-cipher.ts.
+      { key: "promptPayId", type: "varchar", size: 128, required: true },
       // The Member the Trip creator asked to become Money holder (SUC-9). Empty when nobody is asked.
       // Only that Member can accept, with their own PromptPay ID.
       { key: "pendingHolderMemberId", type: "varchar", size: ID_SIZE, required: false },
@@ -148,6 +159,31 @@ export const SCHEMA: TableSpec[] = [
       // accepts. Empty on older rows, which means "since the Trip began". A Slip for a Collection made
       // before this time may have paid an earlier holder's QR, so it is flagged (SUC-13).
       { key: "holderSince", type: "datetime", required: false },
+      // SUC-62: a replaced receiving account waits before payers are sent to it (receiving-account-delay.ts).
+      // Only one waits at a time; a new one replaces it and restarts the wait. Sealed like promptPayId but
+      // under its own column name, so it never opens as the account in use. Empty when nothing waits.
+      { key: "pendingPromptPayId", type: "varchar", size: 128, required: false },
+      // When the waiting account takes effect. Checked on every read of the account (getEffectiveReceivingAccount).
+      { key: "pendingPromptPayEffectiveAt", type: "datetime", required: false },
+      // The Money holder who asked for it (a Member ID). A new Money holder drops it.
+      { key: "pendingPromptPayRequestedBy", type: "varchar", size: ID_SIZE, required: false },
+      // ---- SUC-86 (ADR 0008): the Trip account's Receiving method. Additive; every column optional.
+      // `promptPayId` stays required: it holds a fixed marker while the Trip account is a bank account
+      // ("bank") or is not set yet ("not-set"), read in one place (receiving-account.ts).
+      // Which method is in use. Null on a row saved before SUC-86 (PromptPay) and while none is set.
+      { key: "receivingMethod", type: "enum", required: false, elements: ["promptpay", "bank"] },
+      // As account_promptpay's: the bank code plain, the number and the name each encrypted under this
+      // table's own column name.
+      { key: "bankCode", type: "varchar", size: 3, required: false },
+      { key: "bankAccountNumber", type: "varchar", size: 128, required: false },
+      { key: "bankAccountName", type: "varchar", size: 512, required: false },
+      // A replaced Trip account that is a bank account, waiting with pendingPromptPayEffectiveAt (SUC-62).
+      // A waiting PromptPay ID stays in pendingPromptPayId. All null when nothing waits.
+      { key: "pendingReceivingMethod", type: "enum", required: false, elements: ["promptpay", "bank"] },
+      { key: "pendingBankCode", type: "varchar", size: 3, required: false },
+      { key: "pendingBankAccountNumber", type: "varchar", size: 128, required: false },
+      { key: "pendingBankAccountName", type: "varchar", size: 512, required: false },
+      // ---- end SUC-86
     ],
     indexes: [{ key: "trip", type: "unique", columns: ["tripId"] }],
   },
@@ -172,18 +208,26 @@ export const SCHEMA: TableSpec[] = [
     columns: [
       { key: "tripId", type: "varchar", size: ID_SIZE, required: true },
       // 1, 2, 3… in the order they were made; never reused. The default name is "เก็บเงินรอบที่ {number}".
-      { key: "number", type: "integer", required: true, min: 1, max: 1000 },
+      { key: "number", type: "integer", required: true, min: 1, max: MAX_COLLECTION_NUMBER },
       // A custom name from S07. Empty means the default name.
       { key: "name", type: "varchar", size: 60, required: false },
       // Calendar date, YYYY-MM-DD, no time zone.
       { key: "dueDate", type: "varchar", size: 10, required: true },
       // What each Member pays, unless collection_amounts has their own amount.
       { key: "amountSatang", type: "integer", required: true, min: 0, max: MAX_SATANG },
+      // ---- SUC-89 origin (record-origin.ts). All empty: made in the app. Set once, when the row is
+      // created through an AI app, and never changed: the app's host, the Member who added it, and the
+      // add's retry key as a SHA-256 hash (unique, so a retried add stores one row).
+      { key: "originHost", type: "varchar", size: 253, required: false },
+      { key: "originMemberId", type: "varchar", size: ID_SIZE, required: false },
+      { key: "originKey", type: "varchar", size: 64, required: false },
+      // ---- end SUC-89
     ],
     indexes: [
       { key: "trip_number", type: "unique", columns: ["tripId", "number"] },
       // SUC-37: the daily reminder job finds the Collections due in 3 days and tomorrow.
       { key: "due", type: "key", columns: ["dueDate"] },
+      { key: "origin_key", type: "unique", columns: ["originKey"] },
     ],
   },
   {
@@ -286,6 +330,61 @@ export const SCHEMA: TableSpec[] = [
           "trip_closed",
           // SUC-56 M5. targetId: the payment the Money holder voided. Reason optional.
           "payment_voided",
+          // SUC-54. targetId: the Member who deleted their account. No fields, no reason.
+          "account_deleted",
+          // SUC-61. member_added/removed: targetId the Member (removed keeps their name in fields). Invite
+          // links: targetId the Trip, never the token. slip_rejected: targetId the sender, never the Slip
+          // (its ID is its image's file ID) nor the reason. settlement_transfer_sent: targetId the sent row.
+          "member_added",
+          "member_removed",
+          "invite_link_created",
+          "invite_link_turned_off",
+          "slip_rejected",
+          "settlement_transfer_sent",
+          // SUC-61. Joined by the Invite link (new, a claim at once, or a claim approved later). targetId and
+          // memberId: the joiner's Member row. Never the token, the invite or a LINE user ID.
+          "member_joined",
+          // SUC-62. A replaced receiving account waits 12 hours: asked (fields: masked before/after and
+          // effectiveAt), or cancelled by the Money holder or the Trip creator (memberId: who cancelled).
+          // targetId: the Trip. Masked values only. promptpay_changed is written when it takes effect.
+          "promptpay_change_requested",
+          "promptpay_change_cancelled",
+          // SUC-82. received_on_behalf: targetId the settlement_transfers row, memberId who confirmed for a
+          // Name-only receiver. sent_undone: targetId the settlement_sent row the payer took back.
+          "settlement_transfer_received_on_behalf",
+          "settlement_transfer_sent_undone",
+          // SUC-79. The Trip creator changed the Trip's name, destination or dates. targetId: the Trip.
+          // Fields: name, destination, or startDate and endDate, before and after.
+          "trip_renamed",
+          "trip_destination_changed",
+          "trip_dates_changed",
+          // SUC-89. An Itinerary item deleted through an AI app. targetId: the item, now gone. Fields:
+          // date, time, title, note and mapUrl before.
+          "itinerary_item_deleted",
+          // SUC-89. An Itinerary item edited through an AI app. targetId: the item. Fields: itemTitle
+          // before, then date, time, title and note, before and after, each only when it changed.
+          "itinerary_item_edited",
+          // SUC-86. A waiting Money holder request cancelled by the first money through the Pool wallet.
+          // targetId and memberId: the asked Member. No fields.
+          "holder_request_cancelled",
+          // SUC-84. targetId: the own-money cost. Each row keeps a `payer` field (the payer's Member ID).
+          "own_money_cost_added",
+          "own_money_cost_edited",
+          "own_money_cost_deleted",
+          // SUC-84. targetId: the take-back's ID (the takeBackId of its advance_repayments rows). Fields:
+          // the amount (memberId: the payer) and `covered`, the cost IDs it covered, oldest first.
+          "pool_take_back",
+          // SUC-85 (ADR 0010). targetId: the Side payment (side_payments_cancelled: the Trip). Fields:
+          // amountSatang, itemCount, and the Members `sender` and `receiver` (each a memberId). Never a title.
+          "side_payment_created",
+          "side_payment_sent",
+          "side_payment_sent_undone",
+          "side_payment_not_received",
+          "side_payment_confirmed",
+          "side_payment_confirmed_on_behalf",
+          "side_payment_cancelled",
+          // The Settlement started with Side payments not confirmed: field `count` only.
+          "side_payments_cancelled",
         ],
       },
       // The Collection, payment, Pool expense or Side expense that changed; the Trip itself for trip_archived/unarchived.
@@ -294,8 +393,21 @@ export const SCHEMA: TableSpec[] = [
       { key: "fields", type: "varchar", size: 4000, required: false },
       // Why, when the person gave a reason (up to 200 characters).
       { key: "reason", type: "varchar", size: 200, required: false },
+      // SUC-29: made through a Claude connection, on rows written before SUC-90. No longer written.
+      { key: "via", type: "enum", required: false, elements: ["claude"] },
+      // SUC-90: the host of the AI app the change was made through (its client ID's host: claude.ai,
+      // chatgpt.com). Null: the app or the bot. Set only by withChangeSource; read by changeViaHost.
+      { key: "viaHost", type: "varchar", size: 253, required: false },
+      // SUC-54: set when the Member a row names (a member_removed row: the removed Member; any other row:
+      // who made the change) is removed from the Trip while they have an account. A random ID kept as
+      // an Appwrite label of theirs, never their user ID, so deleting the account finds the row and replaces the
+      // name. Cleared then. Never read out to a page, Claude or an export (account-ref.ts).
+      { key: "accountRef", type: "varchar", size: 32, required: false },
     ],
-    indexes: [{ key: "trip", type: "key", columns: ["tripId"] }],
+    indexes: [
+      { key: "trip", type: "key", columns: ["tripId"] },
+      { key: "accountRef", type: "key", columns: ["accountRef"] },
+    ],
   },
   {
     // SUC-16: the LINE group chat a Trip is linked to, and the one-time code that links it. One row
@@ -326,9 +438,15 @@ export const SCHEMA: TableSpec[] = [
       { key: "month", type: "varchar", size: 7, required: true },
       // How many people the push reached: LINE counts a push to a group once per person in it.
       { key: "recipientCount", type: "integer", required: true, min: 1, max: 100000 },
-      { key: "messageType", type: "enum", required: true, elements: ["reminder", "slip-confirmed", "slip-rejected", "celebration"] },
+      { key: "messageType", type: "enum", required: true, elements: ["reminder", "slip-confirmed", "slip-rejected", "celebration", "receiving-account", "pool-digest"] },
+      // SUC-95: own-account (Personal account) 1:1 notices only: `<sha256 hex of the LINE user ID>:<Bangkok day
+      // YYYY-MM-DD>`, to cap them at 5 a person a day and 20 a month (equal, and startsWith on `<sha256>:<YYYY-MM>`). No LINE ID is stored. Unset on every other row.
+      { key: "ownAccountKey", type: "varchar", size: 80, required: false },
     ],
-    indexes: [{ key: "month", type: "key", columns: ["month"] }],
+    indexes: [
+      { key: "month", type: "key", columns: ["month"] },
+      { key: "ownAccountKey", type: "key", columns: ["ownAccountKey"] },
+    ],
   },
   {
     // A person claiming a Name-only Member as themselves (SUC-9). The unique memberId index makes the
@@ -426,6 +544,27 @@ export const SCHEMA: TableSpec[] = [
     ],
   },
   {
+    // SUC-84 (ADR 0009 sections 7 and 9): the daily Pool digest of a Trip, written BEFORE the push. The
+    // unique index on Trip and Bangkok day makes a rerun, or two runs at once, find the row and send
+    // nothing. Counts only: no name, no amount, no group ID.
+    id: TABLES.digestsSent,
+    name: "Digests sent",
+    columns: [
+      { key: "tripId", type: "varchar", size: ID_SIZE, required: true },
+      // The Bangkok day whose 20:00 to 20:00 window it covers, YYYY-MM-DD.
+      { key: "date", type: "varchar", size: 10, required: true },
+      // Outflows in the window, by kind: Pool expenses paid from the Pool, pay-backs, take-backs.
+      { key: "expenseCount", type: "integer", required: true, min: 0, max: 100000 },
+      { key: "payBackCount", type: "integer", required: true, min: 0, max: 100000 },
+      { key: "takeBackCount", type: "integer", required: true, min: 0, max: 100000 },
+      // Empty while the push is under way. quota: skipped, the month had used its 200 for digests.
+      { key: "result", type: "enum", required: false, elements: ["sent", "quota", "no-group", "failed", "type-off"] },
+    ],
+    indexes: [
+      { key: "trip_date", type: "unique", columns: ["tripId", "date"] },
+    ],
+  },
+  {
     // SUC-45: every celebration card, written BEFORE the push. The row ID is fixed ("<collectionId>-paid",
     // "<tripId>-all-paid"), so a second write is a 409: at most one card per Collection and one all-paid
     // card per Trip, even for two confirmations at once.
@@ -473,6 +612,12 @@ export const SCHEMA: TableSpec[] = [
       { key: "nonce", type: "varchar", size: 64, required: true },
       { key: "codeVerifier", type: "varchar", size: 128, required: true },
       { key: "returnTo", type: "varchar", size: 1024, required: true },
+      // SUC-59: /start was asked for a fresh sign-in. Set by /start only, never read from the callback.
+      { key: "forceLogin", type: "boolean", required: false },
+      // SUC-62: which fresh try (one tap: no prompt=login; the password route: prompt=login), and the user
+      // ID of the signed-in session that asked: the ID token's `sub` must equal it (ADR 0006).
+      { key: "freshTry", type: "enum", required: false, elements: ["one-tap", "password-route"] },
+      { key: "freshUserId", type: "varchar", size: ID_SIZE, required: false },
     ],
     indexes: [],
   },
@@ -486,8 +631,29 @@ export const SCHEMA: TableSpec[] = [
       { key: "displayName", type: "varchar", size: 200, required: true },
       { key: "pictureUrl", type: "varchar", size: 1024, required: false },
       { key: "returnTo", type: "varchar", size: 1024, required: true },
+      // SUC-59: the verified login was forced and strong (amr pwd, lineqr or mfa), so its session is fresh.
+      { key: "freshLogin", type: "boolean", required: false },
     ],
     indexes: [],
+  },
+  {
+    // SUC-59: a web session opened by a forced LINE login with a strong sign-in method (fresh-sign-in.ts).
+    // The row ID is a hash of the Appwrite session ID, never the ID itself. 10 minutes; the daily cron
+    // deletes old ones.
+    id: TABLES.freshSessions,
+    name: "Fresh sessions",
+    columns: [{ key: "userId", type: "varchar", size: ID_SIZE, required: true }],
+    indexes: [],
+  },
+  {
+    // SUC-44 (ADR 0005): a LIFF ID token that already opened a session, so it can't open another. The
+    // row ID is the first 32 hex characters of sha256(header.payload), never the token itself (the
+    // signature is left out: it can be re-encoded and still verify). Kept until the
+    // token's own expiry (`expiresAt`, its `exp`); the daily cron deletes it after that.
+    id: TABLES.usedLiffTokens,
+    name: "Used LIFF tokens",
+    columns: [{ key: "expiresAt", type: "datetime", required: true }],
+    indexes: [{ key: "expires", type: "key", columns: ["expiresAt"] }],
   },
   {
     // SUC-20: a cost paid from the Pool wallet. Who shares it is in pool_expense_shares, one row per
@@ -518,6 +684,10 @@ export const SCHEMA: TableSpec[] = [
       { key: "decidedByName", type: "varchar", size: 80, required: false },
       { key: "decidedAt", type: "datetime", required: false },
       { key: "rejectReason", type: "varchar", size: 200, required: false },
+      // SUC-84 (ADR 0009 section 1): true on an own-money cost, an Advance the Money holder paid. It is
+      // saved approved, with no decision values, and counts at once. Only recordOwnMoneyCost sets it.
+      // Empty: not one.
+      { key: "ownMoney", type: "boolean", required: false },
       // ---- end SUC-22
       // SUC-21 Receipts. The Receipt photo: a file in the private `receipts` bucket. Empty: none yet.
       { key: "receiptFileId", type: "varchar", size: ID_SIZE, required: false },
@@ -527,8 +697,18 @@ export const SCHEMA: TableSpec[] = [
       { key: "receiptWaivedByMemberId", type: "varchar", size: ID_SIZE, required: false },
       { key: "receiptWaivedByName", type: "varchar", size: 80, required: false },
       { key: "receiptWaivedAt", type: "datetime", required: false },
+      // ---- SUC-89 origin (record-origin.ts). All empty: made in the app. Set once, when the row is
+      // created through an AI app, and never changed: the app's host, the Member who added it, and the
+      // add's retry key as a SHA-256 hash (unique, so a retried add stores one row).
+      { key: "originHost", type: "varchar", size: 253, required: false },
+      { key: "originMemberId", type: "varchar", size: ID_SIZE, required: false },
+      { key: "originKey", type: "varchar", size: 64, required: false },
+      // ---- end SUC-89
     ],
-    indexes: [{ key: "trip", type: "key", columns: ["tripId"] }],
+    indexes: [
+      { key: "trip", type: "key", columns: ["tripId"] },
+      { key: "origin_key", type: "unique", columns: ["originKey"] },
+    ],
   },
   {
     // SUC-20: one Member's share of a Pool expense. "Everyone" means the Members when it is saved:
@@ -579,6 +759,9 @@ export const SCHEMA: TableSpec[] = [
       // 200 characters. Every write sets `method`; rows from before it have neither.
       { key: "method", type: "enum", required: false, elements: ["transfer", "cash"] },
       { key: "note", type: "varchar", size: 200, required: false },
+      // SUC-84 (additive, optional): set on the rows of one take-back by the Money holder (ADR 0009 section 4);
+      // the rows of one take-back share it. Empty: an ordinary pay-back of another Member's Advance.
+      { key: "takeBackId", type: "varchar", size: ID_SIZE, required: false },
     ],
     indexes: [
       { key: "trip", type: "key", columns: ["tripId"] },
@@ -604,8 +787,18 @@ export const SCHEMA: TableSpec[] = [
       { key: "paidByMemberId", type: "varchar", size: ID_SIZE, required: true },
       // Added after the table (additive, so optional live); every write requires it, 1 to 80 characters.
       { key: "title", type: "varchar", size: 80, required: false },
+      // ---- SUC-89 origin (record-origin.ts). All empty: made in the app. Set once, when the row is
+      // created through an AI app, and never changed: the app's host, the Member who added it, and the
+      // add's retry key as a SHA-256 hash (unique, so a retried add stores one row).
+      { key: "originHost", type: "varchar", size: 253, required: false },
+      { key: "originMemberId", type: "varchar", size: ID_SIZE, required: false },
+      { key: "originKey", type: "varchar", size: 64, required: false },
+      // ---- end SUC-89
     ],
-    indexes: [{ key: "trip", type: "key", columns: ["tripId"] }],
+    indexes: [
+      { key: "trip", type: "key", columns: ["tripId"] },
+      { key: "origin_key", type: "unique", columns: ["originKey"] },
+    ],
   },
   {
     // SUC-23: one Member's share of a Side expense. "Everyone" means the Members when it is saved.
@@ -664,13 +857,34 @@ export const SCHEMA: TableSpec[] = [
       { key: "userId", type: "varchar", size: ID_SIZE, required: true },
       // Normalized digits only, as pool_wallets.promptPayId: a Thai mobile number, a national ID, or a
       // 15-digit e-Wallet ID read from the person's own QR. No QR image, bank or account name.
-      // Never queried, never logged, masked in the UI. Not encrypted (free plan; accepted risk, SUC-31).
-      // Null once removed (removeMyPromptPay).
-      { key: "promptPayId", type: "varchar", size: 15, required: false },
+      // Never queried, never logged, masked in the UI. Encrypted in the app as pool_wallets.promptPayId
+      // (SUC-53), with this column's own name bound in. Null once removed (removeMyPersonalAccount).
+      { key: "promptPayId", type: "varchar", size: 128, required: false },
       // SUC-48: when the person last changed the number (not a first save; a number added after a removed
       // one is a change), so whoever owes them sees it for 7 days. Read only through
       // getPayeeAccountChangedFor's gate.
       { key: "changedAt", type: "datetime", required: false },
+      // ---- SUC-87 (ADR 0008): the Personal account's Receiving method. Additive; every column optional.
+      // Which method is in use. Null on a row saved before SUC-87: PromptPay when promptPayId is set.
+      { key: "receivingMethod", type: "enum", required: false, elements: ["promptpay", "bank"] },
+      // The bank, by Bank of Thailand code (domain/bank-account.ts BANK_CODES): 3 digits, not secret, plain.
+      { key: "bankCode", type: "varchar", size: 3, required: false },
+      // The account number: 10 to 15 digits, encrypted as promptPayId is, with this column's own name
+      // bound in. An encrypted 15-digit value is 62 characters; 128 as promptPayId, room for a later key.
+      { key: "bankAccountNumber", type: "varchar", size: 128, required: false },
+      // The account name: at most 100 characters of at most 3 bytes each, encrypted under this column's
+      // own name. Encrypted, at most 442 characters (SEALED_TEXT_MAX_LENGTH); 512 leaves room.
+      { key: "bankAccountName", type: "varchar", size: 512, required: false },
+      // A replaced Receiving method waiting to take effect (the Personal account wait,
+      // receiving-account-delay.ts). All null when nothing waits. Each encrypted value under its own
+      // column name, so a waiting value never opens as the one payers are shown.
+      { key: "pendingReceivingMethod", type: "enum", required: false, elements: ["promptpay", "bank"] },
+      { key: "pendingPromptPayId", type: "varchar", size: 128, required: false },
+      { key: "pendingBankCode", type: "varchar", size: 3, required: false },
+      { key: "pendingBankAccountNumber", type: "varchar", size: 128, required: false },
+      { key: "pendingBankAccountName", type: "varchar", size: 512, required: false },
+      { key: "pendingEffectiveAt", type: "datetime", required: false },
+      // ---- end SUC-87
     ],
     indexes: [{ key: "user", type: "unique", columns: ["userId"] }],
   },
@@ -723,6 +937,49 @@ export const SCHEMA: TableSpec[] = [
     indexes: [{ key: "trip", type: "key", columns: ["tripId"] }],
   },
   {
+    // SUC-85 (ADR 0010): a Side payment, one transfer during the Trip from the sender (fromMemberId) to the
+    // Member who paid the Side expenses it covers (toMemberId). The total is worked out on the server from
+    // the sender's share rows and kept here, so the QR, the receiver's sheet and the Balances read one number.
+    // Only `confirmed` moves a Balance. `step` is how many moves it has had: every move writes a Change
+    // history row with a fixed ID from it, so two moves at once collide (409).
+    id: TABLES.sideExpensePayments,
+    name: "Side expense payments",
+    columns: [
+      { key: "tripId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "fromMemberId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "toMemberId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "amountSatang", type: "integer", required: true, min: 1, max: MAX_SATANG },
+      { key: "itemCount", type: "integer", required: true, min: 1, max: 49 },
+      { key: "status", type: "enum", required: true, elements: ["to_pay", "sent", "confirmed", "cancelled"] },
+      { key: "step", type: "integer", required: true, min: 0, max: 1_000_000 },
+      { key: "sentAt", type: "datetime", required: false },
+      { key: "notReceivedAt", type: "datetime", required: false },
+      { key: "confirmedAt", type: "datetime", required: false },
+      // The receiver, or who confirmed for a Name-only receiver.
+      { key: "confirmedByMemberId", type: "varchar", size: ID_SIZE, required: false },
+    ],
+    indexes: [{ key: "trip", type: "key", columns: ["tripId"] }],
+  },
+  {
+    // SUC-85 (ADR 0010): one Side expense in a Side payment, with the sender's share of it. THE LOCK: the
+    // row ID is a fixed hash of the Side expense and the sender, so a second Side payment for the same two
+    // writes the same ID and gets a 409. A cancelled Side payment deletes its items.
+    id: TABLES.sideExpensePaymentItems,
+    name: "Side expense payment items",
+    columns: [
+      { key: "tripId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "paymentId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "sideExpenseId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "fromMemberId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "amountSatang", type: "integer", required: true, min: 1, max: MAX_SATANG },
+    ],
+    indexes: [
+      { key: "trip", type: "key", columns: ["tripId"] },
+      { key: "payment", type: "key", columns: ["paymentId"] },
+      { key: "side_expense", type: "key", columns: ["sideExpenseId"] },
+    ],
+  },
+  {
     // SUC-52: one fixed-window counter per person, scope and minute (src/server/limits). The row ID is a
     // hash of the three, so no LINE user ID is stored; the count goes up by Appwrite's atomic increment.
     // The daily cron deletes rows more than an hour old ($createdAt).
@@ -744,22 +1001,29 @@ export const SCHEMA: TableSpec[] = [
     name: "Claude grants",
     columns: [
       { key: "userId", type: "varchar", size: ID_SIZE, required: true },
-      // The client's Client ID Metadata Document URL, on a Claude host.
+      // The client's Client ID Metadata Document URL: a known app's (KNOWN_CLIENTS).
       { key: "clientId", type: "varchar", size: 512, required: true },
-      // Self-asserted by that document; shown beside the URL's host. Null when blank or over 100 characters.
+      // The document's own client_name, on rows written before SUC-90. No longer written or shown:
+      // a known app is named from KNOWN_CLIENTS.
       { key: "clientName", type: "varchar", size: 100, required: false },
-      // Space-separated: "trips:read" or "trips:read trips:write".
+      // Space-separated: "trips:read", then one name per write box ticked (src/server/oauth/scopes.ts). A row from before SUC-89 may hold "trips:write", which grants nothing.
       { key: "scope", type: "varchar", size: 64, required: true },
       // The MCP resource (audience) every token of this grant is for.
       { key: "resource", type: "varchar", size: 256, required: true },
       // Set when the code is exchanged and at every refresh. Null: Allowed but never connected.
       { key: "lastUsedAt", type: "datetime", required: false },
+      // SUC-90: "unknown" when the connection was Allowed on the unverified-app consent page (read only,
+      // short tokens, ends 30 days after $createdAt). Null: a known app's, or a row from before SUC-90;
+      // isUnknownAppGrant (oauth-tokens.ts) is the one rule that reads it.
+      { key: "tier", type: "enum", required: false, elements: ["unknown"] },
     ],
     indexes: [
       // The person's connections (the settings page and the per-person limits).
       { key: "user", type: "key", columns: ["userId"] },
       // The daily cleanup of connections that never connected or ran out.
       { key: "lastUsed", type: "key", columns: ["lastUsedAt"] },
+      // SUC-90: the daily cleanup of unknown apps' connections past their 30 days.
+      { key: "tier", type: "key", columns: ["tier"] },
     ],
   },
   {
@@ -776,9 +1040,29 @@ export const SCHEMA: TableSpec[] = [
       // Codes only: what the code is bound to.
       { key: "redirectUri", type: "varchar", size: 512, required: false },
       { key: "codeChallenge", type: "varchar", size: 64, required: false },
+      // SUC-60: access and refresh tokens from a refresh that asked for less, space-separated like the
+      // grant's. Null (never narrowed, or issued before SUC-60): the grant's scope (tokenScopes).
+      { key: "scope", type: "varchar", size: 64, required: false },
     ],
     indexes: [
       { key: "grant", type: "key", columns: ["grantId"] },
+      { key: "expires", type: "key", columns: ["expiresAt"] },
+    ],
+  },
+  {
+    // SUC-90: an unverified app's authorization request, kept while the person signs in to LINE again
+    // (oauth-requests.ts). The row ID is a hash of the person and the request. 15 minutes; the daily
+    // cleanup deletes rows past expiresAt, and an account delete deletes the person's.
+    id: TABLES.oauthRequests,
+    name: "OAuth requests",
+    columns: [
+      { key: "userId", type: "varchar", size: ID_SIZE, required: true },
+      // The request's own parameters (client_id, redirect_uri, state, PKCE challenge, scope, resource) as JSON.
+      { key: "params", type: "varchar", size: 4096, required: true },
+      { key: "expiresAt", type: "datetime", required: true },
+    ],
+    indexes: [
+      { key: "user", type: "key", columns: ["userId"] },
       { key: "expires", type: "key", columns: ["expiresAt"] },
     ],
   },

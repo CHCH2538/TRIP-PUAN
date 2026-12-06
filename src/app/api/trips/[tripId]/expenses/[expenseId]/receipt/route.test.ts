@@ -23,6 +23,7 @@ beforeEach(() => {
   bucket = fakeSlipImages();
   actor = null;
   // Trip t1 with a Member and an expense with a Receipt; Trip t2 with someone else and its own expense.
+  fake.tables("trips").push({ $id: "t1", closedAt: null, archivedAt: null, deletingAt: null }, { $id: "t2", closedAt: null, archivedAt: null, deletingAt: null });
   fake.tables("members").push({ $id: "m1", tripId: "t1", userId: MEMBER, name: "Guy" }, { $id: "m2", tripId: "t2", userId: OTHER, name: "x" });
   fake.tables("pool_expenses").push(
     { $id: "e1", tripId: "t1", recordedByMemberId: "m1", receiptFileId: "f1" },
@@ -41,6 +42,36 @@ describe("GET a Receipt photo", () => {
     expect(response.headers.get("Content-Type")).toBe("image/jpeg");
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(JPEG);
+  });
+
+  it("serves an own-money cost's Receipt to any Member, a plain one included (SUC-84: it counts at once, so it is not an unapproved Advance)", async () => {
+    const PLAIN = "U33333333333333333333333333333333";
+    fake.tables("members").push({ $id: "m3", tripId: "t1", userId: PLAIN, name: "Bee" });
+    fake.tables("pool_expenses").push({
+      $id: "e4",
+      tripId: "t1",
+      recordedByMemberId: "m1",
+      paidByMemberId: "m1",
+      advanceStatus: "approved",
+      ownMoney: true,
+      receiptFileId: "f1",
+    });
+    actor = { userId: PLAIN, name: "Bee" };
+    const response = await get("t1", "e4");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(JPEG);
+    // Still private to the Trip: a stranger gets the bare 404.
+    actor = { userId: OTHER, name: "x" };
+    expect((await get("t1", "e4")).status).toBe(404);
+  });
+
+  it("is a bare 404 while the Trip is being deleted", async () => {
+    actor = { userId: MEMBER, name: "Guy" };
+    fake.tables("trips")[0]!.deletingAt = "2027-01-01T00:00:00.000Z";
+    const response = await get("t1", "e1");
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("");
   });
 
   it("is the same bare 404 with no session, for a non-Member, for another Trip's expense and with no Receipt", async () => {

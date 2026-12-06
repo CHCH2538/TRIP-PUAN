@@ -14,6 +14,8 @@ export const members = {
     pendingHolder: "Asked to be Money holder",
     requestSent: "Request sent to {name}. Waiting for them to accept.",
     requestCancelled: "Request cancelled",
+    poolSection: "Pool money",
+    mineSection: "Mine",
     added: "Added {name}",
   },
   add: {
@@ -30,10 +32,9 @@ export const members = {
     askHolder: "Ask to be Money holder",
     currentHolder: "{name} is the Money holder now",
     pendingHolder: "Waiting for {name} to accept being Money holder",
-    pendingHolderSub: "{name} has to add their own PromptPay and accept before it changes.",
+    pendingHolderSub: "{name} has to add the account chosen for this Trip and accept before it changes.",
     cancelRequest: "Cancel request",
-    holderLocked: "Can't change the Money holder now",
-    holderLockedWhy: "Locked, because money has gone into or out of the Pool wallet.",
+    holderLockedReason: "The Money holder can't change now. Money has already gone through the Pool wallet (a payment, a Pool expense or a pay-back).",
     holderNeedsLine: "They need to join with LINE before they can be Money holder.",
     remove: "Remove {name} from the Trip",
     removeOk: "You can remove them: no money recorded yet.",
@@ -51,15 +52,20 @@ export const members = {
   },
   holder: {
     title: "Ask {name} to be Money holder",
-    help: "The Money holder takes the Pool wallet money into their own account. {name} has to add their own PromptPay and accept before it changes.",
+    help: "The Money holder takes the Pool wallet money into their own account. {name} has to add the account chosen for this Trip and accept before it changes.",
     lockNote: "You can change this until money goes into or out of the Pool wallet.",
     submit: "Ask {name}",
   },
   // The Member the Trip creator asked to become Money holder.
   request: {
+    cancelled: {
+      title: "The request for you to be Money holder was cancelled",
+      body: "The Money holder can't change now, because money has gone through the Pool wallet. {holder} stays the Money holder.",
+      close: "Close",
+    },
     title: "{name} asked you to be Money holder",
-    body: "The Money holder takes the Pool wallet money into their own account, and every pay QR will use your PromptPay. {holder} is the Money holder now.",
-    promptPay: "Your PromptPay",
+    body: "The Money holder takes the Pool wallet money into the account chosen for this Trip, and checks everyone's Slips. {holder} is the Money holder now.",
+    note: "Once you accept, everyone in the Trip sees you as the Money holder. Every pay QR will use this account.",
     promptPayError: "Use a 10-digit mobile number or 13-digit national ID number linked to PromptPay",
     accept: "OK, I'll be Money holder",
     decline: "Decline",
@@ -69,6 +75,15 @@ export const members = {
     tripHomeBody: "See the request, then accept or decline.",
     /** SUC-48: accepting sets where Pool money goes, so it needs a LINE sign-in in the last 10 minutes. */
     reauth: "Every Member will pay into your account, so sign in with LINE again before you accept, then tap accept again.",
+  },
+  pick: {
+    title: "Choose Money holder",
+    lead: "The Money holder takes the Pool wallet money into the account they choose for this Trip, and checks the Slips.",
+    me: "I'll hold it",
+    meSub: "Choose the Trip account next",
+    friends: "Ask a friend",
+    friendSub: "They have to accept before they become Money holder",
+    open: "Choose Money holder",
   },
   // Claims on Name-only Members that already have money recorded, for the Trip creator.
   claims: {
@@ -139,7 +154,11 @@ export const members = {
   },
   errors: {
     failed: "Couldn't save. Try again.",
-    // LINE's in-app browser has no reload button, so don't ask for a refresh.
-    forbidden: "You can't do this anymore. Close this page, open it again, then try again.",
+    // LINE's in-app browser has no reload button: the notice carries its own (SUC-76).
+    forbidden: {
+      title: "You can't do this anymore",
+      body: "Your role in the Trip may have changed, or someone did it first. What you just did wasn't saved. Load the latest to see what you can do now.",
+      action: "Load the latest",
+    },
   },
 } as const satisfies Strings["members"];

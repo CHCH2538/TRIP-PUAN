@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 
 const row = (name: string) => fake.tables("members").find((m) => m.name === name)!;
-const changes = () => fake.tables("change_history").filter((c) => String(c.action).startsWith("member_"));
+const changes = () => fake.tables("change_history").filter((c) => ["member_left", "member_brought_back"].includes(String(c.action)));
 
 /** กาย paid ฿4,000 (recorded by แพร): money is recorded for him. */
 async function guyPaidSome() {

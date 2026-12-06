@@ -13,8 +13,11 @@ import {
   getPoolExpenseFor,
   getTopUpFor,
   isClosedTripFor,
+  poolExpenseVersionOf,
   recordPoolExpense,
   updatePoolExpense,
+  type ExpenseRow,
+  type ShareRow,
 } from "./pool-expenses";
 import { getChangeHistoryFor, getPoolLogFor } from "./pool-log";
 import { getTripHomeFor } from "./trip-home";
@@ -76,6 +79,13 @@ const expense = (tripId: string, patch: Record<string, unknown> = {}) => ({
   chargedTo: "all",
   ...patch,
 });
+
+/** The expense as its edit sheet would show it now: the version an edit is bound to (SUC-57 L5). */
+const seen = (expenseId: string) => {
+  const row = fake.tables("pool_expenses").find((e) => e.$id === expenseId) as unknown as ExpenseRow;
+  const shares = fake.tables("pool_expense_shares").filter((s) => s.expenseId === expenseId) as unknown as ShareRow[];
+  return { expenseId, version: poolExpenseVersionOf(row, shares) };
+};
 
 const issuesOf = async (promise: Promise<unknown>) => {
   const error = await promise.catch((e: unknown) => e);
@@ -255,7 +265,7 @@ describe("updatePoolExpense", () => {
     at("2027-01-01T09:00:00Z");
     await updatePoolExpense.execute(
       ton(),
-      expense(tripId, { expenseId, amount: "0.05", title: "ราเมน", chargedTo: "some", member: [memberIdOf("Guy"), memberIdOf("ต้น")] }),
+      expense(tripId, { ...seen(expenseId), amount: "0.05", title: "ราเมน", chargedTo: "some", member: [memberIdOf("Guy"), memberIdOf("ต้น")] }),
     );
     expect(sharesOf(expenseId)).toEqual({ ต้น: 3, Guy: 2 });
     expect(fake.tables("pool_expenses")[0]).toEqual(expect.objectContaining({ amountSatang: 5 }));
@@ -271,7 +281,7 @@ describe("updatePoolExpense", () => {
   it("writes nothing when nothing changed", async () => {
     const { tripId } = await newTrip();
     const { expenseId } = await recordPoolExpense.execute(prae(), expense(tripId));
-    await updatePoolExpense.execute(prae(), expense(tripId, { expenseId }));
+    await updatePoolExpense.execute(prae(), expense(tripId, { ...seen(expenseId) }));
     expect(changes().map((c) => c.action)).toEqual(["pool_expense_created"]);
   });
 
@@ -282,12 +292,12 @@ describe("updatePoolExpense", () => {
     // น้อง left after the expense was saved (their Member row is gone; their share stays).
     fake.tables("members").splice(fake.tables("members").findIndex((m) => m.$id === noong), 1);
 
-    await updatePoolExpense.execute(prae(), expense(tripId, { expenseId, amount: "60", chargedTo: "some", member: [memberIdOf("Guy"), noong] }));
+    await updatePoolExpense.execute(prae(), expense(tripId, { ...seen(expenseId), amount: "60", chargedTo: "some", member: [memberIdOf("Guy"), noong] }));
     expect(sharesOf(expenseId)).toEqual({ Guy: 3000, [noong]: 3000 });
 
     // Taken out, they can't be put back.
-    await updatePoolExpense.execute(prae(), expense(tripId, { expenseId, amount: "60", chargedTo: "some", member: [memberIdOf("Guy")] }));
-    expect(await issuesOf(updatePoolExpense.execute(prae(), expense(tripId, { expenseId, chargedTo: "some", member: [noong] })))).toEqual([
+    await updatePoolExpense.execute(prae(), expense(tripId, { ...seen(expenseId), amount: "60", chargedTo: "some", member: [memberIdOf("Guy")] }));
+    expect(await issuesOf(updatePoolExpense.execute(prae(), expense(tripId, { ...seen(expenseId), chargedTo: "some", member: [noong] })))).toEqual([
       { path: "member", code: "invalid" },
     ]);
   });
@@ -295,14 +305,14 @@ describe("updatePoolExpense", () => {
   it("is only for the Trip creator or Money holder, and only for this Trip's expenses", async () => {
     const { tripId } = await newTrip();
     const { expenseId } = await recordPoolExpense.execute(prae(), expense(tripId));
-    await expect(updatePoolExpense.execute(guy(), expense(tripId, { expenseId, amount: "1" }))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(updatePoolExpense.execute(guy(), expense(tripId, { ...seen(expenseId), amount: "1" }))).rejects.toBeInstanceOf(ForbiddenError);
     const other = await createTrip.execute(guy(), {
       details: { name: "อื่น", destination: "Bangkok", startDate: "2027-04-03", endDate: "2027-04-07" },
       look: { code: "BKK", theme: { kind: "preset", id: "tomato" }, sticker: "tokyo_tower" },
       promptPayId: "0811111111",
     });
     // Guy runs the other Trip but can't reach this Trip's expense through it.
-    await expect(updatePoolExpense.execute(guy(), expense(other.tripId, { expenseId, amount: "1" }))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(updatePoolExpense.execute(guy(), expense(other.tripId, { ...seen(expenseId), amount: "1" }))).rejects.toBeInstanceOf(ForbiddenError);
     expect(fake.tables("pool_expenses")[0]).toEqual(expect.objectContaining({ amountSatang: 10_000 }));
   });
 });
@@ -352,7 +362,7 @@ describe("a split too big for one transaction", () => {
     const { expenseId } = await recordPoolExpense.execute(prae(), expense(tripId, { chargedTo: "some", member: most }));
     expect(fake.tables("pool_expense_shares").filter((r) => r.expenseId === expenseId)).toHaveLength(MAX_SPLIT_MEMBERS);
     // Changing it to everyone would stage 99 share writes: refused the same way.
-    expect(await issuesOf(updatePoolExpense.execute(prae(), { ...expense(tripId), expenseId }))).toEqual([{ path: "member", code: "too_big" }]);
+    expect(await issuesOf(updatePoolExpense.execute(prae(), { ...expense(tripId), ...seen(expenseId) }))).toEqual([{ path: "member", code: "too_big" }]);
     await expect(deletePoolExpense.execute(prae(), { tripId, expenseId })).resolves.toEqual({ receiptFileId: null });
   });
 
@@ -440,7 +450,7 @@ describe("in the Pool log, the Change history and the Trip home", () => {
     at("2027-01-01T04:00:00Z");
     await updatePoolExpense.execute(
       ton(),
-      expense(tripId, { expenseId, title: "ราเมนอิจิรัน", categoryId: "drinks", chargedTo: "some", member: [memberIdOf("แพร"), memberIdOf("Guy")] }),
+      expense(tripId, { ...seen(expenseId), title: "ราเมนอิจิรัน", categoryId: "drinks", chargedTo: "some", member: [memberIdOf("แพร"), memberIdOf("Guy")] }),
     );
     at("2027-01-01T05:00:00Z");
     await deletePoolExpense.execute(prae(), { tripId, expenseId });

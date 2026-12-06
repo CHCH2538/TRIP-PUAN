@@ -46,20 +46,18 @@ const examples: Record<string, SlipReplyInput> = {
     reuseChecked: false,
     links: { slip: SLIP_URL },
   },
-  receivedGroup: { kind: "received", where: "group", trip: TRIP, senderName: "นุ่น", holderName: "แพร", collection: { name: "เก็บเงินรอบที่ 1" } },
+  receivedGroup: { kind: "received", where: "group", trip: TRIP, collection: { name: "เก็บเงินรอบที่ 1" } },
   pickDm: { kind: "pickCollection", where: "dm", slipId: "slip1", choices: [choice(1), choice(2, 500_000)] },
   pickGroup: {
     kind: "pickCollection",
     where: "group",
     trip: TRIP,
     slipId: "slip1",
-    senderName: "นุ่น",
-    holderName: "แพร",
     choices: [groupChoice(1), groupChoice(2)],
     links: { pick: PICK_URL },
   },
   noOpenDm: { kind: "noOpenCollection", where: "dm", trip: TRIP, holderName: "แพร", links: { slip: SLIP_URL } },
-  noOpenGroup: { kind: "noOpenCollection", where: "group", trip: TRIP, holderName: "แพร" },
+  noOpenGroup: { kind: "noOpenCollection", where: "group", trip: TRIP },
   unreadable: { kind: "unreadable", where: "dm", slipId: "slip1", holderName: "แพร" },
   usedDm: { kind: "used", where: "dm", usedIn: { trip: "same", on: "2027-01-03", collectionName: "เก็บเงินรอบที่ 1" } },
   usedDmElsewhere: { kind: "used", where: "dm", usedIn: { trip: "other" } },
@@ -108,19 +106,17 @@ describe("slipReply: every reply", () => {
     for (const a of [...actions(m), ...quick(m)]) if (typeof a.label === "string") expect(a.label.length).toBeLessThanOrEqual(20);
   });
 
-  it("keeps the status pill on one line with a long Money holder name", () => {
-    for (const input of [examples.receivedDm!, examples.receivedGroup!]) {
-      const m = slipReply({ ...input, holderName: LONG } as SlipReplyInput);
-      const pills = all(m).filter((n) => n.borderColor && n.cornerRadius === "14px");
-      expect(pills).toHaveLength(1);
-      const label = texts(pills[0] as LineMessage)[0]!;
-      expect(label.length).toBeLessThanOrEqual(24);
-      expect(label).toMatch(/^รอ.+…ตรวจ$/);
-    }
+  it("keeps the status pill on one line with a long Money holder name (1:1)", () => {
+    const m = slipReply({ ...examples.receivedDm!, holderName: LONG } as SlipReplyInput);
+    const pills = all(m).filter((n) => n.borderColor && n.cornerRadius === "14px");
+    expect(pills).toHaveLength(1);
+    const label = texts(pills[0] as LineMessage)[0]!;
+    expect(label.length).toBeLessThanOrEqual(24);
+    expect(label).toMatch(/^รอ.+…ตรวจ$/);
   });
 
-  it("keeps the altText within 400 characters with very long names", () => {
-    const m = slipReply({ ...examples.receivedGroup, senderName: LONG.repeat(6), holderName: LONG.repeat(6) } as SlipReplyInput);
+  it("keeps the altText within 400 characters with a very long Collection name", () => {
+    const m = slipReply({ ...examples.receivedGroup, collection: { name: LONG.repeat(12) } } as SlipReplyInput);
     expect((m.altText as string).length).toBe(400);
   });
 
@@ -153,18 +149,29 @@ describe("slipReply: ADR 0001, never an instant confirmation", () => {
   });
 });
 
-describe("slipReply: group rule, no Balance or individual amount", () => {
+describe("slipReply: group rule (SUC-77), no Member name and no amount", () => {
   it.each(GROUP)("%s shows no amount at all", (_, input) => {
     const m = slipReply(input);
     expect(json(m)).not.toContain("฿");
     expect(json(m)).not.toMatch(/\d{1,3}(,\d{3})+/);
   });
 
-  it("received in the group names the sender and the Collection, but not what they owe", () => {
-    const words = texts(slipReply(examples.receivedGroup!)).join(" ");
-    expect(words).toContain("นุ่น");
+  it.each(GROUP)("%s says คนถือเงิน and คนส่งสลิป, never a name", (_, input) => {
+    const s = json(slipReply(input));
+    expect(s).not.toContain("นุ่น");
+    expect(s).not.toContain("แพร");
+  });
+
+  it("received in the group names the Collection and the role, never the sender or the Money holder", () => {
+    const m = slipReply(examples.receivedGroup!);
+    const words = texts(m).join(" ");
+    expect(words).toContain("ส่งสลิปให้คนถือเงินแล้ว");
     expect(words).toContain("เก็บเงินรอบที่ 1");
-    expect(words).toContain("แพร");
+    expect(m.altText).toBe("ส่งสลิปให้คนถือเงินแล้ว · เก็บเงินรอบที่ 1 · รอคนถือเงินตรวจ ไม่ต้องส่งซ้ำ");
+  });
+
+  it("received in 1:1 still names the Money holder", () => {
+    expect(texts(slipReply(examples.receivedDm!)).join(" ")).toContain("ส่งสลิปให้แพรแล้ว");
   });
 
   it("received in 1:1 may show the amount owed", () => {
@@ -185,7 +192,11 @@ describe("slipReply: group rule, no Balance or individual amount", () => {
     const b: SlipGroupCollectionChoice = { collectionId: "c", number: 1, name: "x", due: null, owed: 100 };
     // @ts-expect-error an unreadable image never gets a reply in a group
     const c: SlipReplyInput = { kind: "unreadable", where: "group", slipId: "s", holderName: null };
-    expect([a, b, c]).toHaveLength(3);
+    // @ts-expect-error a group reply has no sender name
+    const d: SlipReplyInput = { ...examples.receivedGroup!, senderName: "นุ่น" };
+    // @ts-expect-error a group reply has no Money holder name
+    const e: SlipReplyInput = { kind: "noOpenCollection", where: "group", trip: TRIP, holderName: "แพร" };
+    expect([a, b, c, d, e]).toHaveLength(5);
   });
 });
 
@@ -214,12 +225,12 @@ describe("slipReply: which Collection (group)", () => {
   it("asks with one postback quick reply per Collection, labelled without amounts", () => {
     const m = slipReply(examples.pickGroup!);
     const q = quick(m);
-    expect(q.map((a) => a.label)).toEqual(["รอบที่ 1", "รอบที่ 2"]);
+    expect(q.map((a) => a.label)).toEqual(["รอบที่\u00a01", "รอบที่\u00a02"]);
     for (const [i, a] of q.entries()) {
       expect(a.type).toBe("postback");
       expect(parseSlipPostback(a.data as string)).toEqual({ a: "slip_collection", slipId: "slip1", collectionId: `col${i + 1}` });
     }
-    expect(m.altText).toContain("นุ่นส่งสลิปแล้ว เลือกว่าจ่ายรอบไหน");
+    expect(m.altText).toBe("ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน: รอบที่\u00a01, รอบที่\u00a02");
   });
 
   it("posts nothing into the group on a tap: no displayText or inputOption on any group postback", () => {
@@ -233,7 +244,7 @@ describe("slipReply: which Collection (group)", () => {
   });
 
   it("keeps displayText on the 1:1 postbacks", () => {
-    for (const a of quick(slipReply(examples.pickDm!))) expect(a.displayText).toBe(`สลิปนี้จ่ายรอบที่ ${a.label === "รอบที่ 1 · ฿10,000" ? 1 : 2}`);
+    for (const a of quick(slipReply(examples.pickDm!))) expect(a.displayText).toBe(`สลิปนี้จ่ายรอบที่\u00a0${a.label === "รอบที่\u00a01 · ฿10,000" ? 1 : 2}`);
   });
 
   it("uses a custom name cut to 20 characters, and adds the due date when two labels clash", () => {
@@ -256,11 +267,10 @@ describe("slipReply: no open Collection", () => {
     expect(texts(m)).toContain("ตอนนี้ไม่มีรอบที่ต้องจ่าย ส่งให้แพรดูแล้ว");
     expect(actions(m).filter((a) => a.type === "uri").map((a) => a.uri)).toEqual([SLIP_URL]);
   });
-  it("in the group names only the Money holder, never the sender, and has no button (M6)", () => {
-    // A payment with no Collection adds to the Pool total, so naming its sender would pin that amount on them.
-    const m = slipReply({ ...examples.noOpenGroup!, senderName: "นุ่น" } as SlipReplyInput);
-    expect(texts(m)).toContain("ส่งสลิปให้แพรแล้ว");
-    expect(`${texts(m).join(" ")} ${m.altText}`).not.toContain("นุ่น");
+  it("in the group names nobody and has no button", () => {
+    const m = slipReply(examples.noOpenGroup!);
+    expect(texts(m)).toContain("ส่งสลิปให้คนถือเงินแล้ว");
+    expect(m.altText).toBe("ส่งสลิปให้คนถือเงินแล้ว · ตอนนี้ไม่มีรอบที่ต้องจ่าย คนถือเงินจะดูเอง");
     expect(actions(m).filter((a) => a.type === "uri")).toEqual([]);
   });
 });
@@ -277,7 +287,7 @@ describe("slipReply: which Collection (1:1)", () => {
   it("has one row and one quick reply per Collection, each a postback with the parseable data", () => {
     const m = slipReply(examples.pickDm!);
     const q = quick(m);
-    expect(q.map((a) => a.label)).toEqual(["รอบที่ 1 · ฿10,000", "รอบที่ 2 · ฿5,000"]);
+    expect(q.map((a) => a.label)).toEqual(["รอบที่\u00a01 · ฿10,000", "รอบที่\u00a02 · ฿5,000"]);
     for (const [i, a] of q.entries()) {
       expect(a.type).toBe("postback");
       expect(parseSlipPostback(a.data as string)).toEqual({ a: "slip_collection", slipId: "slip1", collectionId: `col${i + 1}` });
@@ -288,7 +298,7 @@ describe("slipReply: which Collection (1:1)", () => {
 
   it("drops the amount from a quick reply label that would pass 20 characters", () => {
     const q = quick(slipReply({ ...examples.pickDm!, choices: [choice(12, 123_456_789)] } as SlipReplyInput));
-    expect(q[0]!.label).toBe("รอบที่ 12");
+    expect(q[0]!.label).toBe("รอบที่\u00a012");
   });
 
   it("names the Trip on each row only when the choices span Trips", () => {

@@ -6,10 +6,10 @@ import { flushSync } from "react-dom";
 import { Banner, Button, Section } from "@/components/tp";
 import { isTripCode } from "@/domain/trip-code";
 import type { TripLook } from "@/server/data/trips";
-import { getStrings } from "@/strings";
 import { LookPicker } from "../../../_components/look-picker";
 import { lookDraftFrom, toTripLook } from "../../../_components/look-draft";
 import { updateTripLookAction } from "../../../actions";
+import { useStrings } from "@/strings/client";
 
 type Props = {
   tripId: string;
@@ -20,7 +20,7 @@ type Props = {
 
 /** S17: the Trip creator changes the code, colour or sticker with the same picker as Create trip. */
 export function LookEditor({ tripId, look, destination, preview }: Props) {
-  const strings = getStrings();
+  const strings = useStrings();
   const t = strings.trip.settings;
   const router = useRouter();
   const [draft, setDraft] = useState(() => lookDraftFrom(look, destination));

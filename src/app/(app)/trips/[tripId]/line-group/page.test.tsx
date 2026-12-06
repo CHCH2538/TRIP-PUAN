@@ -43,7 +43,7 @@ describe("ผูกกลุ่ม LINE (SUC-16)", () => {
     getGroupLink.mockResolvedValueOnce({ isLinked: false, code: { code: "730215", expiresAt: "2027-01-10T03:10:00.000Z" }, closed: false });
     render(await open());
     expect((screen.getByLabelText(t.message) as HTMLInputElement).value).toBe("ผูกทริป 730215");
-    expect(screen.getByText("ใช้ได้ถึง 10:10 น.")).toBeTruthy();
+    expect(document.body.textContent).toContain("ใช้ได้ถึง 10:10\u00a0น.");
     expect(screen.getByRole("button", { name: t.newCode })).toBeTruthy();
   });
 

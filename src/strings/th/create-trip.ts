@@ -17,14 +17,25 @@ export const createTrip = {
   details: {
     name: "ชื่อทริป",
     namePlaceholder: "เช่น โตเกียว 5 วัน",
+    /** SUC-77: the Trip name is the kicker of every LINE group card. */
+    nameHelp: "ชื่อนี้ขึ้นในกลุ่ม LINE อย่าใส่ชื่อคน",
     destination: "ไปที่ไหน",
     destinationPlaceholder: "เช่น โตเกียว ญี่ปุ่น",
-    startDate: "วันเริ่ม",
-    endDate: "วันกลับ",
+    /** SUC-68 place search: said politely to screen readers as the rows change. */
+    placesFound: "พบ {count} ที่",
+    /** SUC-68: nothing on the airport list matches. Information, not an error. */
+    placeNotFound: "ไม่เจอ “{typed}” ในรายการสนามบิน",
+    placeNotFoundBody: "ใช้ชื่อนี้ได้เลย ตัวย่อ 3 ตัวตั้งเองในขั้นต่อไป",
+    /** SUC-68: under the field once a row is picked. {airport}: look.airport, or the airport's English name. */
+    codePicked: "ตัวย่อทริป {code} ({airport}) · แก้ได้ในขั้นต่อไป",
+    /** One field for the start and the end (SUC-88). Also the date range sheet's title. */
+    dates: "วันที่เดินทาง",
   },
   look: {
     previewName: "ชื่อทริป",
     previewMembers: "1 คน",
+    /** The word over the preview tile: it shows the look, it is not a Trip to open (SUC-74). */
+    previewCaption: "ตัวอย่าง",
     code: "ตัวย่อ 3 ตัว",
     codeFollows: "ตามปลายทาง เปลี่ยนปลายทางแล้วตัวย่อเปลี่ยนตาม หรือพิมพ์เองได้",
     /** codeFollows, naming the airport the code comes from (A-25). {place}: airport or airportInCity. */
@@ -47,16 +58,31 @@ export const createTrip = {
     later: "เปลี่ยนได้ทุกอย่างภายหลังในตั้งค่าทริป",
   },
   money: {
-    holder: "คนถือเงิน",
-    holderName: "{name} (ฉัน)",
-    holderHelp: "คนที่รับเงินกองกลางเข้าบัญชีตัวเอง ตอนนี้ยังไม่มีสมาชิกคนอื่น คนสร้างทริปเลยเป็นคนถือเงินไปก่อน",
-    promptPay: "พร้อมเพย์ของคนถือเงิน",
+    /** SUC-86 (designer 12288, Thai terms 12322): who holds the Pool money, then which account is the Trip account. */
+    holder: {
+      question: "ใครถือเงินกองกลาง",
+      me: "ฉันถือเอง",
+      meSub: "เงินกองกลางเข้าบัญชีที่ฉันเลือก",
+      later: "คนอื่น หรือยังไม่รู้",
+      laterSub: "ชวนเพื่อนเข้าทริปก่อน แล้วค่อยเลือก",
+    },
+    account: {
+      label: "บัญชีทริป",
+      /** Shown only when the creator has a Personal account saved. */
+      personal: "ใช้บัญชีส่วนตัวของฉัน",
+      /** The Personal option's second line for a PromptPay. A bank account is `myPromptPay.method.bankSaved`. */
+      personalPromptPay: "พร้อมเพย์ ···· {last4}",
+      separate: "บัญชีแยกสำหรับทริปนี้",
+      separateSub: "พิมพ์เอง หรืออ่านจาก QR ธนาคาร",
+      help: "เลือกแล้วเป็นบัญชีของทริปนี้ ถ้าเปลี่ยนบัญชีส่วนตัวทีหลัง ทริปนี้ไม่เปลี่ยนตาม",
+    },
+    promptPay: "พร้อมเพย์ของบัญชีทริป",
     promptPayPlaceholder: "เบอร์มือถือที่ผูกพร้อมเพย์",
-    promptPayHelp: "ใช้สร้าง QR ตอนสมาชิกจ่าย ใช้เบอร์มือถือดีกว่าเลขบัตรประชาชน",
+    promptPayHelp: "เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก",
     promptPayNationalId: "เลขบัตรประชาชนใช้ได้ แต่ถ้ามีเบอร์มือถือที่ผูกพร้อมเพย์ ใช้เบอร์ดีกว่า",
-    collections: "รอบเก็บเงิน",
-    collection: "เก็บเงินรอบที่ {number}",
-    removeCollection: "ลบเก็บเงินรอบที่ {number}",
+    collections: "รอบเก็บเงิน (ไม่ใส่ก็ได้)",
+    collection: "เก็บเงินรอบที่\u00a0{number}",
+    removeCollection: "ลบเก็บเงินรอบที่\u00a0{number}",
     collectionAmount: "ต่อคน",
     collectionDue: "ครบกำหนด",
     addCollection: "เพิ่มรอบเก็บเงิน",
@@ -66,9 +92,13 @@ export const createTrip = {
   errors: {
     name: "ใส่ชื่อทริป",
     destination: "ใส่ว่าไปที่ไหน",
-    startDate: "เลือกวันเริ่ม",
-    endDate: "เลือกวันกลับ",
+    dates: "เลือกวันไปและวันกลับ",
     beforeStart: "วันกลับต้องไม่ก่อนวันเริ่ม",
+    /** SUC-93, the Trip input limits (designer, Jira 12335). {days}: TRIP_MAX_DAYS. */
+    datesTooLong: "ทริปยาวได้ไม่เกิน {days} วัน เลือกวันกลับให้ใกล้ขึ้น",
+    datesTooFar: "วันที่ไกลจากวันนี้เกินไป เลือกวันที่ใกล้กว่านี้",
+    /** SUC-93: under the name or the destination. The character can't be seen, so it says to type again. */
+    badCharacter: "มีอักขระที่ใช้ไม่ได้ ซึ่งมักมากับข้อความที่วางมา ลบแล้วพิมพ์ใหม่",
     code: "ใส่ตัวอักษรอังกฤษ 3 ตัว",
     promptPayRequired: "ใส่เบอร์มือถือหรือเลขบัตรประชาชนที่ผูกพร้อมเพย์",
     promptPayInvalid: "ใช้เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก ที่ผูกพร้อมเพย์",

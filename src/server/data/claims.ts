@@ -1,7 +1,9 @@
 import "server-only";
 import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
+import { addChange } from "./change-history";
 import { defineMutation, ForbiddenError, type MutationContext } from "./mutation";
+import { inTransaction } from "./pool-expenses";
 import { DATABASE_ID, TABLES } from "./schema";
 import { creatorOfOpenTrip, rowId } from "./trips";
 
@@ -94,33 +96,27 @@ export async function deleteClaimsOn(db: Ctx["db"], memberId: string): Promise<v
 }
 
 /**
- * Binds the Member to the claimant and marks the claim done. If binding fails (the claimant is
- * already a Member, by the unique (tripId, userId) index) the claim is dropped and the caller refused.
+ * Binds the Member to the claimant, marks the claim done and writes member_joined (SUC-61: the joiner
+ * is that Member), all in one transaction. If it fails (the claimant is already a Member, by the unique
+ * (tripId, userId) index, checked again at the commit) the claim is dropped and the caller refused.
  */
-export async function bindClaim(db: Ctx["db"], claimId: string, memberId: string, userId: string, mutation: string): Promise<void> {
+export async function bindClaim(
+  db: Ctx["db"],
+  claim: { claimId: string; tripId: string; memberId: string; userId: string },
+  mutation: string,
+): Promise<void> {
+  const { claimId, tripId, memberId, userId } = claim;
   try {
-    await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.members, rowId: memberId, data: { userId } });
+    await inTransaction(db, async (transactionId) => {
+      await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.members, rowId: memberId, data: { userId }, transactionId });
+      await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.claims, rowId: claimId, data: { status: "done" }, transactionId });
+      await addChange(db, { tripId, memberId, action: "member_joined", targetId: memberId }, transactionId);
+    });
   } catch (error) {
     await deleteClaim(db, claimId).catch(() => undefined);
     if (isConflict(error)) throw new ForbiddenError(mutation);
     throw error;
   }
-  await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.claims, rowId: claimId, data: { status: "done" } });
-}
-
-/**
- * When each claimed Member of a Trip was claimed, by Member ID (SUC-60): the claim's last write, which
- * is when it was bound (a pending claim is bound when the Trip creator approves it).
- */
-export async function listClaimedAt(db: Ctx["db"], tripId: string): Promise<Map<string, string>> {
-  const { rows } = await db.listRows<ClaimRow>({
-    databaseId: DATABASE_ID,
-    tableId: TABLES.claims,
-    queries: [Query.equal("tripId", tripId), Query.limit(500)],
-    total: false,
-  });
-  const lastWrite = (r: ClaimRow) => (r.$updatedAt && Date.parse(r.$updatedAt) > Date.parse(r.$createdAt) ? r.$updatedAt : r.$createdAt);
-  return new Map(rows.filter((r) => r.tripId === tripId).map((r) => [r.memberId, lastWrite(r)]));
 }
 
 /** Every claim in a Trip still waiting for the Trip creator. */
@@ -168,7 +164,7 @@ export const approveClaim = defineMutation({
   run: async ({ db }, input) => {
     const claim = await getPendingClaim(db, input.tripId, input.claimId);
     if (!claim) throw new ForbiddenError("approveClaim");
-    await bindClaim(db, claim.$id, claim.memberId, claim.userId, "approveClaim");
+    await bindClaim(db, { claimId: claim.$id, tripId: input.tripId, memberId: claim.memberId, userId: claim.userId }, "approveClaim");
   },
 });
 

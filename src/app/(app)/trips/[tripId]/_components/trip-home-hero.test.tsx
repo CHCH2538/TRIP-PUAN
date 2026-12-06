@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { StringsProvider } from "@/strings/client";
+import { en } from "@/strings/en";
 import { POOL_PRE, homeProps } from "./home-fixtures";
 import { TripHomeHero, type TripHomeHeroProps } from "./trip-home-hero";
 
@@ -49,6 +51,25 @@ describe("TripHomeHero", () => {
     renderHero({ pool: { ...POOL_PRE, walletSatang: 0, collectedSatang: 0, targetSatang: 0 } });
     expect(bar()).toBeNull();
     expect(screen.getByText("ยังไม่มีเงินเข้า")).toBeTruthy();
+  });
+
+  // SUC-63: a Pool expense before the Trip starts can already leave a Shortfall. The hero says so,
+  // the same way the Trip phase does, while the wallet stays at ฿0.
+  it("pre-trip with a Shortfall and no target: says no money yet and the Shortfall", () => {
+    renderHero({
+      pool: { walletSatang: 0, collectedSatang: 0, targetSatang: 0, spentSatang: 15_000, shortfallSatang: 15_000 },
+    });
+    expect(screen.getByText("ยังไม่มีเงินเข้า · ขาด ฿150")).toBeTruthy();
+    expect(bar()).toBeNull();
+  });
+
+  it("pre-trip with a Shortfall and a target: collected of target, the Shortfall, and the collected bar", () => {
+    renderHero({
+      pool: { walletSatang: 0, collectedSatang: 0, targetSatang: 6_000_000, spentSatang: 15_000, shortfallSatang: 15_000 },
+    });
+    expect(screen.getByText("เก็บแล้ว ฿0 จากเป้า ฿60,000 · ขาด ฿150")).toBeTruthy();
+    expect(bar()?.getAttribute("aria-valuenow")).toBe("0");
+    expect(bar()?.getAttribute("aria-label")).toBe("เก็บเงินเข้ากองกลาง");
   });
 
   it("clamps an overpaid target to a full bar", () => {
@@ -102,6 +123,17 @@ describe("TripHomeHero", () => {
     expect(gear.querySelector("svg")!.parentElement!.getAttribute("class")).toContain("data-[pending]:rotate-60");
   });
 
+  it("keeps the switcher and the gear clear of LINE's header, and rings the gear so it reads as a button (SUC-73)", () => {
+    renderHero({ isCreator: true });
+    const row = screen.getByRole("heading", { level: 1 }).parentElement!;
+    expect(row.className).toContain("pt-5");
+    const gear = screen.getByRole("link", { name: "ตั้งค่าทริป" });
+    expect(row.contains(gear)).toBe(true);
+    expect(gear.className).toContain("border-2");
+    expect(gear.className).toContain("border-current");
+    expect(gear.className).not.toContain("border-0");
+  });
+
   it("shows the gear to the Trip creator and the badge to the Money holder", () => {
     renderHero({ isCreator: true, isMoneyHolder: true });
     expect(screen.getByRole("link", { name: "ตั้งค่าทริป" }).getAttribute("href")).toBe("/trips/t1/settings");
@@ -111,5 +143,35 @@ describe("TripHomeHero", () => {
   it("says tomorrow instead of 1 day", () => {
     renderHero({ phaseInfo: { phase: "pre-trip", daysToStart: 1 } });
     expect(screen.getByText("ก่อนเดินทาง · พรุ่งนี้")).toBeTruthy();
+  });
+});
+
+// SUC-63 item 7: the place is what the Trip creator typed (a required field, no default), so it is
+// never translated. In English everything around it is English: the dates, the joiners, "people".
+describe("TripHomeHero in English: the destination line", () => {
+  const renderEnglish = (destination: string) =>
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <TripHomeHero
+          trip={{ ...base.trip, destination, startDate: "2026-12-18", endDate: "2026-12-24" }}
+          phaseInfo={base.phaseInfo}
+          pool={POOL_PRE}
+          balance={null}
+          isCreator={false}
+          isMoneyHolder={false}
+          tripsHref="/"
+          settingsHref="/trips/t1/settings"
+        />
+      </StringsProvider>,
+    );
+
+  it("keeps a destination typed in Thai exactly as typed, with English around it", () => {
+    renderEnglish("ริโอ");
+    expect(screen.getByText("ริโอ · 18–24 Dec · 6 people")).toBeTruthy();
+  });
+
+  it("keeps a destination typed in English as typed", () => {
+    renderEnglish("Rio de Janeiro");
+    expect(screen.getByText("Rio de Janeiro · 18–24 Dec · 6 people")).toBeTruthy();
   });
 });

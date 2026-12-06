@@ -1,63 +1,91 @@
 import { notFound } from "next/navigation";
 import { List, ListRow, Section, TopBar } from "@/components/tp";
-import { formatThaiDateRange } from "@/domain/thai-date";
+import { formatDateRange, formatDayTime } from "@/domain/dates";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
-import { getReceivingAccountFor } from "@/server/data/pool-wallets";
+import { getReceivingAccountStatusFor, getTripAccountFor } from "@/server/data/pool-wallets";
 import { getDeleteTripFactsFor } from "@/server/data/trip-lifecycle";
 import { getTripFor } from "@/server/data/trips";
-import { getStrings } from "@/strings";
 import { ReceivingAccountRow } from "../../_components/receiving-account";
+import { ReceivingAccountStatus } from "../../_components/receiving-account-status";
+import { format } from "@/strings";
+import { accountChangedToast } from "../promptpay/account-changed-toast";
 import { SavedToast } from "../collections/[collectionId]/_components/saved-toast";
 import { ArchiveTripSheet } from "./_components/archive-trip-sheet";
 import { DeleteTripSheet } from "./_components/delete-trip-sheet";
 import { LookEditor } from "./_components/look-editor";
 import { lifecycleOpenerIds, TripLifecycleSection } from "./_components/trip-lifecycle-section";
 import { archiveTripAction, deleteTripAction, unarchiveTripAction } from "./actions";
+import { getLocale, getRequestStrings } from "@/server/locale";
 
 // S17 Trip settings: the Trip creator only. Anyone else gets "not found", the same as a Trip they can't
 // see. The look only while the Trip accepts changes; the LINE group link (SUC-16) on a Closed Trip too,
 // so it can let the group go (SUC-28), never on an archived one; archive, bring back and delete
-// (SUC-46) in every phase, Closed or archived too.
+// (SUC-46) in every phase, Closed or archived too. First, in every state: the Trip's name, destination
+// and dates, which open the edit screen (SUC-79). That screen says why a Closed or archived Trip can't change.
 export default async function TripSettingsPage({ params, searchParams }: PageProps<"/trips/[tripId]/settings">) {
+  const locale = await getLocale();
   const { tripId } = await params;
   const query = await searchParams;
   await requireActor(`/trips/${encodeURIComponent(tripId)}/settings`);
   const ctx = await getDataContext();
   // The receiving account row only for a creator who also holds the money, while the Trip accepts changes (SUC-48).
-  const [trip, account] = await Promise.all([getTripFor(ctx, tripId), getReceivingAccountFor(ctx, tripId)]);
+  // SUC-62 §4: the Trip creator can cancel a new account that waits, so they see it here too.
+  const [trip, account, accountStatus] = await Promise.all([
+    getTripFor(ctx, tripId),
+    getTripAccountFor(ctx, tripId),
+    getReceivingAccountStatusFor(ctx, tripId),
+  ]);
   if (!trip || !trip.isCreator) notFound();
 
-  const strings = getStrings();
+  const strings = getRequestStrings();
   const here = `/trips/${trip.id}/settings`;
   const sheetHref = (sheet: "archive" | "delete") => `${here}?${sheet}=1`;
   const editable = !trip.closed && !trip.archived;
+  const { waiting } = accountStatus;
+  const accountSub = waiting
+    ? format(strings.receivingAccount.pending.settingsSub, { oldLast4: waiting.oldLast4, last4: waiting.last4, when: formatDayTime(waiting.effectiveAt, locale) })
+    : undefined;
   const sheet = query.archive === "1" && !trip.archived ? "archive" : query.delete === "1" ? "delete" : null;
   const facts = sheet === "delete" ? await getDeleteTripFactsFor(ctx, trip.id) : null;
   const toast =
-    query.archived === "1"
-      ? strings.tripLifecycle.toast.archived
-      : query.unarchived === "1"
-        ? strings.tripLifecycle.toast.unarchived
-        : query.accountChanged === "1"
-          ? strings.receivingAccount.change.toast
-          : null;
+    query.detailsSaved === "1"
+      ? strings.trip.details.saved
+      : query.archived === "1"
+        ? strings.tripLifecycle.toast.archived
+        : query.unarchived === "1"
+          ? strings.tripLifecycle.toast.unarchived
+          : await accountChangedToast(ctx, trip.id, query.accountChanged, strings, locale);
 
   return (
     <main className="flex flex-1 flex-col">
       <TopBar title={strings.trip.settings.title} backHref={`/trips/${trip.id}`} />
+      <ReceivingAccountStatus tripId={trip.id} waiting={waiting} recent={accountStatus.recent} className="mt-2 mb-4" />
+      <Section title={strings.trip.details.section}>
+        <List>
+          <ListRow
+            href={`/trips/${trip.id}/details`}
+            title={trip.name}
+            sub={format(strings.trip.details.rowSub, { destination: trip.destination, dates: formatDateRange(trip.startDate, trip.endDate, locale) })}
+            chevron
+          />
+        </List>
+        <p className="mt-2 mb-0 text-small text-ink-muted">{strings.trip.details.creatorOnly}</p>
+      </Section>
       {editable ? (
         <>
           <LookEditor
             tripId={trip.id}
             look={trip.look}
             destination={trip.destination}
-            preview={{ name: trip.name, meta: formatThaiDateRange(trip.startDate, trip.endDate) }}
+            preview={{ name: trip.name, meta: formatDateRange(trip.startDate, trip.endDate, locale) }}
           />
+          {/* SUC-86: the Money holder's section. One way in, to "เปลี่ยนบัญชีทริป" (or the first "บัญชีทริป"): a Trip account is only ever replaced. */}
           {account ? (
-            <div className="mb-6">
-              <ReceivingAccountRow kind={account.kind} masked={account.masked} href={`/trips/${trip.id}/promptpay?from=settings`} />
-            </div>
+            <Section title={strings.moneyHolder.title} className="mb-6">
+              <ReceivingAccountRow method={account.method} href={`/trips/${trip.id}/promptpay?from=settings`} sub={accountSub} />
+              <p className="m-0 mt-2 max-w-[36ch] text-small text-pretty text-ink-muted">{strings.moneyHolder.note}</p>
+            </Section>
           ) : null}
         </>
       ) : null}

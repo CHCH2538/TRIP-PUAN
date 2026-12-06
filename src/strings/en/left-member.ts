@@ -22,6 +22,8 @@ export const leftMember = {
     bringBack: "Bring {name} back into the Trip",
     bringBackSub: "{name} will be back in “Everyone” when splitting expenses, and in new Collections.",
     bringBackPending: "Bringing back…",
+    /** SUC-54: in place of bring back, and the refusal if the screen was stale. */
+    cantBringBackDeleted: "This person deleted their account, so they can't be brought back.",
   },
 
   // The confirm step. Two short lists: what changes from now on, and what stays.

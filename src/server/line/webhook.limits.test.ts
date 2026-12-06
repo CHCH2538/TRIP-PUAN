@@ -18,6 +18,7 @@ const deps = (): BotDeps => ({
   db: fake.db,
   line: { reply: async (_token, messages) => void replies.push(messages), content: async () => "too_big" },
   findActor: async () => null,
+  localeOf: async () => "th",
   links: appLinks({ liffId: "1234567890-AbCdEfGh", origin: "https://trippuan.example" }),
   slips: { images: fakeSlipImages().images, check: async () => ({ qr: "unreadable" }) },
 });

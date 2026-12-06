@@ -7,8 +7,9 @@ import { Trash2 } from "lucide-react";
 import { Banner, Button, Sheet, buttonVariants } from "@/components/tp";
 import { formatBaht, type Satang } from "@/domain/money";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import type { ExpenseFormAction } from "./types";
+import { useStrings } from "@/strings/client";
 
 export type DeleteExpenseSheetProps = {
   expense: { expenseId: string; title: string; satang: Satang };
@@ -23,7 +24,7 @@ export type DeleteExpenseSheetProps = {
 
 /** S13 delete: the confirm step. Says the money goes back to the Pool wallet, and that Change history keeps it. */
 export function DeleteExpenseSheet({ expense, action, closeHref }: DeleteExpenseSheetProps) {
-  const t = getStrings().expenses;
+  const t = useStrings().expenses;
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(action, null);
   const formId = useId();

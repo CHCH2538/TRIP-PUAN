@@ -9,6 +9,7 @@ export const STATE_SCREENS = [
   { slug: "change-history", label: "loading · S12 Change history" },
   { slug: "collection", label: "loading · S08 Collection" },
   { slug: "pay", label: "loading · S09 Pay" },
+  { slug: "slip", label: "loading · S10 Send a Slip" },
   { slug: "new-collection", label: "loading · S07 New Collection" },
   { slug: "members", label: "loading · S16 Members" },
   { slug: "invite", label: "loading · S04 Invite" },

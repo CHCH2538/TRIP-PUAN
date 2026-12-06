@@ -50,6 +50,8 @@ export function buildAuthorizeUrl(params: {
   codeChallenge: string;
   /** A fresh sign-in (SUC-48): LINE shows its sign-in screen even if the person is signed in already. */
   forceLogin?: boolean;
+  /** Show the QR code first on LINE's screen (SUC-62: the password route on a computer). Display only. */
+  qrFirst?: boolean;
 }): string {
   const url = new URL(AUTHORIZE_URL);
   const query = new URLSearchParams({
@@ -68,6 +70,7 @@ export function buildAuthorizeUrl(params: {
   // LINE Login v2.1 docs: `prompt=login` shows LINE's sign-in screen even to someone already signed in,
   // and turns auto login off. (`max_age` is documented only by reference to OIDC; we don't rely on it.)
   if (params.forceLogin) query.set("prompt", "login");
+  if (params.qrFirst) query.set("initial_amr_display", "lineqr");
   url.search = query.toString();
   return url.toString();
 }
@@ -132,20 +135,30 @@ const idTokenClaims = z.object({
   sub: z.string().regex(/^U[0-9a-f]{32}$/),
   aud: z.string(),
   exp: z.number(),
+  // When LINE issued the token (seconds). The LIFF sign-in (SUC-44) refuses an old one. Not a number: none.
+  iat: z.number().optional().catch(undefined),
   nonce: z.string().optional(),
   name: z.string().default(""),
   picture: z.string().optional(),
+  // How the person signed in (pwd, lineautologin, lineqr, linesso, mfa). Anything but a list of strings: none.
+  amr: z.array(z.string()).optional().catch(undefined),
 });
 
 /**
+ * A verified LINE login: the profile, and how LINE says the person signed in (`amr`, SUC-59). `issuedAt`
+ * and `expiresAt` (the token's `iat` and `exp`) are for the LIFF sign-in's freshness and single use (SUC-44).
+ */
+export type VerifiedLineLogin = { profile: LineProfile; amr: string[]; issuedAt?: Date; expiresAt?: Date };
+
+/**
  * Checks an ID token with LINE's verify endpoint (works for web login and LIFF tokens),
- * then re-checks issuer, audience, expiry and nonce ourselves.
+ * then re-checks issuer, audience, expiry and nonce ourselves. `amr` comes from that verified token only.
  */
 export async function verifyIdToken(
   params: { idToken: string; channelId: string; nonce?: string },
   fetch: Fetch = globalThis.fetch,
   now: () => number = Date.now,
-): Promise<LineProfile> {
+): Promise<VerifiedLineLogin> {
   const form: Record<string, string> = { id_token: params.idToken, client_id: params.channelId };
   if (params.nonce !== undefined) form.nonce = params.nonce;
 
@@ -159,5 +172,10 @@ export async function verifyIdToken(
   if (params.nonce !== undefined && claims.nonce !== params.nonce) throw new LineAuthError("nonce mismatch");
 
   const pictureUrl = claims.picture && isLinePictureUrl(claims.picture) ? claims.picture : null;
-  return { lineUserId: claims.sub, displayName: claims.name, pictureUrl };
+  return {
+    profile: { lineUserId: claims.sub, displayName: claims.name, pictureUrl },
+    amr: claims.amr ?? [],
+    issuedAt: claims.iat === undefined ? undefined : new Date(claims.iat * 1000),
+    expiresAt: new Date(claims.exp * 1000),
+  };
 }

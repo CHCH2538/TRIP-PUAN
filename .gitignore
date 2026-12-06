@@ -10,7 +10,7 @@
 .env*
 
 # Next.js app
-node_modules/
+node_modules
 .next/
 out/
 next-env.d.ts

@@ -1,21 +1,27 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { Plus, X } from "lucide-react";
-import { Amount, Avatar, Button, Field, IconButton, List, ListRow } from "@/components/tp";
+import { useEffect, useId, useRef } from "react";
+import { Plus, UsersRound, Wallet, X } from "lucide-react";
+import { Amount, AmountField, Avatar, Button, Field, Icon, IconButton, RadioChoices } from "@/components/tp";
 import { parseBaht } from "@/domain/money";
-import { parsePromptPayId } from "@/domain/promptpay-id";
-import { thaiDateLabel } from "@/domain/thai-date";
-import { format, getStrings } from "@/strings";
+import { dateLabel } from "@/domain/dates";
+import { format } from "@/strings/format";
 import type { PromptPayEntry, ReadQr } from "../../_components/promptpay-entry";
-import { PromptPayField } from "../../_components/promptpay-field";
-import type { CollectionDraft } from "./create-trip-steps";
+import { TripAccountChoice } from "../../_components/trip-account-choice";
+import type { AccountChoice, CollectionDraft, HolderChoice } from "./create-trip-steps";
+import { useLocale, useStrings } from "@/strings/client";
 
 /** Where focus goes once the Collections list has re-rendered after an add or a remove. */
 type FocusAfter = { kind: "amount" | "remove"; key: number } | { kind: "add" };
 
 type Props = {
   creatorName: string;
+  holder: HolderChoice;
+  onHolderChange: (holder: HolderChoice) => void;
+  account: AccountChoice;
+  onAccountChange: (account: AccountChoice) => void;
+  /** The creator's Personal account in a few words, masked. Leave out when none is saved: the option is not offered. */
+  personalAccount?: string;
   promptPay: PromptPayEntry;
   onPromptPayChange: (value: PromptPayEntry) => void;
   /** Reads a picked QR picture in the browser (SUC-48). */
@@ -45,14 +51,34 @@ function perPersonTotal(collections: CollectionDraft[]) {
 }
 
 /**
- * S03 money step. The Money holder is the creator: nobody else has joined yet. Their PromptPay is typed
- * (masked to the last 4 digits whenever the field isn't being edited) or read from their own bank QR
- * and confirmed (SUC-48). Collections (amount per person
- * and a due date) are optional; each becomes "เก็บเงินรอบที่ N" (SUC-10).
+ * S03 money step (SUC-86, designer 12288). First, who holds the Pool money: the creator, or someone else
+ * / not sure yet. For the creator, which account is the Trip account: a copy of their Personal account
+ * (offered only when one is saved; the form never holds its number) or a separate one for this Trip,
+ * typed (masked to the last 4 digits whenever the field isn't being edited) or read from their own bank
+ * QR and confirmed (SUC-48). Collections (amount per person and a due date) are optional; each becomes
+ * "เก็บเงินรอบที่ N" (SUC-10). With "someone else" there is no account yet, so no Collection can be
+ * planned: a note says what happens instead.
  */
-export function MoneyStep({ creatorName, promptPay, onPromptPayChange, readQr, error, collections, onCollectionsChange, collectionError }: Props) {
-  const t = getStrings().createTrip.money;
-  const typedId = promptPay.kind === "typed" ? parsePromptPayId(promptPay.text) : null;
+export function MoneyStep({
+  creatorName,
+  holder,
+  onHolderChange,
+  account,
+  onAccountChange,
+  personalAccount,
+  promptPay,
+  onPromptPayChange,
+  readQr,
+  error,
+  collections,
+  onCollectionsChange,
+  collectionError,
+}: Props) {
+  const locale = useLocale();
+  const strings = useStrings();
+  const t = strings.createTrip.money;
+  const none = strings.noTripAccount.create;
+  const ids = { holder: useId(), note: useId() };
   const total = collections.length > 0 ? perPersonTotal(collections) : null;
 
   const listRef = useRef<HTMLFieldSetElement>(null);
@@ -83,22 +109,51 @@ export function MoneyStep({ creatorName, promptPay, onPromptPayChange, readQr, e
     onCollectionsChange(rest);
   };
 
+  const holderChoice = (
+    <div className="mt-4 grid gap-1.5">
+      <span id={ids.holder} className="text-label">
+        {t.holder.question}
+      </span>
+      <RadioChoices
+        layout="list"
+        labelledBy={ids.holder}
+        value={holder}
+        onValueChange={(value) => onHolderChange(value as HolderChoice)}
+        options={[
+          { value: "me", label: t.holder.me, sub: t.holder.meSub, lead: <Avatar name={creatorName} size="sm" /> },
+          { value: "later", label: t.holder.later, sub: t.holder.laterSub, lead: <Icon icon={UsersRound} /> },
+        ]}
+      />
+    </div>
+  );
+
+  if (holder === "later") {
+    return (
+      <>
+        {holderChoice}
+        {/* Not an error and nothing to fix: it says what "someone else" means before the Trip is made. */}
+        <section aria-labelledby={ids.note} className="mt-4 border-l-4 border-ink px-4 py-1">
+          <h3 id={ids.note} className="m-0 flex items-center gap-2 text-[15px] leading-[1.35] font-bold">
+            <Icon icon={Wallet} size={18} />
+            {none.title}
+          </h3>
+          <p className="m-0 mt-1 text-[14px] leading-[1.45] font-medium text-pretty">{none.body}</p>
+        </section>
+      </>
+    );
+  }
+
   return (
     <>
-      <div className="mt-4 grid gap-1.5">
-        <span className="text-label">{t.holder}</span>
-        <List>
-          <ListRow lead={<Avatar name={creatorName} size="sm" />} title={format(t.holderName, { name: creatorName })} />
-        </List>
-        <p className="m-0 text-small text-ink-muted">{t.holderHelp}</p>
-      </div>
-      <PromptPayField
-        value={promptPay}
-        onChange={onPromptPayChange}
+      {holderChoice}
+      <TripAccountChoice
+        className="mt-6"
+        account={account}
+        onAccountChange={onAccountChange}
+        personalAccount={personalAccount}
+        promptPay={promptPay}
+        onPromptPayChange={onPromptPayChange}
         readQr={readQr}
-        label={t.promptPay}
-        placeholder={t.promptPayPlaceholder}
-        help={typedId?.kind === "national-id" ? t.promptPayNationalId : t.promptPayHelp}
         error={error}
       />
 
@@ -126,14 +181,11 @@ export function MoneyStep({ creatorName, promptPay, onPromptPayChange, readQr, e
               {/* One column on phones: a native date input needs about 170px to show a whole date. Two
                   columns once the row is wide enough for both. */}
               <div className="grid grid-cols-1 gap-x-2.5 @min-[22rem]:grid-cols-2 [&>*]:mt-1.5 [&>*]:min-w-0 [&>*]:grid-cols-[minmax(0,1fr)] [&>*>span]:px-2.5">
-                <Field
+                <AmountField
                   label={t.collectionAmount}
-                  prefix="฿"
-                  inputMode="decimal"
-                  autoComplete="off"
                   value={collection.amount}
                   data-focus="amount"
-                  onChange={(e) => change(collection.key, { amount: e.target.value })}
+                  onValueChange={(amount) => change(collection.key, { amount })}
                   error={collectionError(index, "amount")}
                 />
                 <Field
@@ -141,7 +193,7 @@ export function MoneyStep({ creatorName, promptPay, onPromptPayChange, readQr, e
                   type="date"
                   value={collection.dueDate}
                   onChange={(e) => change(collection.key, { dueDate: e.target.value })}
-                  help={thaiDateLabel(collection.dueDate)}
+                  help={dateLabel(collection.dueDate, locale)}
                   error={collectionError(index, "dueDate")}
                 />
               </div>

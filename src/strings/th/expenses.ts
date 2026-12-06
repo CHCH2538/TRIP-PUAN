@@ -7,6 +7,12 @@ export const expenses = {
   failed: "บันทึกไม่สำเร็จ ลองอีกครั้ง",
   /** `{ ok: false, error: "closed" }`: the Trip was Closed while the form was open. */
   closed: "ทริปนี้ปิดแล้ว เพิ่ม แก้ไข หรือลบรายการเงินไม่ได้",
+  /** `invalid` / `version` / `changed`: someone saved this Pool expense after the edit sheet opened (SUC-57). */
+  changed: {
+    title: "มีคนแก้รายจ่ายนี้ก่อนคุณบันทึก",
+    body: "การแก้ของคุณยังไม่ได้บันทึก โหลดข้อมูลล่าสุด แล้วแก้อีกครั้งจากข้อมูลนั้น",
+    action: "โหลดข้อมูลล่าสุด",
+  },
 
   /** The six categories every Trip starts with, by `defaultKey`. Added ones carry their own name. */
   categories: {

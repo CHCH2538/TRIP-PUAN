@@ -3,6 +3,7 @@
  * main airport (Mumbai → BOM) and follows the destination until the Trip creator types their own.
  * Used in the browser (live suggestion) and on the server (validation), so no server-only imports.
  */
+import type { Locale } from "@/strings/locale";
 
 export function isTripCode(value: string): boolean {
   return /^[A-Z]{3}$/.test(value);
@@ -12,7 +13,7 @@ export function isTripCode(value: string): boolean {
  * Places Thai groups often travel to, with English and Thai names, and their main airport.
  * A city with no airport of its own uses the one travellers fly into (Kyoto → KIX).
  */
-const PLACES: ReadonlyArray<[code: string, names: ReadonlyArray<string>]> = [
+export const PLACES: ReadonlyArray<[code: string, names: ReadonlyArray<string>]> = [
   // Thailand
   ["BKK", ["bangkok", "กรุงเทพ", "กทม"]],
   ["CNX", ["chiang mai", "เชียงใหม่"]],
@@ -80,7 +81,8 @@ const PLACES: ReadonlyArray<[code: string, names: ReadonlyArray<string>]> = [
   ["CXR", ["nha trang", "ญาจาง"]],
   ["VTE", ["vientiane", "เวียงจันทน์"]],
   ["LPQ", ["luang prabang", "หลวงพระบาง"]],
-  ["PNH", ["phnom penh", "พนมเปญ"]],
+  // Phnom Penh's flights moved from PNH to the new Techo airport in 2025.
+  ["KTI", ["phnom penh", "พนมเปญ"]],
   ["SAI", ["siem reap", "เสียมราฐ", "angkor", "นครวัด"]],
   ["RGN", ["yangon", "ย่างกุ้ง"]],
   ["MNL", ["manila", "มะนิลา"]],
@@ -156,16 +158,21 @@ const PLACES: ReadonlyArray<[code: string, names: ReadonlyArray<string>]> = [
 /**
  * The Thai name of an airport, where travellers know it by a name other than its city's (Tokyo →
  * ฮาเนดะ). Any other airport is called by its city's Thai name, the first Thai name in PLACES.
+ * A city's second airport (DMK, NRT, ITM, GMP) is only named here, for the destination search.
  */
-const AIRPORT_NAMES: Readonly<Record<string, string>> = {
+export const AIRPORT_NAMES: Readonly<Record<string, string>> = {
   BKK: "สุวรรณภูมิ",
+  DMK: "ดอนเมือง",
   UTP: "อู่ตะเภา",
   HND: "ฮาเนดะ",
+  NRT: "นาริตะ",
   KIX: "คันไซ",
+  ITM: "อิตามิ",
   CTS: "นิวชิโตเสะ",
   NGO: "ชูบุ",
   OKA: "นาฮะ",
   ICN: "อินชอน",
+  GMP: "กิมโป",
   PUS: "กิมแฮ",
   TPE: "เถาหยวน",
   PVG: "ผู่ตง",
@@ -207,19 +214,88 @@ const AIRPORT_NAMES: Readonly<Record<string, string>> = {
   YYZ: "เพียร์สัน",
 };
 
+/** The same airports in English (SUC-30), where the name isn't the city's. */
+const AIRPORT_NAMES_EN: Readonly<Record<string, string>> = {
+  BKK: "Suvarnabhumi",
+  UTP: "U-Tapao",
+  HND: "Haneda",
+  KIX: "Kansai",
+  CTS: "New Chitose",
+  NGO: "Chubu",
+  OKA: "Naha",
+  ICN: "Incheon",
+  PUS: "Gimhae",
+  TPE: "Taoyuan",
+  PVG: "Pudong",
+  TFU: "Tianfu",
+  KMG: "Changshui",
+  CAN: "Baiyun",
+  SZX: "Bao'an",
+  XIY: "Xianyang",
+  CKG: "Jiangbei",
+  UBN: "Chinggis Khaan",
+  SIN: "Changi",
+  DPS: "Ngurah Rai",
+  CGK: "Soekarno-Hatta",
+  HAN: "Noi Bai",
+  SGN: "Tan Son Nhat",
+  CXR: "Cam Ranh",
+  VTE: "Wattay",
+  MNL: "Ninoy Aquino",
+  CEB: "Mactan-Cebu",
+  MPH: "Caticlan",
+  BOM: "Chhatrapati Shivaji",
+  DEL: "Indira Gandhi",
+  KTM: "Tribhuvan",
+  PBH: "Paro",
+  CMB: "Bandaranaike",
+  MLE: "Velana",
+  DOH: "Hamad",
+  NAV: "Nevsehir",
+  LHR: "Heathrow",
+  CDG: "Charles de Gaulle",
+  FCO: "Fiumicino",
+  MXP: "Malpensa",
+  VCE: "Marco Polo",
+  AMS: "Schiphol",
+  KEF: "Keflavik",
+  ARN: "Arlanda",
+  JFK: "JFK",
+  ORD: "O'Hare",
+  YYZ: "Pearson",
+};
+
 const isLatin = (name: string) => /^[a-z' ]+$/.test(name);
+const isThai = (name: string) => /[฀-๿]/.test(name);
+const titleCase = (name: string) => name.replace(/(^|[ '-])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Every name, longest first, so "chiang rai" wins over a shorter name inside it. */
+/**
+ * Names of whole countries. A country says less than a city, so it only counts when the text has no
+ * city (SUC-68: "Munich, Germany" is MUC, not BER). A region such as Lapland or Hawaii is not one.
+ */
+export const COUNTRY_NAMES: ReadonlySet<string> = new Set([
+  "japan", "ญี่ปุ่น", "korea", "เกาหลี", "taiwan", "ไต้หวัน", "china", "จีน", "mongolia", "มองโกเลีย",
+  "malaysia", "มาเลเซีย", "nepal", "เนปาล", "bhutan", "ภูฏาน", "sri lanka", "ศรีลังกา", "maldives", "มัลดีฟส์",
+  "qatar", "กาตาร์", "turkey", "ตุรกี", "egypt", "อียิปต์", "kazakhstan", "คาซัคสถาน", "georgia", "จอร์เจีย",
+  "england", "อังกฤษ", "france", "ฝรั่งเศส", "italy", "อิตาลี", "spain", "สเปน", "netherlands", "เนเธอร์แลนด์",
+  "germany", "เยอรมนี", "switzerland", "สวิตเซอร์แลนด์", "สวิส", "austria", "ออสเตรีย", "czech", "เช็ก",
+  "hungary", "ฮังการี", "greece", "กรีซ", "portugal", "โปรตุเกส", "iceland", "ไอซ์แลนด์", "finland", "ฟินแลนด์",
+  "sweden", "สวีเดน", "denmark", "เดนมาร์ก", "norway", "นอร์เวย์", "canada", "แคนาดา", "australia", "ออสเตรเลีย",
+  "new zealand", "นิวซีแลนด์",
+]);
+
+/** Every name: cities before countries, then longest first, so "chiang rai" wins over a name inside it. */
 const MATCHERS = PLACES.flatMap(([code, names]) =>
   names.map((name) => ({
     code,
+    country: COUNTRY_NAMES.has(name),
     length: name.length,
     test: isLatin(name)
       ? (text: string) => new RegExp(`(^|[^a-z])${escape(name)}([^a-z]|$)`).test(text)
       : (text: string) => text.includes(name),
   })),
-).sort((a, b) => b.length - a.length);
+).sort((a, b) => Number(a.country) - Number(b.country) || b.length - a.length);
 
 const normalized = (destination: string) => destination.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
 const airportIn = (text: string) => (text ? (MATCHERS.find((m) => m.test(text))?.code ?? null) : null);
@@ -235,14 +311,22 @@ export function suggestTripCode(destination: string): string | null {
 }
 
 /**
- * Where suggestTripCode's code comes from, in Thai: the airport and the city it serves
- * (โตเกียว → ฮาเนดะ, โตเกียว). Null when the code is not an airport's (the first three letters).
+ * Where suggestTripCode's code comes from: the airport and the city it serves, in Thai
+ * (โตเกียว → ฮาเนดะ, โตเกียว) or English (Haneda, Tokyo). Null when the code is not an airport's (the
+ * first three letters).
  */
-export function tripCodeAirport(destination: string): { airport: string; city: string } | null {
+export function tripCodeAirport(destination: string, locale: Locale = "th"): { airport: string; city: string } | null {
   const code = airportIn(normalized(destination));
   const names = PLACES.find(([c]) => c === code)?.[1];
-  const city = names?.find((name) => !isLatin(name));
-  if (!code || !city) return null;
+  if (!code || !names) return null;
+  if (locale === "en") {
+    const english = names.find((name) => !isThai(name));
+    if (!english) return null;
+    const city = titleCase(english);
+    return { airport: AIRPORT_NAMES_EN[code] ?? city, city };
+  }
+  const city = names.find((name) => !isLatin(name));
+  if (!city) return null;
   return { airport: AIRPORT_NAMES[code] ?? city, city };
 }
 

@@ -1,9 +1,9 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import Image from "next/image";
 import { Plane } from "lucide-react";
 import { Banner, LineSignInLink } from "@/components/tp";
 import { cn } from "@/lib/utils";
-import { getStrings } from "@/strings";
+import { useStrings } from "@/strings/use-strings";
 import styles from "./sign-in-scene.module.css";
 
 export type SignInError = "cancelled" | "failed";
@@ -12,6 +12,12 @@ type Props = {
   error: SignInError | null;
   /** The start route (sets the login cookie, then goes to LINE). */
   startUrl: string;
+  /**
+   * SUC-30: the language switch, `<LanguageSwitch tone="onDark" … />`, placed under the tagline on
+   * cobalt, left-aligned with the wordmark, clear of the sun corner. Dev passes it with the action that
+   * stores the choice in the locale cookie before sign-in.
+   */
+  languageSwitch?: ReactNode;
 };
 
 type Paint = "cobalt" | "sun" | "tomato" | "navy" | "cream";
@@ -78,7 +84,7 @@ const SEATS: (Paint | "empty")[][] = [
 const BARCODE = [3, 1, 4, 1, 2, 4, 1, 3, 2];
 
 function BoardingPass() {
-  const s = getStrings().signIn;
+  const s = useStrings().signIn;
   return (
     <div
       className={cn(
@@ -159,8 +165,8 @@ function BoardingPass() {
  * S01, direction C: the boarding pass swings on cobalt and blob friends peek over a rising sun.
  * Everything but the heading, banners, button and privacy line is decorative (aria-hidden).
  */
-export function SignInScene({ error, startUrl }: Props) {
-  const strings = getStrings();
+export function SignInScene({ error, startUrl, languageSwitch }: Props) {
+  const strings = useStrings();
   const s = strings.signIn;
   return (
     <main className="relative -mx-4 -mt-[env(safe-area-inset-top)] -mb-[env(safe-area-inset-bottom)] flex flex-1 flex-col overflow-clip bg-cobalt pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-cream">
@@ -173,7 +179,9 @@ export function SignInScene({ error, startUrl }: Props) {
         className="absolute top-[58px] right-[58px] size-11 rotate-[18deg] border-[3px] border-tomato"
       />
 
-      <header className="relative px-6 pt-8 pr-[104px]">
+      {/* Short screens (an iPhone SE, or any phone inside LINE's browser): the decoration gives up some air
+          so the LINE button stays on screen with the language switch above it. */}
+      <header className="relative px-6 pt-8 pr-[104px] [@media(max-height:700px)]:pt-5">
         {/* The brand's wordmark file, never retyped (docs/brand/README.md). Paper on cobalt: the -on-dark file. */}
         <h1>
           <Image
@@ -187,9 +195,14 @@ export function SignInScene({ error, startUrl }: Props) {
           <span className="sr-only"> · {s.heading}</span>
         </h1>
         <p className="mt-3 text-[18px] leading-[1.4]">{s.tagline}</p>
+        {languageSwitch ? <div className="mt-4">{languageSwitch}</div> : null}
       </header>
 
-      <div aria-hidden="true" className="relative px-[30px] pt-7 pb-16">
+      {/* Decoration only: under 600px tall (a small phone inside LINE) the pass steps aside for the button. */}
+      <div
+        aria-hidden="true"
+        className="relative px-[30px] pt-7 pb-16 [@media(max-height:700px)]:pt-4 [@media(max-height:700px)]:pb-8 [@media(max-height:600px)]:hidden"
+      >
         <BoardingPass />
       </div>
 

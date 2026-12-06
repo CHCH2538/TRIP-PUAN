@@ -1,8 +1,9 @@
 import "server-only";
-import { formatBaht, type Satang } from "@/domain/money";
 import { resolveTripColors, type TripColors } from "@/domain/trip-theme";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings";
 import type { LineMessage } from "../client";
+import type { Locale } from "@/strings/locale";
+import { botStrings, inLanguage } from "../reply-language";
 
 /**
  * Celebration cards (SUC-45, owner pick 5 Dec 2026). The bot pushes one into the Trip's linked LINE
@@ -16,8 +17,9 @@ import type { LineMessage } from "../client";
  * Built like reminder.ts (C3): fixed hex colours (LINE draws Flex on white in dark mode too), the
  * Trip's colours only where the card is decoration, sizes in px, nothing under 13px.
  *
- * Group rules: the Collection name, "ครบ N คน", the round count and the Pool total. Never a Balance,
- * never one Member's amount, and no Trip name (it may name a place). The inputs carry nothing else.
+ * Group rule (SUC-77, src/domain/group-disclosure.ts): the Collection name, "ครบ N คน" and the round
+ * count. No Member name, no ฿ figure (the Pool total included) and no Trip name (it may name a place).
+ * The inputs carry nothing else.
  */
 
 type Flex = Record<string, unknown>;
@@ -68,7 +70,7 @@ function body(label: string, title: string, thanks: string, facts: Array<[string
 }
 
 const footer = (uri: string): Flex =>
-  vbox([button(getStrings().botCelebration.open, uri)], { paddingAll: "16px", paddingTop: "4px" });
+  vbox([button(botStrings().botCelebration.open, uri)], { paddingAll: "16px", paddingTop: "4px" });
 
 function wholeCount(value: number, min: number, what: string): void {
   if (!Number.isInteger(value) || value < min) throw new RangeError(`${what} is a whole number, ${min} or more; got ${value}`);
@@ -81,7 +83,7 @@ function shapesHero(colors: TripColors): Flex {
       disc(150, { offsetTop: "-52px", offsetEnd: "-44px" }, colors.ac),
       outlineSquare(30, { offsetTop: "20px", offsetStart: "20px" }, colors.fg),
       disc(64, { offsetBottom: "-34px", offsetEnd: "70px" }, colors.mg),
-      text(getStrings().botCelebration.collection.hero, { size: "36px", weight: "bold", color: colors.fg, wrap: false }),
+      text(botStrings().botCelebration.collection.hero, { size: "36px", weight: "bold", color: colors.fg, wrap: false }),
       // Full: everyone has paid. The words in the body carry the count.
       vbox([filler()], { height: "10px", backgroundColor: colors.ac, cornerRadius: "5px", margin: "14px" }),
     ],
@@ -97,25 +99,21 @@ export type CollectionPaidInput = {
   collectionName?: string;
   /** Members who owed more than ฿0 on this Collection, all now paid. The trigger sends nothing under 2. */
   memberCount: number;
-  /**
-   * What the Trip's fully paid Collections asked for (M6): never what came in, which would give away an
-   * overpayment, a part payment or a payment with no Collection by difference. Null leaves the row out
-   * (fewer than 3 payers make it up).
-   */
-  poolTotalSatang: Satang | null;
   /** Opens the Collection in the app (a LIFF URL). */
   appUrl: string;
 };
 
-/** The Pool total's fact row, or none. */
-const poolRow = (label: string, satang: Satang | null): Array<[string, string]> => (satang === null ? [] : [[label, formatBaht(satang)]]);
-
 /** Card A, "รอบเก็บเงินนี้ครบแล้ว": one Collection fully paid. Flex shapes only, no image. */
-export function collectionPaidCard(input: CollectionPaidInput): LineMessage {
+// SUC-30: groups are Thai; a per-Trip group language would pass its own `locale`.
+export function collectionPaidCard(input: CollectionPaidInput, locale: Locale = "th"): LineMessage {
+  return inLanguage(locale, () => collectionPaid(input));
+}
+
+function collectionPaid(input: CollectionPaidInput): LineMessage {
   wholeCount(input.collectionNumber, 1, "collectionNumber");
   wholeCount(input.memberCount, 2, "memberCount");
-  const t = getStrings().botCelebration.collection;
-  const defaultName = format(getStrings().collections.defaultName, { number: input.collectionNumber });
+  const t = botStrings().botCelebration.collection;
+  const defaultName = format(botStrings().collections.defaultName, { number: input.collectionNumber });
   const collection = input.collectionName?.trim() || defaultName;
   const paid = format(t.paidValue, { count: input.memberCount });
 
@@ -126,7 +124,7 @@ export function collectionPaidCard(input: CollectionPaidInput): LineMessage {
       type: "bubble",
       size: "mega",
       hero: shapesHero(resolveTripColors(input.themeKey)),
-      body: body(t.label, collection, t.body, [[t.paidLabel, paid], ...poolRow(t.poolLabel, input.poolTotalSatang)]),
+      body: body(t.label, collection, t.body, [[t.paidLabel, paid]]),
       footer: footer(input.appUrl),
     },
   };
@@ -137,8 +135,6 @@ export type AllCollectionsPaidInput = {
   collectionCount: number;
   /** Members who owed more than ฿0 on at least one Collection, all now paid. The trigger sends nothing under 2. */
   memberCount: number;
-  /** What every Collection asked for, not what came in (M6). Null leaves the row out. */
-  poolTotalSatang: Satang | null;
   /**
    * Absolute HTTPS URL of the stamped boarding-pass APNG (1:1, plays once, under 300 KB). Its default
    * image is the finished, stamped frame, so a phone that can't animate still shows "done".
@@ -152,11 +148,16 @@ export type AllCollectionsPaidInput = {
 const HERO_FIELD = C.cobalt;
 
 /** Card C, "ครบทุกรอบแล้ว": every Collection fully paid. Animated APNG hero; the Flex text reads whole without it. */
-export function allCollectionsPaidCard(input: AllCollectionsPaidInput): LineMessage {
+// SUC-30: groups are Thai; a per-Trip group language would pass its own `locale`.
+export function allCollectionsPaidCard(input: AllCollectionsPaidInput, locale: Locale = "th"): LineMessage {
+  return inLanguage(locale, () => allCollectionsPaid(input));
+}
+
+function allCollectionsPaid(input: AllCollectionsPaidInput): LineMessage {
   wholeCount(input.collectionCount, 1, "collectionCount");
   wholeCount(input.memberCount, 2, "memberCount");
   if (!/^https:\/\/[^\s]+$/.test(input.heroImageUrl)) throw new TypeError("heroImageUrl must be an absolute https:// URL");
-  const t = getStrings().botCelebration.all;
+  const t = botStrings().botCelebration.all;
   const values = { rounds: input.collectionCount, count: input.memberCount };
 
   return {
@@ -169,7 +170,7 @@ export function allCollectionsPaidCard(input: AllCollectionsPaidInput): LineMess
         [{ type: "image", url: input.heroImageUrl, size: "full", aspectRatio: "1:1", aspectMode: "cover", animated: true }],
         { backgroundColor: HERO_FIELD, paddingAll: "0px" },
       ),
-      body: body(t.label, t.title, t.body, [[t.roundsLabel, format(t.roundsValue, values)], ...poolRow(t.poolLabel, input.poolTotalSatang)]),
+      body: body(t.label, t.title, t.body, [[t.roundsLabel, format(t.roundsValue, values)]]),
       footer: footer(input.appUrl),
     },
   };

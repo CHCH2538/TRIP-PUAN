@@ -5,6 +5,7 @@ import type { ActionResult } from "@/lib/action-result";
 import type { TripView } from "@/server/data/trips";
 import { getStrings } from "@/strings";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 
 vi.stubGlobal(
   "ResizeObserver",
@@ -24,8 +25,10 @@ vi.mock("@/server/auth/session", () => ({ requireActor: vi.fn(async () => ({ use
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 const getTrip = vi.fn(async (): Promise<TripView | null> => null);
 vi.mock("@/server/data/trips", () => ({ getTripFor: () => getTrip() }));
-const receivingAccount = vi.fn(async (): Promise<{ kind: "phone"; masked: MaskedPromptPayId; last4: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getReceivingAccountFor: () => receivingAccount() }));
+const tripAccount = vi.fn(async (): Promise<{ method: MaskedReceivingMethod | null } | null> => null);
+const PHONE_5678: MaskedReceivingMethod = { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" };
+vi.mock("@/server/data/pool-wallets", () => ({ getTripAccountFor: () => tripAccount(), getReceivingAccountStatusFor: () => accountStatus(), getWaitingReceivingAccountFor: async () => null }));
+const accountStatus = vi.fn(async (): Promise<{ waiting: object | null; recent: null }> => ({ waiting: null, recent: null }));
 const updateTripLookAction = vi.fn<(input: unknown) => Promise<ActionResult>>(async () => ({ ok: true, data: undefined }));
 vi.mock("../../actions", () => ({ updateTripLookAction: (input: unknown) => updateTripLookAction(input) }));
 const lifecycleAction = vi.fn(async () => ({ ok: true, data: undefined }) as ActionResult);
@@ -62,6 +65,32 @@ describe("Trip settings (S17)", () => {
     await expect(open()).rejects.toThrow("NEXT_NOT_FOUND");
     getTrip.mockResolvedValueOnce({ ...trip, isCreator: false, archived: true });
     await expect(open()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("starts with the Trip's details, which open the edit screen (SUC-79)", async () => {
+    getTrip.mockResolvedValueOnce(trip);
+    render(await open());
+    const d = strings.trip.details;
+    expect(screen.getAllByRole("heading", { level: 2 })[0]?.textContent).toBe(d.section);
+    const row = screen.getByRole("link", { name: /ญี่ปุ่นหน้าหนาว/ });
+    expect(row.getAttribute("href")).toBe("/trips/t1/details");
+    expect(row.textContent).toContain("Tokyo · 3–7 เม.ย.");
+    expect(screen.getByText(d.creatorOnly)).toBeTruthy();
+    cleanup();
+
+    // A Closed or archived Trip still shows them: the edit screen says why nothing can change.
+    for (const state of [{ closed: true, group: "closed" as const }, { archived: true }]) {
+      getTrip.mockResolvedValueOnce({ ...trip, ...state });
+      render(await open());
+      expect(screen.getByRole("link", { name: /ญี่ปุ่นหน้าหนาว/ }).getAttribute("href")).toBe("/trips/t1/details");
+      cleanup();
+    }
+  });
+
+  it("says the Trip's details were saved (SUC-79)", async () => {
+    getTrip.mockResolvedValueOnce(trip);
+    render(await open({ detailsSaved: "1" }));
+    expect(await screen.findByText(strings.trip.details.saved)).toBeTruthy();
   });
 
   it("opens for a Closed or archived Trip with archive and delete and no look (SUC-46)", async () => {
@@ -175,17 +204,56 @@ describe("Trip settings (S17)", () => {
     expect(screen.getByRole("link", { name: strings.lineGroup.title }).getAttribute("href")).toBe("/trips/t1/line-group");
   });
 
-  it("lets a Trip creator who holds the money change the receiving account (SUC-48)", async () => {
+  it("lets a Trip creator who holds the money change the Trip account, in the Money holder section (SUC-48, SUC-86)", async () => {
     getTrip.mockResolvedValueOnce(trip);
-    receivingAccount.mockResolvedValueOnce({ kind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" });
+    tripAccount.mockResolvedValueOnce({ method: PHONE_5678 });
     render(await open({ accountChanged: "1" }));
-    expect(screen.getByRole("link", { name: /พร้อมเพย์รับเงิน/ }).getAttribute("href")).toBe("/trips/t1/promptpay?from=settings");
+    const row = screen.getByRole("link", { name: /บัญชีทริป/ });
+    expect(row.getAttribute("href")).toBe("/trips/t1/promptpay?from=settings");
+    // Designer 12329: the same sub-line as on Members, with who pays into it.
+    expect(row.textContent).toContain("พร้อมเพย์ ···· 5678 · สมาชิกโอนเงินกองกลางเข้าบัญชีนี้");
+    expect(row.querySelector("svg.lucide-landmark")).not.toBeNull();
+    expect(screen.getByRole("heading", { name: strings.moneyHolder.title })).toBeTruthy();
+    expect(screen.getByText(strings.moneyHolder.note)).toBeTruthy();
+    // One way in, and no remove anywhere (designer 12322 point 2).
+    expect(screen.queryByText(/ลบบัญชีทริป|ลบ.*บัญชี/)).toBeNull();
     expect(await screen.findByText(strings.receivingAccount.change.toast)).toBeTruthy();
+  });
+
+  it("a Trip created with no Trip account yet shows the row as not added, opening the first set; its saved toast has no waiting banner (SUC-86, designer 12322 point 3)", async () => {
+    getTrip.mockResolvedValueOnce(trip);
+    tripAccount.mockResolvedValueOnce({ method: null });
+    render(await open({ accountChanged: "set" }));
+    const row = screen.getByRole("link", { name: /บัญชีทริป/ });
+    expect(row.getAttribute("href")).toBe("/trips/t1/promptpay?from=settings");
+    expect(row.textContent).toContain(strings.moneyHolder.notSet);
+    expect(await screen.findByText(strings.receivingAccount.change.toastSet)).toBeTruthy();
+    expect(screen.queryByText(strings.receivingAccount.pending.title)).toBeNull();
   });
 
   it("shows no such row when someone else holds the money", async () => {
     getTrip.mockResolvedValueOnce(trip);
     render(await open());
-    expect(screen.queryByRole("link", { name: /พร้อมเพย์รับเงิน/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /บัญชีทริป/ })).toBeNull();
+  });
+
+  it("while a new account waits (SUC-62 §4): the banner with cancel, and the row says what it changes to and when", async () => {
+    getTrip.mockResolvedValueOnce(trip);
+    tripAccount.mockResolvedValueOnce({ method: PHONE_5678 });
+    accountStatus.mockResolvedValueOnce({ waiting: {
+        last4: "5432",
+        oldLast4: "5678",
+        effectiveAt: "2027-01-10T19:30:00.000Z",
+        requestedAt: "2027-01-10T07:30:00.000Z",
+        requestedByName: "แพร",
+        holderName: "แพร",
+        creatorName: "ต้น",
+        holderIsCreator: false,
+        canCancel: true,
+      }, recent: null });
+    render(await open());
+    expect(screen.getByText(strings.receivingAccount.pending.title)).toBeTruthy();
+    expect(screen.getByRole("button", { name: strings.receivingAccount.pending.cancel })).toBeTruthy();
+    expect(screen.getByText("ลงท้าย 5678 · กำลังเปลี่ยนเป็น 5432 เริ่ม 11 ม.ค. 02:30 น.")).toBeTruthy();
   });
 });

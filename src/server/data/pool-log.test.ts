@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
+import { deleteAdvance, getAdvanceFor, recordOwnMoneyCost, updateAdvance } from "./advances";
 import { createCollection, deleteCollection, updateCollection } from "./collections";
 import { addNameOnlyMember, joinTrip } from "./members";
 import type { MutationContext } from "./mutation";
@@ -135,6 +136,20 @@ describe("getPoolLogFor", () => {
     expect(lateNight.entries.map((e) => e.entryId)).toEqual([p4]);
   });
 
+  // SUC-84, the digest card's button: the same 20:00 to 20:00 Bangkok window, not the calendar day.
+  it("opens on a digest window: 20:00 Bangkok the day before up to, not including, 20:00 on the day", async () => {
+    const { tripId, p2, p3, p4 } = await newTrip();
+    const idsOf = async (window: string) => (await getPoolLogFor(ton(), tripId, { window }))!.entries.map((e) => e.entryId);
+    // 3 Jan: from 2 Jan 13:00 UTC to 3 Jan 13:00 UTC. p1 (2 Jan 02:00 UTC) is before it.
+    expect(await idsOf("2027-01-03")).toEqual([p3, p2]);
+    expect(await idsOf("2027-01-04")).toEqual([]);
+    // p4 is at 4 Jan 18:30 UTC, 01:30 on 5 Jan in Bangkok: the 5 Jan window, not the calendar day's 4 Jan.
+    expect(await idsOf("2027-01-05")).toEqual([p4]);
+    const view = (await getPoolLogFor(ton(), tripId, { window: "2027-01-03" }))!;
+    expect(view.filters).toEqual({ window: "2027-01-03" });
+    expect(view.match).toEqual({ count: 2, inSatang: 900_000, outSatang: 0 });
+  });
+
   it("searches Member names and Collection names, the default name included, ignoring case", async () => {
     const { tripId, p1, p2, p3, p4 } = await newTrip();
     const ids = async (q: string) => (await getPoolLogFor(ton(), tripId, { q }))!.entries.map((e) => e.entryId);
@@ -142,6 +157,14 @@ describe("getPoolLogFor", () => {
     expect(await ids("ที่พัก")).toEqual([p3]);
     expect(await ids("รอบที่ 1")).toEqual([p4, p2, p1]);
     expect(await ids("บอล")).toEqual([]);
+  });
+
+  it("finds a row by a protected term pasted from the screen, which carries a word joiner (SUC-99)", async () => {
+    const { tripId } = await newTrip();
+    const expenseId = await ownCost(tripId, { title: "กองกลาง" });
+    const found = (await getPoolLogFor(guy(), tripId, { q: "กอง\u2060กลาง" }))!.entries.filter((e) => e.kind === "ownMoneyCost");
+    expect(found.map((e) => e.entryId)).toContain(expenseId);
+    expect((await getPoolLogFor(guy(), tripId, { q: "กองกลาง" }))!.entries.some((e) => e.kind === "ownMoneyCost")).toBe(true);
   });
 
   it("matches a search typed in decomposed form (NFC)", async () => {
@@ -209,6 +232,10 @@ describe("getChangeHistoryFor", () => {
       ["create", "collectionPayment"],
       ["create", "collection"],
       ["create", "collection"],
+      // SUC-61: the set-up added น้อง by name, after แพร and Guy joined by the Invite link.
+      ["create", "member"],
+      ["create", "memberJoined"],
+      ["create", "memberJoined"],
     ]);
     expect(changes[0]).toMatchObject({
       at: "2027-01-07T01:00:00.000Z",
@@ -264,7 +291,7 @@ describe("getChangeHistoryFor", () => {
 
     const all = (await getChangeHistoryFor(ton(), tripId, { record: "elsewhere" }))!;
     expect(all.record).toBeUndefined();
-    expect(all.changes).toHaveLength(6);
+    expect(all.changes).toHaveLength(9);
   });
 
   it("names an actor who has since been removed from the Trip by the name kept on the change", async () => {
@@ -285,6 +312,21 @@ describe("getChangeHistoryFor", () => {
     expect(change.actor).toEqual({ memberId: "removedHolder", displayName: "อดีตสมาชิก", isViewer: false });
   });
 
+  it("names the AI app's host a change came through (SUC-90) only when its row says so", async () => {
+    const { tripId, c1, c2 } = await newTrip();
+    fake.tables("change_history").find((h) => h.targetId === c1)!.viaHost = "chatgpt.com";
+    const { changes } = (await getChangeHistoryFor(guy(), tripId))!;
+    expect(changes.find((c) => c.subject.recordId === c1)!.via).toBe("chatgpt.com");
+    expect(changes.find((c) => c.subject.recordId === c2)).not.toHaveProperty("via");
+  });
+
+  it("shows a row made through Claude before SUC-90 (via: claude, no host) as claude.ai", async () => {
+    const { tripId, c1 } = await newTrip();
+    fake.tables("change_history").find((h) => h.targetId === c1)!.via = "claude";
+    const { changes } = (await getChangeHistoryFor(guy(), tripId))!;
+    expect(changes.find((c) => c.subject.recordId === c1)!.via).toBe("claude.ai");
+  });
+
   it("pages by `limit`", async () => {
     const { tripId } = await newTrip();
     const page = (await getChangeHistoryFor(ton(), tripId, { limit: 4 }))!;
@@ -300,5 +342,171 @@ describe("getChangeHistoryFor", () => {
     expect(changes.find((c) => c.subject.recordId === p1)).not.toHaveProperty("reason");
     const json = JSON.stringify(changes);
     for (const id of [TON, PRAE, GUY]) expect(json).not.toContain(id);
+  });
+});
+
+// ---------------------------------------------------------------- SUC-84 PR 2: own-money costs in the Pool log (ADR 0009 sections 2 and 3)
+
+/** แพร's ฿600 own-money cost for everyone: 4 Members, ฿150 each. */
+async function ownCost(tripId: string, patch: Record<string, unknown> = {}) {
+  const { expenseId } = await recordOwnMoneyCost.execute(prae(), {
+    tripId,
+    title: "มัดจำที่พัก",
+    amount: "600",
+    spentOn: "2027-01-05",
+    categoryId: "stay",
+    note: "",
+    chargedTo: "all",
+    ...patch,
+  });
+  return expenseId;
+}
+const costRow = (expenseId: string) => fake.tables("pool_expenses").find((e) => e.$id === expenseId)!;
+
+describe("an own-money cost in the Pool log", () => {
+  it("is a row every Member sees, which adds to no total and to neither direction", async () => {
+    const { tripId } = await newTrip();
+    const before = (await getPoolLogFor(guy(), tripId))!;
+    at("2027-01-05T05:00:00Z");
+    const expenseId = await ownCost(tripId);
+    for (const who of [ton(), guy(), prae()]) {
+      const view = (await getPoolLogFor(who, tripId))!;
+      expect(view.totals).toEqual(before.totals);
+      const entry = view.entries.find((e) => e.kind === "ownMoneyCost");
+      expect(entry).toEqual({
+        kind: "ownMoneyCost",
+        entryId: expenseId,
+        at: "2027-01-05T05:00:00.000Z",
+        satang: 60_000,
+        expenseId,
+        title: "มัดจำที่พัก",
+        category: expect.objectContaining({ categoryId: "stay" }),
+        shareCount: 4,
+        payer: expect.objectContaining({ memberId: memberIdOf("แพร"), displayName: "แพร" }),
+        hasNoReceipt: true,
+        isEdited: false,
+      });
+    }
+    expect((await getPoolLogFor(guy(), tripId))!.entries.find((e) => e.kind === "ownMoneyCost")!.satang).toBe(60_000);
+    expect(await getPoolLogFor(stranger(), tripId)).toBeNull();
+    // Not money in and not money out: the in and out filters leave it out, and the match sums skip it.
+    for (const dir of ["in", "out"] as const) {
+      expect((await getPoolLogFor(guy(), tripId, { dir }))!.entries.some((e) => e.kind === "ownMoneyCost")).toBe(false);
+    }
+    const matched = (await getPoolLogFor(guy(), tripId, { q: "มัดจำ" }))!;
+    expect(matched.match).toEqual({ count: 1, inSatang: 0, outSatang: 0 });
+  });
+
+  it("says plainly when it has no Receipt, and stops saying it once one is attached", async () => {
+    const { tripId } = await newTrip();
+    const expenseId = await ownCost(tripId);
+    const flag = async () => ((await getPoolLogFor(guy(), tripId))!.entries.find((e) => e.kind === "ownMoneyCost") as { hasNoReceipt: boolean }).hasNoReceipt;
+    expect(await flag()).toBe(true);
+    costRow(expenseId).receiptFileId = "receipt-file-1";
+    expect(await flag()).toBe(false);
+  });
+
+  it("filters by category and by a Member who shares it or paid it", async () => {
+    const { tripId } = await newTrip();
+    await ownCost(tripId, { chargedTo: "some", member: [memberIdOf("Guy")] });
+    const kinds = async (query: Parameters<typeof getPoolLogFor>[2]) => (await getPoolLogFor(ton(), tripId, query))!.entries.filter((e) => e.kind === "ownMoneyCost").length;
+    expect(await kinds({ category: "stay" })).toBe(1);
+    expect(await kinds({ category: "food" })).toBe(0);
+    expect(await kinds({ member: memberIdOf("Guy") })).toBe(1);
+    expect(await kinds({ member: memberIdOf("แพร") })).toBe(1);
+    expect(await kinds({ member: memberIdOf("ต้น") })).toBe(0);
+    expect(await kinds({ q: "แพร" })).toBe(1);
+  });
+
+  it("is a box of what the Pool owes each Member, from the costs still owed, for every Member", async () => {
+    const { tripId } = await newTrip();
+    const first = await ownCost(tripId);
+    await ownCost(tripId, { title: "ค่ารถ", amount: "100" });
+    costRow(first).receiptFileId = "receipt-file-1";
+    for (const who of [ton(), guy()]) {
+      const view = (await getPoolLogFor(who, tripId))!;
+      expect(view.owed).toEqual([
+        { member: expect.objectContaining({ memberId: memberIdOf("แพร"), displayName: "แพร" }), satang: 70_000, costCount: 2, noReceiptCount: 1, isHolder: true },
+      ]);
+    }
+    // A take-back row (PR 3 writes them) comes off what is owed; every satang taken leaves the box at 0.
+    await fake.db.createRow({
+      databaseId: "tp",
+      tableId: "advance_repayments",
+      rowId: "taken-1",
+      data: { tripId, expenseId: first, memberId: memberIdOf("แพร"), amountSatang: 60_000, paidOn: "2027-01-06", recordedByMemberId: memberIdOf("แพร"), takeBackId: "taken-1" },
+    });
+    expect((await getPoolLogFor(guy(), tripId))!.owed).toEqual([
+      expect.objectContaining({ satang: 10_000, costCount: 1, noReceiptCount: 1 }),
+    ]);
+  });
+
+  it("keeps the old holder's name in the box, with no one holding it, once the role has moved", async () => {
+    const { tripId } = await newTrip();
+    await ownCost(tripId);
+    fake.tables("pool_wallets")[0]!.moneyHolderMemberId = memberIdOf("Guy");
+    expect((await getPoolLogFor(guy(), tripId))!.owed).toEqual([
+      expect.objectContaining({ member: expect.objectContaining({ displayName: "แพร" }), satang: 60_000, isHolder: false }),
+    ]);
+  });
+
+  it("has no box without an own-money cost, and an ordinary approved Advance never makes one", async () => {
+    const { tripId } = await newTrip();
+    expect((await getPoolLogFor(guy(), tripId))!.owed).toEqual([]);
+    const { expenseId } = await (await import("./advances")).recordAdvance.execute(guy(), {
+      tripId, title: "ค่าแท็กซี่", amount: "500", spentOn: "2027-01-05", categoryId: "transport", note: "", chargedTo: "all",
+    });
+    Object.assign(costRow(expenseId), { advanceStatus: "approved", receiptFileId: "r" });
+    const view = (await getPoolLogFor(guy(), tripId))!;
+    expect(view.owed).toEqual([]);
+    expect(view.entries.some((e) => e.kind === "ownMoneyCost")).toBe(false);
+  });
+});
+
+describe("an own-money cost in the Change history", () => {
+  const editCost = async (who: MutationContext, tripId: string, expenseId: string, patch: Record<string, unknown>) => {
+    const version = (await getAdvanceFor(who, tripId, expenseId))!.version;
+    return updateAdvance.execute(who, {
+      tripId, expenseId, version, title: "มัดจำที่พัก", amount: "600", spentOn: "2027-01-05", categoryId: "stay", note: "", chargedTo: "all", ...patch,
+    });
+  };
+
+  it("shows added, edited and deleted rows to every Member, with the title and amount, and no payer when the payer did it", async () => {
+    const { tripId } = await newTrip();
+    at("2027-01-05T05:00:00Z");
+    const expenseId = await ownCost(tripId);
+    at("2027-01-05T06:00:00Z");
+    await editCost(prae(), tripId, expenseId, { amount: "700" });
+    at("2027-01-05T07:00:00Z");
+    await deleteAdvance.execute(prae(), { tripId, expenseId, version: (await getAdvanceFor(prae(), tripId, expenseId))!.version });
+    const { changes } = (await getChangeHistoryFor(guy(), tripId))!;
+    const own = changes.filter((c) => c.subject.kind === "ownMoneyCost");
+    expect(own.map((c) => c.action)).toEqual(["delete", "edit", "create"]);
+    expect(own.map((c) => c.subject)).toEqual([
+      { kind: "ownMoneyCost", recordId: expenseId, title: "มัดจำที่พัก", satang: 70_000 },
+      { kind: "ownMoneyCost", recordId: expenseId, title: "มัดจำที่พัก", satang: 70_000, was: 60_000 },
+      { kind: "ownMoneyCost", recordId: expenseId, title: "มัดจำที่พัก", satang: 60_000 },
+    ]);
+    expect(own[0]!.actor.displayName).toBe("แพร");
+    expect(own[1]!.fields).toEqual([{ field: "amount", before: 60_000, after: 70_000 }]);
+    // Every field struck through on the deleted row, as other deletes are.
+    expect(own[0]!.fields).toEqual(expect.arrayContaining([{ field: "title", before: "มัดจำที่พัก" }, { field: "amount", before: 70_000 }]));
+    expect(own[0]!.fields.some((f) => (f.field as string) === "payer")).toBe(false);
+    // One record's changes.
+    expect((await getChangeHistoryFor(guy(), tripId, { record: expenseId }))!.changes.map((c) => c.action)).toEqual(["delete", "edit", "create"]);
+  });
+
+  it("names the payer on an edit or delete by someone else, after the role changed", async () => {
+    const { tripId } = await newTrip();
+    const expenseId = await ownCost(tripId);
+    fake.tables("pool_wallets")[0]!.moneyHolderMemberId = memberIdOf("Guy");
+    await editCost(ton(), tripId, expenseId, { title: "มัดจำโรงแรม" });
+    await deleteAdvance.execute(guy(), { tripId, expenseId, version: (await getAdvanceFor(guy(), tripId, expenseId))!.version });
+    const { changes } = (await getChangeHistoryFor(guy(), tripId))!;
+    const [deleted, edited, added] = changes.filter((c) => c.subject.kind === "ownMoneyCost");
+    expect(deleted).toMatchObject({ action: "delete", actor: { displayName: "Guy" }, subject: { title: "มัดจำโรงแรม", payer: { displayName: "แพร" } } });
+    expect(edited).toMatchObject({ action: "edit", actor: { displayName: "ต้น" }, subject: { title: "มัดจำโรงแรม", satang: 60_000, payer: { displayName: "แพร" } } });
+    expect(edited!.subject).not.toHaveProperty("was");
+    expect(added!.subject).not.toHaveProperty("payer");
   });
 });

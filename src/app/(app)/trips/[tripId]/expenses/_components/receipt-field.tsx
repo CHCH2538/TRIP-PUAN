@@ -4,8 +4,10 @@ import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } 
 import { Camera, Check, Lock, RotateCcw, TriangleAlert } from "lucide-react";
 import { Button, Icon } from "@/components/tp";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
+import type { Strings } from "@/strings";
 import { ReceiptThumb } from "./receipt-viewer";
+import { useStrings } from "@/strings/client";
 
 export type ReceiptFieldStatus = "idle" | "uploading" | "failed";
 
@@ -39,8 +41,7 @@ export type ReceiptFieldProps = {
 };
 
 /** The field message for a `receipt` issue code: too_big, not_image, anything else. */
-export function receiptIssue(code: string): string {
-  const issues = getStrings().receipts.field.issues;
+export function receiptIssue(code: string, issues: Strings["receipts"]["field"]["issues"]): string {
   return code === "too_big" || code === "not_image" ? issues[code] : issues.other;
 }
 
@@ -66,7 +67,7 @@ export function ReceiptField({
   error,
   className,
 }: ReceiptFieldProps) {
-  const t = getStrings().receipts;
+  const t = useStrings().receipts;
   const inputRef = useRef<HTMLInputElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const replaceRef = useRef<HTMLButtonElement>(null);
@@ -156,7 +157,7 @@ export function ReceiptField({
                 {failed ? <span className="block text-small font-medium text-ink-muted">{t.field.failedBody}</span> : null}
               </span>
             </p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               {failed ? (
                 <Button size="sm" variant="secondary" icon={RotateCcw} onClick={retry}>
                   {t.field.retry}

@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { TablesDB } from "node-appwrite";
 import { bangkokToday } from "@/domain/trip-phase";
-import { countRateLimitHit, deleteRateLimitRowsBefore } from "../data/rate-limits";
+import { countRateLimitHit, deleteRateLimitRowsBefore, readRateLimitCount } from "../data/rate-limits";
 
 /**
  * Abuse limits (SUC-40, SUC-52, SUC-60): every number that stops one person or one script from filling
@@ -26,12 +26,32 @@ export const WRITES_PER_MINUTE = 30;
 export const BOT_EVENTS_PER_MINUTE = 20;
 
 /**
+ * Downloads of my data per person per minute (SUC-54). Each reads every Trip the person is in; a person
+ * needs one, and a retry or two at most.
+ */
+export const EXPORTS_PER_MINUTE = 3;
+
+/**
+ * Show / copy of a receiver's whole account number, per person per minute (SUC-87, ADR 0008 §7). A payer
+ * copies one number for each person they pay, with a retry or two; 10 covers a whole Trip's transfers
+ * and stops a script from asking over and over. The action refuses when the counter can't be reached.
+ */
+export const ACCOUNT_REVEALS_PER_MINUTE = 10;
+
+/**
  * A person creates at most this many Trips in any hour (SUC-40), counted from the Trips they created,
  * Closed, archived or being deleted too: closing or deleting one does not free a create. One organiser
  * rarely makes more than one or two at a sitting; 5 leaves room for mistakes and redoing one, and caps a
  * script at 120 Trips a day, where the open-Trip cap alone would let it close and refill 20 again and again.
  */
 export const MAX_TRIPS_CREATED_PER_HOUR = 5;
+
+/**
+ * LINE sign-in starts per network address per minute (SUC-60). Each start saves a login request row, so
+ * this caps how fast one script fills that table. Generous because many phones share one address on
+ * Thai mobile networks (carrier NAT): a person taps it once or twice, a busy shared address a few dozen.
+ */
+export const SIGN_IN_STARTS_PER_MINUTE = 60;
 
 /**
  * Images from a LINE group whose sender LINE doesn't name (no user ID), per group per minute (SUC-60).
@@ -74,6 +94,9 @@ const MINUTE_MS = 60_000;
 /** How many hits a window takes: per clock minute, or per Bangkok day (SUC-60). */
 export type Limit = { perMinute: number } | { perDay: number };
 
+const dayWindow = (now: Date) => `day-${bangkokToday(now)}`;
+const windowRowId = (scope: string, key: string, window: string | number) => hashedRowId("rl", [scope, key, window]);
+
 /**
  * Counts one hit for `key` (a person's ID, a grant's ID, a Trip's ID) in `scope` and says whether it is
  * within the limit for the current window: the minute, or the day in Bangkok. True: go on. False: refuse.
@@ -81,15 +104,36 @@ export type Limit = { perMinute: number } | { perDay: number };
  * A fixed window, in the `rate_limits` table so it holds across Vercel instances. The count only goes up
  * by Appwrite's atomic increment, so a burst at one moment is counted exactly. The key is hashed into
  * the row ID and never stored. If the counter can't be reached the hit is let through (and logged by
- * name): a limiter outage must not stop every write in the app.
+ * name): a limiter outage must not stop every write in the app. With `failClosed` it is refused instead,
+ * for callers that must stay limited even then (SUC-29: Claude's calls).
  */
-export async function checkLimit(db: TablesDB, scope: string, key: string, limit: Limit, now: Date = new Date()): Promise<boolean> {
-  const [window, max] = "perDay" in limit ? [`day-${bangkokToday(now)}`, limit.perDay] : [Math.floor(now.getTime() / MINUTE_MS), limit.perMinute];
+export async function checkLimit(
+  db: TablesDB,
+  scope: string,
+  key: string,
+  limit: Limit & { failClosed?: boolean },
+  now: Date = new Date(),
+): Promise<boolean> {
+  const [window, max] = "perDay" in limit ? [dayWindow(now), limit.perDay] : [Math.floor(now.getTime() / MINUTE_MS), limit.perMinute];
   try {
-    return (await countRateLimitHit(db, scope, hashedRowId("rl", [scope, key, window]))) <= max;
+    return (await countRateLimitHit(db, scope, windowRowId(scope, key, window))) <= max;
   } catch (error) {
     console.error(`Rate limit ${scope} unavailable:`, error instanceof Error ? error.name : "unknown error");
-    return true;
+    return !limit.failClosed;
+  }
+}
+
+/**
+ * Whether `key` already has a hit in `scope` today (Bangkok), without counting one: for a rule that
+ * counts something once a day (SUC-90). The hit itself is a `perDay` checkLimit with the same scope and
+ * key. False when the counter can't be read (logged by name), so the caller goes on to count.
+ */
+export async function countedToday(db: TablesDB, scope: string, key: string, now: Date = new Date()): Promise<boolean> {
+  try {
+    return (await readRateLimitCount(db, windowRowId(scope, key, dayWindow(now)))) > 0;
+  } catch (error) {
+    console.error(`Rate limit ${scope} unavailable:`, error instanceof Error ? error.name : "unknown error");
+    return false;
   }
 }
 

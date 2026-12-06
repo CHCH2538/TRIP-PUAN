@@ -45,7 +45,7 @@ const M = {
   prae: { memberId: "m6", displayName: "แพร" },
 } satisfies Record<string, ExpenseMember>;
 const MEMBERS: ExpenseMember[] = Object.values(M);
-const APPROVERS: ApproversView = { kind: "named", names: ["ต้น", "แพร"] };
+const APPROVERS: ApproversView = { kind: "holder", name: "แพร" };
 // A long Latin LINE-style display name, to check wrapping at 320px.
 const LONG: ExpenseMember = { memberId: "m7", displayName: "Phattharaporn_Wongsuwannakul" };
 
@@ -149,8 +149,10 @@ const payBackAction: AdvanceFormAction = async (_s, formData) => {
 
 type SheetState =
   | "new"
-  | "new-any-member"
-  | "new-no-approver"
+  | "new-creator-for-now"
+  | "new-payer-holds-money"
+  | "new-own-money"
+  | "new-own-money-settling"
   | "new-switch"
   | "errors"
   | "edit-pending"
@@ -169,9 +171,11 @@ type SheetState =
   | "delete-changed";
 
 const LABELS: Record<SheetState, string> = {
-  new: "New Advance, a Member: payer fixed to the viewer, approval line names ต้นหรือแพร",
-  "new-any-member": "New Advance by someone who is both Trip creator and Money holder: any other Member approves it (PM, 5 Dec 2026)",
-  "new-no-approver": "New Advance in a Trip of one Member: nobody else can approve it yet",
+  new: "New Advance, a Member: payer fixed to the viewer, approval line names แพร (คนถือเงิน)",
+  "new-creator-for-now": "New Advance on a Trip with no Trip account yet: the Trip creator holds the money for now and approves it (ADR 0009 section 5)",
+  "new-payer-holds-money": "New Advance by the Money holder, before the own-money path (what recordAdvance now refuses)",
+  "new-own-money": "SUC-84 own-money cost by the Money holder: counts at once, take-back line before the Settlement",
+  "new-own-money-settling": "SUC-84 own-money cost once the Settlement has started: paid back in the Settlement",
   "new-switch": "New Advance by the Trip creator: the ใครจ่าย switch first; it waits for the Money holder, never self-approved",
   errors: "Errors: summary and messages under the fields (submits on open)",
   "edit-pending": "Edit by the payer while pending",
@@ -180,12 +184,12 @@ const LABELS: Record<SheetState, string> = {
   "edit-forbidden": "Edit by the payer, approved meanwhile: forbidden line (submits on open)",
   "edit-changed": "Edit, changed after the sheet opened: nothing saved, see the latest (submits on open)",
   reject: "Reject: quick picks, required reason, preview as บีม will see it",
-  "reject-forbidden": "Reject, already decided by the other approver (submits on open)",
+  "reject-forbidden": "Reject, no longer theirs to decide: the Money holder role moved (submits on open)",
   "reject-changed": "Reject, the payer edited it after the sheet opened (submits on open)",
   "pay-back": "Pay back now (Money holder): ฿800 prefilled; type 900 to see too_big",
   "pay-back-part": "Pay back the rest after a part pay-back: ฿300 prefilled",
   "delete-pending": "Delete a pending Advance: nothing counted yet",
-  "delete-approved": "Delete an approved one (Trip creator): Balances change",
+  "delete-approved": "Delete an approved one (Money holder): Balances change",
   "delete-forbidden": "Delete by the payer after approval (submits on open)",
   "delete-changed": "Delete, changed after the sheet opened: the footer leads to the latest (submits on open)",
 };
@@ -238,17 +242,28 @@ function SheetFromQuery() {
   switch (state) {
     case "new":
       return <AdvanceForm key={state} {...formBase} action={okAction} />;
-    case "new-any-member":
+    case "new-creator-for-now":
+      return <AdvanceForm key={state} {...formBase} approvers={{ kind: "creatorForNow", name: "ต้น" }} action={okAction} />;
+    case "new-payer-holds-money":
       return (
-        <AdvanceForm key={state} {...formBase} payer={{ ...M.ton, isViewer: true }} approvers={{ kind: "anyOtherMember" }} poolExpenseHref={`${HERE}?expense-sheet=pool#expenses`} action={okAction} />
+        <AdvanceForm key={state} {...formBase} payer={{ ...M.prae, isViewer: true }} approvers={{ kind: "payerHoldsMoney" }} poolExpenseHref={`${HERE}?expense-sheet=pool#expenses`} action={okAction} />
       );
-    case "new-no-approver":
+    case "new-own-money":
+    case "new-own-money-settling":
       return (
-        <AdvanceForm key={state} {...formBase} payer={{ ...M.ton, isViewer: true }} approvers={{ kind: "nobody" }} poolExpenseHref={`${HERE}?expense-sheet=pool#expenses`} action={okAction} />
+        <AdvanceForm
+          key={state}
+          {...formBase}
+          payer={{ ...M.prae, isViewer: true }}
+          approvers={{ kind: "payerHoldsMoney" }}
+          poolExpenseHref={`${HERE}?expense-sheet=pool#expenses`}
+          ownMoney={{ settlementStarted: state === "new-own-money-settling" }}
+          action={okAction}
+        />
       );
     case "new-switch":
       return (
-        <AdvanceForm key={state} {...formBase} payer={{ ...M.ton, isViewer: true }} approvers={{ kind: "named", names: ["แพร"] }} poolExpenseHref={`${HERE}?expense-sheet=pool#expenses`} action={okAction} />
+        <AdvanceForm key={state} {...formBase} payer={{ ...M.ton, isViewer: true }} poolExpenseHref={`${HERE}?expense-sheet=pool#expenses`} action={okAction} />
       );
     case "errors":
       return <AdvanceForm key={state} {...formBase} action={errorAction} />;
@@ -501,7 +516,7 @@ export function AdvancesDemos() {
         <ul className="m-0 grid list-none gap-2 p-0">
           {([[2, 0], [0, 1], [2, 1]] as const).map(([slips, advances]) => (
             <li key={`${slips}-${advances}`} className="flex flex-wrap items-center gap-3">
-              <span className={buttonVariants({ size: "sm" })}>{approvalsReviewLabel(slips, advances)}</span>
+              <span className={buttonVariants({ size: "sm" })}>{approvalsReviewLabel(getStrings().approvals, slips, advances)}</span>
               <span className="text-small text-ink-muted" lang="en">
                 {slips} Slips, {advances} Advances
               </span>
@@ -544,7 +559,7 @@ export function AdvancesDemos() {
           />
           <p className="m-0 mt-2 text-small text-ink-muted" lang="en">
             The second card has no Receipt and no waiver: approve gives way to what it needs, reject still works. The third has a waiver;
-            its approve returns forbidden (decided by the other approver meanwhile).
+            its approve returns forbidden (the Money holder role moved meanwhile).
           </p>
         </Screen>
       </State>
@@ -615,7 +630,7 @@ export function AdvancesDemos() {
         </Screen>
       </State>
 
-      <State label="Detail, approve refused because the Advance changed after the screen opened (version / changed): ดูรายการล่าสุด reloads in place">
+      <State label="Detail, approve refused because the Advance changed after the screen opened (version / changed): โหลดข้อมูลล่าสุด reloads in place">
         <Screen>
           <AdvanceDetail
             tripId="t1"
@@ -628,12 +643,12 @@ export function AdvancesDemos() {
         </Screen>
       </State>
 
-      <State label="Detail, the payer's own pending one when they are both Trip creator and Money holder: any other Member approves it">
+      <State label="Detail, the payer's own pending one when they hold the Trip's money: nobody can approve it">
         <Screen>
           <AdvanceDetail
             tripId="t1"
-            advance={{ ...ICE, paidBy: { ...M.ton, isViewer: true }, decision: { status: "pending" } }}
-            approvers={{ kind: "anyOtherMember" }}
+            advance={{ ...ICE, paidBy: { ...M.prae, isViewer: true }, decision: { status: "pending" } }}
+            approvers={{ kind: "payerHoldsMoney" }}
             manage={{ editHref: sheetHref("edit-pending"), deleteHref: sheetHref("delete-pending") }}
             historyHref={`${HERE}/pool-log/history`}
             backHref={CLOSE}
@@ -641,26 +656,50 @@ export function AdvancesDemos() {
         </Screen>
       </State>
 
-      <State label="Detail, another Member deciding the Trip creator's own pending one (they also hold the money)">
+      <State label="Detail, the Trip creator reading a pending one whose payer holds the Trip's money: no approve, no reject">
         <Screen>
           <AdvanceDetail
             tripId="t1"
-            advance={{ ...ICE, paidBy: M.ton, decision: { status: "pending" } }}
-            approvers={{ kind: "anyOtherMember" }}
-            decide={{ approveAction: okAction, rejectHref: sheetHref("reject"), hasReceiptOrWaiver: true }}
+            advance={{ ...ICE, paidBy: M.prae, decision: { status: "pending" } }}
+            approvers={{ kind: "payerHoldsMoney" }}
             historyHref={`${HERE}/pool-log/history`}
             backHref={CLOSE}
           />
         </Screen>
       </State>
 
-      <State label="Detail, the payer's own pending one in a Trip of one Member: nobody can approve it yet">
+      <State label="Detail, a pending one on a Trip with no Trip account yet: the Trip creator holds the money for now">
         <Screen>
           <AdvanceDetail
             tripId="t1"
-            advance={{ ...ICE, paidBy: { ...M.ton, isViewer: true }, decision: { status: "pending" } }}
-            approvers={{ kind: "nobody" }}
-            manage={{ editHref: sheetHref("edit-pending"), deleteHref: sheetHref("delete-pending") }}
+            advance={{ ...ICE, decision: { status: "pending" } }}
+            approvers={{ kind: "creatorForNow", name: "ต้น" }}
+            historyHref={`${HERE}/pool-log/history`}
+            backHref={CLOSE}
+          />
+        </Screen>
+      </State>
+
+      <State label="SUC-84 Detail, an own-money cost with no Receipt, as another Member sees it: counted, no approver, and plainly no Receipt">
+        <Screen>
+          <AdvanceDetail
+            tripId="t1"
+            advance={{ ...ICE, paidBy: M.prae, ownMoney: true, hasNoReceipt: true, decision: { status: "approved", decidedBy: M.prae, decidedAt: ICE.recordedAt, paybacks: [] } }}
+            approvers={{ kind: "payerHoldsMoney" }}
+            lockedLine="แก้หรือลบได้เฉพาะแพรที่ถือเงินของทริปอยู่"
+            historyHref={`${HERE}/pool-log/history`}
+            backHref={CLOSE}
+          />
+        </Screen>
+      </State>
+
+      <State label="SUC-84 Detail, the same one as its payer sees it (can edit and delete it)">
+        <Screen>
+          <AdvanceDetail
+            tripId="t1"
+            advance={{ ...ICE, paidBy: { ...M.prae, isViewer: true }, ownMoney: true, hasNoReceipt: true, decision: { status: "approved", decidedBy: M.prae, decidedAt: ICE.recordedAt, paybacks: [] } }}
+            approvers={{ kind: "payerHoldsMoney" }}
+            manage={{ editHref: "#edit", deleteHref: "#delete" }}
             historyHref={`${HERE}/pool-log/history`}
             backHref={CLOSE}
           />
@@ -669,7 +708,7 @@ export function AdvancesDemos() {
 
       <State label="Detail, plain Member view of a pending one: no decide, no manage">
         <Screen>
-          <AdvanceDetail tripId="t1" advance={{ ...BOAT, decision: { status: "pending" } }} approvers={{ kind: "named", names: ["แพร"] }} historyHref={`${HERE}/pool-log/history`} backHref={CLOSE} />
+          <AdvanceDetail tripId="t1" advance={{ ...BOAT, decision: { status: "pending" } }} approvers={APPROVERS} historyHref={`${HERE}/pool-log/history`} backHref={CLOSE} />
         </Screen>
       </State>
 

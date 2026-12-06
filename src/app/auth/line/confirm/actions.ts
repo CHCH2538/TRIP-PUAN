@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { PENDING_SIGN_IN_COOKIE, PENDING_SIGN_IN_COOKIE_PATH } from "@/server/auth/login-request";
+import { isSameOriginRequest } from "@/server/auth/request-headers";
 import { confirmPendingSignIn, declinePendingSignIn } from "@/server/auth/web-login";
 
 /**
@@ -14,10 +15,7 @@ async function takePendingCookie(): Promise<string | undefined> {
   const [jar, h] = await Promise.all([cookies(), headers()]);
   const pendingId = jar.get(PENDING_SIGN_IN_COOKIE)?.value;
   jar.delete({ name: PENDING_SIGN_IN_COOKIE, path: PENDING_SIGN_IN_COOKIE_PATH });
-  const origin = h.get("origin");
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  if (!origin || !host || new URL(origin).host !== host) return undefined;
-  return pendingId;
+  return isSameOriginRequest(h) ? pendingId : undefined;
 }
 
 export async function confirmSignIn() {

@@ -6,6 +6,7 @@ import type { Satang } from "@/domain/money";
 import { STICKERS } from "@/domain/stickers";
 import { bangkokDay } from "@/domain/thai-date";
 import { isTripCode } from "@/domain/trip-code";
+import { tripDateIssue, tripRangeIssue, tripTextIssue } from "@/domain/trip-input-limits";
 import { bangkokToday, isCalendarDate, tripGroup, tripPhase, type TripGroup, type TripPhase } from "@/domain/trip-phase";
 import { TONES, TRIP_THEMES, type Tone } from "@/domain/trip-theme";
 import { hashedRowId, MAX_OPEN_TRIPS, MAX_TRIPS_CREATED_PER_HOUR } from "../limits";
@@ -13,8 +14,9 @@ import { addChange } from "./change-history";
 import { bahtAmount, dueDate } from "./fields";
 import { newInviteToken } from "./invite-token";
 import { defineMutation, InvalidInputError, type MutationContext } from "./mutation";
-import { maskedAccountOf, receivingAccountFields, receivingAccountOf } from "./receiving-account";
+import { NO_TRIP_ACCOUNT_YET, sealedTripAccount } from "./receiving-method";
 import { DATABASE_ID, TABLES } from "./schema";
+import { maskedTripAccount, newTripAccountChoiceOf, newTripAccountFields, tripAccountOfChoice } from "./trip-account";
 
 /**
  * Trips (SUC-8): the Trip record, its Members' rows as far as Trip creation needs them, and its one
@@ -50,24 +52,53 @@ export const tripDetailsInput = z
   .object({ name: text(60), destination: text(60), startDate: calendarDate, endDate: calendarDate })
   .refine((d) => d.endDate >= d.startDate, { path: ["endDate"], message: "ends before it starts" });
 
+/**
+ * SUC-93: a new Trip's details, with the input limits (src/domain/trip-input-limits.ts) on every field,
+ * each refused under its own path with the limit's code: `too_far` and `too_long` on the dates,
+ * `bad_character` on the name and the destination. Not part of tripDetailsInput on purpose: Edit trip
+ * shares that schema and applies a limit only to a field that changed, so a Trip saved before the limits
+ * can still be renamed. No read applies them.
+ */
+const newTripDetails = tripDetailsInput.superRefine((details, ctx) => {
+  const refuse = (field: keyof typeof details, code: string | null) => {
+    if (code) ctx.addIssue({ code: "custom", path: [field], message: code, params: { code } });
+  };
+  const today = bangkokToday();
+  refuse("name", tripTextIssue(details.name));
+  refuse("destination", tripTextIssue(details.destination));
+  refuse("startDate", tripDateIssue(details.startDate, today));
+  refuse("endDate", tripDateIssue(details.endDate, today));
+  refuse("endDate", tripRangeIssue(details.startDate, details.endDate));
+});
+
 /** At most this many Collections can be planned while creating a Trip (S03). */
 export const MAX_PLANNED_COLLECTIONS = 12;
 
 /**
  * Everything the Create trip steps collect. The Money holder is the creator: the only Member yet.
  * `collections` are Collections planned up front (amount per person, due date), saved as "เก็บเงินรอบที่ N".
+ *
+ * SUC-86: `tripAccount` says who holds the money and where the Trip account comes from (trip-account.ts):
+ * the creator with a copy of their Personal account ("personal", no number in the request), the creator
+ * with a separate account ("separate", the default: typed, or the text of their own bank QR, which the
+ * server reads itself), or "later" (no account yet). No Collection is planned on a Trip with no Trip
+ * account (ADR 0008 section 5): refused as `collections` / `no_account`.
  */
 export const createTripInput = z
   .object({
     collections: z.array(z.object({ amount: bahtAmount, dueDate })).max(MAX_PLANNED_COLLECTIONS).default([]),
-    details: tripDetailsInput,
+    details: newTripDetails,
     look: tripLookInput,
-    // Typed, or the text of the Money holder's own bank QR (SUC-48): the server reads the ID itself.
-    ...receivingAccountFields,
+    ...newTripAccountFields,
   })
   .transform((sent, ctx) => {
     const { collections, details, look } = sent;
-    return { collections, details, look, promptPayId: receivingAccountOf(sent, ctx) };
+    const account = newTripAccountChoiceOf(sent, ctx);
+    if (sent.tripAccount === "later" && collections.length > 0) {
+      ctx.addIssue({ code: "custom", path: ["collections"], params: { code: "no_account" } });
+      return z.NEVER;
+    }
+    return { collections, details, look, account };
   });
 
 export type CreateTripInput = z.output<typeof createTripInput>;
@@ -457,6 +488,11 @@ export const createTrip = defineMutation({
     if ((await countTripsCreatedSince(db, creator.userId, since)) >= MAX_TRIPS_CREATED_PER_HOUR) {
       throw new InvalidInputError("createTrip", [{ path: "trip", code: "rate_limited" }]);
     }
+    // SUC-86: the Trip account, or none yet. A copy of the creator's own Personal account is read and
+    // encrypted again here, on the server, under the Trip's columns. Before anything is written: refused
+    // (`unavailable`) in Production with no PROMPTPAY_KEY (SUC-53).
+    const account = input.account.source === "later" ? null : await tripAccountOfChoice({ actor: creator, db }, input.account, "createTrip");
+    const walletAccount = account ? sealedTripAccount("createTrip", account) : NO_TRIP_ACCOUNT_YET;
     const tripId = ID.unique();
     const memberId = ID.unique();
     const { $id: transactionId } = await db.createTransaction();
@@ -479,10 +515,11 @@ export const createTrip = defineMutation({
         databaseId: DATABASE_ID,
         tableId: TABLES.poolWallets,
         rowId: ID.unique(),
-        data: { tripId, moneyHolderMemberId: memberId, promptPayId: input.promptPayId, holderSince: new Date().toISOString() },
+        data: { tripId, moneyHolderMemberId: memberId, ...walletAccount, holderSince: new Date().toISOString() },
         transactionId,
       });
-      // Every set and change of the receiving account is in the Change history, masked (SUC-48).
+      // Every set and change of the receiving account is in the Change history, masked (SUC-48). With no
+      // Trip account yet (SUC-86) the row says so (`after` null); the first set writes its own.
       await addChange(
         db,
         {
@@ -492,7 +529,7 @@ export const createTrip = defineMutation({
           memberName: creator.name,
           action: "promptpay_set",
           targetId: tripId,
-          fields: [{ field: "promptPayId", after: maskedAccountOf(input.promptPayId) }],
+          fields: [{ field: "promptPayId", after: account ? maskedTripAccount(account) : null }],
         },
         transactionId,
       );

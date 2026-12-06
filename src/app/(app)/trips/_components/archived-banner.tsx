@@ -1,9 +1,9 @@
 import { Archive } from "lucide-react";
 import { Icon } from "@/components/tp";
 import { cn } from "@/lib/utils";
-import { getStrings } from "@/strings";
 import type { FormAction } from "../[tripId]/collections/_components/types";
 import { UnarchiveButton } from "./unarchive-button";
+import { useStrings } from "@/strings/use-strings";
 
 export type ArchivedBannerProps = {
   tripId: string;
@@ -19,7 +19,7 @@ export type ArchivedBannerProps = {
  * wrong, nothing is lost. Not a live region: it is the screen's state on arrival, not news.
  */
 export function ArchivedBanner({ tripId, isCreator, unarchiveAction, className }: ArchivedBannerProps) {
-  const t = getStrings().tripLifecycle.archived;
+  const t = useStrings().tripLifecycle.archived;
   const withAction = isCreator && unarchiveAction;
   return (
     <div className={cn("flex items-start gap-3 bg-sun px-4 py-3.5 text-on-sun", className)}>

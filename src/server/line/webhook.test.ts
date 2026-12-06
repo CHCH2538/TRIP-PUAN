@@ -10,6 +10,7 @@ import type { LineMessage } from "./client";
 import { appLinks } from "./links";
 import { handleLineEvents, type BotDeps } from "./webhook";
 import { getStrings } from "@/strings";
+import type { Locale } from "@/strings/locale";
 
 // Obviously fake LINE IDs and tokens.
 const CREATOR: Actor = { userId: "U0123456789abcdef0123456789abcdef", name: "ต้น" };
@@ -25,11 +26,14 @@ const NOW = new Date("2027-01-10T03:00:00.000Z");
 let fake = fakeTablesDb();
 let replies: Array<{ replyToken: string; messages: LineMessage[] }> = [];
 const accounts = new Map([CREATOR, MEMBER, OUTSIDER].map((a) => [a.userId, a]));
+/** Each person's saved language (SUC-30); Thai when absent. */
+let languages = new Map<string, Locale>();
 
 const deps = (withLiff = true): BotDeps => ({
   db: fake.db,
   line: { reply: async (replyToken, messages) => void replies.push({ replyToken, messages }), content: async () => "too_big" },
   findActor: async (lineUserId) => accounts.get(lineUserId) ?? null,
+  localeOf: async (lineUserId) => languages.get(lineUserId) ?? "th",
   links: appLinks({ liffId: withLiff ? "1234567890-AbCdEfGh" : undefined, origin: "https://trippuan.example" }),
   slips: { images: fakeSlipImages().images, check: async () => ({ qr: "unreadable" }) },
 });
@@ -65,6 +69,7 @@ const json = () => JSON.stringify(lastReply().messages);
 beforeEach(() => {
   fake = fakeTablesDb();
   replies = [];
+  languages = new Map();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
 });
@@ -199,6 +204,22 @@ describe("linking a group with the one-time code", () => {
     expect((await findLinkedTrip(fake.db, GROUP_A))?.id).toBe(khaoYai);
     expect(altText()).toContain("กลุ่มนี้ผูกกับทริป “เขาใหญ่ 2 วัน” อยู่แล้ว");
   });
+
+  it("refuses a group already linked to someone else's Trip without naming it (SUC-57 L4)", async () => {
+    const khaoYai = await newTrip("เขาใหญ่ 2 วัน");
+    await linkGroup.execute(as(CREATOR), { code: await codeFor(khaoYai), groupId: GROUP_A });
+    const { tripId: own } = await createTrip.execute(as(OUTSIDER), {
+      details: { name: "ภูเก็ต", destination: "Phuket", startDate: "2027-04-03", endDate: "2027-04-07" },
+      look: { code: "HKT", theme: { kind: "preset", id: "tomato" }, sticker: "luggage" },
+      promptPayId: "0898765432",
+    });
+    const { code } = await createGroupLinkCode.execute(as(OUTSIDER), { tripId: own });
+
+    await handleLineEvents(deps(), [text(`ผูกทริป ${code}`, { userId: OUTSIDER.userId, groupId: GROUP_A })]);
+    expect((await findLinkedTrip(fake.db, GROUP_A))?.id).toBe(khaoYai);
+    expect(altText()).toContain("กลุ่มนี้ผูกกับทริปอื่นอยู่แล้ว");
+    expect(json()).not.toContain("เขาใหญ่");
+  });
 });
 
 describe("app link", () => {
@@ -211,7 +232,8 @@ describe("app link", () => {
       await handleLineEvents(deps(), [text(word, { userId: MEMBER.userId, groupId: GROUP_A })]);
       expect(altText()).toBe("เปิดทริป “โตเกียว 5 วัน” ในแอป (3–7 เม.ย. · 2 คน)");
       expect(json()).toContain(`${LIFF}/trips/${tripId}`);
-      expect(json()).toContain("ต้น"); // the Money holder
+      // SUC-77: a group never reads who the Money holder is.
+      expect(json()).not.toMatch(/ต้น|คนถือเงิน/);
       expect(json()).not.toMatch(/฿|บาท/);
     }
   });
@@ -275,6 +297,45 @@ describe("app link", () => {
   it("in a 1:1 chat, sends someone who never signed in the sign-in link", async () => {
     await handleLineEvents(deps(), [text("app", { userId: STRANGER_ID })]);
     expect(altText()).toContain("เข้าสู่ระบบ");
+  });
+});
+
+describe("reply language (SUC-30)", () => {
+  async function englishMemberInLinkedTrip() {
+    const tripId = await newTrip();
+    await addMember(tripId, MEMBER);
+    await linkGroup.execute(as(CREATOR), { code: await codeFor(tripId), groupId: GROUP_A });
+    languages.set(MEMBER.userId, "en");
+    return tripId;
+  }
+
+  it("answers a 1:1 keyword in the sender's language, with English dates, and takes the English keyword", async () => {
+    await englishMemberInLinkedTrip();
+    for (const word of ["App", "แอป"]) {
+      await handleLineEvents(deps(), [text(word, { userId: MEMBER.userId })]);
+      expect(altText()).toBe("Open “โตเกียว 5 วัน” in the app (3–7 Apr · 2 people)");
+    }
+  });
+
+  it("answers a 1:1 message it doesn't know in the sender's language, naming the English keywords", async () => {
+    await englishMemberInLinkedTrip();
+    await handleLineEvents(deps(), [text("hello?", { userId: MEMBER.userId })]);
+    expect(altText()).toMatch(/^The bot only answers these words: /);
+    expect(altText()).toContain("Pool wallet");
+  });
+
+  it("keeps a group reply Thai, even to someone who reads the app in English", async () => {
+    await englishMemberInLinkedTrip();
+    await handleLineEvents(deps(), [text("แอป", { userId: MEMBER.userId, groupId: GROUP_A })]);
+    expect(altText()).toBe("เปิดทริป “โตเกียว 5 วัน” ในแอป (3–7 เม.ย. · 2 คน)");
+  });
+
+  it("answers each person in their own language when their events arrive together", async () => {
+    await englishMemberInLinkedTrip();
+    await handleLineEvents(deps(), [text("hello?", { userId: MEMBER.userId }, "r-en"), text("hello?", { userId: CREATOR.userId }, "r-th")]);
+    const alt = (token: string) => replies.find((r) => r.replyToken === token)!.messages[0]!.altText as string;
+    expect(alt("r-en")).toMatch(/^The bot only answers these words: /);
+    expect(alt("r-th")).not.toMatch(/^The bot/);
   });
 });
 
@@ -367,12 +428,102 @@ describe("help word (SUC-49)", () => {
   });
 });
 
+describe("someone adds the bot as a friend, or unblocks it (SUC-69)", () => {
+  const follow = (userId: string, replyToken = "follow-1", isUnblocked = false) => ({
+    type: "follow",
+    replyToken,
+    source: { type: "user", userId },
+    follow: { isUnblocked },
+  });
+  type Card = {
+    altText: string;
+    contents: { size: string; body: unknown; footer: unknown };
+    quickReply: { items: Array<{ type: string; action: { type: string; label: string; text: string } }> };
+  };
+  const card = () => lastReply().messages[0] as unknown as Card;
+  const quickWords = () => card().quickReply.items.map((item) => [item.type, item.action.type, item.action.label, item.action.text]);
+  const strings = (node: unknown): string[] => {
+    if (Array.isArray(node)) return node.flatMap(strings);
+    if (node && typeof node === "object") {
+      const o = node as Record<string, unknown>;
+      return [...(o.type === "text" && typeof o.text === "string" ? [o.text] : []), ...Object.values(o).flatMap(strings)];
+    }
+    return [];
+  };
+
+  it("replies once with a title, three lines, an open-the-app button and the keywords as quick replies", async () => {
+    await handleLineEvents(deps(), [follow(STRANGER_ID)]);
+    expect(replies).toHaveLength(1);
+    expect(lastReply().replyToken).toBe("follow-1");
+    expect(lastReply().messages).toHaveLength(1);
+    expect(card().contents.size).toBe("mega");
+    expect(strings(card().contents.body)).toEqual([
+      "บอททริปป่วนช่วยเรื่องเงินในทริป",
+      "พิมพ์ ยอดของฉัน ดูยอดของตัวเอง",
+      "ส่งรูปสลิปในแชตนี้ บอทส่งให้คนถือเงินตรวจ",
+      "สร้างทริปหรือดูทริปทั้งหมดในแอป",
+    ]);
+    expect(json()).toContain(`"label":"เปิดแอป","uri":"${LIFF}/"`);
+    expect(card().altText).toBe("ทริปป่วน: ดูยอด ส่งสลิป หรือเปิดแอป · พิมพ์ ทริปป่วน เพื่อดูคำที่บอทตอบ");
+    expect(quickWords()).toEqual(
+      ["ยอดของฉัน", "กองกลาง", "ใครจ่ายแล้ว", "แอป", "ทริปป่วน"].map((word) => ["action", "message", word, word]),
+    );
+  });
+
+  it("sends the same card on unblock", async () => {
+    await handleLineEvents(deps(), [follow(STRANGER_ID, "follow-2", true)]);
+    expect(lastReply().replyToken).toBe("follow-2");
+    expect(card().altText).toContain("ทริปป่วน: ดูยอด");
+  });
+
+  it("goes out in English when the person saved English", async () => {
+    languages.set(MEMBER.userId, "en");
+    await handleLineEvents(deps(), [follow(MEMBER.userId)]);
+    expect(strings(card().contents.body)).toEqual([
+      "The Trip Puan bot helps with Trip money",
+      "Type “My Balance” to see your own Balance.",
+      "Send a Slip photo in this chat. The bot passes it to the Money holder to check.",
+      "Start a Trip or see all your Trips in the app.",
+    ]);
+    expect(json()).toContain(`"label":"Open the app","uri":"${LIFF}/"`);
+    expect(card().altText).toBe("Trip Puan: see your Balance, send a Slip, or open the app · Type “help” to see what the bot answers");
+    expect(quickWords()).toEqual(["My Balance", "Pool wallet", "Who paid", "App", "help"].map((word) => ["action", "message", word, word]));
+  });
+
+  it("names no Trip, no Member and no amount, even for a Member of a Trip", async () => {
+    const tripId = await newTrip();
+    await addMember(tripId, MEMBER);
+    await handleLineEvents(deps(), [follow(MEMBER.userId)]);
+    const sent = json();
+    expect(sent).not.toContain("โตเกียว");
+    expect(sent).not.toContain(MEMBER.name);
+    expect(sent).not.toContain(CREATOR.name);
+    expect(sent).not.toContain(tripId);
+    expect(sent).not.toMatch(/฿|บาท|\d+\.\d{2}/);
+  });
+
+  it("each quick reply is a word the bot answers", async () => {
+    await handleLineEvents(deps(), [follow(MEMBER.userId)]);
+    const words = card().quickReply.items.map((item) => item.action.text);
+    replies = [];
+    await handleLineEvents(deps(), words.map((word, i) => text(word, { userId: MEMBER.userId }, `kw-${i}`)));
+    expect(replies.map((r) => r.replyToken)).toEqual(words.map((_, i) => `kw-${i}`));
+    for (const r of replies) expect(JSON.stringify(r.messages)).not.toContain("พิมพ์คำเหล่านี้ได้เลย");
+  });
+
+  it("ignores a follow event that isn't from a 1:1 chat", async () => {
+    await handleLineEvents(deps(), [{ ...follow(STRANGER_ID), source: { type: "group", groupId: GROUP_A, userId: STRANGER_ID } }]);
+    expect(replies).toHaveLength(0);
+  });
+});
+
 describe("malformed or unknown events", () => {
   it("are skipped without a reply and without throwing", async () => {
     await handleLineEvents(deps(), [
       null,
       { type: "message" },
-      { type: "follow", replyToken: "r", source: { type: "user", userId: CREATOR.userId } },
+      { type: "unfollow", source: { type: "user", userId: CREATOR.userId } },
+      { type: "follow", source: { type: "user", userId: CREATOR.userId } },
       { ...text("app", { userId: CREATOR.userId }), replyToken: undefined },
       text("app", { groupId: "not-a-group", userId: CREATOR.userId }),
       { type: "message", replyToken: "r", source: { type: "user", userId: CREATOR.userId }, message: { type: "image", id: "1" } },

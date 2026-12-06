@@ -3,12 +3,12 @@
 import { useActionState } from "react";
 import { Handshake } from "lucide-react";
 import { Banner, Button } from "@/components/tp";
-import { getStrings } from "@/strings";
 import type { FormAction } from "../../collections/_components/types";
+import { useStrings } from "@/strings/client";
 
 /** "เริ่มเคลียร์เงิน": one button, no sheet. Starting loses nothing: records can still change, and the rest is worked out again. */
 export function StartSettlement({ action }: { action: FormAction }) {
-  const t = getStrings().settlement.start;
+  const t = useStrings().settlement.start;
   const [state, formAction, pending] = useActionState(action, null);
   const failed = state?.ok === false;
   return (

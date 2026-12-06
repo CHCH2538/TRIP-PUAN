@@ -28,9 +28,9 @@ export const botSlip = {
     unchecked: "Couldn't read the QR in this Slip, so {holder} will see it hasn't been checked for reuse.",
   },
   receivedGroup: {
-    alt: "{sender}'s Slip sent to {holder} · {collection} · Waiting for {holder} to check. See the result in the app or type “status”",
-    title: "{sender}'s Slip sent to {holder}",
-    body: "No need to resend. See the result in the app or type “status”.",
+    alt: "Slip sent to the Money holder · {collection} · Waiting for the Money holder to check. No need to resend.",
+    title: "Slip sent to the Money holder",
+    body: "Waiting for the Money holder to check. No need to resend. See the result in the app.",
   },
 
   // 2. Which Collection (1:1 only; the group gets a pointer to the app)
@@ -46,9 +46,9 @@ export const botSlip = {
     picked: "This Slip is for Collection {number}",
   },
   pickGroup: {
-    alt: "{sender} sent a Slip. Pick which Collection it's for: {choices}",
-    title: "{sender} sent a Slip. Which Collection is it for?",
-    body: "{sender}, pick one below, then {holder} will check it.",
+    alt: "Got a Slip. Pick which Collection it's for: {choices}",
+    title: "Got a Slip. Which Collection is it for?",
+    body: "Whoever sent the Slip picks one, then the Money holder will check it.",
     /** When two labels would read the same: "รอบที่ 1 · 15 ม.ค.". */
     choiceDue: "{label} · {date}",
     button: "Pick in app",
@@ -60,11 +60,11 @@ export const botSlip = {
     title: "No Collection to pay now. Sent to {holder}",
     body: "If {holder} confirms, it counts toward “My Balance”. See the result in the app or type “status”.",
   },
-  // No sender name (M6): a payment with no Collection adds to the Pool total, so a name would pin it on them.
+  // Group replies (SUC-77) name nobody: the sender is "คนส่งสลิป" and the Money holder "คนถือเงิน".
   noOpenCollectionGroup: {
-    alt: "Slip sent to {holder} · No Collection to pay right now, so {holder} will take a look",
-    title: "Slip sent to {holder}",
-    body: "No Collection to pay right now, so {holder} will take a look. No need to resend.",
+    alt: "Slip sent to the Money holder · No Collection to pay right now, so the Money holder will take a look",
+    title: "Slip sent to the Money holder",
+    body: "No Collection to pay right now, so the Money holder will take a look. No need to resend.",
   },
 
   // 3. QR unreadable (1:1 only; in a group an unreadable image is ignored)
@@ -139,6 +139,6 @@ export const botSlip = {
     notImage: "Couldn't open this file as a photo. Send a photo of the Slip again.",
     holderChanging: "The Money holder is changing. Wait for the new Money holder to accept, then send the Slip again.",
     /** SUC-56 M4: the Settlement has started, so its transfers are paid instead of sending Slips. */
-    settling: "Settling up has started, so no more Slips. Send the transfers listed on the Settlement page in the app.",
+    settling: "The Settlement has started, so no more Slips. Send the transfers listed on the Settlement page in the app.",
   },
 } as const satisfies Strings["botSlip"];

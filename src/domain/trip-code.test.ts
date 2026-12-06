@@ -19,6 +19,7 @@ describe("suggestTripCode", () => {
     expect(suggestTripCode("โตเกียว")).toBe("HND");
     expect(suggestTripCode("Chiang Mai")).toBe("CNX");
     expect(suggestTripCode("เชียงใหม่")).toBe("CNX");
+    expect(suggestTripCode("Phnom Penh")).toBe("KTI");
   });
 
   it("finds the place inside a longer destination", () => {
@@ -30,6 +31,35 @@ describe("suggestTripCode", () => {
   it("prefers the longest matching name", () => {
     expect(suggestTripCode("Chiang Rai")).toBe("CEI");
     expect(suggestTripCode("เชียงราย")).toBe("CEI");
+  });
+
+  it("a country never beats a city in the same text (SUC-68)", () => {
+    expect(suggestTripCode("Munich, Germany")).toBe("MUC");
+    expect(suggestTripCode("มิวนิก เยอรมนี")).toBe("MUC");
+    expect(suggestTripCode("Germany, Munich")).toBe("MUC");
+    expect(suggestTripCode("Geneva, Switzerland")).toBe("GVA");
+    expect(suggestTripCode("Osaka, Japan")).toBe("KIX");
+    expect(suggestTripCode("Busan Korea")).toBe("PUS");
+    expect(suggestTripCode("ปูซาน เกาหลี")).toBe("PUS");
+    expect(suggestTripCode("Milan, Italy")).toBe("MXP");
+    expect(suggestTripCode("Melbourne, Australia")).toBe("MEL");
+    expect(suggestTripCode("Queenstown, New Zealand")).toBe("ZQN");
+    expect(suggestTripCode("Penang, Malaysia")).toBe("PEN");
+    expect(suggestTripCode("Lapland, Finland")).toBe("RVN");
+  });
+
+  it("a country on its own, or with its own city, keeps its code", () => {
+    expect(suggestTripCode("Germany")).toBe("BER");
+    expect(suggestTripCode("เยอรมนี")).toBe("BER");
+    expect(suggestTripCode("Japan")).toBe("HND");
+    expect(suggestTripCode("Tokyo, Japan")).toBe("HND");
+    expect(suggestTripCode("Berlin, Germany")).toBe("BER");
+    expect(suggestTripCode("Thailand")).toBe("THA");
+  });
+
+  it("with two cities in the text, the longer name wins, then the one listed first", () => {
+    expect(suggestTripCode("Munich and Frankfurt")).toBe("FRA");
+    expect(suggestTripCode("Tokyo to Osaka")).toBe("HND");
   });
 
   it("matches English names on word boundaries only", () => {
@@ -62,6 +92,19 @@ describe("tripCodeAirport", () => {
     // The Thai name is shown, never an accented Latin spelling.
     expect(tripCodeAirport("Tromsø")).toEqual({ airport: "ทรอมโซ", city: "ทรอมโซ" });
     expect(tripCodeAirport("Nagoya")).toEqual({ airport: "ชูบุ", city: "นาโงยะ" });
+  });
+
+  it("in English: the airport's English name and the city's, never Thai (SUC-30)", () => {
+    expect(tripCodeAirport("โตเกียว", "en")).toEqual({ airport: "Haneda", city: "Tokyo" });
+    expect(tripCodeAirport("Kyoto", "en")).toEqual({ airport: "Kansai", city: "Osaka" });
+    expect(tripCodeAirport("กรุงเทพ", "en")).toEqual({ airport: "Suvarnabhumi", city: "Bangkok" });
+    expect(tripCodeAirport("เชียงใหม่", "en")).toEqual({ airport: "Chiang Mai", city: "Chiang Mai" });
+    expect(tripCodeAirport("Zermatt", "en")).toBeNull();
+    for (const place of ["Mumbai", "Seoul", "Paris", "New York", "Maldives", "Bhutan", "Nagoya", "Pattaya"]) {
+      const named = tripCodeAirport(place, "en");
+      expect(named?.airport).not.toMatch(/[ก-๙]/);
+      expect(named?.city).toMatch(/^[A-Z]/);
+    }
   });
 
   it("is null when the code is not from an airport", () => {

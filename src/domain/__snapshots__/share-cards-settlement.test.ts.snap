@@ -2,7 +2,7 @@
 
 exports[`settlementClosedCard (C7b) > matches its snapshot 1`] = `
 {
-  "altText": "โตเกียว 5 วัน: เคลียร์ครบ ปิดทริป · ใช้ไปทั้งหมด ฿42,500",
+  "altText": "โตเกียว 5 วัน: เคลียร์ครบ ปิดทริป",
   "contents": {
     "body": {
       "contents": [
@@ -13,31 +13,6 @@ exports[`settlementClosedCard (C7b) > matches its snapshot 1`] = `
           "type": "text",
           "weight": "bold",
           "wrap": true,
-        },
-        {
-          "contents": [
-            {
-              "color": "#4A4F66",
-              "flex": 0,
-              "size": "14px",
-              "text": "ใช้ไปทั้งหมด",
-              "type": "text",
-              "wrap": false,
-            },
-            {
-              "align": "end",
-              "color": "#0A0F2C",
-              "size": "14px",
-              "text": "฿42,500",
-              "type": "text",
-              "weight": "bold",
-              "wrap": true,
-            },
-          ],
-          "layout": "horizontal",
-          "margin": "12px",
-          "spacing": "md",
-          "type": "box",
         },
       ],
       "layout": "vertical",
@@ -84,11 +59,18 @@ exports[`settlementClosedCard (C7b) > matches its snapshot 1`] = `
           "width": "84px",
         },
         {
-          "color": "#0A0F2C",
-          "size": "13px",
-          "text": "ทริปป่วน · โตเกียว 5 วัน",
-          "type": "text",
-          "wrap": false,
+          "contents": [
+            {
+              "color": "#0A0F2C",
+              "size": "13px",
+              "text": "ทริปป่วน · โตเกียว 5 วัน",
+              "type": "text",
+              "wrap": false,
+            },
+          ],
+          "layout": "vertical",
+          "paddingEnd": "56px",
+          "type": "box",
         },
         {
           "contents": [
@@ -217,11 +199,18 @@ exports[`settlementProgressCard (C7a) > matches its snapshot 1`] = `
           "width": "84px",
         },
         {
-          "color": "#0A0F2C",
-          "size": "13px",
-          "text": "ทริปป่วน · โตเกียว 5 วัน",
-          "type": "text",
-          "wrap": false,
+          "contents": [
+            {
+              "color": "#0A0F2C",
+              "size": "13px",
+              "text": "ทริปป่วน · โตเกียว 5 วัน",
+              "type": "text",
+              "wrap": false,
+            },
+          ],
+          "layout": "vertical",
+          "paddingEnd": "56px",
+          "type": "box",
         },
         {
           "contents": [
@@ -253,39 +242,10 @@ exports[`settlementProgressCard (C7a) > matches its snapshot 1`] = `
 
 exports[`settlementStartedCard (C6) > matches its snapshot 1`] = `
 {
-  "altText": "โตเกียว 5 วัน: ทริปจบแล้ว ได้เวลาเคลียร์เงิน · ใช้ไปทั้งหมด ฿42,500 · 5 รายการโอน",
+  "altText": "โตเกียว 5 วัน: ทริปจบแล้ว ได้เวลาเคลียร์เงิน · 5 รายการโอน",
   "contents": {
     "body": {
       "contents": [
-        {
-          "contents": [
-            {
-              "color": "#4A4F66",
-              "flex": 0,
-              "size": "14px",
-              "text": "ใช้ไปทั้งหมด",
-              "type": "text",
-              "wrap": false,
-            },
-            {
-              "align": "end",
-              "color": "#0A0F2C",
-              "size": "14px",
-              "text": "฿42,500",
-              "type": "text",
-              "weight": "bold",
-              "wrap": true,
-            },
-          ],
-          "layout": "horizontal",
-          "spacing": "md",
-          "type": "box",
-        },
-        {
-          "color": "#E6E1D6",
-          "margin": "8px",
-          "type": "separator",
-        },
         {
           "contents": [
             {
@@ -307,7 +267,6 @@ exports[`settlementStartedCard (C6) > matches its snapshot 1`] = `
             },
           ],
           "layout": "horizontal",
-          "margin": "8px",
           "spacing": "md",
           "type": "box",
         },
@@ -356,11 +315,18 @@ exports[`settlementStartedCard (C6) > matches its snapshot 1`] = `
           "width": "84px",
         },
         {
-          "color": "#0A0F2C",
-          "size": "13px",
-          "text": "ทริปป่วน · โตเกียว 5 วัน",
-          "type": "text",
-          "wrap": false,
+          "contents": [
+            {
+              "color": "#0A0F2C",
+              "size": "13px",
+              "text": "ทริปป่วน · โตเกียว 5 วัน",
+              "type": "text",
+              "wrap": false,
+            },
+          ],
+          "layout": "vertical",
+          "paddingEnd": "56px",
+          "type": "box",
         },
         {
           "contents": [

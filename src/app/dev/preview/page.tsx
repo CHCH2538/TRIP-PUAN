@@ -54,6 +54,8 @@ import { PoolLogDemos } from "./pool-log-demos";
 import { TripHomeDemos } from "./trip-home-demos";
 import { TripLifecycleDemos } from "./trip-lifecycle-demos";
 import { LanguageDemos } from "./language-demos";
+import { ChangedNoticeDemos } from "./changed-notice-demos";
+import { ClaudeDemos } from "./claude-demos";
 import { CloseTripDemos } from "./close-trip-demos";
 import { LeftMemberDemos } from "./left-member-demos";
 import { ItineraryDemos } from "./itinerary-demos";
@@ -133,6 +135,7 @@ const BLOCKS = [
   ["glass", "Glass"],
   ["toast", "Toast"],
   ["banner", "Banner"],
+  ["changed", "ChangedNotice (SUC-76)"],
   ["section", "Section"],
   ["choice", "Choice"],
   ["reason", "QuickPick + Reason"],
@@ -483,6 +486,10 @@ export default function PreviewPage() {
         </div>
       </Block>
 
+      <Block id="changed" name="ChangedNotice (SUC-76)">
+        <ChangedNoticeDemos />
+      </Block>
+
       <Block id="section" name="Section">
         <Section title="รายจ่ายล่าสุด" link={{ href: "#section", label: "ดูทั้งหมด" }}>
           <p className="m-0 mt-2 text-body text-ink-muted">เนื้อหาใต้เส้น 2px สีหมึก ไม่ใช่กล่อง</p>
@@ -641,6 +648,10 @@ export default function PreviewPage() {
 
       <Block id="language" name="Language switch (SUC-30)">
         <LanguageDemos />
+      </Block>
+
+      <Block id="claude" name="Claude connection (SUC-29)">
+        <ClaudeDemos />
       </Block>
 
       <Block id="close" name="Close a Trip (SUC-28)">

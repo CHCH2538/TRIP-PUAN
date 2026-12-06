@@ -5,6 +5,7 @@ import type { Satang } from "@/domain/money";
 import { format, getStrings } from "@/strings";
 import { LeftPill } from "../../../_components/left-pill";
 import { balanceWord } from "../../balance/[memberId]/_components/balance-word";
+import { useStrings } from "@/strings/use-strings";
 
 export type BalanceSummaryRow = {
   memberId: string;
@@ -50,7 +51,7 @@ const hasRole = (row: BalanceSummaryRow) =>
   Boolean(row.isMoneyHolder || row.isPendingMoneyHolder || row.isCreator || row.isNameOnly || row.isLeft);
 
 function Roles({ row }: { row: BalanceSummaryRow }) {
-  const t = getStrings().members.list;
+  const t = useStrings().members.list;
   const pills = [
     row.isMoneyHolder ? (
       <Pill key="holder" variant="paid" icon={null}>
@@ -85,7 +86,7 @@ const isPaidOnly = (row: BalanceSummaryRow) => row.balanceSatang !== null && !ro
  * "ยังไม่มีรายการเงิน" when nothing is recorded.
  */
 function BalanceEnd({ row }: { row: BalanceSummaryRow }) {
-  const t = getStrings().balance;
+  const t = useStrings().balance;
   const satang = row.balanceSatang;
   if (satang === null) return <span className="max-w-[9em] text-small text-ink-muted">{t.summary.nothingRecorded}</span>;
   if (isPaidOnly(row)) return <Amount satang={satang} size="sm" />;
@@ -115,7 +116,7 @@ function helpLine(rows: BalanceSummaryRow[], s: ReturnType<typeof getStrings>["b
  * short). Balances stay in the app: no share button here.
  */
 export function BalanceSummary({ rows, poolSatang, shortfallSatang, rowAction }: BalanceSummaryProps) {
-  const t = getStrings();
+  const t = useStrings();
   const s = t.balance.summary;
   const short = shortfallSatang > 0;
   return (

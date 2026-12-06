@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import {
+  actorMemberRow,
   createCollection,
   deleteCollection,
   getCollectionFor,
@@ -105,7 +106,7 @@ describe("createCollection", () => {
   it("writes the Collection and a change-history row together", async () => {
     const tripId = await newTrip();
     const { collectionId } = await createCollection.execute(ton(), input(tripId));
-    expect(fake.tables("change_history").filter((c) => !String(c.action).startsWith("promptpay_"))).toEqual([
+    expect(fake.tables("change_history").filter((c) => !/^(promptpay_|member_)/.test(String(c.action)))).toEqual([
       expect.objectContaining({ tripId, memberId: memberIdOf("ต้น"), action: "collection_created", targetId: collectionId }),
     ]);
     expect(fake.openTransactions()).toBe(0);
@@ -218,6 +219,16 @@ describe("listCollectionsFor and getNewCollectionFor", () => {
     expect(await listCollectionsFor(stranger(), tripId)).toBeNull();
   });
 
+  it("a Trip being deleted: actorMemberRow is null, so no Member reads it any more", async () => {
+    const tripId = await newTrip();
+    expect(await actorMemberRow(guy(), tripId)).not.toBeNull();
+    fake.tables("trips").find((t) => t.$id === tripId)!.deletingAt = "2027-01-01T00:00:00.000Z";
+    for (const ctx of [ton(), prae(), guy()]) {
+      expect(await actorMemberRow(ctx, tripId)).toBeNull();
+      expect(await listCollectionsFor(ctx, tripId)).toBeNull();
+    }
+  });
+
   it("gives the New Collection form every Member and the next number, only to the Trip creator or Money holder", async () => {
     const tripId = await newTrip();
     await createCollection.execute(ton(), input(tripId));
@@ -240,7 +251,7 @@ describe("updateCollection and deleteCollection", () => {
     await expect(updateCollection.execute(guy(), { tripId, collectionId, name: "", dueDate: "2027-02-01" })).rejects.toBeInstanceOf(
       ForbiddenError,
     );
-    expect(fake.tables("change_history").filter((c) => !String(c.action).startsWith("promptpay_")).map((c) => c.action)).toEqual(["collection_created", "collection_updated"]);
+    expect(fake.tables("change_history").filter((c) => !/^(promptpay_|member_)/.test(String(c.action))).map((c) => c.action)).toEqual(["collection_created", "collection_updated"]);
   });
 
   it("deletes a Collection with nothing paid, with its own amounts", async () => {
@@ -250,7 +261,7 @@ describe("updateCollection and deleteCollection", () => {
     await deleteCollection.execute(prae(), { tripId, collectionId });
     expect(fake.tables("collections")).toEqual([]);
     expect(fake.tables("collection_amounts")).toEqual([]);
-    expect(fake.tables("change_history").filter((c) => !String(c.action).startsWith("promptpay_")).map((c) => c.action)).toEqual(["collection_created", "collection_deleted"]);
+    expect(fake.tables("change_history").filter((c) => !/^(promptpay_|member_)/.test(String(c.action))).map((c) => c.action)).toEqual(["collection_created", "collection_deleted"]);
   });
 
   it("keeps per-field changes in the change history: money in satang, dates as YYYY-MM-DD", async () => {
@@ -259,7 +270,7 @@ describe("updateCollection and deleteCollection", () => {
     const { collectionId } = await createCollection.execute(ton(), input(tripId, { amounts: { [nong]: "0", [memberIdOf("กาย")]: "10,000" } }));
     await updateCollection.execute(prae(), { tripId, collectionId, name: "มัดจำ", dueDate: "2027-01-15" });
     await deleteCollection.execute(prae(), { tripId, collectionId });
-    const fields = fake.tables("change_history").filter((c) => !String(c.action).startsWith("promptpay_")).map((c) => [c.action, JSON.parse(c.fields as string)]);
+    const fields = fake.tables("change_history").filter((c) => !/^(promptpay_|member_)/.test(String(c.action))).map((c) => [c.action, JSON.parse(c.fields as string)]);
     expect(fields).toEqual([
       [
         "collection_created",
@@ -299,7 +310,7 @@ describe("updateCollection and deleteCollection", () => {
     await expect(deleteCollection.execute(ton(), { tripId, collectionId })).rejects.toBeInstanceOf(ForbiddenError);
     expect(paymentReads).toBe(2);
     expect(fake.tables("collections")).toHaveLength(1);
-    expect(fake.tables("change_history").filter((c) => !String(c.action).startsWith("promptpay_")).map((c) => c.action)).toEqual(["collection_created"]);
+    expect(fake.tables("change_history").filter((c) => !/^(promptpay_|member_)/.test(String(c.action))).map((c) => c.action)).toEqual(["collection_created"]);
   });
 
   it("refuses to delete a Collection once anything is paid against it, or on a Closed Trip", async () => {

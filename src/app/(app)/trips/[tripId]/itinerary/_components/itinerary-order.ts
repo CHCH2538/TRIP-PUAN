@@ -1,8 +1,10 @@
 // The Itinerary's order, days and links (SUC-19). Pure. The rules the server applies too (moveItem,
 // isMapUrl, the limits) live in @/domain/itinerary; they are re-exported here for the screen.
 import { isMapUrl, sameSlot, type ItineraryEntry } from "@/domain/itinerary";
-import { formatThaiDate } from "@/domain/thai-date";
-import { format, getStrings } from "@/strings";
+import { formatDate } from "@/domain/dates";
+import { format } from "@/strings/format";
+import type { Strings } from "@/strings";
+import type { Locale } from "@/strings/locale";
 
 export { isMapUrl, MAP_URL_MAX, moveItem, NOTE_MAX, TITLE_MAX, type ItineraryEntry } from "@/domain/itinerary";
 
@@ -104,15 +106,14 @@ export function mapHref(value: string | undefined): string | undefined {
   return url.toString();
 }
 
-/** "ส." for a YYYY-MM-DD date. */
-export function thaiWeekday(date: string): string {
-  return getStrings().itinerary.weekdays[new Date(dayMs(date)).getUTCDay()]!;
+/** "ส." / "Sat" for a YYYY-MM-DD date. */
+function weekday(date: string, t: Strings["itinerary"]): string {
+  return t.weekdays[new Date(dayMs(date)).getUTCDay()]!;
 }
 
-/** "วันที่ 1 · ส. 15 ม.ค.", or "ส. 20 ม.ค. · นอกวันทริป" outside the Trip's dates. */
-export function dayLabel(date: string, number: number | null): string {
-  const t = getStrings().itinerary;
-  const values = { number: number ?? 0, weekday: thaiWeekday(date), date: formatThaiDate(date) };
+/** "วันที่ 1 · ส. 15 ม.ค.", or "ส. 20 ม.ค. · นอกวันทริป" outside the Trip's dates; in the viewer's language. */
+export function dayLabel(date: string, number: number | null, t: Strings["itinerary"], locale: Locale): string {
+  const values = { number: number ?? 0, weekday: weekday(date, t), date: formatDate(date, locale) };
   return format(number === null ? t.offTrip : t.day, values);
 }
 

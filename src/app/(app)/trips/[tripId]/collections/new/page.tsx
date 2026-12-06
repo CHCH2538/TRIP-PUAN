@@ -5,13 +5,14 @@ import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getNewCollectionFor } from "@/server/data/collections";
 import { getTopUpFor } from "@/server/data/pool-expenses";
-import { getStrings } from "@/strings";
 import { createCollectionAction } from "../actions";
 import { NewCollectionForm } from "./_components/new-collection-form";
+import { getLocale, getRequestStrings } from "@/server/locale";
 
 // S07 New Collection: the Trip creator or Money holder only. Anyone else gets "not found".
 // `?topUp=1` (the Shortfall prompt) prefills each Member's share of the Shortfall, while there is one.
 export default async function NewCollectionPage({ params, searchParams }: PageProps<"/trips/[tripId]/collections/new">) {
+  await getLocale();
   const { tripId } = await params;
   const { topUp: wantsTopUp } = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
@@ -22,7 +23,7 @@ export default async function NewCollectionPage({ params, searchParams }: PagePr
 
   return (
     <main className="flex flex-1 flex-col pb-8">
-      <TopBar title={getStrings().collections.new.title} backHref={tripPath} />
+      <TopBar title={getRequestStrings().collections.new.title} backHref={tripPath} />
       <NewCollectionForm
         members={form.members}
         leftMembers={form.leftMembers}

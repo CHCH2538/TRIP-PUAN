@@ -1,3 +1,4 @@
+import { getStrings } from "@/strings";
 import { describe, expect, it } from "vitest";
 import {
   dayLabel,
@@ -83,8 +84,8 @@ describe("map links", () => {
 
 describe("labels and links", () => {
   it("writes a Trip day and a date outside the Trip", () => {
-    expect(dayLabel("2028-01-15", 1)).toBe("วันที่ 1 · ส. 15 ม.ค.");
-    expect(dayLabel("2028-01-16", null)).toBe("อา. 16 ม.ค. · นอกวันทริป");
+    expect(dayLabel("2028-01-15", 1, getStrings().itinerary, "th")).toBe("วันที่ 1 · ส. 15 ม.ค.");
+    expect(dayLabel("2028-01-16", null, getStrings().itinerary, "th")).toBe("อา. 16 ม.ค. · นอกวันทริป");
   });
 
   it("builds the sheet links and reads them back", () => {

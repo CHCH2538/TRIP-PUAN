@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 const LIFF_ID = "1234567890-AbCdEfGh";
+/** A well-formed (fake) Invite token: 32 base64url characters. */
+const JOIN_TOKEN = "K7Q2abcdefghijklmnopqrstuvwxyz_-";
 const messages = [{ type: "text" as const, text: "hi" }];
 
 const sdk = {
@@ -13,6 +15,7 @@ const sdk = {
   isLoggedIn: vi.fn(),
   isApiAvailable: vi.fn(),
   shareTargetPicker: vi.fn(),
+  openWindow: vi.fn(),
   login: vi.fn(),
   getAccessToken: vi.fn(),
   getIDToken: vi.fn(),
@@ -47,6 +50,34 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.clearAllMocks();
+});
+
+describe("getLiffIdToken: the one place a LIFF token leaves the SDK (SUC-44, ADR 0005)", () => {
+  const TOKEN = "aaa.bbb.ccc";
+  beforeEach(() => {
+    sdk.getIDToken.mockReturnValue(TOKEN);
+  });
+
+  it("hands over the ID token inside LINE's client when LIFF is logged in, never logging in or reading the access token", async () => {
+    const liff = await load();
+    expect(await liff.getLiffIdToken()).toBe(TOKEN);
+    expect(sdk.login).not.toHaveBeenCalled();
+    expect(sdk.getAccessToken).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["outside LINE's client", () => sdk.isInClient.mockReturnValue(false)],
+    ["not logged in to LIFF", () => sdk.isLoggedIn.mockReturnValue(false)],
+    ["with no ID token", () => sdk.getIDToken.mockReturnValue(null)],
+    ["when the SDK throws", () => sdk.getIDToken.mockImplementation(() => { throw new Error("x"); })],
+    ["when init fails", () => sdk.init.mockRejectedValue(new Error("x"))],
+    ["when LIFF may not start in this tab (no LINE tokens, no saved session)", () => window.history.replaceState(null, "", "/sign-in")],
+  ])("null %s", async (_case, arrange) => {
+    arrange();
+    const liff = await load();
+    expect(await liff.getLiffIdToken()).toBeNull();
+    expect(sdk.login).not.toHaveBeenCalled();
+  });
 });
 
 /** No path signs in or reads a LINE token (ADR 0002: our server owns sign-in). */
@@ -265,6 +296,16 @@ describe("LIFF share", () => {
       ["nested liff.state on a page", `liff.state=${enc(`/trips/t1?liff.state=${enc("//evil.example")}`)}`],
       ["the root", "liff.state=%2F"],
       ["empty", "liff.state="],
+      // SUC-44: an Invite link on the LIFF URL. Only /join/<a well-formed token> is followed.
+      ["/join//evil", `liff.state=${enc(`/join//evil.example/${JOIN_TOKEN}`)}`],
+      ["/join/..//evil", `liff.state=${enc("/join/..//evil.example")}`],
+      ["/join/.//evil", `liff.state=${enc("/join/.//evil.example")}`],
+      ["/join/\\evil", `liff.state=${enc("/join/\\evil.example")}`],
+      ["/join/ with an encoded backslash", `liff.state=${enc("/join/%5Cevil.example%5Cxxxxxxxxxxxxxxxxxxxx")}`],
+      ["/join/%2F%2Fevil", `liff.state=${enc("/join/%2F%2Fevil.example%2Fxxxxxxxxxxxxxxxxx")}`],
+      ["/join/<token> with a nested liff.state", `liff.state=${enc(`/join/${JOIN_TOKEN}?liff.state=${enc("//evil.example")}`)}`],
+      ["/join/<a short token>", `liff.state=${enc("/join/k7q2")}`],
+      ["/join/<token>/more", `liff.state=${enc(`/join/${JOIN_TOKEN}/more`)}`],
     ])("a target it won't follow (%s): to / with no SDK", async (_case, search) => {
       const go = await openEndpoint(search);
       expect(go).toHaveBeenCalledWith("/");
@@ -293,6 +334,17 @@ describe("LIFF share", () => {
       expect(sawAtInit).toEqual([`${origin()}/?liff.state=${enc(TARGET)}${TOKENS}`]);
       expect(sdk.init).toHaveBeenCalledWith({ liffId: LIFF_ID });
       expect(sdkWentTo).toEqual([`${origin()}${TARGET}`]);
+      neverTouchesTokens();
+    });
+
+    it("an Invite link on the LIFF URL (SUC-44): before init, the address is exactly /?liff.state=<encoded /join/<token>>", async () => {
+      const join = `/join/${JOIN_TOKEN}`;
+      await openEndpoint(`liff.state=${enc(join)}&liff.state=${enc("//evil.example")}`);
+      await vi.waitFor(() => expect(sdk.init).toHaveBeenCalledTimes(1));
+      expect(sawAtInit).toEqual([`${origin()}/?liff.state=${enc(join)}${TOKENS}`]);
+      expect(sdkWentTo).toEqual([`${origin()}${join}`]);
+      // The token never sits in our tab flag, only the hash of the target.
+      expect(window.sessionStorage.getItem("tp:liff-init-pending")).toBe(sha256(join));
       neverTouchesTokens();
     });
 
@@ -364,7 +416,8 @@ describe("LIFF share", () => {
     });
 
     it("the pending flag never holds the target (an Invite link carries its token there): only its SHA-256", async () => {
-      const invite = "/join/K7Q2secret";
+      // A well-formed token: only /join/<32 base64url characters> is followed (SUC-44).
+      const invite = "/join/K7Q2secretabcdefghijklmnopqrstuv";
       const flagAtInit: (string | null)[] = [];
       sdk.init.mockImplementation(() => {
         sawAtInit.push(window.location.href);
@@ -446,5 +499,47 @@ describe("LIFF share", () => {
     });
     const liff = await load();
     expect(await liff.canShareToLine()).toBe(false);
+  });
+});
+
+describe("openInPhoneBrowser: out of LINE's browser, which saves no file (SUC-81)", () => {
+  const urlToOpen = () => `${window.location.origin}/account?openExternalBrowser=1`;
+
+  it("with LIFF running: LIFF opens the page in the phone's own browser, and this page stays", async () => {
+    const go = vi.fn();
+    await (await load()).openInPhoneBrowser(urlToOpen(), go);
+    expect(sdk.openWindow).toHaveBeenCalledWith({ url: urlToOpen(), external: true });
+    expect(go).not.toHaveBeenCalled();
+    neverTouchesTokens();
+  });
+
+  it.each([
+    ["another site", "https://evil.example/account?openExternalBrowser=1"],
+    ["this host on another scheme", () => `${window.location.origin.replace(/^https?/, "ftp")}/account`],
+    ["this host on another port", () => `${window.location.protocol}//${window.location.hostname}:8443/account`],
+    ["a look-alike host", () => `${window.location.origin}.evil.example/account`],
+    ["a protocol-relative address", "//evil.example/account"],
+    ["a relative address", "/account?openExternalBrowser=1"],
+    ["a javascript: address", "javascript:alert(1)"],
+    ["nothing", ""],
+  ])("refuses %s: opens nothing, and LIFF is never started for it", async (_case, url) => {
+    const go = vi.fn();
+    await (await load()).openInPhoneBrowser(typeof url === "function" ? url() : url, go);
+    expect(sdk.openWindow).not.toHaveBeenCalled();
+    expect(go).not.toHaveBeenCalled();
+    expect(sdk.init).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["LIFF may not start in this tab (opened by the normal URL)", () => window.history.replaceState(null, "", "/account")],
+    ["there is no LIFF ID", () => vi.stubEnv("NEXT_PUBLIC_LIFF_ID", "")],
+    ["init fails", () => sdk.init.mockRejectedValue(new Error("x"))],
+    ["LIFF's own way out throws", () => sdk.openWindow.mockImplementation(() => { throw new Error("x"); })],
+  ])("when %s: a plain visit to the link, which LINE reads the mark on", async (_case, arrange) => {
+    arrange();
+    const go = vi.fn();
+    await (await load()).openInPhoneBrowser(urlToOpen(), go);
+    expect(go).toHaveBeenCalledWith(urlToOpen());
+    expect(sdk.login).not.toHaveBeenCalled();
   });
 });

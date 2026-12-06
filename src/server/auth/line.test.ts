@@ -43,6 +43,14 @@ describe("buildAuthorizeUrl", () => {
     expect(new URL(buildAuthorizeUrl({ ...base, forceLogin: true })).searchParams.get("prompt")).toBe("login");
     expect(new URL(buildAuthorizeUrl(base)).searchParams.has("prompt")).toBe(false);
   });
+
+  it("leads LINE's screen with the QR code when asked (the password route on a computer, SUC-62), and only then", () => {
+    const base = { channelId: "1650000000", redirectUri: "https://app.test/auth/line/callback", state: "s", nonce: "n", codeChallenge: "c" };
+    const qr = new URL(buildAuthorizeUrl({ ...base, forceLogin: true, qrFirst: true })).searchParams;
+    expect(qr.get("initial_amr_display")).toBe("lineqr");
+    expect(qr.get("prompt")).toBe("login");
+    expect(new URL(buildAuthorizeUrl({ ...base, forceLogin: true })).searchParams.has("initial_amr_display")).toBe(false);
+  });
 });
 
 describe("exchangeCode", () => {
@@ -99,7 +107,7 @@ describe("verifyIdToken", () => {
 
   it("verifies with LINE and returns the profile", async () => {
     const fetch = vi.fn(async () => jsonResponse(claims));
-    const profile = await verifyIdToken({ idToken: "t", channelId: "1650000000", nonce: "n-123" }, fetch, now);
+    const { profile } = await verifyIdToken({ idToken: "t", channelId: "1650000000", nonce: "n-123" }, fetch, now);
     expect(profile).toEqual({ lineUserId: claims.sub, displayName: "แพร", pictureUrl: claims.picture });
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://api.line.me/oauth2/v2.1/verify");
@@ -112,9 +120,27 @@ describe("verifyIdToken", () => {
 
   it("works without a nonce (LIFF tokens) and without a picture", async () => {
     const fetch = vi.fn(async () => jsonResponse({ ...claims, nonce: undefined, picture: undefined }));
-    const profile = await verifyIdToken({ idToken: "t", channelId: "1650000000" }, fetch, now);
+    const { profile } = await verifyIdToken({ idToken: "t", channelId: "1650000000" }, fetch, now);
     expect(profile.pictureUrl).toBeNull();
     expect(new URLSearchParams((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body as string).has("nonce")).toBe(false);
+  });
+
+  it("returns how LINE says the person signed in (amr), from the verified token only (SUC-59)", async () => {
+    const amrOf = async (amr: unknown) =>
+      (await verifyIdToken({ idToken: "t", channelId: "1650000000", nonce: "n-123" }, vi.fn(async () => jsonResponse({ ...claims, amr })), now)).amr;
+    expect(await amrOf(["pwd"])).toEqual(["pwd"]);
+    expect(await amrOf(["lineautologin"])).toEqual(["lineautologin"]);
+    expect(await amrOf(["linesso", "mfa"])).toEqual(["linesso", "mfa"]);
+    expect(await amrOf(undefined)).toEqual([]);
+    expect(await amrOf("pwd")).toEqual([]);
+  });
+
+  it("returns when the verified token was issued and when it expires, for the LIFF sign-in (SUC-44)", async () => {
+    const verified = await verifyIdToken({ idToken: "t", channelId: "1650000000" }, vi.fn(async () => jsonResponse(claims)), now);
+    expect(verified.issuedAt).toEqual(new Date(1_799_999_000_000));
+    expect(verified.expiresAt).toEqual(new Date(1_800_000_600_000));
+    const noIat = await verifyIdToken({ idToken: "t", channelId: "1650000000" }, vi.fn(async () => jsonResponse({ ...claims, iat: "soon" })), now);
+    expect(noIat.issuedAt).toBeUndefined();
   });
 
   it.each([
@@ -135,7 +161,7 @@ describe("verifyIdToken", () => {
     "drops a picture URL that is not LINE's (%s)",
     async (picture) => {
       const fetch = vi.fn(async () => jsonResponse({ ...claims, picture }));
-      const profile = await verifyIdToken({ idToken: "t", channelId: "1650000000", nonce: "n-123" }, fetch, now);
+      const { profile } = await verifyIdToken({ idToken: "t", channelId: "1650000000", nonce: "n-123" }, fetch, now);
       expect(profile.pictureUrl).toBeNull();
     },
   );

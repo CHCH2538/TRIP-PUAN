@@ -3,20 +3,26 @@ import { createHash } from "node:crypto";
 import { Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import { getStrings } from "@/strings";
+import { maskBankAccount, type BankAccount, type MaskedBankAccount } from "@/domain/bank-account";
 import type { Satang } from "@/domain/money";
-import { maskPromptPayId, parseStoredPromptPayId, type MaskedPromptPayId } from "@/domain/promptpay-id";
+import { maskPromptPayId, type MaskedPromptPayId } from "@/domain/promptpay-id";
 import { promptPayPayload } from "@/domain/promptpay-qr";
 import { settlementTransfers, type SettlementTransfer } from "@/domain/settlement";
+import { effectiveStatusOf, isAwaitingMoneyStatus } from "@/domain/side-payments";
 import { bangkokDay } from "@/domain/thai-date";
 import { bangkokToday, tripPhaseInfo } from "@/domain/trip-phase";
 import { getPayeePromptPayFor } from "./account-promptpay";
 import { balancesOf, listBalanceRows, poolWalletOf } from "./balance";
 import { addChange, type ChangeAction } from "./change-history";
 import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, listMemberRows, poolWalletRoles, writerMemberRow } from "./collections";
+import { forgetReads } from "./dedupe-reads";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { inTransaction, listExpenseRows } from "./pool-expenses";
-import { getPoolWalletRow } from "./pool-wallets";
+import { onBehalfOf } from "./on-behalf";
+import { getEffectiveReceivingAccount } from "./pool-wallets";
 import { DATABASE_ID, TABLES } from "./schema";
+import { getSettlementRow, type SettlementRow } from "./settlement-row";
+import { listSidePaymentRows } from "./side-payment-rows";
 import { acceptsChanges, getTripRecord, rowId, type TripRecord } from "./trips";
 
 /**
@@ -39,7 +45,9 @@ type MemberRow = Awaited<ReturnType<typeof listMemberRows>>[number];
 
 const ROW_LIMIT = 5000;
 
-type SettlementRow = Models.Row & { tripId: string; startedAt: string; startedByMemberId: string; settledAt: string | null };
+// Where it lives now (settlement-row.ts); still imported from here by the pages.
+export { getSettlementRow };
+
 type TransferRow = Models.Row & {
   tripId: string;
   fromMemberId: string;
@@ -66,19 +74,31 @@ export type SettlementTransferView = {
   from: SettlementParty;
   to: SettlementParty;
   satang: Satang;
-  /** todo: nothing yet. sent: the payer's heads-up (it closes nothing). received: the receiver confirmed. */
+  /**
+   * todo: nothing yet. sent: the payer's heads-up (it closes nothing). received: the receiver confirmed,
+   * or someone did on behalf of a Name-only Member.
+   */
   status: "todo" | "sent" | "received";
   /** When the payer said they sent it, if they did. */
   sentAt?: string;
   receivedAt?: string;
+  /**
+   * SUC-82, still to make, the receiver is a Name-only Member: who confirms on their behalf
+   * (onBehalfConfirmers), and whether the viewer may. `confirmerName` only for `creator`: the one named
+   * person. For the screens only: markTransferReceived works it out again from the Member rows.
+   */
+  onBehalf?: { by: "creator" | "member" | "payer"; mayConfirm: boolean; confirmerName?: string };
+  /** SUC-82, received: confirmed by someone other than the receiver. `sole`: by its payer, as nobody else could. */
+  receivedOnBehalf?: { by: string; sole: boolean };
   /** The receiver has a PromptPay on file: the Pool wallet's receiving account, or the Member's own (SUC-38). */
   receiverHasPromptPay: boolean;
   /**
-   * The receiver's PromptPay, masked, and the QR payload with this exact amount. Only on a transfer the
-   * viewer pays, still to make, once the Settlement started and while the Trip is Settling. The page
-   * turns the payload into the QR image on the server; the payload itself never reaches the browser.
+   * The receiver's PromptPay, masked, its last 4 digits, and the QR payload with this exact amount. Only
+   * on a transfer the viewer pays, still to make, once the Settlement started and while the Trip is
+   * Settling. The page turns the payload into the QR image on the server; the payload itself never
+   * reaches the browser. `last4` is worked out here, from the ID: the mask of a national ID ends "70-8".
    */
-  qr?: { masked: MaskedPromptPayId; payload: string };
+  qr?: { masked: MaskedPromptPayId; last4: string; payload: string };
 };
 
 export type SettlementView = {
@@ -135,15 +155,6 @@ export const transferIdOf = (tripId: string, t: Pick<SettlementTransfer, "fromMe
 function settlementVersionOf(remaining: readonly SettlementTransfer[], completed: readonly Pick<TransferRow, "$id">[]): string {
   const parts = [remaining.map((t) => [t.fromMemberId, t.toMemberId, t.satang]), completed.map((t) => t.$id).toSorted()];
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);
-}
-
-export async function getSettlementRow(db: Db, tripId: string): Promise<SettlementRow | null> {
-  try {
-    return await db.getRow<SettlementRow>({ databaseId: DATABASE_ID, tableId: TABLES.settlements, rowId: tripId });
-  } catch (error) {
-    if ((error as { code?: number }).code === 404) return null;
-    throw error;
-  }
 }
 
 /**
@@ -221,6 +232,8 @@ async function readOnce(db: Db, tripId: string): Promise<SettlementState | null>
  */
 export async function readSettlement(db: Db, tripId: string): Promise<SettlementState | TryAgain | null> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    // A page's database reads each thing once per request (SUC-65): the second pass must read again.
+    if (attempt > 0) forgetReads(db);
     try {
       return await readOnce(db, tripId);
     } catch (error) {
@@ -257,6 +270,13 @@ const MONEY_RECORD_ACTIONS = [
   "advance_deleted",
   "advance_approved",
   "advance_repaid",
+  // SUC-84: an own-money cost counts the moment it is saved, so all three of its actions move a Balance.
+  "own_money_cost_added",
+  "own_money_cost_edited",
+  "own_money_cost_deleted",
+  // SUC-84: a take-back is money out of the Pool wallet and a minus on its payer's Balance. It is refused once
+  // the Settlement has started; this counts one saved in the same instant as the start.
+  "pool_take_back",
 ] as const satisfies readonly ChangeAction[];
 
 /** The Bangkok day of the latest money-record change after `startedAt`; null when there is none. */
@@ -308,26 +328,32 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
   // A heads-up counts only for the amount it was given for: a record that changes the transfer voids it.
   const sentAtOf = (rowId: string, satang: Satang) => sent.find((s) => s.$id === rowId && s.amountSatang === satang)?.sentAt;
 
-  const nameOf = (memberId: string) => members.find((m) => m.$id === memberId)?.name ?? getStrings().poolLog.history.formerMember;
+  const nameOf = (memberId: string) => members.find((m) => m.$id === memberId)?.name ?? getStrings().account.formerMember;
   const partyOf = (memberId: string): SettlementParty =>
     memberId === holderId && holderIsPool
       ? { kind: "pool", holderName: nameOf(holderId), holderIsMe: holderId === me.$id }
       : { kind: "member", memberId, displayName: nameOf(memberId), isMe: memberId === me.$id };
 
-  const mayPay = settlement !== null && tripPhaseInfo(trip, today).phase === "settling";
+  // Paying is a write like any other: not on an archived Trip (a Closed one is not Settling either).
+  const mayPay = settlement !== null && acceptsChanges(trip) && tripPhaseInfo(trip, today).phase === "settling";
   // Pool money goes where Pool money goes: the Pool wallet's receiving account (as Collection payments),
   // except while a new Money holder is asked, when nobody knows yet whose account to pay (S09).
-  const wallet = holderIsPool ? await getPoolWalletRow(db, tripId) : null;
-  const poolId = wallet && !wallet.pendingHolderMemberId ? parseStoredPromptPayId(wallet.promptPayId) : null;
+  // SUC-62: the account in use, never one still waiting to take effect.
+  const wallet = holderIsPool ? await getEffectiveReceivingAccount(db, tripId) : null;
+  // SUC-86: null too while the Trip has no Trip account (no QR, no number, nothing in its place), and
+  // when it is a bank account: that has no QR, and its details are not part of this view (an AI app's
+  // tool returns it). The payer's page reads them through tripBankAccountInSettlementOf.
+  const poolAccount = wallet && !wallet.pendingHolderMemberId ? wallet.account : null;
+  const poolId = poolAccount?.kind === "promptpay" ? poolAccount.id : null;
   /**
    * The QR for a transfer the viewer pays, once started and while Settling. Into the Pool wallet: its
    * receiving account. To a Member: their own PromptPay, only through SUC-38's gate (getPayeePromptPayFor).
    */
   const qrOf = async (t: SettlementTransfer): Promise<SettlementTransferView["qr"] | null> => {
     if (!mayPay || t.fromMemberId !== me.$id) return null;
-    if (t.toMemberId === holderId && holderIsPool) return poolId ? { masked: maskPromptPayId(poolId), payload: promptPayPayload(poolId, t.satang) } : null;
+    if (t.toMemberId === holderId && holderIsPool) return poolId ? { masked: maskPromptPayId(poolId), last4: poolId.value.slice(-4), payload: promptPayPayload(poolId, t.satang) } : null;
     const payee = await getPayeePromptPayFor(ctx, tripId, t.toMemberId, today, t.satang);
-    return payee ? { masked: payee.payee.maskedPromptPayId, payload: payee.payload } : null;
+    return payee ? { masked: payee.payee.maskedPromptPayId, last4: payee.payee.last4, payload: payee.payload } : null;
   };
 
   const done = completed.map(
@@ -339,7 +365,9 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
       status: "received",
       ...withSentAt(sentAtOf(t.$id, t.amountSatang)),
       receivedAt: t.receivedAt,
-      receiverHasPromptPay: t.toMemberId === holderId && holderIsPool,
+      ...(t.receivedByMemberId !== t.toMemberId && { receivedOnBehalf: { by: nameOf(t.receivedByMemberId), sole: t.receivedByMemberId === t.fromMemberId } }),
+      // A Pool transfer has one only when the Trip account is a PromptPay ID (not none, not a bank account).
+      receiverHasPromptPay: t.toMemberId === holderId && holderIsPool && poolId !== null,
     }),
   );
   const todo = await Promise.all(
@@ -347,6 +375,7 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
       const qr = await qrOf(t);
       const isPool = t.toMemberId === holderId && holderIsPool;
       const sentAt = sentAtOf(nextRowIdOf(tripId, completed, t), t.satang);
+      const behalf = onBehalfOf(trip, members, t);
       return {
         transferId: transferIdOf(tripId, t),
         from: partyOf(t.fromMemberId),
@@ -354,8 +383,16 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
         satang: t.satang,
         status: sentAt ? "sent" : "todo",
         ...withSentAt(sentAt),
+        ...(behalf && {
+          onBehalf: {
+            by: behalf.by,
+            // Not on a Trip that takes no marks (not started, Closed, archived): nothing to offer there.
+            mayConfirm: settlement !== null && acceptsChanges(trip) && behalf.memberIds.includes(me.$id),
+            ...(behalf.by === "creator" && { confirmerName: nameOf(behalf.memberIds[0]!) }),
+          },
+        }),
         // Whether a Member has one is only the payer's to know, through the gate.
-        receiverHasPromptPay: isPool || Boolean(qr),
+        receiverHasPromptPay: isPool ? poolId !== null : Boolean(qr),
         ...(qr && { qr }),
       };
     }),
@@ -376,10 +413,57 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
 
 const withSentAt = (sentAt: string | undefined) => (sentAt ? { sentAt } : {});
 
+/**
+ * SUC-86: THE gate of a bank Trip account in the Settlement, opened. Null unless, right now: the caller
+ * is a Member with a transfer still to make into the Pool wallet, the Settlement has started, the Trip
+ * is Settling and takes changes, and no new Money holder is being asked: the conditions getSettlementFor
+ * puts on a Pool `qr`, read again on every call. Never leaves this file whole except through
+ * revealTripAccountInSettlement.
+ */
+async function bankTripAccountInSettlement(ctx: Ctx, tripId: string, today: string): Promise<BankAccount | null> {
+  if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
+  const { db } = ctx;
+  const [me, trip] = await Promise.all([actorMemberRow(ctx, tripId), getTripRecord(db, tripId)]);
+  if (!me || !trip || !acceptsChanges(trip) || tripPhaseInfo(trip, today).phase !== "settling") return null;
+  const state = await readSettlement(db, tripId);
+  if (state === null || isTryAgain(state) || state.settlement === null || !state.holderIsPool) return null;
+  if (!state.remaining.some((t) => t.fromMemberId === me.$id && t.toMemberId === state.holderId)) return null;
+  const wallet = await getEffectiveReceivingAccount(db, tripId);
+  if (!wallet || wallet.pendingHolderMemberId || wallet.account?.kind !== "bank") return null;
+  return wallet.account.account;
+}
+
+/**
+ * SUC-86, ADR 0008 section 7.1: a bank Trip account as the payer of a transfer into the Pool wallet
+ * sees it on a page: the bank, the last 4 digits and the shortened account name. Its own read, through
+ * the gate above, and not a field of getSettlementFor's view: that view is also what an AI app's tool
+ * returns, and an account's details never go there (ADR 0008 section 8).
+ */
+export async function tripBankAccountInSettlementOf(ctx: Ctx, tripId: string, today: string = bangkokToday()): Promise<MaskedBankAccount | null> {
+  const account = await bankTripAccountInSettlement(ctx, tripId, today);
+  return account && maskBankAccount(account);
+}
+
+/**
+ * SUC-86, ADR 0008 section 7.3: a bank Trip account's whole number and account name, for the Settlement's
+ * show / copy action only (a POST server action, rate-limited per person, never a tool of an AI app).
+ * The same gate, read again on every call.
+ */
+export async function revealTripAccountInSettlement(
+  ctx: Ctx,
+  tripId: string,
+  today: string = bangkokToday(),
+): Promise<({ kind: "bank" } & Pick<BankAccount, "number" | "name">) | null> {
+  const account = await bankTripAccountInSettlement(ctx, tripId, today);
+  return account && { kind: "bank", number: account.number, name: account.name };
+}
+
 // ---------------------------------------------------------------- mutations
 
 const tryAgain = (mutation: string) => new InvalidInputError(mutation, [{ path: "settlement", code: "try_again" }]);
 const changed = (mutation: string) => new InvalidInputError(mutation, [{ path: "version", code: "changed" }]);
+/** SUC-82: the heads-up can't be taken back, its transfer was received since. */
+const received = (mutation: string) => new InvalidInputError(mutation, [{ path: "transfer", code: "received" }]);
 const closed = (mutation: string) => new InvalidInputError(mutation, [{ path: "trip", code: "closed" }]);
 const isConflict = (error: unknown) => (error as { code?: number }).code === 409;
 
@@ -402,6 +486,9 @@ export const startSettlement = defineMutation({
     if (isTryAgain(state)) throw tryAgain(startSettlement.name);
     if (!state) throw new ForbiddenError(startSettlement.name);
 
+    // SUC-85 (ADR 0010 section 5): Side payments still unconfirmed are cancelled by working them out (the
+    // Settlement row existing is enough, effectiveStatusOf); nothing is written for each, one row says how many.
+    const unconfirmed = (await listSidePaymentRows(db, input.tripId)).filter((p) => isAwaitingMoneyStatus(effectiveStatusOf(p.status, false))).length;
     const now = new Date().toISOString();
     const isSettled = state.remaining.length === 0;
     const by = { tripId: input.tripId, memberId: me.$id, memberName: me.name, targetId: input.tripId };
@@ -415,6 +502,7 @@ export const startSettlement = defineMutation({
           transactionId,
         });
         await addChange(db, { ...by, action: "settlement_started" }, transactionId);
+        if (unconfirmed > 0) await addChange(db, { ...by, action: "side_payments_cancelled", fields: [{ field: "count", after: unconfirmed }] }, transactionId);
         if (isSettled) await addChange(db, { ...by, action: "settlement_settled" }, transactionId);
       });
     } catch (error) {
@@ -431,14 +519,21 @@ const receiveInput = z.object({
   version: z.string().regex(/^[0-9a-f]{16}$/),
 });
 
-type Standing = { me: MemberRow; state: SettlementState; transfer: SettlementTransfer };
+type Standing = {
+  me: MemberRow;
+  state: SettlementState;
+  transfer: SettlementTransfer;
+  /** SUC-82: set when the actor confirms on behalf of a Name-only receiver; `payer` when nobody else could. */
+  onBehalf: "creator" | "member" | "payer" | null;
+};
 type Side = "fromMemberId" | "toMemberId";
 
 /**
  * Where the actor stands on a transfer still to make. Only its payer (side `fromMemberId`) or receiver
  * (`toMemberId`: the Money holder for the Pool wallet) may mark it, once the Settlement started. A Left
  * member may receive (marking received only lowers what they are owed, and the Settlement can't settle
- * without them) but not mark sent. `changed` when the transfer or the version is no longer the current
+ * without them) but not mark sent. A Name-only receiver can never confirm, so whoever onBehalfOf names
+ * may receive for them (SUC-82): never a Left member, and the payer only when nobody else can. `changed` when the transfer or the version is no longer the current
  * one; `closed` on a Trip that accepts no changes.
  */
 async function standingOn(ctx: Ctx, input: z.output<typeof receiveInput>, side: Side): Promise<"forbidden" | "closed" | "changed" | "tryAgain" | Standing> {
@@ -450,9 +545,11 @@ async function standingOn(ctx: Ctx, input: z.output<typeof receiveInput>, side: 
   if (isTryAgain(state)) return "tryAgain";
   if (!state || !state.settlement) return "forbidden";
   const transfer = state.remaining.find((t) => transferIdOf(input.tripId, t) === input.transferId);
-  if (transfer && transfer[side] !== me.$id) return "forbidden";
+  const behalf = transfer && side === "toMemberId" ? onBehalfOf(trip, state.members, transfer) : null;
+  const onBehalf = behalf?.memberIds.includes(me.$id) ? behalf.by : null;
+  if (transfer && transfer[side] !== me.$id && !onBehalf) return "forbidden";
   if (!transfer || state.version !== input.version) return "changed";
-  return { me, state, transfer };
+  return { me, state, transfer, onBehalf };
 }
 
 function standingOrThrow(standing: Awaited<ReturnType<typeof standingOn>>, mutation: string): Standing {
@@ -465,9 +562,9 @@ function standingOrThrow(standing: Awaited<ReturnType<typeof standingOn>>, mutat
 
 /**
  * The payer says they sent a transfer: a heads-up for the receiver, shown to every Member. It closes
- * nothing (only the receiver does) and changes no version; no change history, no LINE push. It shares the
- * received row's ID, so a double tap stores one; a heads-up for an amount a record has since changed is
- * given again for the new amount.
+ * nothing (only the receiver does) and changes no version; no LINE push. Change history (SUC-61):
+ * settlement_transfer_sent, in the same transaction. It shares the received row's ID, so a double tap
+ * stores one; a heads-up for an amount a record has since changed is given again for the new amount.
  */
 export const markTransferSent = defineMutation({
   name: "markTransferSent",
@@ -475,18 +572,32 @@ export const markTransferSent = defineMutation({
   authorize: async (ctx, input) => (await standingOn(ctx, input, "fromMemberId")) !== "forbidden",
   run: async (ctx, input): Promise<{ transferId: string }> => {
     const { db } = ctx;
-    const { state, transfer } = standingOrThrow(await standingOn(ctx, input, "fromMemberId"), markTransferSent.name);
+    const { me, state, transfer } = standingOrThrow(await standingOn(ctx, input, "fromMemberId"), markTransferSent.name);
     const rowId = nextRowIdOf(input.tripId, state.completed, transfer);
     const sentAt = new Date().toISOString();
     const earlier = state.sent.find((s) => s.$id === rowId);
     if (earlier?.amountSatang === transfer.satang) return { transferId: input.transferId };
     const data = { tripId: input.tripId, fromMemberId: transfer.fromMemberId, toMemberId: transfer.toMemberId, amountSatang: transfer.satang, sentAt };
-    if (earlier) {
-      await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.settlementSent, rowId, data: { amountSatang: transfer.satang, sentAt } });
-      return { transferId: input.transferId };
-    }
     try {
-      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.settlementSent, rowId, data });
+      await inTransaction(db, async (transactionId) => {
+        if (earlier) {
+          await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.settlementSent, rowId, data: { amountSatang: transfer.satang, sentAt }, transactionId });
+        } else {
+          await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.settlementSent, rowId, data, transactionId });
+        }
+        await addChange(
+          db,
+          {
+            tripId: input.tripId,
+            memberId: me.$id,
+            memberName: me.name,
+            action: "settlement_transfer_sent",
+            targetId: rowId,
+            fields: [{ field: "amountSatang", after: transfer.satang, memberId: transfer.toMemberId }],
+          },
+          transactionId,
+        );
+      });
     } catch (error) {
       // Two taps at once: the first one stands.
       if (!isConflict(error)) throw error;
@@ -496,10 +607,71 @@ export const markTransferSent = defineMutation({
 });
 
 /**
+ * SUC-82: the payer takes back "โอนแล้ว" while the transfer is not received: the heads-up row goes, with a
+ * Change history row (settlement_transfer_sent_undone), in one transaction. Only the payer, standing as
+ * for markTransferSent. Once received, the transfer is no longer one still to make, so this is refused
+ * and the heads-up stays with it: received is final. The refusal is `received` when the payer's heads-up
+ * now belongs to a received transfer (the sheet says who confirmed), else `changed`. With no heads-up
+ * for the current amount it does nothing. No LINE push, here or on sending again.
+ */
+export const undoTransferSent = defineMutation({
+  name: "undoTransferSent",
+  input: receiveInput,
+  authorize: async (ctx, input) => (await standingOn(ctx, input, "fromMemberId")) !== "forbidden",
+  run: async (ctx, input): Promise<{ transferId: string }> => {
+    const { db } = ctx;
+    const standing = await standingOn(ctx, input, "fromMemberId");
+    if (standing === "changed" && (await sentWasReceived(ctx, input))) throw received(undoTransferSent.name);
+    const { me, state, transfer } = standingOrThrow(standing, undoTransferSent.name);
+    const rowId = nextRowIdOf(input.tripId, state.completed, transfer);
+    const sent = state.sent.find((s) => s.$id === rowId);
+    if (sent?.amountSatang !== transfer.satang) return { transferId: input.transferId };
+    try {
+      await inTransaction(db, async (transactionId) => {
+        await db.deleteRow({ databaseId: DATABASE_ID, tableId: TABLES.settlementSent, rowId, transactionId });
+        await addChange(
+          db,
+          {
+            tripId: input.tripId,
+            memberId: me.$id,
+            memberName: me.name,
+            action: "settlement_transfer_sent_undone",
+            targetId: rowId,
+            fields: [{ field: "amountSatang", before: transfer.satang, memberId: transfer.toMemberId }],
+          },
+          transactionId,
+        );
+      });
+    } catch (error) {
+      // Two taps at once: the first one took it back.
+      if ((error as { code?: number }).code !== 404 && !isConflict(error)) throw error;
+    }
+    return { transferId: input.transferId };
+  },
+});
+
+/**
+ * Whether the actor's heads-up for this transfer now sits on a received transfer (they share a row ID).
+ * Never while a transfer with that ID is still to make: the pair was received before and is open again,
+ * so a stale undo is `changed`, not `received`.
+ */
+async function sentWasReceived(ctx: Ctx, input: z.output<typeof receiveInput>): Promise<boolean> {
+  const [me, state] = await Promise.all([actorMemberRow(ctx, input.tripId), readSettlement(ctx.db, input.tripId)]);
+  if (!me || !state || isTryAgain(state)) return false;
+  if (state.remaining.some((t) => transferIdOf(input.tripId, t) === input.transferId)) return false;
+  return state.completed.some((c) => c.fromMemberId === me.$id && c.$id.startsWith(`${input.transferId}-`) && state.sent.some((s) => s.$id === c.$id));
+}
+
+/**
  * The receiver marks a transfer received: it is stored, and stands. The row ID is fixed by the two
  * Members and how many transfers between them were received before, so a double tap (or two at once)
  * collides and is the same answer, while a pair that a later record change opens again can be received
  * again. When nothing is left, the Settlement is settled.
+ *
+ * SUC-82: for a Name-only receiver, whoever standingOn allows marks it on their behalf. Same input, same
+ * checks, same stored row (`receivedByMemberId` is who confirmed); the Change history row is
+ * settlement_transfer_received_on_behalf: who confirmed (memberId), for whom (the amount's memberId) and
+ * the payer, with `soleConfirmer` when the payer closed their own because nobody else could. No LINE push.
  */
 export const markTransferReceived = defineMutation({
   name: "markTransferReceived",
@@ -507,8 +679,18 @@ export const markTransferReceived = defineMutation({
   authorize: async (ctx, input) => (await standingOn(ctx, input, "toMemberId")) !== "forbidden",
   run: async (ctx, input): Promise<{ transferId: string; settled: boolean }> => {
     const { db } = ctx;
-    const { me, state, transfer } = standingOrThrow(await standingOn(ctx, input, "toMemberId"), markTransferReceived.name);
+    const { me, state, transfer, onBehalf } = standingOrThrow(await standingOn(ctx, input, "toMemberId"), markTransferReceived.name);
     const transferId = nextRowIdOf(input.tripId, state.completed, transfer);
+    const history: Pick<Parameters<typeof addChange>[1], "action" | "fields"> = onBehalf
+      ? {
+          action: "settlement_transfer_received_on_behalf",
+          fields: [
+            { field: "amountSatang", after: transfer.satang, memberId: transfer.toMemberId },
+            { field: "payer", memberId: transfer.fromMemberId },
+            ...(onBehalf === "payer" ? [{ field: "soleConfirmer" }] : []),
+          ],
+        }
+      : { action: "settlement_transfer_received", fields: [{ field: "amountSatang", after: transfer.satang, memberId: transfer.fromMemberId }] };
     try {
       await inTransaction(db, async (transactionId) => {
         await db.createRow({
@@ -532,9 +714,8 @@ export const markTransferReceived = defineMutation({
             tripId: input.tripId,
             memberId: me.$id,
             memberName: me.name,
-            action: "settlement_transfer_received",
+            ...history,
             targetId: transferId,
-            fields: [{ field: "amountSatang", after: transfer.satang, memberId: transfer.fromMemberId }],
           },
           transactionId,
         );
@@ -550,12 +731,16 @@ export const markTransferReceived = defineMutation({
 /**
  * After a transfer is received: if nothing is left, write settledAt and the settled row. Two last
  * transfers received at once both see nothing left; the settled row's fixed ID (by how many were
- * received) lets only one write it. True when nothing is left.
+ * received) lets only one write it. True when it wrote, or another did: nothing is left.
+ *
+ * Like a mutation's run, it checks the Trip again just before writing (SUC-57 I4): a closeTrip or
+ * archive landing since the transfer was stored gets no settled mark written after it.
  */
 async function settleIfDone(db: Db, tripId: string, me: MemberRow): Promise<boolean> {
-  const state = await readSettlement(db, tripId);
+  const [state, trip] = await Promise.all([readSettlement(db, tripId), getTripRecord(db, tripId)]);
+  if (!trip || !acceptsChanges(trip)) return false;
   // Not sure now: the Settlement screen works `settled` out again when it is read.
-  if (!state || isTryAgain(state) || state.remaining.length > 0) return false;
+  if (!state || isTryAgain(state) || !state.settlement || state.remaining.length > 0) return false;
   const now = new Date().toISOString();
   try {
     await inTransaction(db, async (transactionId) => {

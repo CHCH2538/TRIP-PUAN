@@ -3,15 +3,15 @@
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, TriangleAlert } from "lucide-react";
-import { Amount, Avatar, Banner, Button, Field, Icon, RadioChoices, Sheet, TextAreaField } from "@/components/tp";
+import { Amount, AmountField, Avatar, Banner, Button, ChangedNotice, Field, Icon, RadioChoices, Sheet, TextAreaField } from "@/components/tp";
 import { bahtParts, formatBaht, parseBaht, type Satang } from "@/domain/money";
-import { thaiDateLabel } from "@/domain/thai-date";
+import { dateLabel } from "@/domain/dates";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings/format";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
-import { AdvanceChanged } from "./advance-changed";
+import { useLocale, useStrings } from "@/strings/client";
 import { advanceBlock } from "./advance-format";
 import type { Advance, AdvanceFormAction } from "./types";
 
@@ -47,7 +47,9 @@ const NOTE_MAX = 200;
  * the amount owed, prefilled; how and when; a note. It shows in the Pool log as money out.
  */
 export function PayBackAdvanceSheet({ tripId, advance, owedSatang, today, action, closeHref, openerId, slipSlot }: PayBackAdvanceSheetProps) {
-  const t = getStrings().advances;
+  const locale = useLocale();
+  const t = useStrings().advances;
+  const changed = t.changed;
   const p = t.payBack;
   const router = useRouter();
   useReturnFocus(openerId);
@@ -114,7 +116,7 @@ export function PayBackAdvanceSheet({ tripId, advance, owedSatang, today, action
 
         {blocked ? (
           blocked === "changed" ? (
-            <AdvanceChanged closeHref={closeHref} />
+            <ChangedNotice {...changed} closeHref={closeHref} />
           ) : (
             <Banner live="alert" title={blocked === "closed" ? t.closed : t.forbidden} className="mt-2" />
           )
@@ -134,14 +136,11 @@ export function PayBackAdvanceSheet({ tripId, advance, owedSatang, today, action
           </div>
         </div>
 
-        <Field
+        <AmountField
           label={p.amountLabel}
           name="amount"
-          prefix="฿"
-          inputMode="decimal"
-          autoComplete="off"
           value={amount}
-          onChange={(event) => setAmount(event.target.value)}
+          onValueChange={setAmount}
           error={errors.fields.get("amount")}
           // Over the owed amount reads as a warning before the server says no.
           help={<span className={cn(over && "font-semibold text-ink")}>{status}</span>}
@@ -179,7 +178,7 @@ export function PayBackAdvanceSheet({ tripId, advance, owedSatang, today, action
           value={paidOn}
           onChange={(event) => setPaidOn(event.target.value)}
           error={errors.fields.get("paidOn")}
-          help={thaiDateLabel(paidOn)}
+          help={dateLabel(paidOn, locale)}
         />
 
         <TextAreaField
