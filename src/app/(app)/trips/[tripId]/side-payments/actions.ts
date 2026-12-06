@@ -59,13 +59,26 @@ const moveInput = (tripId: string, formData: FormData) => ({ tripId, paymentId: 
 
 type Move = Parameters<typeof runAction<void>>[0];
 
-async function move(mutation: Move, tripId: string, formData: FormData, then?: string): Promise<SidePaymentActionResult> {
+async function move(mutation: Move, tripId: string, formData: FormData, then?: string, landOn?: string): Promise<SidePaymentActionResult> {
   const input = moveInput(tripId, formData);
   const result = await runAction(mutation, input);
   if (!result.ok) return refused(result);
   saved();
-  if (then) redirect(`${paymentPath(tripId, input.paymentId)}?${then}=1`);
+  if (then) redirect(`${landOn ?? paymentPath(tripId, input.paymentId)}?${then}=1`);
   return { ok: true, data: undefined };
+}
+
+/** A row ID, as the data layer takes one (trips.ts `rowId`). */
+const ROW_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$/;
+
+/**
+ * Where a cancel started on a Side expense's detail lands: that Side expense. A fixed word and a row ID, built
+ * into a path of this Trip; anything else (no word, another word, an ID that isn't one) is the payment page.
+ */
+function sideExpenseLandingOf(tripId: string, formData: FormData): string | undefined {
+  const id = text(formData, "sideExpenseId");
+  if (text(formData, "origin") !== "side-expense" || !ROW_ID.test(id)) return undefined;
+  return `/trips/${encodeURIComponent(tripId)}/side-expenses/${encodeURIComponent(id)}`;
 }
 
 /** "โอนให้{name}แล้ว": the sender's heads-up. FormData `paymentId`, `step`. */
@@ -108,7 +121,10 @@ export async function soloConfirmAction(tripId: string, _state: SidePaymentActio
   redirect(`${paymentPath(tripId, paymentId)}?confirmed=1`);
 }
 
-/** "ยกเลิกการโอนนี้": either side, while it is not sent. Opens the payment with `cancelled=1`, for the toast. */
+/**
+ * "ยกเลิกการโอนนี้": either side, while it is not sent. Opens the payment with `cancelled=1`, for the toast; from
+ * the Side expense detail (FormData `origin=side-expense` and `sideExpenseId`) it opens that Side expense instead.
+ */
 export async function cancelSidePaymentAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
-  return move(cancelSideExpensePayment, tripId, formData, "cancelled");
+  return move(cancelSideExpensePayment, tripId, formData, "cancelled", sideExpenseLandingOf(tripId, formData));
 }

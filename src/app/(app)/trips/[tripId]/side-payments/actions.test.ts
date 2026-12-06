@@ -106,6 +106,36 @@ describe("the moves", () => {
     await expect(cancelSidePaymentAction("t1", null, move)).rejects.toThrow("redirect /trips/t1/side-payments/p1?cancelled=1");
   });
 
+  describe("cancel: where it lands (SUC-85, designer's call on PR #304)", () => {
+    const cancelFrom = (extra: Array<[string, string]>) => form([["paymentId", "p1"], ["step", "2"], ...extra]);
+    beforeEach(() => runAction.mockResolvedValue({ ok: true, data: undefined }));
+
+    it("started on the payment page: back on the payment page", async () => {
+      await expect(cancelSidePaymentAction("t1", null, cancelFrom([]))).rejects.toThrow("redirect /trips/t1/side-payments/p1?cancelled=1");
+    });
+
+    it("started on the Side expense detail: back on that Side expense", async () => {
+      await expect(cancelSidePaymentAction("t1", null, cancelFrom([["origin", "side-expense"], ["sideExpenseId", "s9"]]))).rejects.toThrow(
+        "redirect /trips/t1/side-expenses/s9?cancelled=1",
+      );
+    });
+
+    it.each([
+      [[["origin", "https://evil.example/x"], ["sideExpenseId", "s9"]]],
+      [[["origin", "side-expense"], ["sideExpenseId", "//evil.example"]]],
+      [[["origin", "side-expense"], ["sideExpenseId", "../../account"]]],
+      [[["origin", "side-expense"]]],
+      [[["sideExpenseId", "s9"]]],
+    ] as Array<[Array<[string, string]>]>)("anything else is the payment page, never a free URL: %j", async (extra) => {
+      await expect(cancelSidePaymentAction("t1", null, cancelFrom(extra))).rejects.toThrow("redirect /trips/t1/side-payments/p1?cancelled=1");
+    });
+
+    it("the move itself is the same wherever it started", async () => {
+      await expect(cancelSidePaymentAction("t1", null, cancelFrom([["origin", "side-expense"], ["sideExpenseId", "s9"]]))).rejects.toThrow();
+      expect(runAction).toHaveBeenLastCalledWith({ name: "cancel" }, { tripId: "t1", paymentId: "p1", step: 2 });
+    });
+  });
+
   it.each([
     [refusedWith("step", "changed"), "changed"],
     [refusedWith("settlement", "settlement_started"), "settlement_started"],

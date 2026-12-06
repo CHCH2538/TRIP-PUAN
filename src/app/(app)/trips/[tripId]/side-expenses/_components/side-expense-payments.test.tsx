@@ -74,11 +74,13 @@ describe("CancelOnDetail", () => {
       seen.push(form);
       return { ok: false as const, error: "sent" as const };
     });
-    render(<CancelOnDetail cancels={[{ paymentId: "p1", step: 2, senderName: "แพร" }]} action={action} />);
+    render(<CancelOnDetail cancels={[{ paymentId: "p1", step: 2, senderName: "แพร" }]} action={action} sideExpenseId="s1" />);
     expect(screen.getByText("แพรเลือกจ่ายรายการนี้แล้วแต่ยังไม่ได้โอน ยกเลิกได้ถ้าจะแก้รายการ")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "ยกเลิกการโอนของแพร" }));
     await waitFor(() => expect(seen).toHaveLength(1));
-    expect([seen[0]!.get("paymentId"), seen[0]!.get("step")]).toEqual(["p1", "2"]);
+    // Started here, so it lands back here: the fixed word and this Side expense's ID, nothing else.
+    expect([...seen[0]!.keys()].sort()).toEqual(["origin", "paymentId", "sideExpenseId", "step"]);
+    expect([seen[0]!.get("paymentId"), seen[0]!.get("step"), seen[0]!.get("origin"), seen[0]!.get("sideExpenseId")]).toEqual(["p1", "2", "side-expense", "s1"]);
     expect(await screen.findByText(/แพรแจ้งว่าโอนแล้ว ยกเลิกไม่ได้/)).toBeTruthy();
   });
 });

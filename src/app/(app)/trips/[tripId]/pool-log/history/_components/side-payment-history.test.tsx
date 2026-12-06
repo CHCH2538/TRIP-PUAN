@@ -69,16 +69,27 @@ describe("ChangeHistory: Side payments (SUC-85)", () => {
     expect(titles()).toEqual(["การโอนจ่ายแยกที่ยังไม่ยืนยัน 3 ครั้งถูกยกเลิก เพราะเริ่มเคลียร์เงินแล้ว รวมอยู่ในเคลียร์เงินแล้ว"]);
   });
 
-  it("English: the two lines 12383 gave, with the bills counted", () => {
+  it("English: the lines 12383 and the designer gave, with the bills counted", () => {
     const rows: ChangeEntry[] = [
       { ...base, changeId: "e1", actor: GUY, action: "create", subject: pay("created", { count: 1 }) },
       { ...base, changeId: "e2", actor: PRAE, action: "edit", subject: pay("notReceived") },
+      { ...base, changeId: "e3", actor: GUY, action: "edit", subject: pay("sentUndone") },
+      { ...base, changeId: "e4", actor: PRAE, action: "create", subject: pay("confirmed") },
+      { ...base, changeId: "e5", actor: TON, action: "edit", subject: { kind: "sidePaymentsCancelled", recordId: "t1", count: 1 } },
+      { ...base, changeId: "e6", actor: TON, action: "edit", subject: { kind: "sidePaymentsCancelled", recordId: "t1", count: 3 } },
     ];
     render(
       <StringsProvider locale="en" strings={en}>
         <ChangeHistory changes={rows} />
       </StringsProvider>,
     );
-    expect(titles()).toEqual(["กาย made a Side payment to แพร: ฿50 · 1 bill", "แพร said the money from กาย hasn't come in: ฿50"]);
+    expect(titles()).toEqual([
+      "กาย made a Side payment to แพร: ฿50 · 1 bill",
+      "แพร said the money from กาย hasn't come in: ฿50",
+      "กาย undid “Sent” on the Side payment to แพร: ฿50",
+      "แพร confirmed the Side payment from กาย came in: ฿50",
+      "1 unconfirmed Side payment was cancelled because the Settlement started. They're already in the Settlement.",
+      "3 unconfirmed Side payments were cancelled because the Settlement started. They're already in the Settlement.",
+    ]);
   });
 });

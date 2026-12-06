@@ -50,7 +50,7 @@ export default async function SideExpensePage({ params, searchParams }: PageProp
         payments={paymentState ? { lock: paymentState.lock, shares: paymentState.shares } : undefined}
         cancelSlot={
           paymentState && paymentState.cancels.length > 0 && view.canRecord ? (
-            <CancelOnDetail cancels={paymentState.cancels} action={cancelSidePaymentAction.bind(null, tripId)} />
+            <CancelOnDetail cancels={paymentState.cancels} action={cancelSidePaymentAction.bind(null, tripId)} sideExpenseId={sideExpenseId} />
           ) : undefined
         }
       />
@@ -76,7 +76,12 @@ export default async function SideExpensePage({ params, searchParams }: PageProp
           openerId={SIDE_DELETE_ID}
         />
       ) : null}
-      {query.edited === "1" ? <SavedToast message={getRequestStrings().sideExpenses.toast.edited} clearHref={withFrom()} /> : null}
+      {query.edited === "1" ? (
+        <SavedToast message={getRequestStrings().sideExpenses.toast.edited} clearHref={withFrom()} />
+      ) : query.cancelled === "1" ? (
+        // SUC-85: the receiver cancelled a Side payment here, to edit this Side expense.
+        <SavedToast message={getRequestStrings().sidePayments.cancel.toastReceiver} clearHref={withFrom()} />
+      ) : null}
     </main>
   );
 }
