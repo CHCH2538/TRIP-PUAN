@@ -339,7 +339,8 @@ describe("through an AI app (SUC-89)", () => {
   it("the Change history table takes the row: its action is in the table's list, and the whole item fits its fields column", async () => {
     const table = SCHEMA.find((t) => t.id === TABLES.changeHistory)!;
     const action = table.columns.find((c) => c.key === "action")!;
-    expect(action.type === "enum" && action.elements).toContain("itinerary_item_deleted");
+    // After every older action (additive only: 45 before).
+    expect(action.type === "enum" && action.elements.slice(45)).toEqual(["itinerary_item_deleted"]);
     // The longest item the app takes: 80 characters of title, 300 of note, 2,000 of link.
     const { tripId } = await newTrip();
     const longest = { ...whole, title: "ก".repeat(80), note: "ข".repeat(300), mapUrl: `https://maps.example/${"a".repeat(2000 - 21)}` };
