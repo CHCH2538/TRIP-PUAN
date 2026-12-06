@@ -87,7 +87,8 @@ export const collections = {
       received: "ได้รับ {amount}",
       slip: "ยืนยันสลิปแล้ว {date}",
       manual: "{name}บันทึกเอง {date}",
-      over: "เกินมา {amount} นับเข้ายอดของ{name}",
+      /** SUC-106: Paid more. On a paid row it follows how it was paid; on a row lowered to ฿0 it stands alone. */
+      over: "จ่ายเกิน {amount} · นับคืนตอนเคลียร์เงิน",
     },
     method: {
       transfer: "โอน",
@@ -116,6 +117,9 @@ export const collections = {
     manage: {
       title: "จัดการรอบเก็บเงินนี้",
       edit: "แก้ไขชื่อและวันครบกำหนด",
+      /** SUC-106: the Trip creator only, before the Settlement. */
+      lower: "ลดจำนวนเงิน",
+      lowerSub: "ลดให้ทุกคนหรือรายคน · เพิ่มไม่ได้",
       delete: "ลบรอบเก็บเงินนี้",
       deleteOk: "ลบได้ เพราะยังไม่มีใครจ่าย",
       deleteBlocked: "ลบไม่ได้ เพราะมีคนจ่ายหรือส่งสลิปแล้ว",
@@ -129,7 +133,12 @@ export const collections = {
     nameHelp: "ไม่ใส่ จะใช้ชื่อ {name} · ชื่อนี้ขึ้นในกลุ่ม LINE ด้วย อย่าใส่ชื่อคน",
     dueLabel: "ครบกำหนด",
     dueHelp: "บอทจะเตือนคนที่ยังไม่จ่ายก่อนถึงวันนี้",
-    amountsFixed: "จำนวนเงินแก้ไม่ได้ เพราะเริ่มเก็บเงินรอบนี้แล้ว",
+    /** SUC-106: why the amounts are not here, by who looks. The Settlement started wins over the others. */
+    amountsFixed: {
+      creator: "ลดจำนวนเงินได้ที่ “ลดจำนวนเงิน” ในหน้ารอบนี้",
+      holder: "จำนวนเงินลดได้เฉพาะคนสร้างทริป",
+      settling: "จำนวนเงินแก้ไม่ได้ เพราะเริ่มเคลียร์เงินแล้ว",
+    },
     history: "การแก้ไขจะอยู่ในประวัติการแก้ไขที่ทุกคนเห็น",
     submit: "บันทึกการแก้ไข",
     saving: "กำลังบันทึก…",
@@ -144,6 +153,54 @@ export const collections = {
         past: "วันครบกำหนดต้องเป็นวันนี้หรือหลังจากนี้",
       },
       other: "เช็กช่องนี้อีกครั้ง",
+    },
+  },
+
+  /** SUC-106 (ADR 0011): the Trip creator lowers what is asked, for everyone or one Member. Never raises it. */
+  lower: {
+    title: "ลดจำนวนเงิน",
+    /** The first line: which Collection, and what it asks each person now (left out when amounts differ per person). */
+    context: "{collection} · ตอนนี้ {old} ต่อคน",
+    contextPlain: "{collection}",
+    scopeLabel: "ลดให้ใคร",
+    scopeAll: "ทุกคน",
+    scopeOne: "คนเดียว",
+    allLabel: "จำนวนใหม่ต่อคน",
+    allHelp: "ตอนนี้ {old} · ใส่น้อยกว่านี้",
+    /** Counts only, never names. */
+    summary: {
+      total: "รวมที่ต้องเก็บ {old} → {new}",
+      extra: "{count} คนจ่ายแล้ว จะจ่ายเกินคนละ {extra} · นับคืนตอนเคลียร์เงิน",
+      extraVaries: "{count} คนจ่ายแล้ว จะจ่ายเกิน · นับคืนตอนเคลียร์เงิน",
+      kept: "{count} คนที่ตั้งไว้ต่ำกว่านี้ ไม่เปลี่ยน",
+      member: "{name}จ่ายแล้ว {paid} จะจ่ายเกิน {extra} · นับคืนตอนเคลียร์เงิน",
+    },
+    pickLabel: "เลือกคน",
+    memberOwes: "ต้องจ่าย {amount}",
+    memberPaid: "จ่ายแล้ว {amount}",
+    memberPaidLeft: "จ่ายแล้ว {paid} · เหลือ {left}",
+    memberLabel: "จำนวนใหม่ของ{name}",
+    memberHelp: "ตอนนี้ต้องจ่าย {owed} · ใส่ 0 ถ้าไม่ต้องจ่ายรอบนี้",
+    submit: "ลดจำนวนเงิน",
+    saving: "กำลังบันทึก…",
+    noRaise: "ลดแล้วเพิ่มกลับไม่ได้ ถ้าต้องเก็บเพิ่ม ให้เริ่มรอบเก็บเงินใหม่",
+    history: "การลดจะอยู่ในประวัติการแก้ไขที่ทุกคนเห็น ไม่มีข้อความในกลุ่ม LINE",
+    errorSummary: "แก้ {count} ช่องก่อนบันทึก",
+    errors: {
+      empty: "ใส่จำนวนใหม่",
+      notNumber: "ใส่เป็นตัวเลข เช่น 3,000",
+      tooSmallAll: "ใส่จำนวนเงินมากกว่า ฿0",
+      tooSmallOne: "ใส่ 0 ขึ้นไป",
+      notLower: "ใส่น้อยกว่า {old} (ลดได้อย่างเดียว)",
+      noMember: "เลือกคนที่จะลด",
+      amountChanged: "จำนวนเงินรอบนี้เพิ่งเปลี่ยน ดูจำนวนใหม่แล้วลองอีกครั้ง",
+      settlementStarted: "ตอนนี้กำลังเคลียร์เงินอยู่ ลดจำนวนเงินไม่ได้แล้ว",
+    },
+    /** The S08 toast after saving (`?lowered=`). */
+    done: {
+      all: "ลดเป็น {new} ต่อคนแล้ว",
+      one: "ลดจำนวนของ{name}เป็น {new} แล้ว",
+      zero: "{name}ไม่ต้องจ่ายรอบนี้แล้ว",
     },
   },
 

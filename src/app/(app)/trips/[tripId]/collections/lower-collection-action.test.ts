@@ -6,7 +6,11 @@ vi.mock("@/server/data", () => ({ getDataContext: () => getDataContext() }));
 const checkLimit = vi.fn();
 vi.mock("@/server/limits", () => ({ ACCOUNT_REVEALS_PER_MINUTE: 10, WRITES_PER_MINUTE: 30, checkLimit: (...args: unknown[]) => checkLimit(...args) }));
 const execute = vi.fn();
-vi.mock("@/server/data/collections", () => ({ lowerCollectionAmount: { name: "lowerCollectionAmount", execute: (...args: unknown[]) => execute(...args) } }));
+const settlementStartedForMember = vi.fn();
+vi.mock("@/server/data/collections", () => ({
+  lowerCollectionAmount: { name: "lowerCollectionAmount", execute: (...args: unknown[]) => execute(...args) },
+  settlementStartedForMember: (...args: unknown[]) => settlementStartedForMember(...args),
+}));
 const revalidatePath = vi.fn();
 vi.mock("next/cache", () => ({ revalidatePath: (...args: unknown[]) => revalidatePath(...args) }));
 // The Collection's other actions share the file; none of them runs here.
@@ -33,6 +37,8 @@ beforeEach(() => {
   getDataContext.mockReset();
   checkLimit.mockReset();
   execute.mockReset();
+  settlementStartedForMember.mockReset();
+  settlementStartedForMember.mockResolvedValue(false);
   revalidatePath.mockReset();
   getDataContext.mockResolvedValue(CTX);
   checkLimit.mockResolvedValue(true);
@@ -126,6 +132,19 @@ describe("lowerCollectionAmountAction", () => {
     refusedWith({ path: "memberId", code: "invalid" });
     expect(await run({ amount: "5,000", memberId: "not a row id!" })).toEqual({ ok: false, error: "invalid" });
     execute.mockRejectedValue(new ForbiddenError("lowerCollectionAmount"));
+    expect(await run({ amount: "5,000" })).toEqual({ ok: false, error: "forbidden" });
+  });
+
+  it("a refusal after the Settlement started says so, but only to an active Member of the Trip", async () => {
+    execute.mockRejectedValue(new ForbiddenError("lowerCollectionAmount"));
+    settlementStartedForMember.mockResolvedValue(true);
+    expect(await run({ amount: "5,000" })).toEqual({ ok: false, error: "settlement_started" });
+    expect(settlementStartedForMember).toHaveBeenCalledWith(CTX, "trip1");
+    // Not started, or not a Member (the check answers false for both): the plain refusal.
+    settlementStartedForMember.mockResolvedValue(false);
+    expect(await run({ amount: "5,000" })).toEqual({ ok: false, error: "forbidden" });
+    // A failing check never turns a refusal into a crash.
+    settlementStartedForMember.mockRejectedValue(new Error("down"));
     expect(await run({ amount: "5,000" })).toEqual({ ok: false, error: "forbidden" });
   });
 

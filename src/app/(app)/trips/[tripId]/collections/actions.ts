@@ -7,7 +7,7 @@ import type { Satang } from "@/domain/money";
 import { parsePartAmount, type PartAmountError } from "@/domain/part-pay";
 import { revealAccount } from "@/server/account-reveal";
 import { getDataContext, runAction } from "@/server/data";
-import { createCollection, deleteCollection, lowerCollectionAmount, updateCollection } from "@/server/data/collections";
+import { createCollection, deleteCollection, lowerCollectionAmount, settlementStartedForMember, updateCollection } from "@/server/data/collections";
 import { ForbiddenError, InvalidInputError } from "@/server/data/mutation";
 import { getPartPayQrFor, recordPayment, revealTripAccountForCollection, type RevealedTripAccount } from "@/server/data/payments";
 import { checkLimit, WRITES_PER_MINUTE } from "@/server/limits";
@@ -123,12 +123,16 @@ export async function makePartPayQrAction(tripId: string, collectionId: string, 
 }
 
 /**
- * SUC-106 (ADR 0011): what "ลดยอด" answers with (a useActionState state). `amount_changed`: the amount the
- * screen showed is not the live one (reload it). `not_lower`: a raise or an equal amount.
+ * SUC-106 (ADR 0011): what "ลดจำนวนเงิน" answers with (a useActionState state). `amount_changed`: the amount
+ * the screen showed is not the live one (reload it). `not_lower`: a raise or an equal amount.
+ * `settlement_started`: refused because the Settlement began, said only to an active Member of the Trip.
  */
 export type LowerCollectionState =
   | { ok: true }
-  | { ok: false; error: PartAmountError | "amount_changed" | "not_lower" | "invalid" | "forbidden" | "rate_limited" | "failed" };
+  | {
+      ok: false;
+      error: PartAmountError | "amount_changed" | "not_lower" | "invalid" | "forbidden" | "settlement_started" | "rate_limited" | "failed";
+    };
 
 /**
  * SUC-106: the Trip creator lowers a Collection's amount, for everyone or (with `memberId`) for one Member.
@@ -147,8 +151,9 @@ export async function lowerCollectionAmountAction(
     const value = formData.get(name);
     return typeof value === "string" ? value : "";
   };
+  let ctx: Awaited<ReturnType<typeof getDataContext>> | undefined;
   try {
-    const ctx = await getDataContext();
+    ctx = await getDataContext();
     if (!ctx.actor) return { ok: false, error: "forbidden" };
     if (!(await checkLimit(ctx.db, "lower-collection", ctx.actor.userId, { perMinute: WRITES_PER_MINUTE, failClosed: true }))) {
       return { ok: false, error: "rate_limited" };
@@ -168,7 +173,11 @@ export async function lowerCollectionAmountAction(
     revalidatePath("/trips/[tripId]", "layout");
     return { ok: true };
   } catch (error) {
-    if (error instanceof ForbiddenError) return { ok: false, error: "forbidden" };
+    if (error instanceof ForbiddenError) {
+      // Only an active Member is told why: anyone else gets the plain refusal and learns nothing about the Trip.
+      const started = ctx ? await settlementStartedForMember(ctx, tripId).catch(() => false) : false;
+      return { ok: false, error: started ? "settlement_started" : "forbidden" };
+    }
     if (error instanceof InvalidInputError) {
       const code = error.issues[0]?.code;
       return { ok: false, error: code === "amount_changed" || code === "not_lower" || code === "too_small" ? code : "invalid" };

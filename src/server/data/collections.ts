@@ -232,6 +232,16 @@ export async function creatorOfOpenTrip(ctx: Ctx, tripId: string): Promise<strin
   return (await getSettlementRow(ctx.db, tripId)) === null ? me.$id : null;
 }
 
+/**
+ * SUC-106: the Settlement has started, said only to an active Member of the Trip (they can see it on the
+ * Trip anyway). False for a non-member, a signed-out caller or a Left member, so a refused lowering
+ * never tells an outsider anything about the Trip.
+ */
+export async function settlementStartedForMember(ctx: Ctx, tripId: string): Promise<boolean> {
+  if (!ctx.actor || !rowId.safeParse(tripId).success || !(await writerMemberRow(ctx, tripId))) return false;
+  return (await getSettlementRow(ctx.db, tripId)) !== null;
+}
+
 // ---------------------------------------------------------------- reads
 
 export type CollectionListItem = { id: string; number: number; name: string | null; dueDate: string };
@@ -299,6 +309,8 @@ export type CollectionView = {
   name: string | null;
   dueDate: string;
   isOverdue: boolean;
+  /** SUC-106: the Collection's own amount per person (the base: a Member's own amount can differ). */
+  amountSatang: Satang;
   totals: CollectionTotals;
   members: CollectionMemberView[];
   /** The viewer is the Trip creator or Money holder and the Trip is not Closed. */
@@ -365,6 +377,7 @@ export async function getCollectionFor(
     name: collection.name,
     dueDate: collection.dueDate,
     isOverdue: today > collection.dueDate,
+    amountSatang: collection.amountSatang,
     totals: collectionTotals(rows),
     members: rows,
     canManage: acceptsChanges(trip) && canManageMoney(trip, me, holderId),

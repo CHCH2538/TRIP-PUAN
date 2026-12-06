@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CollectionDetail, type CollectionDetailProps } from "./collection-detail";
+import { CollectionDetail, openerId, type CollectionDetailProps } from "./collection-detail";
+import { StringsProvider } from "@/strings/client";
+import { en } from "@/strings/en";
 import { formatThaiDate } from "@/domain/thai-date";
 import type { CollectionMemberRow, CollectionSummary } from "./types";
 
@@ -117,12 +119,56 @@ describe("CollectionDetail", () => {
     expect(screen.getByText("กาย")).toBeTruthy();
   });
 
-  it("shows an overpaid Member as paid, with the excess kept in their Balance", () => {
+  it("shows an overpaid Member as paid, saying the extra is counted back in the Settlement (SUC-106)", () => {
     renderDetail({
       members: [row("บอม", "paid", { paidSatang: 1_200_000, remainingSatang: 0, paidVia: "slip", confirmedAt: "2027-01-05T05:00:00Z" })],
     });
     expect(screen.getByText("จ่ายแล้ว", { selector: "span" })).toBeTruthy();
-    expect(screen.getByText(`ยืนยันสลิปแล้ว ${formatThaiDate("2027-01-05")} · เกินมา ฿2,000 นับเข้ายอดของบอม`)).toBeTruthy();
+    expect(screen.getByText(`ยืนยันสลิปแล้ว ${formatThaiDate("2027-01-05")} · จ่ายเกิน ฿2,000 · นับคืนตอนเคลียร์เงิน`)).toBeTruthy();
+  });
+
+  it("a Member lowered to ฿0 after paying stays in the nothing-to-pay section, with the paid-more line and no pill", () => {
+    renderDetail({
+      members: [
+        row("ต้น", "exempt", { owedSatang: 0, paidSatang: 400_000, remainingSatang: 0 }),
+        row("ชิน", "exempt", { owedSatang: 0, remainingSatang: 0 }),
+      ],
+    });
+    const exempt = screen.getByRole("heading", { name: "ไม่ต้องจ่ายรอบนี้ (2)" }).closest("section")!;
+    expect(within(exempt).getByText("จ่ายเกิน ฿4,000 · นับคืนตอนเคลียร์เงิน")).toBeTruthy();
+    // Only the one who paid has the line; nobody gets a pill.
+    expect(within(exempt).getAllByText(/จ่ายเกิน/)).toHaveLength(1);
+    expect(within(exempt).queryByText("จ่ายแล้ว", { selector: "span" })).toBeNull();
+  });
+
+  it("says it in English too", () => {
+    render(
+      <StringsProvider strings={en} locale="en">
+        <CollectionDetail
+          summary={summary}
+          members={[row("Ton", "paid", { paidSatang: 1_100_000, remainingSatang: 0 }), row("Nong", "exempt", { owedSatang: 0, paidSatang: 400_000, remainingSatang: 0 })]}
+          canRecord={false}
+        />
+      </StringsProvider>,
+    );
+    expect(screen.getAllByText("Paid ฿1,000 extra · counted back in the Settlement")).toHaveLength(1);
+    expect(screen.getByText("Paid ฿4,000 extra · counted back in the Settlement")).toBeTruthy();
+  });
+
+  it("shows the lower-amount row, with its opener ID, only when it is given a link (SUC-106)", () => {
+    const manage = { editHref: "/c?edit=1", deleteHref: "/c?delete=1" };
+    renderDetail({ manage });
+    expect(screen.queryByRole("link", { name: /ลดจำนวนเงิน/ })).toBeNull();
+    cleanup();
+
+    renderDetail({ manage: { ...manage, lowerHref: "/c?lower=1" } });
+    const lower = screen.getByRole("link", { name: /ลดจำนวนเงิน/ });
+    expect(lower.getAttribute("href")).toBe("/c?lower=1");
+    expect(lower.id).toBe(openerId.lower);
+    expect(within(lower).getByText("ลดให้ทุกคนหรือรายคน · เพิ่มไม่ได้")).toBeTruthy();
+    // Under the edit row, above the delete row.
+    const rows = screen.getAllByRole("link", { name: /แก้ไขชื่อ|ลดจำนวนเงิน|ลบรอบ/ }).map((a) => a.getAttribute("href"));
+    expect(rows).toEqual(["/c?edit=1", "/c?lower=1", "/c?delete=1"]);
   });
 
   it("lists exempt Members last, never as unpaid, and leaves them out of 'ต่อคน'", () => {

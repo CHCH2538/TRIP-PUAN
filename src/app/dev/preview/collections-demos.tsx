@@ -12,6 +12,11 @@ import { NewCollectionForm } from "@/app/(app)/trips/[tripId]/collections/new/_c
 import { CollectionDetail, openerId } from "@/app/(app)/trips/[tripId]/collections/[collectionId]/_components/collection-detail";
 import { RecordPaymentSheet } from "@/app/(app)/trips/[tripId]/collections/[collectionId]/_components/record-payment-sheet";
 import { EditCollectionSheet } from "@/app/(app)/trips/[tripId]/collections/[collectionId]/_components/edit-collection-sheet";
+import {
+  LowerCollectionSheet,
+  type LowerAction,
+  type LowerSheetMember,
+} from "@/app/(app)/trips/[tripId]/collections/[collectionId]/_components/lower-collection-sheet";
 import { DeleteCollectionSheet } from "@/app/(app)/trips/[tripId]/collections/[collectionId]/_components/delete-collection-sheet";
 import { SavedToast } from "@/app/(app)/trips/[tripId]/collections/[collectionId]/_components/saved-toast";
 import { PayBar } from "@/app/(app)/trips/[tripId]/collections/[collectionId]/_components/pay-bar";
@@ -21,7 +26,8 @@ import type {
 } from "@/app/(app)/trips/[tripId]/collections/[collectionId]/_components/types";
 import { formatBaht } from "@/domain/money";
 import { cn } from "@/lib/utils";
-import { format, getStrings } from "@/strings";
+import { format, getStrings, locales, type Locale } from "@/strings";
+import { StringsProvider } from "@/strings/client";
 import { MEMBERS } from "./fixtures";
 
 const PEOPLE = MEMBERS.map((displayName, i) => ({ memberId: `m${i + 1}`, displayName }));
@@ -159,10 +165,28 @@ const recordHref = (memberId: string) => `${HERE}?record=${memberId}#collections
 /** The recorded view: กาย is part paid, so the sheet starts at what is left. */
 const recordRestHref = (memberId: string) => `${HERE}?record=${memberId}&view=recorded#collections`;
 
-// S08 manage: the edit and delete sheets open from `?collection-sheet=`, as `?edit=1` / `?delete=1` will.
-type ManageSheet = "edit" | "edit-errors" | "delete" | "delete-forbidden";
-const sheetHref = (sheet: ManageSheet) => `${HERE}?collection-sheet=${sheet}#collections`;
+// S08 manage: the edit, lower and delete sheets open from `?collection-sheet=`, as `?edit=1` / `?lower=1` /
+// `?delete=1` will. `&lang=en` shows a sheet in English (SUC-106).
+type ManageSheet = "edit" | "edit-holder" | "edit-settling" | "edit-errors" | "lower-all" | "lower-one" | "lower-err" | "lower-settling" | "delete" | "delete-forbidden";
+const sheetHref = (sheet: ManageSheet, lang?: Locale) => `${HERE}?collection-sheet=${sheet}${lang ? `&lang=${lang}` : ""}#collections`;
 const MANAGE = { editHref: sheetHref("edit"), deleteHref: sheetHref("delete") };
+
+// SUC-106: ฿4,000 each over seven Members. ต้น, นุ่น and แพร paid it all, กาย part, บอม nothing, ชิน is exempt and
+// มิว has left and still owes. Example names only.
+const LOWER_MEMBERS: LowerSheetMember[] = [
+  { memberId: "m1", displayName: "ต้น", owedSatang: 400_000, paidSatang: 400_000 },
+  { memberId: "m2", displayName: "บอม", owedSatang: 400_000, paidSatang: 0 },
+  { memberId: "m3", displayName: "กาย", owedSatang: 400_000, paidSatang: 100_000 },
+  { memberId: "m4", displayName: "นุ่น", owedSatang: 400_000, paidSatang: 400_000 },
+  { memberId: "m5", displayName: "แพร", owedSatang: 400_000, paidSatang: 400_000 },
+  { memberId: "m6", displayName: "ชิน", owedSatang: 0, paidSatang: 0 },
+  { memberId: "m7", displayName: "มิว", owedSatang: 400_000, paidSatang: 0, isLeft: true },
+];
+const lowerAction: LowerAction = async () => {
+  await wait(1500);
+  return { ok: true };
+};
+const settlementStartedAction: LowerAction = async () => ({ ok: false, error: "settlement_started" });
 
 const editErrorAction: FormAction = async () => ({
   ok: false,
@@ -181,27 +205,61 @@ const forbiddenAction: FormAction = async () => {
 function ManageFromQuery() {
   const params = useSearchParams();
   const sheet = params.get("collection-sheet") as ManageSheet | null;
+  const lang: Locale = params.get("lang") === "en" ? "en" : "th";
   useEffect(() => {
-    if (sheet !== "edit-errors" && sheet !== "delete-forbidden") return;
-    const timer = setTimeout(() => document.querySelector<HTMLFormElement>("[role=dialog] form")?.requestSubmit(), 400);
-    return () => clearTimeout(timer);
+    if (sheet !== "edit-errors" && sheet !== "delete-forbidden" && !sheet?.startsWith("lower-")) return;
+    // SUC-106: the lower sheet is filled in the way a person would, so each state shows. Radios are clicked in
+    // turn: scope "one person" (2nd), then ต้น (the first of the people), and the amount is typed last.
+    const dialog = () => document.querySelector<HTMLElement>("[role=dialog]");
+    const amount = () => dialog()?.querySelector<HTMLInputElement>('input[name="amount"]');
+    const radios = () => [...(dialog()?.querySelectorAll<HTMLElement>("[role=radio]") ?? [])];
+    const timers: number[] = [];
+    const later = (ms: number, run: () => void) => timers.push(window.setTimeout(run, ms));
+    if (sheet === "lower-all") later(300, () => fill(amount(), "3,000"));
+    if (sheet === "lower-one") {
+      later(300, () => radios()[1]?.click());
+      later(500, () => radios()[2]?.click());
+      later(700, () => fill(amount(), "1,000"));
+    }
+    if (sheet === "lower-err") {
+      later(300, () => fill(amount(), "4,500"));
+      later(600, () => dialog()?.querySelector("form")?.requestSubmit());
+    }
+    if (sheet === "lower-settling") {
+      later(300, () => fill(amount(), "3,000"));
+      later(600, () => dialog()?.querySelector("form")?.requestSubmit());
+    }
+    if (sheet === "edit-errors" || sheet === "delete-forbidden") later(400, () => dialog()?.querySelector("form")?.requestSubmit());
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [sheet]);
   const closeHref = `${HERE}#collections`;
   const collection = { collectionId: "c2", collectionNumber: 2, name: null, dueDate: "2027-03-01" };
-  if (sheet === "edit" || sheet === "edit-errors") {
-    return (
+  let shown: ReactNode = null;
+  if (sheet === "edit" || sheet === "edit-holder" || sheet === "edit-settling" || sheet === "edit-errors") {
+    shown = (
       <EditCollectionSheet
         key={sheet}
-        collection={sheet === "edit" ? collection : { ...collection, name: "ค่าที่พักกับค่าเรือข้ามเกาะ รอบสอง" }}
+        collection={sheet === "edit-errors" ? { ...collection, name: "ค่าที่พักกับค่าเรือข้ามเกาะ รอบสอง" } : collection}
         today="2027-01-16"
-        action={sheet === "edit" ? saveAction : editErrorAction}
+        action={sheet === "edit-errors" ? editErrorAction : saveAction}
         closeHref={closeHref}
         openerId={openerId.edit}
+        amountsLock={sheet === "edit-settling" ? "settling" : sheet === "edit-holder" || sheet === "edit-errors" ? "holder" : "creator"}
       />
     );
-  }
-  if (sheet === "delete" || sheet === "delete-forbidden") {
-    return (
+  } else if (sheet === "lower-all" || sheet === "lower-one" || sheet === "lower-err" || sheet === "lower-settling") {
+    shown = (
+      <LowerCollectionSheet
+        key={`${sheet}-${lang}`}
+        collection={{ name: "ค่าที่พักเกาะล้าน", amountSatang: 400_000 }}
+        members={LOWER_MEMBERS}
+        action={sheet === "lower-settling" ? settlementStartedAction : lowerAction}
+        closeHref={closeHref}
+        openerId={openerId.lower}
+      />
+    );
+  } else if (sheet === "delete" || sheet === "delete-forbidden") {
+    shown = (
       <DeleteCollectionSheet
         key={sheet}
         collection={collection}
@@ -211,7 +269,39 @@ function ManageFromQuery() {
       />
     );
   }
-  return null;
+  return shown ? (
+    <StringsProvider locale={lang} strings={locales[lang]}>
+      {shown}
+    </StringsProvider>
+  ) : null;
+}
+
+const LOWERED_VIEW: CollectionMemberRow[] = [
+  paid("m1", "ต้น", "2027-01-03", { paidSatang: 1_100_000 }),
+  { ...owes("m2", "ชิน"), status: "exempt", owedSatang: 0, paidSatang: 1_000_000, remainingSatang: 0 },
+  { ...owes("m3", "กาย"), isViewer: true },
+  paid("m4", "นุ่น", "2027-01-04"),
+];
+
+/** SUC-106: S08 for the Trip creator in one language, with the toast the page shows after a lowering. */
+function LoweredScreen({ lang }: { lang: Locale }) {
+  const t = locales[lang].collections;
+  return (
+    <StringsProvider locale={lang} strings={locales[lang]}>
+      <div lang={lang}>
+        <Screen>
+          <CollectionDetail
+            summary={{ ...summary, collectedSatang: 2_100_000, paidCount: 2, memberCount: 3, totalSatang: 3_000_000 }}
+            members={LOWERED_VIEW}
+            canRecord
+            recordHref={recordHref}
+            manage={{ ...MANAGE, lowerHref: sheetHref("lower-all", lang) }}
+          />
+          <Toast atBottom={false} className="mt-4" message={format(t.lower.done.all, { new: formatBaht(1_000_000) })} />
+        </Screen>
+      </div>
+    </StringsProvider>
+  );
 }
 
 /** Each press shows a SavedToast again (it clears itself, then replaces the URL). */
@@ -399,12 +489,35 @@ export function CollectionsDemos() {
           />
         </Screen>
       </State>
-      <State label="S08 manage sheets (open from the query, as ?edit=1 and ?delete=1 will)">
+      <State label="S08 manage sheets (open from the query, as ?edit=1 and ?delete=1 will). edit: the lock line for the creator; edit-holder, edit-settling: the other two (SUC-106)">
         <div className="flex flex-wrap gap-2">
-          {(["edit", "edit-errors", "delete", "delete-forbidden"] as const).map((sheet) => (
+          {(["edit", "edit-holder", "edit-settling", "edit-errors", "delete", "delete-forbidden"] as const).map((sheet) => (
             <Link key={sheet} href={sheetHref(sheet)} scroll={false} className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}>
               {sheet}
             </Link>
+          ))}
+        </div>
+      </State>
+      <State label="SUC-106 lower-amount sheet (?lower=1): everyone with its live summary, one Member (ต้น paid, so paid more), the not-lower error, and the Settlement-started banner. th and en">
+        <div className="flex flex-wrap gap-2">
+          {(["th", "en"] as const).flatMap((lang) =>
+            (["lower-all", "lower-one", "lower-err", "lower-settling"] as const).map((sheet) => (
+              <Link
+                key={`${sheet}-${lang}`}
+                href={sheetHref(sheet, lang)}
+                scroll={false}
+                className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}
+              >
+                {sheet} {lang}
+              </Link>
+            )),
+          )}
+        </div>
+      </State>
+      <State label="SUC-106 S08 as the Trip creator: the lower row, a paid row with Paid more, an exempt row lowered to ฿0 after paying, and the toast after saving. th and en">
+        <div className="grid gap-4">
+          {(["th", "en"] as const).map((lang) => (
+            <LoweredScreen key={lang} lang={lang} />
           ))}
         </div>
       </State>

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FormAction } from "../../_components/types";
-import { EditCollectionSheet } from "./edit-collection-sheet";
+import { EditCollectionSheet, type EditCollectionSheetProps } from "./edit-collection-sheet";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -29,13 +29,18 @@ afterEach(cleanup);
 
 const ok: FormAction = async () => ({ ok: true, data: undefined });
 
-function renderSheet<A extends FormAction>(action: A = vi.fn(ok) as unknown as A, name: string | null = null): A {
+function renderSheet<A extends FormAction>(
+  action: A = vi.fn(ok) as unknown as A,
+  name: string | null = null,
+  amountsLock: EditCollectionSheetProps["amountsLock"] = "holder",
+): A {
   render(
     <EditCollectionSheet
       collection={{ collectionId: "c2", collectionNumber: 2, name, dueDate: "2027-03-01" }}
       today="2027-01-16"
       action={action}
       closeHref="/trips/t1/collections/c2"
+      amountsLock={amountsLock}
     />,
   );
   return action;
@@ -65,11 +70,21 @@ describe("EditCollectionSheet", () => {
     expect(screen.getByText("ไม่ใส่ จะใช้ชื่อ เก็บเงินรอบที่ 2 · ชื่อนี้ขึ้นในกลุ่ม LINE ด้วย อย่าใส่ชื่อคน")).toBeTruthy();
   });
 
-  it("says amounts can't change and that the edit goes into Change history", () => {
+  it("says amounts are not edited here and that the edit goes into Change history", () => {
     renderSheet();
-    expect(screen.getByText("จำนวนเงินแก้ไม่ได้ เพราะเริ่มเก็บเงินรอบนี้แล้ว")).toBeTruthy();
     expect(screen.getByText("การแก้ไขจะอยู่ในประวัติการแก้ไขที่ทุกคนเห็น")).toBeTruthy();
     expect(screen.queryByLabelText(/ต่อคน|จำนวน/)).toBeNull();
+  });
+
+  it.each([
+    ["creator", "ลดจำนวนเงินได้ที่ “ลดจำนวนเงิน” ในหน้ารอบนี้"],
+    ["holder", "จำนวนเงินลดได้เฉพาะคนสร้างทริป"],
+    ["settling", "จำนวนเงินแก้ไม่ได้ เพราะเริ่มเคลียร์เงินแล้ว"],
+  ] as const)("tells the %s why amounts are not here (SUC-106)", (amountsLock, line) => {
+    renderSheet(undefined, null, amountsLock);
+    expect(screen.getByText(line)).toBeTruthy();
+    // One line, not the other two.
+    expect(document.body.textContent?.match(/จำนวนเงินลดได้เฉพาะ|จำนวนเงินแก้ไม่ได้|ลดจำนวนเงินได้ที่/g)).toHaveLength(1);
   });
 
   it("sends name and dueDate only", async () => {

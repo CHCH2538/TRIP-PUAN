@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import { signedInJustNow } from "@/test/fresh-sign-in";
 import { balancesOf, listBalanceRows } from "./balance";
-import { createCollection, creatorOfOpenTrip, getCollectionFor, lowerCollectionAmount } from "./collections";
+import { createCollection, creatorOfOpenTrip, getCollectionFor, lowerCollectionAmount, settlementStartedForMember } from "./collections";
 import { addNameOnlyMember, joinTrip } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { getPartPayQrFor, getPayFor, recordPayment } from "./payments";
@@ -153,6 +153,25 @@ describe("lowerCollectionAmount: who may (C2)", () => {
     expect(await creatorOfOpenTrip(ton(), "not a row id!")).toBeNull();
     await startTheSettlement(tripId);
     expect(await creatorOfOpenTrip(ton(), tripId)).toBeNull();
+  });
+
+  it("settlementStartedForMember says so only to an active Member, and only once the Settlement started", async () => {
+    const { tripId } = await setup();
+    for (const ctx of [ton(), prae(), guy()]) expect(await settlementStartedForMember(ctx, tripId)).toBe(false);
+    await startTheSettlement(tripId);
+    for (const ctx of [ton(), prae(), guy()]) expect(await settlementStartedForMember(ctx, tripId)).toBe(true);
+    // Never to a non-member, a signed-out caller, a Left member or a made-up Trip.
+    expect(await settlementStartedForMember(stranger(), tripId)).toBe(false);
+    expect(await settlementStartedForMember(as(null), tripId)).toBe(false);
+    expect(await settlementStartedForMember(ton(), "not a row id!")).toBe(false);
+    fake.tables("members").find((m) => m.userId === GUY)!.leftAt = "2027-04-11T00:00:00.000Z";
+    expect(await settlementStartedForMember(guy(), tripId)).toBe(false);
+  });
+
+  it("getCollectionFor carries the Collection's own amount, whatever each Member owes", async () => {
+    const { tripId, collectionId } = await setup();
+    await lowerCollectionAmount.execute(ton(), forOne(tripId, collectionId, "กาย", baht(3_000), baht(10_000)));
+    expect((await getCollectionFor(ton(), tripId, collectionId))!.amountSatang).toBe(baht(10_000));
   });
 });
 

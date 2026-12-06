@@ -2,7 +2,7 @@
 // it out of "use client" files; a client parent would need a plain href base instead.
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Check, Lock, Pencil, Trash2 } from "lucide-react";
+import { ArrowDownToLine, Check, Lock, Pencil, Trash2 } from "lucide-react";
 import { Avatar, Banner, Icon, List, ListRow, Pill, PoolHero, RowIcon, Section, buttonVariants, type TripThemeProp } from "@/components/tp";
 import { formatBaht, type Satang } from "@/domain/money";
 import { cn } from "@/lib/utils";
@@ -33,15 +33,18 @@ export type CollectionDetailProps = {
   /** Opens the record sheet for a Member (a route or a query). */
   recordHref?: (memberId: string) => string;
   /**
-   * Trip creator or Money holder only (canManage). `deleteHref` only while delete is allowed
+   * Trip creator or Money holder only (canManage). `lowerHref` only for the Trip creator before the
+   * Settlement (SUC-106): without it there is no row. `deleteHref` only while delete is allowed
    * (canDelete: nobody has paid or sent a Slip); without it the delete row shows, disabled, with why.
    */
-  manage?: { editHref: string; deleteHref?: string };
+  manage?: { editHref: string; lowerHref?: string; deleteHref?: string };
   /**
    * After a payment is recorded by hand (`?recorded=<memberId>`): that Member's name, the amount
    * just recorded and what they still owe. Shows the "saved" toast once, then clears the query.
    */
   recordedToast?: { displayName: string; amountSatang: Satang; remainingSatang: Satang };
+  /** After the Trip creator lowers an amount (`?lowered=`, SUC-106): the one line, already worded. Shows once. */
+  loweredToast?: string;
   /** The page pins the viewer's PayBar to the bottom: the toast then sits above it, not over it. */
   hasPayBar?: boolean;
 };
@@ -50,6 +53,7 @@ export type CollectionDetailProps = {
 export const openerId = {
   record: (memberId: string) => `record-${memberId}`,
   edit: "collection-edit",
+  lower: "collection-lower",
   delete: "collection-delete",
 };
 
@@ -132,12 +136,13 @@ function MemberRow({
       break;
     case "paid": {
       const over = member.paidSatang - member.owedSatang;
-      sub = join(confirmedLine(member, t, locale), over > 0 && format(t.sub.over, { amount: formatBaht(over), name: member.displayName }));
+      sub = join(confirmedLine(member, t, locale), over > 0 && format(t.sub.over, { amount: formatBaht(over) }));
       end = <Pill variant="paid">{t.pill.paid}</Pill>;
       break;
     }
     case "exempt":
-      // The section heading says it: "ไม่ต้องจ่ายรอบนี้".
+      // The section heading says it: "ไม่ต้องจ่ายรอบนี้". Only money already paid (lowered to ฿0 after, SUC-106) adds a line.
+      if (member.paidSatang > 0) sub = format(t.sub.over, { amount: formatBaht(member.paidSatang) });
       break;
   }
 
@@ -181,6 +186,9 @@ function ManageSection({ manage, t }: { manage: NonNullable<CollectionDetailProp
     <Section title={t.title}>
       <List>
         <ListRow id={openerId.edit} lead={<RowIcon icon={Pencil} />} title={t.edit} href={manage.editHref} chevron />
+        {manage.lowerHref ? (
+          <ListRow id={openerId.lower} lead={<RowIcon icon={ArrowDownToLine} />} title={t.lower} sub={t.lowerSub} href={manage.lowerHref} chevron />
+        ) : null}
         {manage.deleteHref ? (
           <ListRow id={openerId.delete} lead={<DangerIcon />} title={t.delete} sub={t.deleteOk} href={manage.deleteHref} chevron />
         ) : (
@@ -207,6 +215,7 @@ export function CollectionDetail({
   recordHref,
   manage,
   recordedToast,
+  loweredToast,
   hasPayBar,
 }: CollectionDetailProps) {
   const locale = useLocale();
@@ -293,6 +302,8 @@ export function CollectionDetail({
             left: formatBaht(recordedToast.remainingSatang),
           })}
         />
+      ) : loweredToast ? (
+        <SavedToast abovePayBar={hasPayBar} message={loweredToast} />
       ) : null}
     </div>
   );

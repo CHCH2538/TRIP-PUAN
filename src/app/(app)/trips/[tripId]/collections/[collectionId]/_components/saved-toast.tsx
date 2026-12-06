@@ -13,9 +13,10 @@ export type ScreenToastDetail = { message: string; isSent: boolean };
 
 /**
  * The queries that ask for a one-time toast: `?recorded=<memberId>` (S08), `?deleted=<number>` (Trip
- * home), and `&payment=<paymentId>` (S08's one-time celebration share, SUC-45).
+ * home), `&payment=<paymentId>` (S08's one-time celebration share, SUC-45), and `?lowered=all|<memberId>`
+ * (S08 after the Trip creator lowers an amount, SUC-106).
  */
-const TOAST_PARAMS = ["recorded", "deleted", "payment"] as const;
+const TOAST_PARAMS = ["recorded", "deleted", "payment", "lowered"] as const;
 
 export type SavedToastProps = {
   /** The one line: "บันทึกแล้ว กายจ่าย ฿5,000", "ลบเก็บเงินรอบที่ 2 แล้ว". */

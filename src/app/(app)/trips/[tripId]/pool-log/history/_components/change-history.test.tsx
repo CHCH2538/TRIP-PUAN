@@ -214,6 +214,72 @@ describe("ChangeHistory", () => {
     expect(screen.getByText("Map link before it was deleted: https://maps.example/sushi")).toBeTruthy();
   });
 
+  // SUC-106: the Trip creator lowered amounts. An edit that changed only amounts is titled so; a new
+  // Collection has the same field shape but is a "create".
+  describe("a lowered amount (SUC-106)", () => {
+    const lowered: ChangeEntry = {
+      changeId: "l1",
+      at: "2027-01-12T07:05:00Z",
+      actor: TON,
+      action: "edit",
+      subject: { kind: "collection", recordId: "c2", collection: C2 },
+      fields: [
+        { field: "amount", before: 400_000, after: 300_000 },
+        { field: "memberAmount", member: GUY, before: 350_000, after: 300_000 },
+      ],
+    };
+    const toZero: ChangeEntry = {
+      ...lowered,
+      changeId: "l2",
+      fields: [{ field: "memberAmount", member: GUY, before: 400_000, after: 0 }],
+    };
+    const created: ChangeEntry = { ...lowered, changeId: "l3", action: "create", fields: [{ field: "amount", after: 400_000 }] };
+    const renamed: ChangeEntry = { ...lowered, changeId: "l4", fields: [{ field: "amount", before: 400_000, after: 300_000 }, { field: "dueDate", before: "2027-03-01", after: "2027-03-15" }] };
+    const titles = () => items().map((li) => li.querySelector("p")?.textContent);
+
+    it("titles an edit of amounts only as lowered, and shows each before and after", () => {
+      render(<ChangeHistory changes={[lowered]} />);
+      expect(titles()).toEqual(["ต้น (ฉัน) ลดจำนวนเงินในเก็บเงินรอบที่\u00a02"]);
+      const rows = items()[0]!.querySelectorAll("ul li");
+      expect([...rows].map((r) => r.textContent)).toEqual([
+        expect.stringContaining("จาก ฿4,000 เป็น ฿3,000"),
+        expect.stringContaining("จาก ฿3,500 เป็น ฿3,000"),
+      ]);
+      expect(screen.getByText("เงินต่อคน")).toBeTruthy();
+      expect(screen.getByText("กายต้องจ่าย")).toBeTruthy();
+    });
+
+    it("says ฿0 (ไม่ต้องจ่าย) for a Member lowered to nothing, and says it to screen readers too", () => {
+      render(<ChangeHistory changes={[toZero]} />);
+      const line = items()[0]!.querySelector("ul li")!;
+      expect(line.textContent).toContain("กายต้องจ่าย จาก ฿4,000 เป็น ฿0 (ไม่ต้องจ่าย)");
+      expect(line.querySelector("ins")?.textContent).toContain("฿0 (ไม่ต้องจ่าย)");
+    });
+
+    it("keeps ฿0 plain where a Member was not lowered to nothing, and for a Collection amount", () => {
+      render(<ChangeHistory changes={[{ ...toZero, fields: [{ field: "memberAmount", member: GUY, before: 0, after: 300_000 }] }]} />);
+      expect(document.body.textContent).not.toContain("ไม่ต้องจ่าย)");
+    });
+
+    it("a new Collection is never titled lowered, and an edit that changed more than amounts is a plain edit", () => {
+      render(<ChangeHistory changes={[created, renamed]} />);
+      const shown = titles().join("|");
+      expect(shown).not.toContain("ลดจำนวนเงิน");
+      expect(shown).toContain("เริ่ม");
+      expect(shown).toContain("แก้ไข");
+    });
+
+    it("words it in English", () => {
+      render(
+        <StringsProvider strings={en} locale="en">
+          <ChangeHistory changes={[lowered, toZero]} />
+        </StringsProvider>,
+      );
+      expect(titles()[0]).toBe("ต้น (you) lowered the amount in Collection 2");
+      expect(items()[1]!.querySelector("ul li")!.textContent).toContain("฿0 (nothing to pay)");
+    });
+  });
+
   it("reads each edited field as a sentence for screen readers: from, to", () => {
     render(<ChangeHistory changes={[edited]} />);
     const row = items()[0]!;

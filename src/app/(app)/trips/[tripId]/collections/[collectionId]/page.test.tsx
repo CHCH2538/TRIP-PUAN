@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/server/auth/session", () => ({ requireActor: vi.fn(async () => ({ userId: "U1", name: "แพร" })) }));
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 vi.mock("@/server/app-url", () => ({ appUrl: (path: string) => `https://app.test${path}` }));
-vi.mock("../actions", () => ({ recordPaymentAction: vi.fn(), updateCollectionAction: vi.fn(), deleteCollectionAction: vi.fn() }));
+vi.mock("../actions", () => ({ recordPaymentAction: vi.fn(), updateCollectionAction: vi.fn(), deleteCollectionAction: vi.fn(), lowerCollectionAmountAction: vi.fn() }));
 vi.mock("@/lib/liff", () => ({ canShareToLine: async () => false, shareToLine: vi.fn() }));
 const loadCelebrationShare = vi.fn<(...args: unknown[]) => Promise<CelebrationToShareView | null>>(async () => null);
 vi.mock("../../_components/load-celebration-share", () => ({ loadCelebrationShare: (...args: unknown[]) => loadCelebrationShare(...args) }));
@@ -25,7 +25,7 @@ const accountChanged = vi.fn(async (): Promise<{ holderName: string; changedOn: 
 vi.mock("@/server/data/pool-wallets", () => ({ getAccountChangedNotice: () => accountChanged(), getReceivingAccountStatusFor: async () => ({ waiting: null, recent: null }), getWaitingReceivingAccountFor: async () => null }));
 const acceptsSlips = vi.fn(async () => true);
 vi.mock("@/server/data/settlement", () => ({ acceptsSlips: () => acceptsSlips() }));
-const tripState = { closed: false, archived: false };
+const tripState = { closed: false, archived: false, isCreator: false };
 vi.mock("@/server/data/trips", () => ({
   getTripFor: async () => ({
     id: "t1",
@@ -66,6 +66,7 @@ const view = (overrides: Partial<CollectionView> = {}): CollectionView => ({
   name: null,
   dueDate: "2027-01-15",
   isOverdue: false,
+  amountSatang: 1000000,
   totals: { totalSatang: 2000000, collectedSatang: 0, memberCount: 2, paidCount: 0 },
   members: [row({ memberId: "m1", displayName: "แพร", isViewer: true, isMoneyHolder: true }), row({ memberId: "m2", displayName: "กาย" })],
   canManage: true,
@@ -85,6 +86,7 @@ afterEach(() => {
   cleanup();
   tripState.closed = false;
   tripState.archived = false;
+  tripState.isCreator = false;
 });
 
 describe("Collection page (S08)", () => {
@@ -283,6 +285,108 @@ describe("Collection page (S08)", () => {
     render(await CollectionPage(props({ edit: "1" })));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("link", { name: new RegExp(t.detail.manage.edit) })).toBeNull();
+  });
+
+  // SUC-106 (ADR 0011): only the Trip creator lowers, before the Settlement. The page decides from what it
+  // already reads; the server checks again.
+  describe("lower the amount (SUC-106)", () => {
+    const lowerRow = () => screen.queryByRole("link", { name: new RegExp(t.detail.manage.lower) });
+
+    it("shows the row to the Trip creator only, and it opens the sheet from ?lower=1", async () => {
+      tripState.isCreator = true;
+      getCollectionFor.mockResolvedValueOnce(view());
+      render(await CollectionPage(props()));
+      expect(lowerRow()?.getAttribute("href")).toBe("/trips/t1/collections/c1?lower=1");
+      expect(screen.getByText(t.detail.manage.lowerSub)).toBeTruthy();
+      cleanup();
+
+      getCollectionFor.mockResolvedValueOnce(view());
+      render(await CollectionPage(props({ lower: "1" })));
+      expect(screen.getByRole("dialog")).toBeTruthy();
+      expect(screen.getByRole("heading", { name: t.lower.title })).toBeTruthy();
+    });
+
+    it("shows no row and opens no sheet to a Money holder who is not the creator, or to a plain Member", async () => {
+      for (const shown of [view(), view({ canManage: false })]) {
+        getCollectionFor.mockResolvedValueOnce(shown);
+        render(await CollectionPage(props({ lower: "1" })));
+        expect(lowerRow()).toBeNull();
+        expect(screen.queryByRole("dialog")).toBeNull();
+        cleanup();
+      }
+    });
+
+    it("shows no row once the Settlement has started, to a Left creator, or on a Closed Trip", async () => {
+      tripState.isCreator = true;
+      getCollectionFor.mockResolvedValueOnce(view());
+      acceptsSlips.mockResolvedValueOnce(false);
+      render(await CollectionPage(props({ lower: "1" })));
+      expect(lowerRow()).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      cleanup();
+
+      getCollectionFor.mockResolvedValueOnce(view({ members: [row({ memberId: "m1", displayName: "แพร", isViewer: true, isLeft: true })] }));
+      render(await CollectionPage(props({ lower: "1" })));
+      expect(lowerRow()).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      cleanup();
+
+      // The data layer says a Closed Trip can't be managed.
+      getCollectionFor.mockResolvedValueOnce(view({ canManage: false }));
+      render(await CollectionPage(props({ lower: "1" })));
+      expect(lowerRow()).toBeNull();
+    });
+
+    it("tells the edit sheet's viewer why amounts are not there: the creator, a holder who is not, and anyone once the Settlement started", async () => {
+      tripState.isCreator = true;
+      getCollectionFor.mockResolvedValueOnce(view());
+      render(await CollectionPage(props({ edit: "1" })));
+      expect(screen.getByText(t.edit.amountsFixed.creator)).toBeTruthy();
+      cleanup();
+
+      tripState.isCreator = false;
+      getCollectionFor.mockResolvedValueOnce(view());
+      render(await CollectionPage(props({ edit: "1" })));
+      expect(screen.getByText(t.edit.amountsFixed.holder)).toBeTruthy();
+      cleanup();
+
+      for (const isCreator of [true, false]) {
+        tripState.isCreator = isCreator;
+        getCollectionFor.mockResolvedValueOnce(view());
+        acceptsSlips.mockResolvedValueOnce(false);
+        render(await CollectionPage(props({ edit: "1" })));
+        expect(screen.getByText(t.edit.amountsFixed.settling)).toBeTruthy();
+        cleanup();
+      }
+    });
+
+    it("says what was lowered once, from the live amounts: for everyone, for one Member, and for one Member now at ฿0", async () => {
+      tripState.isCreator = true;
+      const members = [
+        row({ memberId: "m1", displayName: "แพร", isViewer: true, owedSatang: 300000 }),
+        row({ memberId: "m2", displayName: "กาย", owedSatang: 0, status: "exempt", remainingSatang: 0 }),
+        row({ memberId: "m3", displayName: "บอม", owedSatang: 250000 }),
+      ];
+      getCollectionFor.mockResolvedValueOnce(view({ amountSatang: 300000, members }));
+      render(await CollectionPage(props({ lowered: "all" })));
+      expect(await screen.findByText("ลดเป็น ฿3,000 ต่อคนแล้ว")).toBeTruthy();
+      cleanup();
+
+      getCollectionFor.mockResolvedValueOnce(view({ members }));
+      render(await CollectionPage(props({ lowered: "m3" })));
+      expect(await screen.findByText("ลดจำนวนของบอมเป็น ฿2,500 แล้ว")).toBeTruthy();
+      cleanup();
+
+      getCollectionFor.mockResolvedValueOnce(view({ members }));
+      render(await CollectionPage(props({ lowered: "m2" })));
+      expect(await screen.findByText("กายไม่ต้องจ่ายรอบนี้แล้ว")).toBeTruthy();
+      cleanup();
+
+      // Not a Member of this Collection: no toast.
+      getCollectionFor.mockResolvedValueOnce(view({ members }));
+      render(await CollectionPage(props({ lowered: "someone-else" })));
+      expect(document.body.textContent).not.toMatch(/ลดเป็น|ลดจำนวนของ|ไม่ต้องจ่ายรอบนี้แล้ว/);
+    });
   });
 
   it("shows the saved toast once after recording, with the amount just recorded and what is left", async () => {

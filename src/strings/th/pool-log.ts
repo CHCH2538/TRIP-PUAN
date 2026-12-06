@@ -208,6 +208,8 @@ export const poolLog = {
     collectionChange: {
       create: "{actor} เริ่ม{collection}",
       edit: "{actor} แก้ไข{collection}",
+      /** SUC-106: the edit changed only amounts (the Trip creator lowered them). */
+      lower: "{actor} ลดจำนวนเงินใน{collection}",
       delete: "{actor} ลบ{collection}",
     },
     // SUC-61. {member} can carry "(ฉัน)", so it ends the title or takes a space after it.
@@ -290,6 +292,8 @@ export const poolLog = {
     chargedAll: "ทุกคน",
     nameSeparator: ", ",
     blank: "ว่าง",
+    /** SUC-106: a Member lowered to ฿0, after the amount: "฿0 (ไม่ต้องจ่าย)". */
+    nothingToPay: "(ไม่ต้องจ่าย)",
     /** Screen reader sentences: the strike-through and the arrow are hidden from them. */
     sr: {
       edit: "{field} จาก {before} เป็น {after}",

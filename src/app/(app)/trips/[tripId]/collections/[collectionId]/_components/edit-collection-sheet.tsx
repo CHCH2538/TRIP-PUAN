@@ -28,10 +28,15 @@ export type EditCollectionSheetProps = {
   closeHref: string;
   /** The ID of the link that opens this sheet: focus goes back to it after closing. */
   openerId?: string;
+  /**
+   * SUC-106: why the amounts are not here. The Settlement started (for anyone); the Trip creator, who can
+   * lower them from the Collection's page; or the Money holder who is not the creator, who can't.
+   */
+  amountsLock: "settling" | "creator" | "holder";
 };
 
-/** S08 edit: the Trip creator or Money holder changes the name or the due date. Amounts stay as they are. */
-export function EditCollectionSheet({ collection, today, action, closeHref, openerId }: EditCollectionSheetProps) {
+/** S08 edit: the Trip creator or Money holder changes the name or the due date. Amounts are lowered elsewhere (SUC-106). */
+export function EditCollectionSheet({ collection, today, action, closeHref, openerId, amountsLock }: EditCollectionSheetProps) {
   const strings = useStrings();
   const t = strings.collections;
   const tryLater = strings.limits.tryLater;
@@ -111,7 +116,7 @@ export function EditCollectionSheet({ collection, today, action, closeHref, open
 
         <p className="m-0 mt-5 flex items-start gap-2 border-t border-line pt-3 text-[14px] leading-normal font-medium">
           <Icon icon={Lock} className="mt-0.5" />
-          {t.edit.amountsFixed}
+          {t.edit.amountsFixed[amountsLock]}
         </p>
       </form>
     </Sheet>
