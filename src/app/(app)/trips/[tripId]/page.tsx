@@ -31,7 +31,7 @@ import { SidePaymentsAwaiting } from "./side-payments/_components/home-sections"
 import { paymentPath } from "./side-payments/paths";
 import { CloseTripSection, CloseTripSheet } from "./_components/close-trip";
 import { PersonalAccountWaitingBanner } from "./_components/personal-account-waiting-banner";
-import { addExpenseOptions, ADD_EXPENSE_OPENER_ID, anyAddExpense } from "./_components/add-expense";
+import { addExpenseOptions, ADD_EXPENSE_OPENER_ID, anyAddExpense, fromMineHref } from "./_components/add-expense";
 import { AddExpenseSheet } from "./_components/add-expense-sheet";
 import { TripHome } from "./_components/trip-home";
 import { ReceivingAccountStatus } from "../_components/receiving-account-status";
@@ -197,7 +197,11 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     add === "1" && anyAddExpense(addOptions) ? (
       <AddExpenseSheet
         options={addOptions}
-        hrefs={{ pool: `${tripPath}/pool-log?expense=new`, advance: `${tripPath}/pool-log?advance=new`, side: `${tripPath}/side-expenses?side=new` }}
+        hrefs={{
+          pool: fromMineHref(`${tripPath}/pool-log?expense=new`),
+          advance: fromMineHref(`${tripPath}/pool-log?advance=new`),
+          side: fromMineHref(`${tripPath}/side-expenses?side=new`),
+        }}
         // SUC-86: with no Trip account the Trip creator holds the money meanwhile.
         holderName={home.noTripAccount?.creatorName ?? home.moneyHolderName}
         noTripAccount={Boolean(home.noTripAccount)}

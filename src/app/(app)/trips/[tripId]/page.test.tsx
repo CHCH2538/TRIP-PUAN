@@ -637,9 +637,9 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
       render(await TripPage(props({ add: "1" })));
       expect(screen.getByRole("dialog", { name: a.title })).toBeTruthy();
       const hrefOf = (title: string) => screen.getByRole("link", { name: new RegExp(title) }).getAttribute("href");
-      expect(hrefOf(a.pool.title)).toBe("/trips/t1/pool-log?expense=new");
-      expect(hrefOf(a.advance.title)).toBe("/trips/t1/pool-log?advance=new");
-      expect(hrefOf(a.side.title)).toBe("/trips/t1/side-expenses?side=new");
+      expect(hrefOf(a.pool.title)).toBe("/trips/t1/pool-log?expense=new&from=mine");
+      expect(hrefOf(a.advance.title)).toBe("/trips/t1/pool-log?advance=new&from=mine");
+      expect(hrefOf(a.side.title)).toBe("/trips/t1/side-expenses?side=new&from=mine");
       expect(screen.queryByText(format(a.poolByHolder, { holder: "แพร" }))).toBeNull();
     });
 

@@ -14,6 +14,7 @@ import { format } from "@/strings/format";
 import type { getStrings } from "@/strings";
 import { joinNames, LeftPill } from "../../../_components/left-pill";
 import { formErrors, type FormErrors } from "../../collections/_components/issues";
+import { useReturnFocus } from "../../collections/_components/return-focus";
 import { bahtText, categoryKey, memberLabel, splitLine } from "./expense-format";
 import type { AddCategoryAction, ExpenseActionResult, ExpenseCategory, ExpenseFormAction, ExpenseMember } from "./types";
 import { useStrings } from "@/strings/client";
@@ -66,6 +67,8 @@ export type PoolExpenseFormProps = {
   action: ExpenseFormAction;
   /** Where closing the sheet goes. */
   closeHref: string;
+  /** SUC-104: the ID of the button that opened the sheet on another screen: focus goes back to it on close. */
+  openerId?: string;
   /**
    * First in the form, because it changes what saving does: the "who paid" switch (SUC-22
    * `PaidBySwitch`, for the Trip creator and the Money holder). The Advance form puts its payer here.
@@ -176,7 +179,8 @@ export function PoolExpenseForm(props: PoolExpenseFormProps) {
 
 /** The S11 sheet itself. `PoolExpenseForm` and the Advance form (SUC-22) are its two uses. */
 export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
-  const { members, categories, defaultCategoryId, today, initial, addCategory, action, closeHref, paidBySlot, receiptSlot, setHolder } = props;
+  const { members, categories, defaultCategoryId, today, initial, addCategory, action, closeHref, openerId, paidBySlot, receiptSlot, setHolder } = props;
+  useReturnFocus(openerId);
   const copy = props.kind === "advance" ? props.copy : null;
   const strings = useStrings();
   const t = strings.expenses;
