@@ -109,7 +109,7 @@ export const tripHome = {
 
   tabs: {
     mine: "Mine",
-    // Tab bar only (SUC-104): "Pool wallet" wraps out of its pill at 360px. The term stays Pool wallet elsewhere.
+    // The tab and the กองกลาง screen title (SUC-104): "Pool wallet" wraps out of the tab pill at 360px. The term stays Pool wallet elsewhere.
     pool: "Pool",
     plan: "Plan",
     members: "Members",
