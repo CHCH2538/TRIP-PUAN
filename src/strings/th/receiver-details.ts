@@ -29,7 +29,7 @@ export const receiverDetails = {
   /** The receiver has no Receiving method on file. */
   none: {
     title: "{name}ยังไม่ได้ใส่บัญชีรับเงิน",
-    body: "ถามเลขบัญชีของ{name}ในแชต หรือจ่ายเป็นเงินสด แล้วกด “โอนแล้ว”",
+    body: "ถามเลขบัญชีของ{name}ในแชต หรือจ่ายเป็นเงินสด แล้วกดปุ่มด้านล่าง",
   },
   // The browser refused the clipboard: the number shows once, in a sheet, until it is closed.
   copyFailed: {

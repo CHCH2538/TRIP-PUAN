@@ -211,15 +211,15 @@ describe("setMyPersonalAccount (SUC-38)", () => {
 describe("getMyPersonalAccountFor, a PromptPay", () => {
   it("shows the actor their own number, masked; nothing for anyone else", async () => {
     await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
-    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432", last4: "5432" }, waiting: null });
-    expect(await getMyPersonalAccountFor(guy())).toEqual({ method: null, waiting: null });
+    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432", last4: "5432" }, waiting: null, rowWithNoMethodInUse: false });
+    expect(await getMyPersonalAccountFor(guy())).toEqual({ method: null, waiting: null, rowWithNoMethodInUse: false });
     expect(await getMyPersonalAccountFor(as(null))).toBeNull();
   });
 
   it("shows none once the actor removed theirs", async () => {
     await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
     await removeMyPersonalAccount.execute(prae(), {});
-    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: null, waiting: null });
+    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: null, waiting: null, rowWithNoMethodInUse: true });
   });
 });
 
