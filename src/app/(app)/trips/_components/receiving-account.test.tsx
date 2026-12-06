@@ -257,5 +257,13 @@ describe("ReceivingAccountRow and AccountChangedNotice", () => {
     const notice = screen.getByRole("status");
     expect(notice.textContent).toContain("ต้นเปลี่ยนบัญชีรับเงินเมื่อ");
     expect(notice.className).toContain("bg-sun");
+    expect(notice.textContent).toContain(getStrings().receivingAccount.notice.body);
+  });
+
+  it("the bank variant does not talk about a QR", () => {
+    render(<AccountChangedNotice holderName="ต้น" changedOn="2026-12-05" bank />);
+    const notice = screen.getByRole("status");
+    expect(notice.textContent).toContain(getStrings().receivingAccount.notice.bodyBank);
+    expect(notice.textContent).not.toContain("QR");
   });
 });

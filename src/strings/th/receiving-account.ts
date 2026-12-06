@@ -129,5 +129,7 @@ export const receivingAccount = {
   notice: {
     title: "{name}เปลี่ยนบัญชีรับเงินเมื่อ {date}",
     body: "QR ในหน้านี้เป็นบัญชีใหม่แล้ว ถ้าเคยบันทึก QR เก่าไว้ ใช้อันนี้แทน",
+    /** The bank pay sheet has no QR. */
+    bodyBank: "บัญชีในหน้านี้เป็นบัญชีใหม่แล้ว ถ้าเคยจดหรือคัดลอกเลขบัญชีเก่าไว้ ใช้อันนี้แทน",
   },
 } as const;

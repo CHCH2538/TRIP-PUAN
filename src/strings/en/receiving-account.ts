@@ -119,5 +119,7 @@ export const receivingAccount = {
   notice: {
     title: "{name} changed the receiving account on {date}",
     body: "The QR on this page is for the new account. If you saved the old QR, use this one instead.",
+    /** The bank pay sheet has no QR. */
+    bodyBank: "The account on this page is the new one. If you noted or copied the old number, use this one instead.",
   },
 } as const satisfies Strings["receivingAccount"];

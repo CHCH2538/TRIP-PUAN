@@ -44,6 +44,8 @@ export type AccountChangedNoticeProps = {
   holderName: string;
   /** The day the Money holder changed it, YYYY-MM-DD in Bangkok. The page shows this for 7 days only. */
   changedOn: string;
+  /** The new account is a bank account: the pay sheet has no QR, so the body says "the account". */
+  bank?: boolean;
   className?: string;
 };
 
@@ -51,7 +53,7 @@ export type AccountChangedNoticeProps = {
  * On the pay screen (S09) and the Collection screen for 7 days after the Money holder changed the
  * receiving account. Sun, like any wait: worth noticing, nothing wrong. A polite status, never an alert.
  */
-export function AccountChangedNotice({ holderName, changedOn, className }: AccountChangedNoticeProps) {
+export function AccountChangedNotice({ holderName, changedOn, bank, className }: AccountChangedNoticeProps) {
   const locale = useLocale();
   const t = useStrings().receivingAccount.notice;
   return (
@@ -59,7 +61,7 @@ export function AccountChangedNotice({ holderName, changedOn, className }: Accou
       variant="info"
       icon={RefreshCw}
       title={format(t.title, { name: holderName, date: formatDate(changedOn, locale) })}
-      body={t.body}
+      body={bank ? t.bodyBank : t.body}
       className={className}
     />
   );

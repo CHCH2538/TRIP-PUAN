@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Link as LinkIcon, UserRoundPlus } from "lucide-react";
+import { Link as LinkIcon, Lock, UserRoundPlus } from "lucide-react";
 import { buttonVariants, Icon, List, ListRow, RowIcon, Section, TopBar } from "@/components/tp";
 import { freshSignInHref } from "@/server/auth/fresh-sign-in";
 import { freshSignInRetryFor } from "@/server/auth/fresh-sign-in-retry";
@@ -57,7 +57,8 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   const holder = page.members.find((m) => m.isMoneyHolder);
   const me = page.members.find((m) => m.isMe);
   // SUC-86: the Trip creator who still holds the role and has no Trip account yet chooses who holds the money.
-  const canPickHolder = canManage && account !== null && account.method === null && !page.isMoneyHolderLocked;
+  const noAccountYet = canManage && account !== null && account.method === null;
+  const canPickHolder = noAccountYet && !page.isMoneyHolderLocked;
   const promptPayToast = toastOf(query.promptPay);
   const accountToast = await accountChangedToast(ctx, tripId, query.accountChanged, getRequestStrings(), locale);
   const rows = page.members.map(
@@ -91,6 +92,10 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
           {canPickHolder ? (
             <List>
               <ListRow href={`${base}/holder`} lead={<RowIcon icon={UserRoundPlus} direction="in" />} title={t.pick.open} chevron />
+            </List>
+          ) : noAccountYet ? (
+            <List>
+              <ListRow lead={<RowIcon icon={Lock} />} title={t.sheet.holderLockedReason} />
             </List>
           ) : null}
         </Section>

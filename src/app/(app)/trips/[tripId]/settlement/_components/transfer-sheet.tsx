@@ -200,7 +200,7 @@ export function TransferSheet(props: TransferSheetProps) {
     title = t.pay.title;
     body = (
       <>
-        {props.accountChanged ? <AccountChangedNotice {...props.accountChanged} className="mb-3" /> : null}
+        {props.accountChanged ? <AccountChangedNotice {...props.accountChanged} bank={props.details?.account?.kind === "bank"} className="mb-3" /> : null}
         {changed}
         <div className="grid justify-items-center pt-1 text-center">
           <p className="m-0 text-[16px] leading-[1.4] font-bold">{format(x.from.kind === "pool" ? t.pay.fromPool : t.pay.to, { name: toName })}</p>

@@ -7,8 +7,8 @@ import type { Strings } from "@/strings";
 export const noTripAccount = {
   /** 12353: the Trip creator, and every other Member. {creator}: the Trip creator's name. */
   holdsForNow: {
-    creator: "No money holder is chosen yet. You hold the money for now, until someone accepts.",
-    member: "No money holder is chosen yet. {creator} (the trip creator) holds the money for now.",
+    creator: "No Money holder is chosen yet. You hold the money for now, until someone accepts.",
+    member: "No Money holder is chosen yet. {creator} (the Trip creator) holds the money for now.",
     /** A sub line or a row: the short form. */
     short: "{creator} holds the money for now",
   },
@@ -32,6 +32,16 @@ export const noTripAccount = {
     memberSub: "The Trip creator chooses",
     /** Under the asked Member's name. */
     askedSub: "Waiting for them to accept",
+  },
+
+  /** Trip home, after a Pool expense on a Trip with no Trip account (see the Thai file). */
+  locked: {
+    creatorTitle: "You're this Trip's Money holder",
+    creatorBody: "A Pool expense is recorded, so the Money holder can't change.",
+    memberTitle: "{creator} (the Trip creator) is this Trip's Money holder",
+    memberBody: "A Pool expense is recorded, so the Money holder can't change. You don't have to pay anything yet.",
+    rowTitle: "{creator} holds the money",
+    rowSub: "Can't change now",
   },
 
   /** Trip home: under the Pool wallet's amount. */

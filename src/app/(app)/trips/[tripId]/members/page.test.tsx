@@ -236,6 +236,14 @@ describe("Members page (S16)", () => {
     expect(screen.queryByRole("heading", { name: t.list.poolSection })).toBeNull();
   });
 
+  it("once money has moved, the reason line stands in place of the way to choose the Money holder", async () => {
+    listMembers.mockResolvedValueOnce({ ...data(true), isMoneyHolderLocked: true });
+    tripAccount.mockResolvedValueOnce({ method: null });
+    render(await MembersPage(props));
+    expect(screen.queryByRole("link", { name: t.pick.open })).toBeNull();
+    expect(screen.getByText(t.sheet.holderLockedReason)).toBeTruthy();
+  });
+
   it("shows no such row to anyone else", async () => {
     listMembers.mockResolvedValueOnce(data(true));
     render(await MembersPage(props));

@@ -277,9 +277,28 @@ describe("TripHome while the Trip has no Trip account yet (SUC-86)", () => {
     // The Money holder row stands where the Collections would be, and opens the Members screen.
     expect(h2s()).toEqual([n.row.section, "บันทึกกองกลาง"]);
     const row = holderRow().getByRole("link");
-    expect(row.textContent).toContain(format(n.holdsForNow.short, { creator: "ต้น" }));
+    // The viewer's own row carries "(ฉัน)", as every other row that names them.
+    expect(row.textContent).toContain(format(n.holdsForNow.short, { creator: "ต้น (ฉัน)" }));
     expect(row.textContent).toContain(n.row.creatorSub);
     expect(row.getAttribute("href")).toBe("/trips/t1/members");
+  });
+
+  it("after a Pool expense the role is locked: the Banner says so, with no button, and the row opens nothing", () => {
+    const locked = { creatorName: "ต้น", locked: true };
+    renderHome({ ...NONE, viewer: CREATOR, noTripAccount: locked });
+    const banner = screen.getByText(n.locked.creatorTitle).closest("[role=status]")!;
+    expect(banner.textContent).toContain(n.locked.creatorBody);
+    expect(banner.textContent).not.toContain("ใส่บัญชีทริปก่อน");
+    expect(screen.queryByRole("link", { name: n.banner.choose })).toBeNull();
+    expect(screen.queryByText(n.holdsForNow.creator)).toBeNull();
+    expect(holderRow().getByText(format(n.locked.rowTitle, { creator: "ต้น (ฉัน)" }))).toBeTruthy();
+    expect(holderRow().getByText(n.locked.rowSub)).toBeTruthy();
+    expect(holderRow().queryByRole("link")).toBeNull();
+    cleanup();
+    renderHome({ ...NONE, viewer: MEMBER, noTripAccount: locked });
+    const memberBanner = screen.getByText(format(n.locked.memberTitle, { creator: "ต้น" })).closest("[role=status]")!;
+    expect(memberBanner.textContent).toContain(n.locked.memberBody);
+    expect(holderRow().getByText(format(n.locked.rowTitle, { creator: "ต้น" }))).toBeTruthy();
   });
 
   it("offers nobody a Collection, a payment or a QR, and the hero wears no Money holder pill", () => {

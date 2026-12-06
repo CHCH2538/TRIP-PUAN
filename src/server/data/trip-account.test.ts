@@ -382,7 +382,7 @@ describe("the Trip home while there is no Trip account", () => {
     const tripId = await laterTrip();
     for (const ctx of [ton(), prae(), guy()]) {
       const home = (await getTripHomeFor(ctx, tripId))!;
-      expect(home.noTripAccount).toEqual({ creatorName: "ต้น", askedName: null });
+      expect(home.noTripAccount).toEqual({ creatorName: "ต้น", askedName: null, locked: false });
       // The Trip creator too: the server would refuse the Collection (rule 4), so the home offers none.
       expect(home.viewer.canCreateCollection).toBe(false);
       expect(home.collections).toEqual([]);
@@ -392,9 +392,15 @@ describe("the Trip home while there is no Trip account", () => {
   it("names the Member who was asked while they have not answered, and nobody once they decline", async () => {
     const tripId = await laterTrip();
     await proposeMoneyHolder.execute(ton(), { tripId, memberId: memberIdOf("แพร") });
-    for (const ctx of [ton(), prae(), guy()]) expect((await getTripHomeFor(ctx, tripId))!.noTripAccount).toEqual({ creatorName: "ต้น", askedName: "แพร" });
+    for (const ctx of [ton(), prae(), guy()]) expect((await getTripHomeFor(ctx, tripId))!.noTripAccount).toEqual({ creatorName: "ต้น", askedName: "แพร", locked: false });
     await declineMoneyHolderRequest.execute(prae(), { tripId });
-    expect((await getTripHomeFor(guy(), tripId))!.noTripAccount).toEqual({ creatorName: "ต้น", askedName: null });
+    expect((await getTripHomeFor(guy(), tripId))!.noTripAccount).toEqual({ creatorName: "ต้น", askedName: null, locked: false });
+  });
+
+  it("is locked with the Trip creator once money has moved through the Pool wallet", async () => {
+    const tripId = await laterTrip();
+    vi.spyOn(poolWallets.moneyHolderLock, "hasMoneyMoved").mockResolvedValue(true);
+    for (const ctx of [ton(), prae()]) expect((await getTripHomeFor(ctx, tripId))!.noTripAccount).toEqual({ creatorName: "ต้น", askedName: null, locked: true });
   });
 
   it("is over once a Trip account is set, by the Trip creator or by the Member who accepts", async () => {

@@ -301,6 +301,15 @@ describe("Settlement page (S06c progress, S15)", () => {
       expect(revealAction).not.toHaveBeenCalled();
     });
 
+    it("a changed bank account: the notice talks about the account, not a QR", async () => {
+      getSettlementFor.mockResolvedValue(noQr());
+      payeeMethod.mockResolvedValue(BANK);
+      payeeAccountChanged.mockResolvedValueOnce({ holderName: "กาย", changedOn: "2027-01-12" });
+      render(await SettlementPage(props({ transfer: T1 })));
+      expect(screen.getByText(getStrings().receivingAccount.notice.bodyBank)).toBeTruthy();
+      expect(screen.queryByText(getStrings().receivingAccount.notice.body)).toBeNull();
+    });
+
     it("nothing on file: says so, in the new words", async () => {
       getSettlementFor.mockResolvedValue(noQr());
       render(await SettlementPage(props({ transfer: T1 })));
