@@ -38,6 +38,7 @@ describe("AccountOverview", () => {
         me={{ name: "นุ่น" }}
         language={<div data-testid="language">switch</div>}
         promptPayHref="/account/promptpay"
+        personalAccount={null}
         claudeHref="/account/claude"
         exportHref="/account/export"
         deleteHref="/account?delete=1"
@@ -59,7 +60,10 @@ describe("AccountOverview", () => {
     expect(screen.getByText("เข้าสู่ระบบด้วย LINE")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "ภาษา" })).toBeTruthy();
     expect(screen.getByTestId("language")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /พร้อมเพย์รับเงินของฉัน/ }).getAttribute("href")).toBe("/account/promptpay");
+    const row = screen.getByRole("link", { name: /บัญชีส่วนตัวของฉัน/ });
+    expect(row.getAttribute("href")).toBe("/account/promptpay");
+    // SUC-86 (designer 12326): nothing on file, the same sub-line as on Members.
+    expect(row.textContent).toContain("ยังไม่ได้ใส่ · ใส่ไว้ เพื่อนที่โอนคืนให้คุณจะสแกนจ่ายได้");
   });
 
   it("downloads the data with a plain download link, and says what's in it", () => {

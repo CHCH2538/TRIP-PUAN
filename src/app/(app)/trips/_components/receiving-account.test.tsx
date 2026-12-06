@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { getStrings } from "@/strings";
 import type { FormAction } from "../[tripId]/collections/_components/types";
 import { ChangePromptPayForm } from "./change-promptpay-form";
@@ -101,11 +102,12 @@ describe("PromptPayField", () => {
   });
 });
 
+const promptPay = (digits: string): MaskedReceivingMethod => ({ kind: "promptpay", idKind: "phone", masked: `xxx-xxx-${digits}` as MaskedPromptPayId, last4: digits });
+
 describe("ChangePromptPayForm", () => {
   const props = {
     tripId: "t1",
-    current: "xxx-xxx-1111" as MaskedPromptPayId,
-    currentLast4: "1111",
+    current: promptPay("1111"),
     readQr: async () => OK,
     cancelHref: "/trips/t1",
   };
@@ -118,7 +120,7 @@ describe("ChangePromptPayForm", () => {
 
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "0898765432" } });
     fireEvent.click(screen.getByRole("button", { name: "เปลี่ยนบัญชี" }));
-    expect(screen.getByRole("heading", { name: "เปลี่ยนเป็นบัญชีนี้?" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "เปลี่ยนบัญชีทริปเป็นบัญชีนี้?" })).toBeTruthy();
     expect(screen.getByText("สมาชิกจะเห็นแจ้งในหน้าจ่ายเงิน 7 วันว่าคุณเปลี่ยนบัญชี")).toBeTruthy();
     expect(screen.getByText("เป็น xxx-xxx-5432")).toBeTruthy();
 
@@ -147,7 +149,7 @@ describe("ChangePromptPayForm", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "0811111111" } });
     fireEvent.click(screen.getByRole("button", { name: "เปลี่ยนบัญชี" }));
     expect(screen.getByText("เป็นบัญชีเดิม ใส่บัญชีใหม่ที่จะใช้แทน")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "เปลี่ยนเป็นบัญชีนี้?" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "เปลี่ยนบัญชีทริปเป็นบัญชีนี้?" })).toBeNull();
   });
 
   it("says to try again later when the server can't save PromptPay right now (SUC-53)", async () => {
@@ -163,13 +165,91 @@ describe("ChangePromptPayForm", () => {
   });
 });
 
+describe("ChangePromptPayForm: the Trip account is chosen, set the first time, and never removed (SUC-86)", () => {
+  const base = { tripId: "t1", readQr: async () => OK, cancelHref: "/trips/t1" };
+  const c = getStrings().receivingAccount.change;
+  const money = getStrings().createTrip.money;
+  const confirmOk = getStrings().myPromptPay.confirm;
+  const sentOf = (action: ReturnType<typeof vi.fn<FormAction>>) => action.mock.calls[0]?.[1] as FormData;
+
+  it("a first set says 'บันทึกบัญชีทริป', never waits, and reads a typed number back in full before it is saved", async () => {
+    const action = vi.fn<FormAction>(async () => ({ ok: true, data: undefined }));
+    render(<ChangePromptPayForm {...base} current={null} action={action} />);
+    // Nothing to replace: no "now receiving into", no change sheet, no 12-hour words.
+    expect(screen.queryByText(c.current)).toBeNull();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "0898765432" } });
+    fireEvent.click(screen.getByRole("button", { name: c.save }));
+    const sheet = screen.getByRole("dialog", { name: confirmOk.title });
+    expect(within(sheet).getByText("0898765432")).toBeTruthy();
+    expect(action).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(within(sheet).getByRole("button", { name: confirmOk.ok })));
+    const sent = sentOf(action);
+    expect(sent.get("tripAccount")).toBe("separate");
+    expect(sent.get("promptPayId")).toBe("0898765432");
+    expect(screen.queryByText(c.waitPoints[0]!)).toBeNull();
+  });
+
+  it("a first set with a Personal account on file offers it first, and sends the choice alone, never a number", async () => {
+    const action = vi.fn<FormAction>(async () => ({ ok: true, data: undefined }));
+    render(<ChangePromptPayForm {...base} current={null} personalAccount="พร้อมเพย์ ···· 5678" action={action} />);
+    const choice = screen.getByRole("radiogroup", { name: money.account.label });
+    expect(within(choice).getByRole("radio", { name: new RegExp(`^${money.account.personal}`) }).getAttribute("aria-checked")).toBe("true");
+    // A number typed first, then the Personal account chosen: only the choice goes.
+    fireEvent.click(within(choice).getByRole("radio", { name: new RegExp(`^${money.account.separate}`) }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "0898765432" } });
+    fireEvent.click(within(choice).getByRole("radio", { name: new RegExp(`^${money.account.personal}`) }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: c.save })));
+    const sent = sentOf(action);
+    expect(sent.get("tripAccount")).toBe("personal");
+    expect(sent.get("promptPayId")).toBeNull();
+    expect(sent.get("promptPayQr")).toBeNull();
+  });
+
+  it("a replace can switch to the Personal account: the sheet names the Trip account, and the request carries no number", async () => {
+    const action = vi.fn<FormAction>(async () => ({ ok: true, data: undefined }));
+    render(<ChangePromptPayForm {...base} current={promptPay("1111")} personalAccount="พร้อมเพย์ ···· 5678" action={action} />);
+    const choice = screen.getByRole("radiogroup", { name: money.account.label });
+    fireEvent.click(within(choice).getByRole("radio", { name: new RegExp(`^${money.account.personal}`) }));
+    fireEvent.click(screen.getByRole("button", { name: c.submit }));
+    const sheet = screen.getByRole("dialog", { name: c.sheetTitle });
+    expect(within(sheet).getByText("เป็น พร้อมเพย์ ···· 5678")).toBeTruthy();
+    await act(async () => fireEvent.click(within(sheet).getByRole("button", { name: c.confirm })));
+    const sent = sentOf(action);
+    expect(sent.get("tripAccount")).toBe("personal");
+    expect(sent.get("promptPayId")).toBeNull();
+  });
+
+  it("says the Personal account is gone when the server says there is none to copy any more", async () => {
+    const action = vi.fn<FormAction>(async () => ({ ok: false, error: "invalid", issues: [{ path: "tripAccount", code: "no_personal" }] }));
+    render(<ChangePromptPayForm {...base} current={null} personalAccount="พร้อมเพย์ ···· 5678" action={action} />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: c.save })));
+    expect(screen.queryByText(money.account.personal)).toBeNull();
+    expect(screen.getByRole("textbox")).toBeTruthy();
+  });
+
+  it("has no remove action anywhere on the screen (ADR 0008 section 5, designer 12322 point 2)", () => {
+    for (const current of [null, promptPay("1111")]) {
+      render(<ChangePromptPayForm {...base} current={current} personalAccount="พร้อมเพย์ ···· 5678" action={vi.fn<FormAction>()} />);
+      expect(screen.queryByText(/ลบ|remove|delete/i)).toBeNull();
+      cleanup();
+    }
+  });
+});
+
 describe("ReceivingAccountRow and AccountChangedNotice", () => {
-  it("shows the kind and the masked account, linking to the change screen", () => {
-    render(<ReceivingAccountRow kind="phone" masked={"xxx-xxx-5678" as MaskedPromptPayId} href="/trips/t1/promptpay" />);
+  it("is the Trip account's row: the Landmark mark, the method and masked account, and who pays into it, linking to the Trip account screen", () => {
+    render(<ReceivingAccountRow method={promptPay("5678")} href="/trips/t1/promptpay" />);
     const row = screen.getByRole("link");
     expect(row.getAttribute("href")).toBe("/trips/t1/promptpay");
-    expect(row.textContent).toContain("พร้อมเพย์รับเงิน");
-    expect(row.textContent).toContain("เบอร์มือถือ xxx-xxx-5678");
+    expect(row.textContent).toContain("บัญชีทริป");
+    expect(row.textContent).toContain("พร้อมเพย์ ···· 5678 · สมาชิกโอนเงินกองกลางเข้าบัญชีนี้");
+    expect(row.querySelector("svg.lucide-landmark")).not.toBeNull();
+    expect(row.querySelector(".rounded-full")).toBeNull();
+  });
+
+  it("says 'ยังไม่ได้ใส่' while the Trip has no Trip account yet", () => {
+    render(<ReceivingAccountRow method={null} href="/trips/t1/promptpay" />);
+    expect(screen.getByRole("link").textContent).toContain(getStrings().moneyHolder.notSet);
   });
 
   it("says who changed the account and when, calmly", () => {

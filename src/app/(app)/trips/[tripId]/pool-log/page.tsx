@@ -115,6 +115,7 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
           action={recordPoolExpenseAction.bind(null, tripId)}
           closeHref={here}
           paidBySlot={<PaidBySwitch current="pool" otherHref={addAdvanceHref} />}
+          setHolder={form.askToSetHolder ? { href: `${tripPath}/members/holder` } : undefined}
         />
       ) : null}
       {advanceForm ? (

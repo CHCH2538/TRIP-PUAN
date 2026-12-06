@@ -35,16 +35,23 @@ const base = { readQr: vi.fn(), cancelHref: "/trips/t1/members", waitHours: 1 };
 
 describe("MyPromptPayRow", () => {
   it("shows the masked account on file, linking to the screen", () => {
-    render(<MyPromptPayRow current={MINE} href="/promptpay?from=t1" />);
+    render(<MyPromptPayRow current={MINE} name="ต้น" href="/promptpay?from=t1" />);
     const row = screen.getByRole("link");
     expect(row.getAttribute("href")).toBe("/promptpay?from=t1");
-    expect(row.textContent).toContain("พร้อมเพย์รับเงินของฉัน");
-    expect(row.textContent).toContain("เบอร์มือถือ xxx-xxx-1111");
+    expect(row.textContent).toContain("บัญชีส่วนตัวของฉัน");
+    // Designer 12329: the second half says who pays into it, so it is never mistaken for the Trip account's.
+    expect(row.textContent).toContain("พร้อมเพย์ ···· 1111 · เพื่อนโอนคืนให้คุณเข้าบัญชีนี้ ทุกทริป");
+    // The person's own avatar leads the row, not the Trip account's Landmark in a square.
+    expect(row.querySelector("svg.lucide-landmark")).toBeNull();
+    expect(row.querySelector(".tp-av")).not.toBeNull();
   });
 
   it("says why to add one when nothing is on file", () => {
-    render(<MyPromptPayRow current={null} href="/promptpay" />);
-    expect(screen.getByRole("link").textContent).toContain("ยังไม่ได้ใส่");
+    render(<MyPromptPayRow current={null} name="ต้น" href="/promptpay" />);
+    const row = screen.getByRole("link");
+    expect(row.textContent).toContain("ยังไม่ได้ใส่ · ใส่ไว้ เพื่อนที่โอนคืนให้คุณจะสแกนจ่ายได้");
+    // With nothing on file the dashed circle stays.
+    expect(row.querySelector(".border-dashed")).not.toBeNull();
   });
 });
 
@@ -109,7 +116,7 @@ describe("MyPromptPayForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "เปลี่ยน" }));
     fireEvent.change(screen.getByRole("textbox", { name: "บัญชีใหม่" }), { target: { value: "0898765432" } });
     fireEvent.click(screen.getByRole("button", { name: "เปลี่ยนบัญชี" }));
-    expect(screen.getByRole("heading", { name: "เปลี่ยนเป็นบัญชีนี้?" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "เปลี่ยนบัญชีส่วนตัวเป็นบัญชีนี้?" })).toBeTruthy();
     expect(screen.getByText("เป็น xxx-xxx-5432")).toBeTruthy();
     // Designer 12350, in this order: every replace waits, by the wait's own number of hours (ADR 0008 §6).
     expect(within(screen.getByRole("dialog")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
@@ -132,7 +139,7 @@ describe("MyPromptPayForm", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "0811111111" } });
     fireEvent.click(screen.getByRole("button", { name: "เปลี่ยนบัญชี" }));
     expect(screen.getByText("เป็นบัญชีเดิม ใส่บัญชีใหม่ที่จะใช้แทน")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "เปลี่ยนเป็นบัญชีนี้?" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "เปลี่ยนบัญชีส่วนตัวเป็นบัญชีนี้?" })).toBeNull();
     expect(same).not.toHaveBeenCalled();
   });
 
@@ -359,7 +366,7 @@ describe("MyPromptPayForm, a bank account (SUC-87)", () => {
 
 describe("MyPromptPayRow, a bank account (SUC-87)", () => {
   it("shows the bank and the last 4 digits", () => {
-    render(<MyPromptPayRow current={MY_BANK} href="/promptpay" />);
-    expect(screen.getByRole("link").textContent).toContain("กสิกรไทย ···· 7890");
+    render(<MyPromptPayRow current={MY_BANK} name="ต้น" href="/promptpay" />);
+    expect(screen.getByRole("link").textContent).toContain("กสิกรไทย ···· 7890 · เพื่อนโอนคืนให้คุณเข้าบัญชีนี้ ทุกทริป");
   });
 });

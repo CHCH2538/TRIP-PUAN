@@ -41,6 +41,7 @@ const failedAction: FormAction = async () => {
 
 // Example value only.
 const MINE: MaskedReceivingMethod = { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-4321" as MaskedPromptPayId, last4: "4321" };
+const TRIP_ACCOUNT: MaskedReceivingMethod = { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" };
 const MY_BANK: MaskedReceivingMethod = { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount };
 /** The server refuses the bank fields (type anything valid, confirm the sheet). */
 const bankRefusedAction: FormAction = async () => {
@@ -89,14 +90,21 @@ export function ReceivingAccountDemos() {
       </State>
 
       <State label="Members sheet / Trip settings: the Money holder's way in">
-        <ReceivingAccountRow kind="phone" masked={"xxx-xxx-5678" as MaskedPromptPayId} href="#receiving-account" />
+        <ReceivingAccountRow method={TRIP_ACCOUNT} href="#receiving-account" />
+      </State>
+
+      <State label="Trip account row with none yet (a Trip created with 'decide later')">
+        <ReceivingAccountRow method={null} href="#receiving-account" />
+      </State>
+
+      <State label="First Trip account: a Personal account on file is offered first, no wait">
+        <ChangePromptPayForm tripId="t1" current={null} personalAccount="พร้อมเพย์ ···· 4321" action={okAction} readQr={readQr} cancelHref="#receiving-account" />
       </State>
 
       <State label="Change screen (Money holder only)">
         <ChangePromptPayForm
           tripId="t1"
-          current={"xxx-xxx-5678" as MaskedPromptPayId}
-          currentLast4="5678"
+          current={TRIP_ACCOUNT}
           action={okAction}
           readQr={readQr}
           cancelHref="#receiving-account"
@@ -131,7 +139,7 @@ export function MyPromptPayDemos() {
 
       <State label="the way in (S16, Settlement, S18): nothing on file / on file">
         <MyPromptPayRow current={null} href="#my-promptpay" />
-        <MyPromptPayRow current={MINE} href="#my-promptpay" className="mt-3" />
+        <MyPromptPayRow current={MINE} name="ต้น" href="#my-promptpay" className="mt-3" />
         <MyPromptPayRow current={MY_BANK} href="#my-promptpay" className="mt-3" />
       </State>
 

@@ -66,6 +66,7 @@ const view = (manage: boolean): PoolExpenseView => ({
         poolSatang: 100_000,
         moneyHolderName: "แพร",
         canAddCategory: false,
+        askToSetHolder: false,
         initial: { title: "ราเมน", satang: 10_000, spentOn: "2027-01-01", categoryId: "food", chargedTo: "all" },
       }
     : null,

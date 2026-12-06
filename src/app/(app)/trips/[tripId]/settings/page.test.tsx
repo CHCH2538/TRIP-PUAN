@@ -5,6 +5,7 @@ import type { ActionResult } from "@/lib/action-result";
 import type { TripView } from "@/server/data/trips";
 import { getStrings } from "@/strings";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 
 vi.stubGlobal(
   "ResizeObserver",
@@ -24,8 +25,9 @@ vi.mock("@/server/auth/session", () => ({ requireActor: vi.fn(async () => ({ use
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 const getTrip = vi.fn(async (): Promise<TripView | null> => null);
 vi.mock("@/server/data/trips", () => ({ getTripFor: () => getTrip() }));
-const receivingAccount = vi.fn(async (): Promise<{ kind: "phone"; masked: MaskedPromptPayId; last4: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getReceivingAccountFor: () => receivingAccount(), getReceivingAccountStatusFor: () => accountStatus(), getWaitingReceivingAccountFor: async () => null }));
+const tripAccount = vi.fn(async (): Promise<{ method: MaskedReceivingMethod | null } | null> => null);
+const PHONE_5678: MaskedReceivingMethod = { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" };
+vi.mock("@/server/data/pool-wallets", () => ({ getTripAccountFor: () => tripAccount(), getReceivingAccountStatusFor: () => accountStatus(), getWaitingReceivingAccountFor: async () => null }));
 const accountStatus = vi.fn(async (): Promise<{ waiting: object | null; recent: null }> => ({ waiting: null, recent: null }));
 const updateTripLookAction = vi.fn<(input: unknown) => Promise<ActionResult>>(async () => ({ ok: true, data: undefined }));
 vi.mock("../../actions", () => ({ updateTripLookAction: (input: unknown) => updateTripLookAction(input) }));
@@ -202,23 +204,42 @@ describe("Trip settings (S17)", () => {
     expect(screen.getByRole("link", { name: strings.lineGroup.title }).getAttribute("href")).toBe("/trips/t1/line-group");
   });
 
-  it("lets a Trip creator who holds the money change the receiving account (SUC-48)", async () => {
+  it("lets a Trip creator who holds the money change the Trip account, in the Money holder section (SUC-48, SUC-86)", async () => {
     getTrip.mockResolvedValueOnce(trip);
-    receivingAccount.mockResolvedValueOnce({ kind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" });
+    tripAccount.mockResolvedValueOnce({ method: PHONE_5678 });
     render(await open({ accountChanged: "1" }));
-    expect(screen.getByRole("link", { name: /พร้อมเพย์รับเงิน/ }).getAttribute("href")).toBe("/trips/t1/promptpay?from=settings");
+    const row = screen.getByRole("link", { name: /บัญชีทริป/ });
+    expect(row.getAttribute("href")).toBe("/trips/t1/promptpay?from=settings");
+    // Designer 12329: the same sub-line as on Members, with who pays into it.
+    expect(row.textContent).toContain("พร้อมเพย์ ···· 5678 · สมาชิกโอนเงินกองกลางเข้าบัญชีนี้");
+    expect(row.querySelector("svg.lucide-landmark")).not.toBeNull();
+    expect(screen.getByRole("heading", { name: strings.moneyHolder.title })).toBeTruthy();
+    expect(screen.getByText(strings.moneyHolder.note)).toBeTruthy();
+    // One way in, and no remove anywhere (designer 12322 point 2).
+    expect(screen.queryByText(/ลบบัญชีทริป|ลบ.*บัญชี/)).toBeNull();
     expect(await screen.findByText(strings.receivingAccount.change.toast)).toBeTruthy();
+  });
+
+  it("a Trip created with no Trip account yet shows the row as not added, opening the first set; its saved toast has no waiting banner (SUC-86, designer 12322 point 3)", async () => {
+    getTrip.mockResolvedValueOnce(trip);
+    tripAccount.mockResolvedValueOnce({ method: null });
+    render(await open({ accountChanged: "set" }));
+    const row = screen.getByRole("link", { name: /บัญชีทริป/ });
+    expect(row.getAttribute("href")).toBe("/trips/t1/promptpay?from=settings");
+    expect(row.textContent).toContain(strings.moneyHolder.notSet);
+    expect(await screen.findByText(strings.receivingAccount.change.toastSet)).toBeTruthy();
+    expect(screen.queryByText(strings.receivingAccount.pending.title)).toBeNull();
   });
 
   it("shows no such row when someone else holds the money", async () => {
     getTrip.mockResolvedValueOnce(trip);
     render(await open());
-    expect(screen.queryByRole("link", { name: /พร้อมเพย์รับเงิน/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /บัญชีทริป/ })).toBeNull();
   });
 
   it("while a new account waits (SUC-62 §4): the banner with cancel, and the row says what it changes to and when", async () => {
     getTrip.mockResolvedValueOnce(trip);
-    receivingAccount.mockResolvedValueOnce({ kind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" });
+    tripAccount.mockResolvedValueOnce({ method: PHONE_5678 });
     accountStatus.mockResolvedValueOnce({ waiting: {
         last4: "5432",
         oldLast4: "5678",

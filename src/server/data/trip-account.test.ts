@@ -9,7 +9,7 @@ import { createCollection, getNewCollectionFor } from "./collections";
 import { joinTrip } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { getPayFor, recordPayment, revealTripAccountForCollection, type PayView } from "./payments";
-import { recordPoolExpense } from "./pool-expenses";
+import { getNewPoolExpenseFor, recordPoolExpense } from "./pool-expenses";
 import * as poolWallets from "./pool-wallets";
 import { PERSONAL_ACCOUNT_DELAY_MS, TRIP_ACCOUNT_DELAY_MS } from "./receiving-account-delay";
 import { getSettlementFor, revealTripAccountInSettlement, startSettlement, tripBankAccountInSettlementOf, type SettlementView } from "./settlement";
@@ -596,5 +596,32 @@ describe.each([
     expect(await inUse(tripId)).toBe(PHONE);
     expect(history("promptpay_change_requested")).toHaveLength(1);
     if (withKey) expect(wallet().promptPayId).toMatch(SEALED);
+  });
+});
+
+describe("the add Pool expense form while there is no Trip account (designer 12322 point 4)", () => {
+  it("asks the Trip creator to set the Money holder first, and says so to nobody else", async () => {
+    const tripId = await laterTrip();
+    expect((await getNewPoolExpenseFor(ton(), tripId))!.askToSetHolder).toBe(true);
+    // Only the Trip creator can hand the role over, and only the Trip creator or Money holder gets the form.
+    expect(await getNewPoolExpenseFor(prae(), tripId)).toBeNull();
+  });
+
+  it("is over once a Trip account is set, by the Trip creator or by the Member who accepts", async () => {
+    const mine = await laterTrip();
+    await changeReceivingAccount.execute(fresh(ton()), { tripId: mine, promptPayId: PHONE });
+    expect((await getNewPoolExpenseFor(ton(), mine))!.askToSetHolder).toBe(false);
+
+    resetSlipTrip();
+    const theirs = await laterTrip();
+    await proposeMoneyHolder.execute(ton(), { tripId: theirs, memberId: memberIdOf("แพร") });
+    await acceptMoneyHolder.execute(fresh(prae()), { tripId: theirs, promptPayId: OTHER_PHONE });
+    expect((await getNewPoolExpenseFor(prae(), theirs))!.askToSetHolder).toBe(false);
+    expect((await getNewPoolExpenseFor(ton(), theirs))!.askToSetHolder).toBe(false);
+  });
+
+  it("a Trip made with an account never asks", async () => {
+    const tripId = await tripWith({ promptPayId: PHONE });
+    expect((await getNewPoolExpenseFor(ton(), tripId))!.askToSetHolder).toBe(false);
   });
 });
