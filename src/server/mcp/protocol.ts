@@ -1,9 +1,10 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { withChangeSource } from "../data/change-history";
+import { throughAiApp } from "../data/record-origin";
 import { resolveBearerGrant } from "../oauth/bearer";
 import { issuer } from "../oauth/config";
+import { READ_SCOPE, SCOPES } from "../oauth/scopes";
 import type { OAuthDeps } from "../oauth/token-endpoint";
 import { callTool, describeTool, toolOpenTo, type ToolOutcome } from "./registry";
 import { TOOLS } from "./tools";
@@ -67,7 +68,7 @@ const resourceMetadataUrl = () => `${issuer()}/.well-known/oauth-protected-resou
 const unauthorized = () =>
   new Response(null, {
     status: 401,
-    headers: { "WWW-Authenticate": `Bearer resource_metadata="${resourceMetadataUrl()}", scope="trips:read"`, "Cache-Control": "no-store" },
+    headers: { "WWW-Authenticate": `Bearer resource_metadata="${resourceMetadataUrl()}", scope="${READ_SCOPE}"`, "Cache-Control": "no-store" },
   });
 
 /** GET, DELETE and the rest: no SSE stream and no sessions here. */
@@ -198,8 +199,9 @@ export async function handleMcp(request: Request, deps: OAuthDeps): Promise<Resp
 
       let outcome: ToolOutcome;
       try {
-        // Every Change history row a tool writes names the connected app's host (SUC-90); nothing else changes.
-        const ctx = { actor: grant.actor, db: withChangeSource(deps.db, grant.clientHost) };
+        // Every Change history row a tool writes names the connected app's host (SUC-90), and the
+        // mutations know which connection is acting (SUC-89, record-origin.ts); nothing else changes.
+        const ctx = { actor: grant.actor, db: throughAiApp(deps.db, { host: grant.clientHost, grantId: grant.grantId }) };
         outcome = await callTool(TOOLS, name, args, { ctx, grantId: grant.grantId, scopes: grant.scopes, app: grant.app });
       } catch (error) {
         console.error("mcp tools/call failed", { tool: known, error: error instanceof Error ? error.name : "unknown error", grant: grantHash(grant.grantId) });
@@ -208,8 +210,9 @@ export async function handleMcp(request: Request, deps: OAuthDeps): Promise<Resp
       log(outcome.kind === "tool_error" ? outcome.code : outcome.kind);
       if (outcome.kind === "unknown_tool") return rpcError(id, INVALID_PARAMS, "Unknown tool", 200);
       if (outcome.kind === "insufficient_scope") {
+        // Every scope, so the consent page that follows shows all three write boxes (each off until ticked).
         return rpcError(id, INVALID_REQUEST, "insufficient_scope", 403, undefined, {
-          "WWW-Authenticate": `Bearer error="insufficient_scope", scope="trips:read trips:write", resource_metadata="${resourceMetadataUrl()}"`,
+          "WWW-Authenticate": `Bearer error="insufficient_scope", scope="${SCOPES.join(" ")}", resource_metadata="${resourceMetadataUrl()}"`,
         });
       }
       return result(toolResult(outcome));

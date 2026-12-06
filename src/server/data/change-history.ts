@@ -95,7 +95,20 @@ export type ChangeAction =
    */
   | "trip_renamed"
   | "trip_destination_changed"
-  | "trip_dates_changed";
+  | "trip_dates_changed"
+  /**
+   * SUC-89: the Trip creator deleted an Itinerary item through an AI app (targetId: the item, now gone).
+   * Fields: `date`, `time`, `title`, `note` and `mapUrl` before, each when it was filled in. A delete
+   * in the app writes no row.
+   */
+  | "itinerary_item_deleted"
+  /**
+   * SUC-89: the Trip creator edited an Itinerary item through an AI app (targetId: the item). Fields:
+   * `itemTitle` before (the title it had, which names the row), then `date`, `time`, `title` and
+   * `note`, each before and after, only when it changed. Never `mapUrl`: an AI app can't change it.
+   * An edit in the app writes no row, and neither does an add.
+   */
+  | "itinerary_item_edited";
 
 /**
  * One field's change. Money is integer satang, dates YYYY-MM-DD; memberId when it is one Member's value.
@@ -110,6 +123,13 @@ export type FieldChange = {
 
 /** The `fields` column's size (about 50 Members' own amounts). */
 const FIELDS_MAX = 4000;
+
+/**
+ * True when a row's fields fit the column whole. addChange cuts fields off the end when they don't; a
+ * change that must keep every field (SUC-89: an Itinerary item changed through an AI app) asks first
+ * and refuses instead.
+ */
+export const fieldsFit = (fields: readonly FieldChange[]): boolean => JSON.stringify(fields).length <= FIELDS_MAX;
 
 /** The `memberName` column's size: a Member's name. */
 const NAME_MAX = 80;

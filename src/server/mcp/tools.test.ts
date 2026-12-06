@@ -2,11 +2,13 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import { at, fake, guy, memberIdOf, mint, prae, resetSlipTrip, send, setup, slipImage, slipRow, stranger, ton } from "@/test/slip-trip";
+import { saveItineraryItem } from "../data/itinerary";
 import type { MutationContext } from "../data/mutation";
 import { recordPayment } from "../data/payments";
 import { recordPoolExpense } from "../data/pool-expenses";
+import { throughAiApp } from "../data/record-origin";
 import { startSettlement } from "../data/settlement";
-import type { Scope } from "../oauth/config";
+import type { Scope } from "../oauth/scopes";
 import { callTool, defineTool, type CallerApp, type Tool, type ToolOutcome } from "./registry";
 import { TOOLS } from "./tools";
 import { z } from "zod";
@@ -16,9 +18,20 @@ import { z } from "zod";
 /** The app behind the calls here: a known one, as /api/mcp names it from the stored grant. */
 const CLAUDE: CallerApp = { unverified: false, limitKey: "https://claude.ai/oauth/mcp-client-metadata" };
 
-/** A fresh grant per call, so the per-grant limit never gets in the way here (protocol.test covers it). */
-const run = (ctx: MutationContext, name: string, args: Record<string, unknown> = {}, scopes: Scope[] = ["trips:read"]) =>
-  callTool(TOOLS, name, args, { ctx, grantId: randomUUID(), scopes, app: CLAUDE });
+/**
+ * What the read tools need: the read scope and, for get_itinerary alone, the Itinerary box (SUC-89:
+ * the one read under a write box; write-tools.test.ts and itinerary-tools.test.ts hold it there).
+ */
+const READS: Scope[] = ["trips:read", "trips:itinerary"];
+
+/**
+ * As /api/mcp calls it, with a fresh grant per call, so the per-grant limit never gets in the way here
+ * (protocol.test covers it).
+ */
+const run = (ctx: MutationContext, name: string, args: Record<string, unknown> = {}, scopes: Scope[] = READS) => {
+  const grantId = randomUUID();
+  return callTool(TOOLS, name, args, { ctx: { ...ctx, db: throughAiApp(ctx.db, { host: "claude.ai", grantId }) }, grantId, scopes, app: CLAUDE });
+};
 
 const dataOf = (outcome: ToolOutcome) => {
   if (outcome.kind !== "ok") throw new Error(`expected ok, got ${JSON.stringify(outcome)}`);
@@ -27,14 +40,16 @@ const dataOf = (outcome: ToolOutcome) => {
 
 /**
  * setup(): ต้น's Trip (his PromptPay 0812345678), แพร Money holder (0898765432), กาย, มิ้นท์, น้อง; a
- * ฿10,000 Collection. Plus: กาย's Slip waits, a ฿1,000 Pool expense for all, and the Trip is Settling
- * with the Settlement started, so a payer's transfer into the Pool wallet carries a QR.
+ * ฿10,000 Collection. Plus: กาย's Slip waits, a ฿1,000 Pool expense for all, one Itinerary item with a
+ * map link, and the Trip is Settling with the Settlement started, so a payer's transfer into the Pool
+ * wallet carries a QR.
  */
 async function busyTrip() {
   const { tripId, collectionId } = await setup();
   await recordPayment.execute(prae(), { tripId, collectionId, memberId: memberIdOf("ต้น"), amount: "100", receivedDate: "2026-12-03", method: "cash" });
   const { expenseId } = await recordPoolExpense.execute(prae(), { tripId, title: "ราเมน", amount: "1,000", spentOn: "2026-12-03", categoryId: "food", note: "ร้านเปิดดึก", chargedTo: "all" });
   await send(guy(), { tripId, collectionId, image: await slipImage("REF0200") });
+  await saveItineraryItem.execute(ton(), { tripId, date: "2027-04-04", time: "19:00", title: "ซูชิ", note: "จองไว้ 6 คน", mapUrl: "https://maps.example/sushi" });
   return { tripId, collectionId, expenseId, slipId: slipRow().$id };
 }
 
@@ -52,26 +67,31 @@ const tripCalls = ({ tripId, collectionId, expenseId }: { tripId: string; collec
   ["get_pool_expense", { tripId, expenseId }],
   ["get_settlement", { tripId }],
   ["list_slips_to_review", { tripId }],
+  ["get_itinerary", { tripId }],
 ];
 
 beforeEach(resetSlipTrip);
 
 describe("the registry", () => {
-  it("has one scope and one set of hints per tool: every read tool needs trips:read (writes: write-tools.test.ts)", () => {
+  it("has one scope and one set of hints per tool: the 12 reads need trips:read, and get_itinerary its box (writes: write-tools.test.ts)", () => {
     const reads = [...TOOLS].filter(([, tool]) => tool.hints.readOnlyHint);
-    expect(reads).toHaveLength(12);
-    for (const [, tool] of reads) expect(tool.scope).toBe("trips:read");
+    expect(reads.filter(([, tool]) => tool.scope === "trips:read")).toHaveLength(12);
+    expect(reads.filter(([, tool]) => tool.scope !== "trips:read").map(([name, tool]) => [name, tool.scope])).toEqual([["get_itinerary", "trips:itinerary"]]);
   });
 
-  it("scope gate: a tool needing trips:write is refused for a read-only grant before anything runs", async () => {
+  it("scope gate: a tool needing a write scope is refused for a grant without that scope before anything runs", async () => {
     let ran = false;
     const tools = new Map([
-      ["write_thing", defineTool({ title: "w", description: "w", scope: "trips:write", hints: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }, args: z.object({}).strict(), handler: async () => ((ran = true), {}) })],
+      ["write_thing", defineTool({ title: "w", description: "w", scope: "trips:money", hints: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }, args: z.object({}).strict(), handler: async () => ((ran = true), {}) })],
     ]);
     const outcome = await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read"], app: CLAUDE });
     expect(outcome).toEqual({ kind: "insufficient_scope" });
+    // Another box's scope is not this tool's, and the single write scope of before SUC-89 is nobody's.
+    expect(await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read", "trips:itinerary", "trips:members"], app: CLAUDE })).toEqual({ kind: "insufficient_scope" });
+    expect(await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read", "trips:write"] as unknown as Scope[], app: CLAUDE })).toEqual({ kind: "insufficient_scope" });
     expect(ran).toBe(false);
-    expect(await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read", "trips:write"], app: CLAUDE })).toEqual({ kind: "ok", data: {} });
+    const viaClaude = { ...ton(), db: throughAiApp(ton().db, { host: "claude.ai", grantId: "g" }) };
+    expect(await callTool(tools, "write_thing", {}, { ctx: viaClaude, grantId: "g", scopes: ["trips:read", "trips:money"], app: CLAUDE })).toEqual({ kind: "ok", data: {} });
   });
 
   it("fails closed: when the limiter can't count, the call is refused as rate_limited and nothing is read", async () => {
@@ -93,12 +113,12 @@ describe("the registry", () => {
       });
     const countersFor = async (t: Tool) => {
       const { db, tables } = fakeTablesDb();
-      await callTool(new Map([["t", t]]), "t", {}, { ctx: { actor: ton().actor, db }, grantId: "g", scopes: ["trips:read", "trips:write"], app: CLAUDE });
+      await callTool(new Map([["t", t]]), "t", {}, { ctx: { actor: ton().actor, db: throughAiApp(db, { host: "claude.ai", grantId: "g" }) }, grantId: "g", scopes: ["trips:read", "trips:money"], app: CLAUDE });
       return tables("rate_limits").map((row) => row.scope).sort();
     };
     // A write tool mislabelled read-only still gets the minute and the day counter; a read tool, its
     // own minute and the app's.
-    expect(await countersFor(tool("trips:write", true))).toEqual(["mcp-write", "mcp-write-day"]);
+    expect(await countersFor(tool("trips:money", true))).toEqual(["mcp-write", "mcp-write-day"]);
     expect(await countersFor(tool("trips:read", false))).toEqual(["mcp-known-app-read", "mcp-read"]);
   });
 

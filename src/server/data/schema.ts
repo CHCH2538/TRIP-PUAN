@@ -212,11 +212,19 @@ export const SCHEMA: TableSpec[] = [
       { key: "dueDate", type: "varchar", size: 10, required: true },
       // What each Member pays, unless collection_amounts has their own amount.
       { key: "amountSatang", type: "integer", required: true, min: 0, max: MAX_SATANG },
+      // ---- SUC-89 origin (record-origin.ts). All empty: made in the app. Set once, when the row is
+      // created through an AI app, and never changed: the app's host, the Member who added it, and the
+      // add's retry key as a SHA-256 hash (unique, so a retried add stores one row).
+      { key: "originHost", type: "varchar", size: 253, required: false },
+      { key: "originMemberId", type: "varchar", size: ID_SIZE, required: false },
+      { key: "originKey", type: "varchar", size: 64, required: false },
+      // ---- end SUC-89
     ],
     indexes: [
       { key: "trip_number", type: "unique", columns: ["tripId", "number"] },
       // SUC-37: the daily reminder job finds the Collections due in 3 days and tomorrow.
       { key: "due", type: "key", columns: ["dueDate"] },
+      { key: "origin_key", type: "unique", columns: ["originKey"] },
     ],
   },
   {
@@ -347,6 +355,12 @@ export const SCHEMA: TableSpec[] = [
           "trip_renamed",
           "trip_destination_changed",
           "trip_dates_changed",
+          // SUC-89. An Itinerary item deleted through an AI app. targetId: the item, now gone. Fields:
+          // date, time, title, note and mapUrl before.
+          "itinerary_item_deleted",
+          // SUC-89. An Itinerary item edited through an AI app. targetId: the item. Fields: itemTitle
+          // before, then date, time, title and note, before and after, each only when it changed.
+          "itinerary_item_edited",
         ],
       },
       // The Collection, payment, Pool expense or Side expense that changed; the Trip itself for trip_archived/unarchived.
@@ -628,8 +642,18 @@ export const SCHEMA: TableSpec[] = [
       { key: "receiptWaivedByMemberId", type: "varchar", size: ID_SIZE, required: false },
       { key: "receiptWaivedByName", type: "varchar", size: 80, required: false },
       { key: "receiptWaivedAt", type: "datetime", required: false },
+      // ---- SUC-89 origin (record-origin.ts). All empty: made in the app. Set once, when the row is
+      // created through an AI app, and never changed: the app's host, the Member who added it, and the
+      // add's retry key as a SHA-256 hash (unique, so a retried add stores one row).
+      { key: "originHost", type: "varchar", size: 253, required: false },
+      { key: "originMemberId", type: "varchar", size: ID_SIZE, required: false },
+      { key: "originKey", type: "varchar", size: 64, required: false },
+      // ---- end SUC-89
     ],
-    indexes: [{ key: "trip", type: "key", columns: ["tripId"] }],
+    indexes: [
+      { key: "trip", type: "key", columns: ["tripId"] },
+      { key: "origin_key", type: "unique", columns: ["originKey"] },
+    ],
   },
   {
     // SUC-20: one Member's share of a Pool expense. "Everyone" means the Members when it is saved:
@@ -705,8 +729,18 @@ export const SCHEMA: TableSpec[] = [
       { key: "paidByMemberId", type: "varchar", size: ID_SIZE, required: true },
       // Added after the table (additive, so optional live); every write requires it, 1 to 80 characters.
       { key: "title", type: "varchar", size: 80, required: false },
+      // ---- SUC-89 origin (record-origin.ts). All empty: made in the app. Set once, when the row is
+      // created through an AI app, and never changed: the app's host, the Member who added it, and the
+      // add's retry key as a SHA-256 hash (unique, so a retried add stores one row).
+      { key: "originHost", type: "varchar", size: 253, required: false },
+      { key: "originMemberId", type: "varchar", size: ID_SIZE, required: false },
+      { key: "originKey", type: "varchar", size: 64, required: false },
+      // ---- end SUC-89
     ],
-    indexes: [{ key: "trip", type: "key", columns: ["tripId"] }],
+    indexes: [
+      { key: "trip", type: "key", columns: ["tripId"] },
+      { key: "origin_key", type: "unique", columns: ["originKey"] },
+    ],
   },
   {
     // SUC-23: one Member's share of a Side expense. "Everyone" means the Members when it is saved.
@@ -871,7 +905,7 @@ export const SCHEMA: TableSpec[] = [
       // The document's own client_name, on rows written before SUC-90. No longer written or shown:
       // a known app is named from KNOWN_CLIENTS.
       { key: "clientName", type: "varchar", size: 100, required: false },
-      // Space-separated: "trips:read" or "trips:read trips:write".
+      // Space-separated: "trips:read", then one name per write box ticked (src/server/oauth/scopes.ts). A row from before SUC-89 may hold "trips:write", which grants nothing.
       { key: "scope", type: "varchar", size: 64, required: true },
       // The MCP resource (audience) every token of this grant is for.
       { key: "resource", type: "varchar", size: 256, required: true },

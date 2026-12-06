@@ -102,12 +102,45 @@ const datesChanged = tripDetails("d3", {
   after: { startDate: "2027-04-02", endDate: "2027-04-02" },
 });
 
+/** SUC-89: an Itinerary item ต้น's AI app deleted, with everything it held. */
+const itineraryDeleted: ChangeEntry = {
+  changeId: "i1",
+  at: "2027-01-07T05:00:00Z",
+  actor: TON,
+  action: "delete",
+  subject: { kind: "itineraryItem", recordId: "it1", title: "ซูชิ" },
+  fields: [
+    { field: "itemDate", before: "2027-04-04" },
+    { field: "itemTime", before: "19:00" },
+    { field: "title", before: "ซูชิ" },
+    { field: "note", before: "จองไว้ 6 คน" },
+    { field: "mapUrl", before: "https://maps.example/sushi" },
+  ],
+  via: "claude.ai",
+};
+
+/** SUC-89: the same item, edited through ต้น's AI app before that: the time cleared, the title and note replaced. Named by the title it had. */
+const itineraryEdited: ChangeEntry = {
+  changeId: "i0",
+  at: "2027-01-07T04:00:00Z",
+  actor: TON,
+  action: "edit",
+  subject: { kind: "itineraryItem", recordId: "it1", title: "ราเมน" },
+  fields: [
+    { field: "itemDate", before: "2027-04-03", after: "2027-04-04" },
+    { field: "itemTime", before: "18:00" },
+    { field: "title", before: "ราเมน", after: "ซูชิ" },
+    { field: "note", after: "จองไว้ 6 คน" },
+  ],
+  via: "claude.ai",
+};
+
 const items = () => screen.getAllByRole("listitem").filter((li) => li.querySelector("p"));
 
 describe("ChangeHistory", () => {
   it("says it is read-only and the same for everyone, then groups changes by day", () => {
     render(<ChangeHistory changes={[slipConfirmed, manual, edited, deleted]} />);
-    expect(screen.getByText("ทุกการเพิ่ม แก้ไข และลบในทริปนี้ ทั้งรายการเงิน สมาชิก และลิงก์เชิญ ประวัตินี้แก้ไขหรือลบไม่ได้")).toBeTruthy();
+    expect(screen.getByText("ทุกการเพิ่ม แก้ไข และลบในทริปนี้ ทั้งรายการเงิน สมาชิก ลิงก์เชิญ และรายละเอียดทริป รวมถึงรายการในกำหนดการที่แก้หรือลบผ่านแอป AI ประวัตินี้แก้ไขหรือลบไม่ได้")).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["15 ม.ค.", "10 ม.ค.", "9 ม.ค."]);
     expect(screen.queryByRole("button")).toBeNull();
     // A note carries a left rule, not a boxed outline that reads like a field or a card (SUC-74).
@@ -134,6 +167,51 @@ describe("ChangeHistory", () => {
     render(<ChangeHistory changes={[{ ...manual, via: "chatgpt.com" }, slipConfirmed]} />);
     expect(items()[0]?.textContent).toContain("น.ผ่าน chatgpt.com");
     expect(items()[1]?.textContent).not.toContain("ผ่าน");
+  });
+
+  it("an Itinerary item edited through an AI app: who, the app, and each changed field before and after, blank for an empty one (SUC-89)", () => {
+    render(<ChangeHistory changes={[itineraryEdited]} recordFilter={{ subject: itineraryEdited.subject, clearHref: "/trips/t1/pool-log/history" }} />);
+    const row = items()[0]!;
+    expect(row.querySelector("p")?.textContent).toBe("ต้น (ฉัน) แก้ไข “ราเมน” ในกำหนดการ");
+    expect(row.textContent).toContain("น.ผ่าน claude.ai");
+    for (const line of ["วัน จาก 3 เม.ย. เป็น 4 เม.ย.", "เวลา จาก 18:00 เป็น ว่าง", "รายการ จาก ราเมน เป็น ซูชิ", "หมายเหตุ จาก ว่าง เป็น จองไว้ 6 คน"]) {
+      expect(within(row).getByText(line).classList.contains("sr-only")).toBe(true);
+    }
+    // Four changed fields, four lines: the map link is no line of an edit.
+    expect(row.querySelectorAll("del")).toHaveLength(4);
+    expect(row.querySelector("a")).toBeNull();
+    // The same filter label as the delete row: one item, one record.
+    expect(screen.getByText("เฉพาะ: กำหนดการ “ราเมน”")).toBeTruthy();
+    cleanup();
+
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <ChangeHistory changes={[itineraryEdited]} />
+      </StringsProvider>,
+    );
+    expect(items()[0]?.querySelector("p")?.textContent).toBe("ต้น (you) edited “ราเมน” in the Itinerary");
+  });
+
+  it("an Itinerary item deleted through an AI app: who, the app, and all it held, so a person can add it back; its link is text, never pressable (SUC-89)", () => {
+    render(<ChangeHistory changes={[itineraryDeleted]} recordFilter={{ subject: itineraryDeleted.subject, clearHref: "/trips/t1/pool-log/history" }} />);
+    const row = items()[0]!;
+    expect(row.querySelector("p")?.textContent).toBe("ต้น (ฉัน) ลบ “ซูชิ” ออกจากกำหนดการ");
+    expect(within(row).getByText("ลบแล้ว")).toBeTruthy();
+    expect(row.textContent).toContain("น.ผ่าน claude.ai");
+    for (const line of ["วัน ก่อนลบ 4 เม.ย.", "เวลา ก่อนลบ 19:00", "รายการ ก่อนลบ ซูชิ", "หมายเหตุ ก่อนลบ จองไว้ 6 คน", "ลิงก์แผนที่ ก่อนลบ https://maps.example/sushi"]) {
+      expect(within(row).getByText(line).classList.contains("sr-only")).toBe(true);
+    }
+    expect(row.querySelector("a")).toBeNull();
+    expect(screen.getByText("เฉพาะ: กำหนดการ “ซูชิ”")).toBeTruthy();
+    cleanup();
+
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <ChangeHistory changes={[itineraryDeleted]} />
+      </StringsProvider>,
+    );
+    expect(items()[0]?.querySelector("p")?.textContent).toBe("ต้น (you) deleted “ซูชิ” from the Itinerary");
+    expect(screen.getByText("Map link before it was deleted: https://maps.example/sushi")).toBeTruthy();
   });
 
   it("reads each edited field as a sentence for screen readers: from, to", () => {
@@ -317,7 +395,7 @@ describe("ChangeHistory: Members, Invite links, rejected Slips and sent marks (S
       "แพร rejected กาย's Slip",
       "แพร marked a transfer to กาย as sent",
     ]);
-    expect(screen.getByText("Every add, edit and delete in this Trip: money records, Members and Invite links. Nobody can edit or delete this list.")).toBeTruthy();
+    expect(screen.getByText("Every add, edit and delete in this Trip: money records, Members, Invite links and Trip details, plus Itinerary items edited or deleted through an AI app. Nobody can edit or delete this list.")).toBeTruthy();
     expect(screen.getAllByText("Deleted")).toHaveLength(1);
     expect(within(items()[5]!).getByText("Amount ฿10,000")).toBeTruthy();
   });
