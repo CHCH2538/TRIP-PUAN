@@ -15,7 +15,7 @@ import { shownName } from "./member-name";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { hasConfirmedPayment } from "./payments";
 import { inTransaction, listExpenseRows } from "./pool-expenses";
-import { isTripAccountNeverSet } from "./receiving-account";
+import { isBankTripAccount, isTripAccountNeverSet } from "./receiving-account";
 import { TRIP_ACCOUNT_DELAY_MS, receivingAccountDelay } from "./receiving-account-delay";
 import {
   noReceivingMethod,
@@ -708,8 +708,9 @@ export async function getAccountChangedNotice(
   const latest = rows[0];
   if (!latest || now - Date.parse(latest.$createdAt) >= ACCOUNT_CHANGED_NOTICE_MS) return null;
   // `bank`: the account now in use is a bank account, whose pay page has no QR (the notice's words differ).
+  // Read from the stored marker alone: nothing is decrypted to learn the kind.
   const wallet = await getPoolWalletRow(db, tripId);
-  const bank = wallet !== null && openTripAccount(wallet)?.kind === "bank";
+  const bank = wallet !== null && isBankTripAccount(wallet.promptPayId);
   return { holderName: latest.memberName ? shownName(latest.memberName) : "", changedOn: bangkokDay(latest.$createdAt), bank };
 }
 
