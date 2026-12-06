@@ -170,6 +170,31 @@ export async function getMoneyHolderRequestFor(ctx: Ctx, tripId: string): Promis
   return { requestedBy: creator?.name ?? "", currentHolder: holder?.name ?? "" };
 }
 
+/** How long the asked Member sees that their request was cancelled by the lock (the designer says once; a longer window is PM's call). */
+const HOLDER_REQUEST_CANCELLED_MS = 24 * 60 * 60_000;
+
+/**
+ * The asked Member's next visit after the lock cancelled their request (holder-request-lock.ts): who
+ * stays Money holder, by name. Only for the Member it was for, and only if they are not the holder.
+ */
+export async function getHolderRequestCancelledFor(ctx: Ctx, tripId: string, now = Date.now()): Promise<{ holder: string } | null> {
+  if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
+  const me = await getMemberByUser(ctx.db, tripId, ctx.actor.userId);
+  if (!me) return null;
+  const { rows } = await ctx.db.listRows<Models.Row & { targetId: string }>({
+    databaseId: DATABASE_ID,
+    tableId: TABLES.changeHistory,
+    queries: [Query.equal("tripId", tripId), Query.equal("action", "holder_request_cancelled"), Query.equal("targetId", me.$id), Query.orderDesc("$createdAt"), Query.limit(1)],
+    total: false,
+  });
+  const latest = rows[0];
+  if (!latest || now - Date.parse(latest.$createdAt) >= HOLDER_REQUEST_CANCELLED_MS) return null;
+  const holderId = await getMoneyHolderMemberId(ctx.db, tripId);
+  if (!holderId || holderId === me.$id) return null;
+  const holder = await getMemberOfTrip(ctx.db, tripId, holderId);
+  return holder ? { holder: holder.name } : null;
+}
+
 /** Cleared when the asked Member leaves the Trip (members.ts removeMember). */
 export async function clearPendingHolderIf(db: Ctx["db"], tripId: string, memberId: string): Promise<void> {
   const wallet = await getPoolWalletRow(db, tripId);
@@ -669,7 +694,11 @@ type ChangeRow = Models.Row & { memberName: string | null };
  * The latest change of the receiving account, while it is under 7 days old: who changed it and the
  * Bangkok day. Never an ID, not even masked. Null otherwise.
  */
-export async function getAccountChangedNotice(db: Ctx["db"], tripId: string, now = Date.now()): Promise<{ holderName: string; changedOn: string } | null> {
+export async function getAccountChangedNotice(
+  db: Ctx["db"],
+  tripId: string,
+  now = Date.now(),
+): Promise<{ holderName: string; changedOn: string; bank: boolean } | null> {
   const { rows } = await db.listRows<ChangeRow>({
     databaseId: DATABASE_ID,
     tableId: TABLES.changeHistory,
@@ -678,7 +707,10 @@ export async function getAccountChangedNotice(db: Ctx["db"], tripId: string, now
   });
   const latest = rows[0];
   if (!latest || now - Date.parse(latest.$createdAt) >= ACCOUNT_CHANGED_NOTICE_MS) return null;
-  return { holderName: latest.memberName ? shownName(latest.memberName) : "", changedOn: bangkokDay(latest.$createdAt) };
+  // `bank`: the account now in use is a bank account, whose pay page has no QR (the notice's words differ).
+  const wallet = await getPoolWalletRow(db, tripId);
+  const bank = wallet !== null && openTripAccount(wallet)?.kind === "bank";
+  return { holderName: latest.memberName ? shownName(latest.memberName) : "", changedOn: bangkokDay(latest.$createdAt), bank };
 }
 
 // ---------------------------------------------------------------- SUC-62: notices

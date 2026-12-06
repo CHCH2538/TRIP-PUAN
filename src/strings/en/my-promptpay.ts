@@ -6,7 +6,8 @@
 import type { Strings } from "@/strings";
 
 export const myPromptPay = {
-  title: "My receiving account",
+  title: "My personal account",
+  screenLine: "Used in all your Trips · Not a Trip account",
   lead: "Add it, and when it's time to settle up, anyone who owes you sees how to pay you in the app. No asking for account numbers in chat.",
 
   /** Always on the screen, before anything is typed: who sees it, when. */
@@ -69,7 +70,7 @@ export const myPromptPay = {
   cancel: "Cancel",
 
   changeSheet: {
-    title: "Switch to this account?",
+    title: "Change your personal account to this one?",
     from: "From {masked}",
     to: "To {masked}",
     points: [
@@ -100,15 +101,15 @@ export const myPromptPay = {
 
   /** The way in: on Members (S16), the Settlement and the website Account (S18). */
   row: {
-    title: "My PromptPay",
-    set: "{kind} {masked}",
-    none: "Not added · Add it so people paying you can scan",
+    title: "My personal account",
+    set: "{account} · Friends pay you back into this account, in every Trip",
+    none: "Not added yet · Add it so friends who pay you back can scan and pay",
   },
 
   toast: {
-    saved: "Receiving method saved",
-    changed: "Receiving method changed",
-    removed: "Receiving method removed",
+    saved: "Personal account saved",
+    changed: "Personal account changed",
+    removed: "Personal account removed",
     waiting: "Your new account starts in {hours} {hours|hour|hours}.",
   },
 

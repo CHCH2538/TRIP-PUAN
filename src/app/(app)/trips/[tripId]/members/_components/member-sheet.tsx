@@ -328,7 +328,7 @@ export function MemberSheet({
                   sub={format(t.sheet.pendingHolderSub, { name: member.name })}
                 />
               ) : isMoneyHolderLocked ? (
-                <ListRow lead={<RowIcon icon={Lock} />} title={t.sheet.holderLocked} sub={t.sheet.holderLockedWhy} />
+                <ListRow lead={<RowIcon icon={Lock} />} title={t.sheet.holderLockedReason} />
               ) : member.isNameOnly ? (
                 <ListRow lead={<RowIcon icon={Lock} />} title={t.sheet.askHolder} sub={t.sheet.holderNeedsLine} />
               ) : (

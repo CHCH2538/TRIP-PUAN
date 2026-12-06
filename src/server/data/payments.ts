@@ -12,6 +12,7 @@ import { getEffectiveReceivingAccount } from "./pool-wallets";
 import { promptPayPayload } from "@/domain/promptpay-qr";
 import { bangkokToday } from "@/domain/trip-phase";
 import { addChange } from "./change-history";
+import { cancelHolderRequestOnLock } from "./holder-request-lock";
 import {
   actorMemberRow,
   creatorOrMoneyHolderOfOpenTrip,
@@ -360,6 +361,7 @@ export const recordPayment = defineMutation({
         },
         transactionId,
       );
+      await cancelHolderRequestOnLock(db, input.tripId, transactionId);
       await db.updateTransaction({ transactionId, commit: true });
     } catch (error) {
       await db.updateTransaction({ transactionId, rollback: true }).catch(() => undefined);

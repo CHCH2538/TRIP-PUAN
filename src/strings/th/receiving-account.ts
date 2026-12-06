@@ -39,18 +39,29 @@ export const receivingAccount = {
   /** Set from an upload and confirmed, in the field's place. */
   fromQr: "จาก QR ของคุณ",
   clear: "เปลี่ยน",
+  /**
+   * SUC-86 (designer 12326, 12329): the Trip account's row, on Members for the Money holder and on Trip
+   * settings. `{account}`: the method and the masked account. The second half says who pays into it, so
+   * nobody takes it for their Personal account: it may wrap, and is never cut.
+   */
   row: {
-    title: "พร้อมเพย์รับเงิน",
-    sub: "{kind} {masked}",
+    title: "บัญชีทริป",
+    sub: "{account} · สมาชิกโอนเงินกองกลางเข้าบัญชีนี้",
   },
   change: {
-    title: "เปลี่ยนพร้อมเพย์รับเงิน",
+    title: "เปลี่ยนบัญชีทริป",
+    /** The same screen while the Trip has no Trip account yet: a first set, not a change. */
+    setTitle: "บัญชีทริป",
+    /** Under either title. */
+    screenLine: "ทริป {tripName} · เงินกองกลางโอนเข้าบัญชีนี้",
+    /** The save button of a first set. */
+    save: "บันทึกบัญชีทริป",
     current: "ตอนนี้รับเงินเข้า",
     lead: "บัญชีใหม่",
     help: "เปลี่ยนได้ทุกเมื่อ QR จ่ายเงินทุกอันจะโอนเข้าบัญชีใหม่",
     submit: "เปลี่ยนบัญชี",
     same: "เป็นบัญชีเดิม ใส่บัญชีใหม่ที่จะใช้แทน",
-    sheetTitle: "เปลี่ยนเป็นบัญชีนี้?",
+    sheetTitle: "เปลี่ยนบัญชีทริปเป็นบัญชีนี้?",
     from: "จาก {masked}",
     to: "เป็น {masked}",
     points: [
@@ -65,11 +76,13 @@ export const receivingAccount = {
     confirm: "เปลี่ยนบัญชี",
     pending: "กำลังเปลี่ยน…",
     cancel: "ยกเลิก",
-    forbidden: "เฉพาะคนถือเงินเปลี่ยนบัญชีรับเงินได้",
+    forbidden: "เฉพาะคนถือเงินเปลี่ยนบัญชีทริปได้",
     failed: "เปลี่ยนไม่สำเร็จ ลองอีกครั้ง",
     invalid: "ใช้เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก ที่ผูกพร้อมเพย์",
     /** SUC-62 (designer 12208 §4f): changed with no wait (nothing paid yet). */
-    toast: "เปลี่ยนแล้ว แจ้งสมาชิกทุกคนแล้ว",
+    toast: "เปลี่ยนบัญชีทริปแล้ว",
+    /** SUC-86 (designer 12322 point 3): the first Trip account of a Trip created with none. In use at once, never a wait. */
+    toastSet: "บันทึกบัญชีทริปแล้ว",
     /** SUC-62 (designer 12208 §4f): saved, and it waits. `{when}`: the day and Bangkok time. */
     toastWaiting: "บันทึกแล้ว บัญชีใหม่เริ่มใช้ {when} แจ้งสมาชิกทุกคนแล้ว",
   },
@@ -116,5 +129,7 @@ export const receivingAccount = {
   notice: {
     title: "{name}เปลี่ยนบัญชีรับเงินเมื่อ {date}",
     body: "QR ในหน้านี้เป็นบัญชีใหม่แล้ว ถ้าเคยบันทึก QR เก่าไว้ ใช้อันนี้แทน",
+    /** The bank pay sheet has no QR. */
+    bodyBank: "บัญชีในหน้านี้เป็นบัญชีใหม่แล้ว ถ้าเคยจดหรือคัดลอกเลขบัญชีเก่าไว้ ใช้อันนี้แทน",
   },
 } as const;

@@ -149,12 +149,21 @@ export function TripHome(props: TripHomeProps) {
       body={format(n.banner.askedBody, { name: none.askedName })}
       className="mt-4"
     />
+  ) : none?.locked ? (
+    // A Pool expense locked the role with the Trip creator: nothing to choose, so no button.
+    <Banner
+      variant="info"
+      icon={Wallet}
+      title={viewer.isCreator ? n.locked.creatorTitle : format(n.locked.memberTitle, { creator: none.creatorName })}
+      body={viewer.isCreator ? n.locked.creatorBody : n.locked.memberBody}
+      className="mt-4"
+    />
   ) : none && viewer.isCreator ? (
     // The action sits on the Banner's sun, outside its status region (as the Shortfall's).
     <div className="mt-4 bg-sun text-on-sun">
       <Banner variant="info" icon={Wallet} title={n.holdsForNow.creator} body={n.banner.creatorBody} />
       <div className="px-4 pb-3.5 pl-12">
-        <Link href={hrefs.members} className={buttonVariants({ variant: "secondary", block: true })}>
+        <Link href={hrefs.pickHolder ?? hrefs.members} className={buttonVariants({ variant: "secondary", block: true })}>
           <Icon icon={UserRoundPlus} size={18} />
           <span>{n.banner.choose}</span>
         </Link>
@@ -190,12 +199,14 @@ export function TripHome(props: TripHomeProps) {
     />
   );
   // SUC-86: where the Collections would be. Only the Trip creator can do something about it: their row
-  // opens the Members screen. No Collection, payment or QR is offered anywhere on this screen meanwhile.
+  // opens "เลือกคนถือเงิน". No Collection, payment or QR is offered anywhere on this screen meanwhile.
+  // The viewer's own row reads "(ฉัน)" / "(you)", as every other row that names them.
+  const creatorLabel = none ? (viewer.isCreator ? format(strings.members.list.me, { name: none.creatorName }) : none.creatorName) : "";
   const holderRow = none ? (
     <Section title={n.row.section}>
       <List>
         <ListRow
-          href={viewer.isCreator ? hrefs.members : undefined}
+          href={viewer.isCreator && !none.locked ? (hrefs.pickHolder ?? hrefs.members) : undefined}
           lead={
             none.askedName ? (
               <Avatar name={none.askedName} size="sm" />
@@ -205,8 +216,12 @@ export function TripHome(props: TripHomeProps) {
               </span>
             )
           }
-          title={none.askedName ?? format(n.holdsForNow.short, { creator: none.creatorName })}
-          sub={none.askedName ? n.row.askedSub : viewer.isCreator ? n.row.creatorSub : n.row.memberSub}
+          title={
+            none.locked
+              ? format(n.locked.rowTitle, { creator: creatorLabel })
+              : none.askedName ?? format(n.holdsForNow.short, { creator: creatorLabel })
+          }
+          sub={none.locked ? n.locked.rowSub : none.askedName ? n.row.askedSub : viewer.isCreator ? n.row.creatorSub : n.row.memberSub}
         />
       </List>
     </Section>

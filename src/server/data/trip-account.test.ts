@@ -9,7 +9,7 @@ import { createCollection, getNewCollectionFor } from "./collections";
 import { joinTrip } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { getPayFor, recordPayment, revealTripAccountForCollection, type PayView } from "./payments";
-import { recordPoolExpense } from "./pool-expenses";
+import { getNewPoolExpenseFor, recordPoolExpense } from "./pool-expenses";
 import * as poolWallets from "./pool-wallets";
 import { PERSONAL_ACCOUNT_DELAY_MS, TRIP_ACCOUNT_DELAY_MS } from "./receiving-account-delay";
 import { getSettlementFor, revealTripAccountInSettlement, startSettlement, tripBankAccountInSettlementOf, type SettlementView } from "./settlement";
@@ -382,7 +382,7 @@ describe("the Trip home while there is no Trip account", () => {
     const tripId = await laterTrip();
     for (const ctx of [ton(), prae(), guy()]) {
       const home = (await getTripHomeFor(ctx, tripId))!;
-      expect(home.noTripAccount).toEqual({ creatorName: "ต้น", askedName: null });
+      expect(home.noTripAccount).toEqual({ creatorName: "ต้น", askedName: null, locked: false });
       // The Trip creator too: the server would refuse the Collection (rule 4), so the home offers none.
       expect(home.viewer.canCreateCollection).toBe(false);
       expect(home.collections).toEqual([]);
@@ -392,9 +392,15 @@ describe("the Trip home while there is no Trip account", () => {
   it("names the Member who was asked while they have not answered, and nobody once they decline", async () => {
     const tripId = await laterTrip();
     await proposeMoneyHolder.execute(ton(), { tripId, memberId: memberIdOf("แพร") });
-    for (const ctx of [ton(), prae(), guy()]) expect((await getTripHomeFor(ctx, tripId))!.noTripAccount).toEqual({ creatorName: "ต้น", askedName: "แพร" });
+    for (const ctx of [ton(), prae(), guy()]) expect((await getTripHomeFor(ctx, tripId))!.noTripAccount).toEqual({ creatorName: "ต้น", askedName: "แพร", locked: false });
     await declineMoneyHolderRequest.execute(prae(), { tripId });
-    expect((await getTripHomeFor(guy(), tripId))!.noTripAccount).toEqual({ creatorName: "ต้น", askedName: null });
+    expect((await getTripHomeFor(guy(), tripId))!.noTripAccount).toEqual({ creatorName: "ต้น", askedName: null, locked: false });
+  });
+
+  it("is locked with the Trip creator once money has moved through the Pool wallet", async () => {
+    const tripId = await laterTrip();
+    vi.spyOn(poolWallets.moneyHolderLock, "hasMoneyMoved").mockResolvedValue(true);
+    for (const ctx of [ton(), prae()]) expect((await getTripHomeFor(ctx, tripId))!.noTripAccount).toEqual({ creatorName: "ต้น", askedName: null, locked: true });
   });
 
   it("is over once a Trip account is set, by the Trip creator or by the Member who accepts", async () => {
@@ -599,6 +605,33 @@ describe.each([
   });
 });
 
+describe("the add Pool expense form while there is no Trip account (designer 12322 point 4)", () => {
+  it("asks the Trip creator to set the Money holder first, and says so to nobody else", async () => {
+    const tripId = await laterTrip();
+    expect((await getNewPoolExpenseFor(ton(), tripId))!.askToSetHolder).toBe(true);
+    // Only the Trip creator can hand the role over, and only the Trip creator or Money holder gets the form.
+    expect(await getNewPoolExpenseFor(prae(), tripId)).toBeNull();
+  });
+
+  it("is over once a Trip account is set, by the Trip creator or by the Member who accepts", async () => {
+    const mine = await laterTrip();
+    await changeReceivingAccount.execute(fresh(ton()), { tripId: mine, promptPayId: PHONE });
+    expect((await getNewPoolExpenseFor(ton(), mine))!.askToSetHolder).toBe(false);
+
+    resetSlipTrip();
+    const theirs = await laterTrip();
+    await proposeMoneyHolder.execute(ton(), { tripId: theirs, memberId: memberIdOf("แพร") });
+    await acceptMoneyHolder.execute(fresh(prae()), { tripId: theirs, promptPayId: OTHER_PHONE });
+    expect((await getNewPoolExpenseFor(prae(), theirs))!.askToSetHolder).toBe(false);
+    expect((await getNewPoolExpenseFor(ton(), theirs))!.askToSetHolder).toBe(false);
+  });
+
+  it("a Trip made with an account never asks", async () => {
+    const tripId = await tripWith({ promptPayId: PHONE });
+    expect((await getNewPoolExpenseFor(ton(), tripId))!.askToSetHolder).toBe(false);
+  });
+});
+
 // Security review of #287 (LOW 1, 3 and 4).
 describe("security LOW 1: a first set is written only while the Trip account is still not set", () => {
   it("two first sets racing: the one that lost is a replace, and waits once anything was paid", async () => {
@@ -656,5 +689,71 @@ describe("security LOW 4: a Member who has left is not the Money holder for the 
     await expect(changeReceivingAccount.execute(fresh(ton()), { tripId, promptPayId: PHONE })).rejects.toBeInstanceOf(ForbiddenError);
     expect(await getTripAccountFor(fresh(ton()), tripId)).toBeNull();
     expect(wallet().promptPayId).toBe(NOT_SET);
+  });
+});
+
+describe("the lock cancels a waiting Money holder request (SUC-86, PM's rule)", () => {
+  const spend = (tripId: string) =>
+    recordPoolExpense.execute(ton(), { tripId, title: "ที่พัก", amount: "900", spentOn: "2026-12-01", categoryId: "other", note: "", chargedTo: "all" });
+
+  it("the first money through the Pool wallet cancels it, with one Change history row, and sends nothing to LINE", async () => {
+    const tripId = await laterTrip();
+    await proposeMoneyHolder.execute(ton(), { tripId, memberId: memberIdOf("แพร") });
+    expect(wallet().pendingHolderMemberId).toBe(memberIdOf("แพร"));
+    const sent = vi.spyOn(globalThis, "fetch");
+    await spend(tripId);
+    expect(wallet().pendingHolderMemberId).toBeNull();
+    const rows = history("holder_request_cancelled");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tripId, targetId: memberIdOf("แพร"), memberId: memberIdOf("แพร") });
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("accepting after the lock is refused, even from a page opened before", async () => {
+    const tripId = await laterTrip();
+    await proposeMoneyHolder.execute(ton(), { tripId, memberId: memberIdOf("แพร") });
+    await spend(tripId);
+    await expect(acceptMoneyHolder.execute(fresh(prae()), { tripId, promptPayId: OTHER_PHONE })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(wallet().moneyHolderMemberId).toBe(memberIdOf("ต้น"));
+    expect(wallet().promptPayId).toBe(NOT_SET);
+  });
+
+  it("the asked Member sees on their next visit that it was cancelled, and who stays Money holder; nobody else does", async () => {
+    const tripId = await laterTrip();
+    await proposeMoneyHolder.execute(ton(), { tripId, memberId: memberIdOf("แพร") });
+    await spend(tripId);
+    expect(await poolWallets.getHolderRequestCancelledFor(prae(), tripId)).toEqual({ holder: "ต้น" });
+    expect(await poolWallets.getHolderRequestCancelledFor(guy(), tripId)).toBeNull();
+    expect(await poolWallets.getHolderRequestCancelledFor(ton(), tripId)).toBeNull();
+    expect(await poolWallets.getHolderRequestCancelledFor(prae(), tripId, Date.now() + 25 * 60 * 60_000)).toBeNull();
+  });
+
+  it("a payment the Money holder records cancels it too, with one row", async () => {
+    const tripId = await tripWith({ promptPayId: PHONE });
+    const collectionId = await collectionOf(tripId);
+    // A request is refused while one waits, so the payment only meets one when it is asked in the gap
+    // between the payment's checks and its write: made here, just as the write begins.
+    const open = fake.db.createTransaction.bind(fake.db);
+    vi.spyOn(fake.db, "createTransaction").mockImplementationOnce(async () => {
+      wallet().pendingHolderMemberId = memberIdOf("แพร");
+      return open();
+    });
+    await recordPayment.execute(ton(), { tripId, collectionId, memberId: memberIdOf("กาย"), amount: "500", receivedDate: "2026-12-01", method: "cash" });
+    expect(wallet().pendingHolderMemberId).toBeNull();
+    expect(history("holder_request_cancelled")).toEqual([expect.objectContaining({ tripId, targetId: memberIdOf("แพร"), memberId: memberIdOf("แพร") })]);
+  });
+
+  it("the Account changed notice says bank for a bank Trip account, and not for a PromptPay one", async () => {
+    const tripId = await tripWith({ promptPayId: PHONE });
+    await changeReceivingAccount.execute(fresh(ton()), { tripId, ...BANK });
+    expect(await poolWallets.getAccountChangedNotice(fake.db, tripId)).toMatchObject({ bank: true });
+    await changeReceivingAccount.execute(fresh(ton()), { tripId, promptPayId: OTHER_PHONE });
+    expect(await poolWallets.getAccountChangedNotice(fake.db, tripId)).toMatchObject({ bank: false });
+  });
+
+  it("writes nothing when no request is waiting", async () => {
+    const tripId = await laterTrip();
+    await spend(tripId);
+    expect(history("holder_request_cancelled")).toHaveLength(0);
   });
 });

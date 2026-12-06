@@ -340,7 +340,7 @@ describe("through an AI app (SUC-89)", () => {
     const table = SCHEMA.find((t) => t.id === TABLES.changeHistory)!;
     const action = table.columns.find((c) => c.key === "action")!;
     // After every older action (additive only: 45 before).
-    expect(action.type === "enum" && action.elements.slice(45)).toEqual(["itinerary_item_deleted", "itinerary_item_edited"]);
+    expect(action.type === "enum" && action.elements.slice(45)).toEqual(["itinerary_item_deleted", "itinerary_item_edited", "holder_request_cancelled"]);
     // The longest item the app takes: 80 characters of title, 300 of note, 2,000 of link.
     const { tripId } = await newTrip();
     const longest = { ...whole, title: "ก".repeat(80), note: "ข".repeat(300), mapUrl: `https://maps.example/${"a".repeat(2000 - 21)}` };

@@ -9,8 +9,9 @@ import type { Locale } from "@/strings/locale";
 export const whenOf = formatDayTime;
 
 /**
- * The toast after changing the receiving account (`accountChanged` in the query, from actions.ts): "1"
- * changed now; "waiting" (SUC-62) saved, with when the new account starts, read from the Trip itself.
+ * The toast after changing the Trip account (`accountChanged` in the query, from actions.ts): "1" changed
+ * now; "set" (SUC-86) the Trip's first, saved and in use at once; "waiting" (SUC-62) saved, with when the
+ * new account starts, read from the Trip itself.
  * Null for anything else, or when nothing waits any more.
  */
 export async function accountChangedToast(
@@ -21,6 +22,8 @@ export async function accountChangedToast(
   locale: Locale,
 ): Promise<string | null> {
   if (flag === "1") return strings.receivingAccount.change.toast;
+  // SUC-86: the Trip's first Trip account. In use at once: the saved toast only, never a wait.
+  if (flag === "set") return strings.receivingAccount.change.toastSet;
   if (flag !== "waiting") return null;
   const waiting = await getWaitingReceivingAccountFor(ctx, tripId);
   return waiting ? format(strings.receivingAccount.change.toastWaiting, { when: whenOf(waiting.effectiveAt, locale) }) : null;

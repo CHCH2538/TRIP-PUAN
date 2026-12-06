@@ -261,6 +261,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           trips: "/",
           settings: `${tripPath}/settings`,
           members: `${tripPath}/members`,
+          pickHolder: `${tripPath}/members/holder`,
           balance: `${tripPath}/balance/${encodeURIComponent(home.viewer.memberId)}`,
           poolLog: `${tripPath}/pool-log`,
           newCollection: `${tripPath}/collections/new`,

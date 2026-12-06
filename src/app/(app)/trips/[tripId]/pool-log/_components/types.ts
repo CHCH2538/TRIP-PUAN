@@ -160,6 +160,8 @@ export type ChangeSubject =
   | { kind: "member"; recordId: string; member: PoolLogMemberRef }
   /** SUC-61: someone joined by the Invite link (create). No actor in the title: they are the subject. */
   | { kind: "memberJoined"; recordId: string; member: PoolLogMemberRef }
+  /** SUC-86: a Money holder request cancelled by the lock (create). No actor: the app did it. */
+  | { kind: "holderRequest"; recordId: string; member: PoolLogMemberRef }
   /** SUC-61: the Invite link made (create) or turned off (edit). Never its token. */
   | { kind: "inviteLink"; recordId: string }
   /** SUC-61: a Slip the Money holder rejected (edit), by whose it was. Never the reason. */

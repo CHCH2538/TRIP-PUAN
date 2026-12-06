@@ -20,6 +20,7 @@ import { getStrings, locales } from "@/strings";
 import { getRequestStrings } from "@/strings/use-strings";
 import { listRepaymentRows, repaidSatangOf } from "./advance-repayments";
 import { addChange, type FieldChange } from "./change-history";
+import { cancelHolderRequestOnLock } from "./holder-request-lock";
 import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, isLeftMember, listMemberRows, poolWalletRoles } from "./collections";
 import { bahtAmount, choice, optionalName, requiredText, spentOn } from "./fields";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
@@ -120,6 +121,11 @@ export type PoolExpenseForm = {
   moneyHolderName: string;
   /** The Trip creator and the Money holder may add categories (the form is only theirs). */
   canAddCategory: boolean;
+  /**
+   * SUC-86 (designer 12322 point 4): the Trip has no Trip account yet and the viewer is its creator, who
+   * holds the role meanwhile. The form says the Money holder can't change once money moves.
+   */
+  askToSetHolder: boolean;
 };
 
 // ---------------------------------------------------------------- rows
@@ -309,10 +315,11 @@ export function memberRef(memberId: string, members: readonly MemberRow[], viewe
 /** The form's props that don't depend on one expense. */
 async function formBase(ctx: Ctx, tripId: string, me: MemberRow, members: MemberRow[], expenses: ExpenseRow[], editing?: ExpenseRow) {
   const { db } = ctx;
-  const [categories, { holderId }, poolSatang] = await Promise.all([
+  const [categories, { holderId, hasTripAccount }, poolSatang, trip] = await Promise.all([
     listCategories(db, tripId),
     poolWalletRoles(db, tripId),
     poolSatangOf(db, tripId, expenses.filter((e) => e.$id !== editing?.$id)),
+    getTripRecord(db, tripId),
   ]);
   // The viewer's last-used category in this Trip, else food.
   const mine = expenses.filter((e) => e.recordedByMemberId === me.$id).toSorted((a, b) => b.$createdAt.localeCompare(a.$createdAt));
@@ -326,6 +333,7 @@ async function formBase(ctx: Ctx, tripId: string, me: MemberRow, members: Member
     moneyHolderName: members.find((m) => m.$id === holderId)?.name ?? "",
     // Only the Trip creator or Money holder of an open Trip gets this form; both may add categories.
     canAddCategory: true,
+    askToSetHolder: !hasTripAccount && trip !== null && me.userId === trip.creatorUserId,
   };
 }
 
@@ -581,6 +589,7 @@ export const recordPoolExpense = defineMutation({
         { tripId: input.tripId, memberId: me.$id, memberName: me.name, action: "pool_expense_created", targetId: expenseId, fields },
         transactionId,
       );
+      await cancelHolderRequestOnLock(db, input.tripId, transactionId);
     });
     return { expenseId };
   },

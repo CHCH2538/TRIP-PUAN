@@ -13,3 +13,11 @@ export function receivingMethodText(method: MaskedReceivingMethod, strings: Pick
     ? format(t.bankSaved, { bank: strings.banks[method.account.bankCode], last4: method.account.last4 })
     : format(t.promptPaySaved, { last4: method.last4 });
 }
+
+/**
+ * A Trip account or Personal account as a row or a choice names it (SUC-86, designer 12288 and 12326): the
+ * method, then the masked account. "พร้อมเพย์ ···· 5678", or the bank and the last 4 digits. Masked form only.
+ */
+export function accountRowText(method: MaskedReceivingMethod, strings: Pick<Strings, "banks" | "myPromptPay" | "createTrip">): string {
+  return method.kind === "bank" ? receivingMethodText(method, strings) : format(strings.createTrip.money.account.personalPromptPay, { last4: method.last4 });
+}

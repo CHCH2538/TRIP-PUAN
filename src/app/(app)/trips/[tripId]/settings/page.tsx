@@ -3,7 +3,7 @@ import { List, ListRow, Section, TopBar } from "@/components/tp";
 import { formatDateRange, formatDayTime } from "@/domain/dates";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
-import { getReceivingAccountFor, getReceivingAccountStatusFor } from "@/server/data/pool-wallets";
+import { getReceivingAccountStatusFor, getTripAccountFor } from "@/server/data/pool-wallets";
 import { getDeleteTripFactsFor } from "@/server/data/trip-lifecycle";
 import { getTripFor } from "@/server/data/trips";
 import { ReceivingAccountRow } from "../../_components/receiving-account";
@@ -33,7 +33,7 @@ export default async function TripSettingsPage({ params, searchParams }: PagePro
   // SUC-62 §4: the Trip creator can cancel a new account that waits, so they see it here too.
   const [trip, account, accountStatus] = await Promise.all([
     getTripFor(ctx, tripId),
-    getReceivingAccountFor(ctx, tripId),
+    getTripAccountFor(ctx, tripId),
     getReceivingAccountStatusFor(ctx, tripId),
   ]);
   if (!trip || !trip.isCreator) notFound();
@@ -80,10 +80,12 @@ export default async function TripSettingsPage({ params, searchParams }: PagePro
             destination={trip.destination}
             preview={{ name: trip.name, meta: formatDateRange(trip.startDate, trip.endDate, locale) }}
           />
+          {/* SUC-86: the Money holder's section. One way in, to "เปลี่ยนบัญชีทริป" (or the first "บัญชีทริป"): a Trip account is only ever replaced. */}
           {account ? (
-            <div className="mb-6">
-              <ReceivingAccountRow kind={account.kind} masked={account.masked} href={`/trips/${trip.id}/promptpay?from=settings`} sub={accountSub} />
-            </div>
+            <Section title={strings.moneyHolder.title} className="mb-6">
+              <ReceivingAccountRow method={account.method} href={`/trips/${trip.id}/promptpay?from=settings`} sub={accountSub} />
+              <p className="m-0 mt-2 max-w-[36ch] text-small text-pretty text-ink-muted">{strings.moneyHolder.note}</p>
+            </Section>
           ) : null}
         </>
       ) : null}

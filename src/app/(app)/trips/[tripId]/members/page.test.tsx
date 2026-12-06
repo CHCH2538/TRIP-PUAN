@@ -3,9 +3,11 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BalancesView } from "@/server/data/balance";
 import type { MembersPage as MembersData, MemberView } from "@/server/data/members";
+import { format } from "@/strings/format";
 import { getStrings } from "@/strings";
 import type { MaskedBankAccount } from "@/domain/bank-account";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/server/auth/session", () => ({ requireActor: vi.fn(async () => ({ userId: "U1", name: "ต้น" })) }));
@@ -38,9 +40,14 @@ const balances = vi.fn(
   }),
 );
 vi.mock("@/server/data/balance", () => ({ listBalancesFor: () => balances() }));
-const receivingAccount = vi.fn(async (): Promise<{ kind: "phone"; masked: MaskedPromptPayId; last4: string } | null> => null);
+const tripAccount = vi.fn(async (): Promise<{ method: MaskedReceivingMethod | null } | null> => null);
 const holderRequest = vi.fn(async (): Promise<{ requestedBy: string; currentHolder: string } | null> => null);
-vi.mock("@/server/data/pool-wallets", () => ({ getMoneyHolderRequestFor: () => holderRequest(), getReceivingAccountFor: () => receivingAccount() }));
+const cancelled = vi.fn(async (): Promise<{ holder: string } | null> => null);
+vi.mock("@/server/data/pool-wallets", () => ({
+  getMoneyHolderRequestFor: () => holderRequest(),
+  getHolderRequestCancelledFor: () => cancelled(),
+  getTripAccountFor: () => tripAccount(),
+}));
 type MyAccount = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").getMyPersonalAccountFor>>;
 const myAccount = vi.fn(async (): Promise<MyAccount> => ({ method: null, waiting: null, rowWithNoMethodInUse: false }));
 vi.mock("@/server/data/account-promptpay", () => ({ getMyPersonalAccountFor: () => myAccount() }));
@@ -164,12 +171,13 @@ describe("Members page (S16)", () => {
     expect(within(sheet).queryByRole("textbox")).toBeNull();
   });
 
-  it("prompts the asked Member for their own PromptPay ID", async () => {
+  it("prompts the asked Member to choose the Trip account", async () => {
     listMembers.mockResolvedValueOnce(data(false));
     holderRequest.mockResolvedValueOnce({ requestedBy: "ต้น", currentHolder: "แพร" });
     render(await MembersPage(props));
     expect(screen.getByRole("heading", { name: "ต้นขอให้คุณเป็นคนถือเงิน" })).toBeTruthy();
-    const field = screen.getByRole("textbox", { name: t.request.promptPay });
+    // SUC-86: the account is chosen, not only typed; with none saved the separate account's field is open.
+    const field = screen.getByRole("textbox", { name: getStrings().createTrip.money.promptPay });
     expect(field.getAttribute("inputmode")).toBe("numeric");
     expect(field.getAttribute("placeholder")).toBe(getStrings().createTrip.money.promptPayPlaceholder);
     expect(screen.getByRole("button", { name: t.request.accept })).toBeTruthy();
@@ -188,12 +196,69 @@ describe("Members page (S16)", () => {
     expect(screen.queryByText("จูนจูนขอเป็นจูน")).toBeNull();
   });
 
-  it("gives the current Money holder their way in to change the receiving account, masked (SUC-48)", async () => {
+  it("gives the current Money holder their way in to the Trip account, masked, at the top under 'เงินกองกลาง' (SUC-48, SUC-86)", async () => {
     listMembers.mockResolvedValueOnce(data(false));
-    receivingAccount.mockResolvedValueOnce({ kind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" });
+    tripAccount.mockResolvedValueOnce({ method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" } });
     render(await MembersPage(props));
-    expect(document.querySelector('a[href="/trips/t1/promptpay"]')).not.toBeNull();
-    expect(screen.getByText(/xxx-xxx-5678/)).toBeTruthy();
+    const row = document.querySelector('a[href="/trips/t1/promptpay"]')!;
+    expect(row).not.toBeNull();
+    // The sub-line is whole, with the half that says who pays into it: it may wrap, so it is never cut.
+    expect(row.textContent).toContain("พร้อมเพย์ ···· 5678 · สมาชิกโอนเงินกองกลางเข้าบัญชีนี้");
+    expect(row.querySelector(".truncate, [class*='line-clamp'], [class*='text-ellipsis']")).toBeNull();
+    const pool = screen.getByRole("heading", { name: t.list.poolSection });
+    const mine = screen.getByRole("heading", { name: t.list.mineSection });
+    // Top and bottom of the screen: the Trip row before every Member, the Personal row after them all.
+    const order = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(order(pool, screen.getByRole("link", { name: /จูน/ }))).toBeTruthy();
+    expect(order(screen.getByRole("link", { name: /จูน/ }), mine)).toBeTruthy();
+    expect(pool.closest("section")?.contains(document.querySelector('a[href="/account/promptpay?from=t1"]'))).toBe(false);
+    expect(mine.closest("section")?.contains(document.querySelector('a[href="/account/promptpay?from=t1"]'))).toBe(true);
+  });
+
+  it("a Trip account that is a bank account reads as bank and last 4 on the Trip row", async () => {
+    listMembers.mockResolvedValueOnce(data(false));
+    tripAccount.mockResolvedValueOnce({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount } });
+    render(await MembersPage(props));
+    expect(document.querySelector('a[href="/trips/t1/promptpay"]')?.textContent).toContain("กสิกรไทย ···· 7890 · สมาชิกโอนเงินกองกลางเข้าบัญชีนี้");
+  });
+
+  it("with no Trip account yet, the Trip creator who holds the role gets the first-set row and the way to choose the Money holder", async () => {
+    listMembers.mockResolvedValueOnce(data(true));
+    tripAccount.mockResolvedValueOnce({ method: null });
+    render(await MembersPage(props));
+    expect(document.querySelector('a[href="/trips/t1/promptpay"]')?.textContent).toContain(getStrings().moneyHolder.notSet);
+    expect(screen.getByRole("link", { name: t.pick.open }).getAttribute("href")).toBe("/trips/t1/members/holder");
+    cleanup();
+
+    // Once a Trip account is set, or for anyone who isn't the Money holder, there is no such row.
+    listMembers.mockResolvedValueOnce(data(true));
+    tripAccount.mockResolvedValueOnce({ method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" } });
+    render(await MembersPage(props));
+    expect(screen.queryByRole("link", { name: t.pick.open })).toBeNull();
+    cleanup();
+    listMembers.mockResolvedValueOnce(data(true));
+    render(await MembersPage(props));
+    expect(screen.queryByRole("link", { name: t.pick.open })).toBeNull();
+    expect(screen.queryByRole("heading", { name: t.list.poolSection })).toBeNull();
+  });
+
+  it("once money has moved, the reason line stands in place of the way to choose the Money holder", async () => {
+    listMembers.mockResolvedValueOnce({ ...data(true), isMoneyHolderLocked: true });
+    tripAccount.mockResolvedValueOnce({ method: null });
+    render(await MembersPage(props));
+    expect(screen.queryByRole("link", { name: t.pick.open })).toBeNull();
+    expect(screen.getByText(t.sheet.holderLockedReason)).toBeTruthy();
+  });
+
+  it("a request the lock cancelled: the asked Member reads why, with one close button and no accept or decline", async () => {
+    listMembers.mockResolvedValueOnce(data(false));
+    cancelled.mockResolvedValueOnce({ holder: "ต้น" });
+    render(await MembersPage(props));
+    expect(screen.getByText(t.request.cancelled.title)).toBeTruthy();
+    expect(screen.getByText(format(t.request.cancelled.body, { holder: "ต้น" }))).toBeTruthy();
+    expect(screen.getByRole("link", { name: t.request.cancelled.close }).getAttribute("href")).toBe("/trips/t1");
+    expect(screen.queryByRole("button", { name: t.request.accept })).toBeNull();
+    expect(screen.queryByRole("button", { name: t.request.decline })).toBeNull();
   });
 
   it("shows no such row to anyone else", async () => {
@@ -210,7 +275,7 @@ describe("Members page (S16)", () => {
     listMembers.mockResolvedValueOnce(data(true));
     myAccount.mockResolvedValueOnce({ method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432" as MaskedPromptPayId, last4: "5432" }, waiting: null, rowWithNoMethodInUse: false });
     render(await MembersPage({ ...props, searchParams: Promise.resolve({ promptPay: "changed" }) }));
-    expect(document.querySelector('a[href="/account/promptpay?from=t1"]')?.textContent).toContain("xxx-xxx-5432");
+    expect(document.querySelector('a[href="/account/promptpay?from=t1"]')?.textContent).toContain("พร้อมเพย์ ···· 5432 · เพื่อนโอนคืนให้คุณเข้าบัญชีนี้ ทุกทริป");
     expect(await screen.findByText(getStrings().myPromptPay.toast.changed)).toBeTruthy();
     cleanup();
     // SUC-87: a bank account on file shows by bank and last 4 digits, not as "not added".

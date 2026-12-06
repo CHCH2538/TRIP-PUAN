@@ -4,6 +4,7 @@ import { freshSignInHref, isFreshSignIn } from "@/server/auth/fresh-sign-in";
 import { freshSignInRetryFor } from "@/server/auth/fresh-sign-in-retry";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
+import { getMyPersonalAccountFor } from "@/server/data/account-promptpay";
 import { getDeleteBlockersFor, type DeleteBlockerRecord } from "@/server/data/account-delete";
 import { getLocale, getRequestStrings } from "@/server/locale";
 import { AccountOverview, accountOpenerIds } from "./_components/account-overview";
@@ -50,6 +51,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         me={{ name: actor.name }}
         language={<LanguageSwitch current={locale} action={setLocaleAction} />}
         promptPayHref="/account/promptpay"
+        personalAccount={(await getMyPersonalAccountFor(await getDataContext()))?.method ?? null}
         claudeHref="/account/claude"
         exportHref="/api/account/export"
         deleteHref={DELETE_HREF}

@@ -19,7 +19,6 @@ export const account = {
 
   /** The section over the My PromptPay row (the row's title is myPromptPay.row.title). */
   settlement: "Settlement",
-  promptPaySub: "For getting paid at Settlement, in all your Trips",
 
   /** The section and row sub for /account/claude (SUC-29). The row's title is claudeConnection.settings.title. */
   claude: {

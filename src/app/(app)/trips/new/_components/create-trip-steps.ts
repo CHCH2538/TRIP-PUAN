@@ -5,7 +5,7 @@ import { tripDateIssue, tripRangeIssue, tripTextIssue } from "@/domain/trip-inpu
 import { bangkokToday } from "@/domain/trip-phase";
 import type { ActionIssue } from "@/lib/action-result";
 import type { LookDraft } from "../../_components/look-draft";
-import type { PromptPayEntry } from "../../_components/promptpay-entry";
+import { tripAccountSent, type AccountChoice, type PromptPayEntry } from "../../_components/promptpay-entry";
 
 /** The three Create trip steps (S03), in order. */
 export const STEPS = ["details", "look", "money"] as const;
@@ -16,8 +16,7 @@ export type CollectionDraft = { key: number; amount: string; dueDate: string };
 
 /** SUC-86, "who holds the Pool money": the creator, or someone else / not sure yet (no Trip account yet). */
 export type HolderChoice = "me" | "later";
-/** SUC-86, which account is the Trip account: a copy of the creator's Personal account, or one for this Trip. */
-export type AccountChoice = "personal" | "separate";
+export type { AccountChoice };
 
 export type CreateTripDraft = {
   details: { name: string; destination: string; startDate: string; endDate: string };
@@ -47,12 +46,7 @@ type MoneySent =
 export function moneySent(draft: Pick<CreateTripDraft, "holder" | "account" | "promptPay" | "collections">): MoneySent {
   if (draft.holder === "later") return { tripAccount: "later", collections: [] };
   const collections = draft.collections.map(({ amount, dueDate }) => ({ amount, dueDate }));
-  if (draft.account === "personal") return { tripAccount: "personal", collections };
-  return {
-    tripAccount: "separate",
-    ...(draft.promptPay.kind === "qr" ? { promptPayQr: draft.promptPay.payload } : { promptPayId: draft.promptPay.text }),
-    collections,
-  };
+  return { ...tripAccountSent(draft.account, draft.promptPay), collections };
 }
 
 /** A collection's field, by its position: the server reports `collections.<index>.amount`. */

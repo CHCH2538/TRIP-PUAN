@@ -135,6 +135,8 @@ export type TripHomeHrefs = {
   settings: string;
   /** The สมาชิก tab (S16 shows every Balance). */
   members: string;
+  /** SUC-86: "เลือกคนถือเงิน", for the Trip creator while the Trip has no Trip account. Falls back to `members`. */
+  pickHolder?: string;
   /** The "ยอดของฉัน" row: the viewer's own Balance breakdown, trips/[tripId]/balance/[memberId] (SUC-24). */
   balance: string;
   /** The กองกลาง tab and "ดูทั้งหมด": trips/[tripId]/pool-log. */
@@ -200,7 +202,7 @@ export type TripHomeProps = {
    * where the Collections would be; nobody is offered a Collection, a payment or a QR. `askedName`: a
    * Member asked to be Money holder who has not answered.
    */
-  noTripAccount?: { creatorName: string; askedName?: string | null };
+  noTripAccount?: { creatorName: string; askedName?: string | null; locked?: boolean };
   /** SUC-13: the Money holder's "รออนุมัติ" block. Top of every phase but Closed. */
   approvalsSlot?: ReactNode;
   /** The number on the หน้าทริป tab. */

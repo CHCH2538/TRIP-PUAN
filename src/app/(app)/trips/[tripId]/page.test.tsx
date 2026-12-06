@@ -257,12 +257,12 @@ describe("Trip home page (S06)", () => {
       collections: [],
       recentPoolLog: [],
       pool: { walletSatang: 0, collectedSatang: 0, targetSatang: 0, spentSatang: 0, shortfallSatang: 0 },
-      noTripAccount: { creatorName: "ต้น", askedName: null },
+      noTripAccount: { creatorName: "ต้น", askedName: null, locked: false },
     };
     getTripHomeFor.mockResolvedValueOnce(home({ ...none, viewer: { memberId: "m1", displayName: "ต้น", isCreator: true, isMoneyHolder: true, canCreateCollection: false } }));
     render(await TripPage(props()));
     expect(screen.getByText(n.holdsForNow.creator)).toBeTruthy();
-    expect(screen.getByRole("link", { name: n.banner.choose }).getAttribute("href")).toBe("/trips/t1/members");
+    expect(screen.getByRole("link", { name: n.banner.choose }).getAttribute("href")).toBe("/trips/t1/members/holder");
     const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href") ?? "");
     expect(hrefs.filter((href) => /\/pay$|\/collections\/new|\/slip/.test(href))).toEqual([]);
     expect(screen.queryByRole("button", { name: strings.pay.saveQr })).toBeNull();
@@ -270,7 +270,7 @@ describe("Trip home page (S06)", () => {
 
     // A Member who was asked sees their own request; everyone else waits for them by name.
     getTripHomeFor.mockResolvedValueOnce(
-      home({ ...none, noTripAccount: { creatorName: "ต้น", askedName: "แพร" }, viewer: { memberId: "m3", displayName: "กาย", isCreator: false, isMoneyHolder: false, canCreateCollection: false } }),
+      home({ ...none, noTripAccount: { creatorName: "ต้น", askedName: "แพร", locked: false }, viewer: { memberId: "m3", displayName: "กาย", isCreator: false, isMoneyHolder: false, canCreateCollection: false } }),
     );
     render(await TripPage(props()));
     expect(screen.getByText(format(n.banner.askedTitle, { name: "แพร" }))).toBeTruthy();
