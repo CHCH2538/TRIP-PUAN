@@ -33,6 +33,36 @@ function tripDatesSides(change: TripDatesChange, locale: Locale): { old: string;
   return { old: text(change.before), new: text(change.after) };
 }
 
+/**
+ * SUC-85: a Side payment's line. When the actor is the sender or the receiver, that Member is not named twice;
+ * an actor who is neither is acting for a Name-only receiver (SUC-82), and the line says so.
+ */
+function sidePaymentTitle(subject: Extract<ChangeSubject, { kind: "sidePayment" }>, actor: string, actorId: string, t: Strings): string {
+  const s = t.history.sidePayment;
+  const sender = memberName(subject.sender, t);
+  const receiver = memberName(subject.receiver, t);
+  const amount = formatBaht(subject.satang);
+  const values = { actor, sender, receiver, amount, n: subject.count };
+  const forReceiver = actorId !== subject.sender.memberId && actorId !== subject.receiver.memberId;
+  switch (subject.event) {
+    case "created":
+      return format(s.created, values);
+    case "sent":
+      return format(s.sent, values);
+    case "sentUndone":
+      return format(s.sentUndone, values);
+    case "notReceived":
+      return format(forReceiver ? s.notReceivedOnBehalf : s.notReceived, values);
+    case "confirmed":
+      if (!subject.onBehalf) return format(s.confirmed, values);
+      return subject.sole
+        ? format(t.history.transfer.soloClose, values)
+        : format(t.history.transfer.receivedOnBehalf, { ...values, payer: sender });
+    case "cancelled":
+      return format(forReceiver ? s.cancelledOnBehalf : actorId === subject.sender.memberId ? s.cancelledBySender : s.cancelledByReceiver, values);
+  }
+}
+
 /** "แพร ยืนยันสลิปของนุ่น", "ต้น แก้ไขเก็บเงินรอบที่ 2": who, the verb, and what. */
 export function changeTitle(change: ChangeEntry, t: Strings, v: AllStrings["voidPayment"], locale: Locale): string {
   const actor = memberName(change.actor, t);
@@ -81,6 +111,10 @@ export function changeTitle(change: ChangeEntry, t: Strings, v: AllStrings["void
         ? format(t.history.transfer.soloClose, { actor, receiver })
         : format(t.history.transfer.receivedOnBehalf, { actor, receiver, payer: memberName(subject.payer, t), amount: formatBaht(subject.satang) });
     }
+    case "sidePayment":
+      return sidePaymentTitle(subject, actor, change.actor.memberId, t);
+    case "sidePaymentsCancelled":
+      return format(t.history.sidePayment.allCancelled, { count: subject.count });
     case "tripDetails": {
       const { change: changed } = subject;
       if (changed.detail === "dates") return format(t.history.tripDetails.dates, { actor, ...tripDatesSides(changed, locale) });
@@ -114,6 +148,10 @@ export function subjectLabel(subject: ChangeSubject, t: Strings): string {
     case "settlementTransfer":
     case "settlementReceivedOnBehalf":
       return format(t.history.transfer.subject, { member: memberName(subject.member, t) });
+    case "sidePayment":
+      return format(t.history.sidePayment.subject, { sender: memberName(subject.sender, t), receiver: memberName(subject.receiver, t) });
+    case "sidePaymentsCancelled":
+      return format(t.history.sidePayment.allCancelled, { count: subject.count });
     case "tripDetails":
       return t.history.tripDetails.subject;
     case "itineraryItem":

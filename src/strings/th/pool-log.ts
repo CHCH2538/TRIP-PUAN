@@ -162,6 +162,21 @@ export const poolLog = {
       soloClose: "{actor}โอนให้{receiver}แล้ว เคลียร์เอง เพราะไม่มีใครยืนยันแทนได้",
       subject: "โอนให้{member}",
     },
+    // SUC-85: a Side payment's life. Words from Jira SUC-85 comments 12290 and 12383. Where the actor is the
+    // sender or the receiver, only the other one is named. Confirmed for a Name-only receiver reuses `transfer`.
+    sidePayment: {
+      created: "{actor}เลือกโอนจ่ายแยกให้{receiver} {amount} · {n} รายการ",
+      sent: "{actor}แจ้งว่าโอนจ่ายแยกให้{receiver} {amount} · {n} รายการ",
+      sentUndone: "{actor}ยกเลิก “โอนแล้ว” ให้{receiver} {amount}",
+      confirmed: "{actor}ยืนยันว่าได้รับจาก{sender} {amount}",
+      notReceived: "{actor}แจ้งว่าเงินจาก{sender}ยังไม่เข้า {amount}",
+      notReceivedOnBehalf: "{actor}แจ้งแทน{receiver}ว่าเงินจาก{sender}ยังไม่เข้า {amount}",
+      cancelledBySender: "{actor}ยกเลิกการโอนจ่ายแยกให้{receiver} {amount} · {n} รายการ",
+      cancelledByReceiver: "{actor}ยกเลิกการโอนจ่ายแยกจาก{sender} {amount} · {n} รายการ",
+      cancelledOnBehalf: "{actor}ยกเลิกแทน{receiver} การโอนจ่ายแยกจาก{sender} {amount} · {n} รายการ",
+      allCancelled: "การโอนจ่ายแยกที่ยังไม่ยืนยัน {count} ครั้งถูกยกเลิก เพราะเริ่มเคลียร์เงินแล้ว รวมอยู่ในเคลียร์เงินแล้ว",
+      subject: "โอนจ่ายแยก {sender} → {receiver}",
+    },
     // SUC-79: the Trip creator changed the Trip's name, destination or dates. The title says old and new.
     tripDetails: {
       name: "{actor} เปลี่ยนชื่อทริปจาก “{old}” เป็น “{new}”",

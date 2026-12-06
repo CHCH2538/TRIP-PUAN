@@ -217,6 +217,24 @@ export type ChangeSubject =
    * payer and the amount, so the row has no fields.
    */
   | { kind: "settlementReceivedOnBehalf"; recordId: string; member: PoolLogMemberRef; payer: PoolLogMemberRef; satang: Satang; sole: boolean }
+  /**
+   * SUC-85: one move of a Side payment, by its sender and receiver, the amount and the number of bills (never a
+   * Side expense title or an account). `onBehalf`: a confirm for a Name-only receiver; `sole`: by the sender, as
+   * nobody else could. The title says it all, so the row has no fields.
+   */
+  | {
+      kind: "sidePayment";
+      recordId: string;
+      event: "created" | "sent" | "sentUndone" | "notReceived" | "confirmed" | "cancelled";
+      sender: PoolLogMemberRef;
+      receiver: PoolLogMemberRef;
+      satang: Satang;
+      count: number;
+      onBehalf: boolean;
+      sole: boolean;
+    }
+  /** SUC-85: the Settlement started and `count` unconfirmed Side payments were cancelled. No actor line. */
+  | { kind: "sidePaymentsCancelled"; recordId: string; count: number }
   /** SUC-79: the Trip's name, destination or dates changed (edit). The title says old and new; no fields. */
   | { kind: "tripDetails"; recordId: string; change: TripDetailsChange }
   /** SUC-89: an Itinerary item deleted (delete) or edited (edit) through an AI app, by the title it had before; its fields keep the rest. */

@@ -156,6 +156,21 @@ export const poolLog = {
       soloClose: "{actor} paid {receiver} and cleared it, as nobody else could confirm",
       subject: "Transfer to {member}",
     },
+    // SUC-85: a Side payment's life. English for `created` and `notReceived` is from SUC-85 comment 12383;
+    // the rest are stand-ins. Where the actor is the sender or the receiver, only the other one is named.
+    sidePayment: {
+      created: "{actor} made a Side payment to {receiver}: {amount} · {n} {n|bill|bills}",
+      sent: "{actor} marked a Side payment to {receiver} as sent: {amount} · {n} {n|bill|bills}", // TODO(designer): English
+      sentUndone: "{actor} undid “Sent” to {receiver}: {amount}", // TODO(designer): English
+      confirmed: "{actor} confirmed that {amount} came in from {sender}", // TODO(designer): English
+      notReceived: "{actor} said the money from {sender} hasn't come in: {amount}",
+      notReceivedOnBehalf: "{actor} said for {receiver} that the money from {sender} hasn't come in: {amount}", // TODO(designer): English
+      cancelledBySender: "{actor} cancelled the Side payment to {receiver}: {amount} · {n} {n|bill|bills}", // TODO(designer): English
+      cancelledByReceiver: "{actor} cancelled the Side payment from {sender}: {amount} · {n} {n|bill|bills}", // TODO(designer): English
+      cancelledOnBehalf: "{actor} cancelled, for {receiver}, the Side payment from {sender}: {amount} · {n} {n|bill|bills}", // TODO(designer): English
+      allCancelled: "{count} unconfirmed Side {count|payment was|payments were} cancelled because the Settlement started. They are already in the Settlement.", // TODO(designer): English
+      subject: "Side payment {sender} → {receiver}", // TODO(designer): English
+    },
     // SUC-79: the Trip creator changed the Trip's name, destination or dates. The title says old and new.
     tripDetails: {
       name: "{actor} renamed the trip from “{old}” to “{new}”",
