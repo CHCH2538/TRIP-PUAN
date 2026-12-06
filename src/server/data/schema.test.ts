@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { PROMPTPAY_COLUMNS, SEALED_PROMPTPAY_ID_MAX_LENGTH } from "../crypto/promptpay-envelope";
+import { BANK_CODES } from "@/domain/bank-account";
+import { RECEIVING_METHOD_KINDS } from "@/domain/receiving-method";
+import { PROMPTPAY_COLUMNS, SEALED_PROMPTPAY_ID_MAX_LENGTH, SEALED_TEXT_MAX_LENGTH } from "../crypto/promptpay-envelope";
 import { SCHEMA } from "./schema";
 
 /** Every column holding a PromptPay ID: promptPayId, and SUC-62's pendingPromptPayId. */
 const promptPayColumns = () => SCHEMA.flatMap((t) => t.columns.filter((c) => /^(pendingP|p)romptPayId$/.test(c.key)).map((c) => ({ table: t.id, c })));
+
+/** ADR 0008: every column holding an encrypted bank account number or name, in use or waiting. */
+const bankColumns = (what: "Number" | "Name") =>
+  SCHEMA.flatMap((t) => t.columns.filter((c) => new RegExp(`^(pendingB|b)ankAccount${what}$`).test(c.key)).map((c) => ({ table: t.id, c })));
 
 describe("schema", () => {
   it("every promptPayId column fits a 15-digit e-Wallet ID (SUC-48)", () => {
@@ -16,7 +22,36 @@ describe("schema", () => {
     for (const { c } of promptPayColumns()) expect(c.type === "varchar" && c.size >= SEALED_PROMPTPAY_ID_MAX_LENGTH).toBe(true);
   });
 
-  it("the cipher knows exactly the promptPayId columns the schema has (SUC-53)", () => {
-    expect(PROMPTPAY_COLUMNS.map((c) => `${c.tableId}.${c.key}`).toSorted()).toEqual(promptPayColumns().map(({ table, c }) => `${table}.${c.key}`).toSorted());
+  it("every bank account number column fits an encrypted 15-digit number, every name column the longest encrypted name (ADR 0008)", () => {
+    expect(bankColumns("Number").length).toBeGreaterThan(0);
+    expect(bankColumns("Name").length).toBeGreaterThan(0);
+    for (const { c } of bankColumns("Number")) expect(c.type === "varchar" && c.size >= SEALED_PROMPTPAY_ID_MAX_LENGTH).toBe(true);
+    for (const { c } of bankColumns("Name")) expect(c.type === "varchar" && c.size >= SEALED_TEXT_MAX_LENGTH).toBe(true);
+  });
+
+  it("the cipher knows exactly the encrypted columns the schema has (SUC-53, ADR 0008)", () => {
+    const inSchema = [...promptPayColumns(), ...bankColumns("Number"), ...bankColumns("Name")];
+    expect(PROMPTPAY_COLUMNS.map((c) => `${c.tableId}.${c.key}`).toSorted()).toEqual(inSchema.map(({ table, c }) => `${table}.${c.key}`).toSorted());
+    // The name bound into each encrypted value is the column's own.
+    for (const c of PROMPTPAY_COLUMNS) expect(c.column).toBe(`${c.tableId}.${c.key}`);
+    // A name is text, everything else digits.
+    for (const c of PROMPTPAY_COLUMNS) expect(c.holds).toBe(/AccountName$/.test(c.key) ? "text" : "digits");
+  });
+
+  it("a bank code column fits every code on the list, and a Receiving method column takes exactly the two kinds (ADR 0008)", () => {
+    const columns = SCHEMA.flatMap((t) => t.columns);
+    const codes = columns.filter((c) => /^(pendingB|b)ankCode$/.test(c.key));
+    expect(codes.length).toBeGreaterThan(0);
+    for (const c of codes) expect(c.type === "varchar" && BANK_CODES.every((code) => code.length <= c.size)).toBe(true);
+    const methods = columns.filter((c) => /^(pendingR|r)eceivingMethod$/.test(c.key));
+    expect(methods.length).toBeGreaterThan(0);
+    for (const c of methods) expect(c.type === "enum" && c.elements).toEqual([...RECEIVING_METHOD_KINDS]);
+  });
+
+  it("every column SUC-87 adds is optional: additive only, older rows stay valid", () => {
+    const table = SCHEMA.find((t) => t.id === "account_promptpay")!;
+    const added = table.columns.filter((c) => /^(pending|bank|receivingMethod)/.test(c.key));
+    expect(added).toHaveLength(10);
+    for (const c of added) expect(c.required).toBe(false);
   });
 });

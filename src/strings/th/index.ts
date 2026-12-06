@@ -6,6 +6,7 @@ import { advances } from "./advances";
 import { app } from "./app";
 import { approvals } from "./approvals";
 import { balance } from "./balance";
+import { banks } from "./banks";
 import { bot } from "./bot";
 import { botCelebration } from "./bot-celebration";
 import { botMoney } from "./bot-money";
@@ -53,6 +54,7 @@ export const th = {
   trip,
   members,
   myPromptPay,
+  banks,
   account,
   leftMember,
   createTrip,

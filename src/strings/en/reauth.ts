@@ -8,7 +8,7 @@ export const reauth = {
   reason: {
     promptpay: "Every Member pays into this account, so confirm with LINE before you change it.",
     /** /account/promptpay: the person's own PromptPay, paid into at the Settlement. */
-    myPromptPay: "Friends pay you on this PromptPay at the Settlement, so confirm with LINE before you change it.",
+    myPromptPay: "Friends pay you into this account at the Settlement, so confirm with LINE before you add or change it.",
     acceptHolder: "The Money holder takes everyone's money into their own PromptPay, so confirm with LINE before you accept.",
     deleteAccount: "Deleting your account can't be undone, so confirm with LINE first.",
   },

@@ -3,13 +3,14 @@ import { parsePromptPayId } from "@/domain/promptpay-id";
 import { promptPayPayload } from "@/domain/promptpay-qr";
 import { readPromptPayQr } from "@/domain/promptpay-qr-read";
 import { fakeTablesDb } from "@/test/fake-tables-db";
-import { getMyPromptPayFor, getPayeeAccountChangedFor, getPayeePromptPayFor, removeMyPromptPay, setMyPromptPay } from "./account-promptpay";
+import { getMyPersonalAccountFor, getPayeeAccountChangedFor, getPayeePromptPayFor, removeMyPersonalAccount, setMyPersonalAccount } from "./account-promptpay";
 import { getBalanceFor, listBalancesFor } from "./balance";
 import { listMembersFor } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { getReceivingAccountFor } from "./pool-wallets";
 import { getSettlementFor } from "./settlement";
 import { getTripHomeFor } from "./trip-home";
+import { SCHEMA } from "./schema";
 import { createTrip } from "./trips";
 
 // Obviously fake test values only (the repo is public).
@@ -66,60 +67,64 @@ beforeEach(() => {
   fake = fakeTablesDb();
 });
 
-describe("setMyPromptPay (SUC-38)", () => {
+describe("setMyPersonalAccount (SUC-38)", () => {
   it("validates like the Money holder's number: typed or own QR, never both", async () => {
-    expect(await codesOf(setMyPromptPay.execute(prae(), {}))).toEqual(["required"]);
-    expect(await codesOf(setMyPromptPay.execute(prae(), { promptPayId: "12345" }))).toEqual(["invalid"]);
-    expect(await codesOf(setMyPromptPay.execute(prae(), { promptPayId: "1101700230709" }))).toEqual(["invalid"]);
-    expect(await codesOf(setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE, promptPayQr: qrOf(PRAE_PHONE) }))).toEqual(["both"]);
-    expect(await codesOf(setMyPromptPay.execute(prae(), { promptPayQr: "https://example.com" }))).toEqual(["qr-not-payment"]);
-    expect(await codesOf(setMyPromptPay.execute(prae(), { promptPayQr: `${qrOf(PRAE_PHONE).slice(0, -4)}0000` }))).toEqual(["qr-damaged"]);
-    expect(await codesOf(setMyPromptPay.execute(prae(), { promptPayId: "140000898765432" }))).toEqual(["invalid"]);
+    expect(await codesOf(setMyPersonalAccount.execute(prae(), {}))).toEqual(["required"]);
+    expect(await codesOf(setMyPersonalAccount.execute(prae(), { promptPayId: "12345" }))).toEqual(["invalid"]);
+    expect(await codesOf(setMyPersonalAccount.execute(prae(), { promptPayId: "1101700230709" }))).toEqual(["invalid"]);
+    expect(await codesOf(setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE, promptPayQr: qrOf(PRAE_PHONE) }))).toEqual(["both"]);
+    expect(await codesOf(setMyPersonalAccount.execute(prae(), { promptPayQr: "https://example.com" }))).toEqual(["qr-not-payment"]);
+    expect(await codesOf(setMyPersonalAccount.execute(prae(), { promptPayQr: `${qrOf(PRAE_PHONE).slice(0, -4)}0000` }))).toEqual(["qr-damaged"]);
+    expect(await codesOf(setMyPersonalAccount.execute(prae(), { promptPayId: "140000898765432" }))).toEqual(["invalid"]);
     expect(stored()).toHaveLength(0);
   });
 
   it("refuses a signed-out person", async () => {
-    await expect(setMyPromptPay.execute(as(null), { promptPayId: PRAE_PHONE })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(setMyPersonalAccount.execute(as(null), { promptPayId: PRAE_PHONE })).rejects.toBeInstanceOf(ForbiddenError);
     expect(stored()).toHaveLength(0);
   });
 
   it("sets, changes and removes only the actor's own number, keeping digits only", async () => {
-    await setMyPromptPay.execute(prae(), { promptPayId: "089-876-5432" });
+    await setMyPersonalAccount.execute(prae(), { promptPayId: "089-876-5432" });
     expect(stored()).toEqual([expect.objectContaining({ userId: PRAE, promptPayId: PRAE_PHONE })]);
 
-    // Reusing the SUC-48 QR parse: the QR's text is read on the server; only the ID is kept.
-    await setMyPromptPay.execute(prae(), { promptPayQr: qrOf(PRAE_NATIONAL_ID) });
+    // Reusing the SUC-48 QR parse: the QR's text is read on the server; only the ID is kept. A replace
+    // waits (ADR 0008 §6): the number in use stays, and the new one sits in the waiting columns.
+    await setMyPersonalAccount.execute(prae(), { promptPayQr: qrOf(PRAE_NATIONAL_ID) });
     expect(stored()).toHaveLength(1);
-    expect(stored()[0]).toMatchObject({ userId: PRAE, promptPayId: PRAE_NATIONAL_ID });
-    // A change keeps when it changed (SUC-48's notice), nothing more.
-    expect(Object.keys(stored()[0]!).filter((k) => !k.startsWith("$")).sort()).toEqual(["changedAt", "promptPayId", "userId"]);
+    expect(stored()[0]).toMatchObject({ userId: PRAE, promptPayId: PRAE_PHONE, pendingReceivingMethod: "promptpay", pendingPromptPayId: PRAE_NATIONAL_ID, pendingEffectiveAt: expect.any(String) });
+    // Which Receiving method it is (ADR 0008): no bank account, in use or waiting, and no column the schema doesn't have.
+    expect(stored()[0]).toMatchObject({ receivingMethod: "promptpay", bankCode: null, bankAccountNumber: null, bankAccountName: null });
+    expect(Object.entries(stored()[0]!).filter(([k, v]) => k.startsWith("pendingBank") && v !== null)).toEqual([]);
+    const columns = SCHEMA.find((t) => t.id === "account_promptpay")!.columns.map((c) => c.key);
+    expect(Object.keys(stored()[0]!).filter((k) => !k.startsWith("$") && !columns.includes(k))).toEqual([]);
 
-    await setMyPromptPay.execute(guy(), { promptPayId: "0811111111" });
-    const { changedAt } = stored()[0]!;
-    await removeMyPromptPay.execute(prae(), {});
-    // The number goes; the row stays with only who and when it last changed, so a number added later is a change.
+    await setMyPersonalAccount.execute(guy(), { promptPayId: "0811111111" });
+    await removeMyPersonalAccount.execute(prae(), {});
+    // The number goes, and the one that waited; the row stays, so a number added later is a replace.
     expect(stored()).toEqual([
-      expect.objectContaining({ userId: PRAE, promptPayId: null, changedAt }),
+      expect.objectContaining({ userId: PRAE, promptPayId: null, pendingPromptPayId: null, pendingEffectiveAt: null }),
       expect.objectContaining({ userId: GUY, promptPayId: "0811111111" }),
     ]);
     // Removing twice, or when there was never one, is fine.
-    await removeMyPromptPay.execute(prae(), {});
-    await removeMyPromptPay.execute(as({ userId: OUTSIDER, name: "คนนอก" }), {});
-    await expect(removeMyPromptPay.execute(as(null), {})).rejects.toBeInstanceOf(ForbiddenError);
+    await removeMyPersonalAccount.execute(prae(), {});
+    // Removing needs no fresh sign-in: it sends nobody's money anywhere.
+    await removeMyPersonalAccount.execute(as({ userId: OUTSIDER, name: "คนนอก" }), {});
+    await expect(removeMyPersonalAccount.execute(as(null), {})).rejects.toBeInstanceOf(ForbiddenError);
     expect(stored()).toHaveLength(2);
-    expect(stored()[0]).toMatchObject({ userId: PRAE, promptPayId: null, changedAt });
+    expect(stored()[0]).toMatchObject({ userId: PRAE, promptPayId: null });
   });
 
-  it("a first save is `saved`; after a removal any save is `changed`, the same number too", async () => {
-    expect(await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE })).toBe("saved");
-    await removeMyPromptPay.execute(prae(), {});
-    expect(await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE })).toBe("changed");
-    expect(stored()).toEqual([expect.objectContaining({ userId: PRAE, promptPayId: PRAE_PHONE, changedAt: expect.any(String) })]);
-    // The number back on file is `same` again.
-    expect(await codesOf(setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE }))).toEqual(["same"]);
+  it("a first save is `saved`; after a removal any save is a replace that waits, the same number too", async () => {
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE })).toBe("saved");
+    await removeMyPersonalAccount.execute(prae(), {});
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE })).toBe("waiting");
+    expect(stored()).toEqual([expect.objectContaining({ userId: PRAE, promptPayId: null, pendingPromptPayId: PRAE_PHONE, pendingEffectiveAt: expect.any(String) })]);
+    // The number that waits is `same` again.
+    expect(await codesOf(setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE }))).toEqual(["same"]);
   });
 
-  it("a second tab that saved first, or one whose number was removed, is changed through the unique index", async () => {
+  it("a second tab that saved first, or one whose number was removed, is replaced through the unique index, and waits", async () => {
     // Both tabs read no row; the other tab's create lands first, so this one's create is refused (409).
     const otherTab = (promptPayId: string | null): MutationContext["db"] => {
       let first = true;
@@ -135,83 +140,86 @@ describe("setMyPromptPay (SUC-38)", () => {
         },
       });
     };
-    expect(await setMyPromptPay.execute({ actor: prae().actor, db: otherTab(PRAE_PHONE) }, { promptPayId: PRAE_NATIONAL_ID })).toBe("changed");
-    expect(stored()).toEqual([expect.objectContaining({ $id: "other-tab", promptPayId: PRAE_NATIONAL_ID, changedAt: expect.any(String) })]);
+    expect(await setMyPersonalAccount.execute({ actor: prae().actor, db: otherTab(PRAE_PHONE) }, { promptPayId: PRAE_NATIONAL_ID })).toBe("waiting");
+    expect(stored()).toEqual([expect.objectContaining({ $id: "other-tab", promptPayId: PRAE_PHONE, pendingPromptPayId: PRAE_NATIONAL_ID })]);
 
     fake = fakeTablesDb();
-    expect(await setMyPromptPay.execute({ actor: prae().actor, db: otherTab(null) }, { promptPayId: PRAE_PHONE })).toBe("changed");
-    expect(stored()).toEqual([expect.objectContaining({ $id: "other-tab", promptPayId: PRAE_PHONE, changedAt: expect.any(String) })]);
+    expect(await setMyPersonalAccount.execute({ actor: prae().actor, db: otherTab(null) }, { promptPayId: PRAE_PHONE })).toBe("waiting");
+    expect(stored()).toEqual([expect.objectContaining({ $id: "other-tab", promptPayId: null, pendingPromptPayId: PRAE_PHONE })]);
   });
 
-  it("says whether it was a first save or a change, and refuses the same number again as `same`", async () => {
-    expect(await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE })).toBe("saved");
-    expect(await codesOf(setMyPromptPay.execute(prae(), { promptPayId: "089-876-5432" }))).toEqual(["same"]);
-    expect(await codesOf(setMyPromptPay.execute(prae(), { promptPayQr: qrOf(PRAE_PHONE) }))).toEqual(["same"]);
-    expect(await setMyPromptPay.execute(prae(), { promptPayId: PRAE_NATIONAL_ID })).toBe("changed");
+  it("says whether it was a first save or a replace that waits, and refuses the same number again as `same`", async () => {
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE })).toBe("saved");
+    expect(await codesOf(setMyPersonalAccount.execute(prae(), { promptPayId: "089-876-5432" }))).toEqual(["same"]);
+    expect(await codesOf(setMyPersonalAccount.execute(prae(), { promptPayQr: qrOf(PRAE_PHONE) }))).toEqual(["same"]);
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_NATIONAL_ID })).toBe("waiting");
     // Another person's number being the same is no concern of this one's.
-    expect(await setMyPromptPay.execute(guy(), { promptPayId: PRAE_NATIONAL_ID })).toBe("saved");
+    expect(await setMyPersonalAccount.execute(guy(), { promptPayId: PRAE_NATIONAL_ID })).toBe("saved");
   });
 
-  describe("a change needs a fresh LINE sign-in; a first save doesn't (SUC-48)", () => {
+  describe("every set needs a fresh LINE sign-in, the first one too (SUC-48, ADR 0008 §4)", () => {
     const REAUTH = ["reauth"];
 
-    it("saves the first number on an old sign-in, then refuses changing it until signed in again", async () => {
-      expect(await setMyPromptPay.execute(prae(signedInAgo(60)), { promptPayId: PRAE_PHONE })).toBe("saved");
-      expect(await codesOf(setMyPromptPay.execute(prae(signedInAgo(11)), { promptPayId: PRAE_NATIONAL_ID }))).toEqual(REAUTH);
+    it("refuses the first number on an old sign-in, and changing it until signed in again", async () => {
+      expect(await codesOf(setMyPersonalAccount.execute(prae(signedInAgo(60)), { promptPayId: PRAE_PHONE }))).toEqual(REAUTH);
+      expect(await codesOf(setMyPersonalAccount.execute(as({ userId: PRAE, name: "แพร" }), { promptPayId: PRAE_PHONE }))).toEqual(REAUTH);
+      expect(stored()).toHaveLength(0);
+      expect(await setMyPersonalAccount.execute(prae(signedInAgo(9)), { promptPayId: PRAE_PHONE })).toBe("saved");
+      expect(await codesOf(setMyPersonalAccount.execute(prae(signedInAgo(11)), { promptPayId: PRAE_NATIONAL_ID }))).toEqual(REAUTH);
       // Before `same`, too: an old session can't test guesses against the number on file.
-      expect(await codesOf(setMyPromptPay.execute(prae(signedInAgo(11)), { promptPayId: PRAE_PHONE }))).toEqual(REAUTH);
+      expect(await codesOf(setMyPersonalAccount.execute(prae(signedInAgo(11)), { promptPayId: PRAE_PHONE }))).toEqual(REAUTH);
       expect(stored()).toEqual([expect.objectContaining({ promptPayId: PRAE_PHONE })]);
-      expect(await setMyPromptPay.execute(prae(signedInAgo(9)), { promptPayId: PRAE_NATIONAL_ID })).toBe("changed");
+      expect(await setMyPersonalAccount.execute(prae(signedInAgo(9)), { promptPayId: PRAE_NATIONAL_ID })).toBe("waiting");
     });
 
     it("a number added after a removal is a change, so it needs one too; removing doesn't", async () => {
-      await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE });
-      await removeMyPromptPay.execute(prae(signedInAgo(60)), {});
+      await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
+      await removeMyPersonalAccount.execute(prae(signedInAgo(60)), {});
       expect(stored()[0]).toMatchObject({ promptPayId: null });
-      expect(await codesOf(setMyPromptPay.execute(prae(signedInAgo(60)), { promptPayId: PRAE_NATIONAL_ID }))).toEqual(REAUTH);
+      expect(await codesOf(setMyPersonalAccount.execute(prae(signedInAgo(60)), { promptPayId: PRAE_NATIONAL_ID }))).toEqual(REAUTH);
       expect(stored()[0]).toMatchObject({ promptPayId: null });
     });
 
     it("refuses a change from an actor with no sign-in time (the bot, a connection)", async () => {
-      await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE });
-      expect(await codesOf(setMyPromptPay.execute(as({ userId: PRAE, name: "แพร" }), { promptPayId: PRAE_NATIONAL_ID }))).toEqual(REAUTH);
+      await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
+      expect(await codesOf(setMyPersonalAccount.execute(as({ userId: PRAE, name: "แพร" }), { promptPayId: PRAE_NATIONAL_ID }))).toEqual(REAUTH);
     });
   });
 
   it("ignores any userId sent in the input: the row is the session's", async () => {
-    await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE, userId: GUY });
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE, userId: GUY });
     expect(stored()).toEqual([expect.objectContaining({ userId: PRAE })]);
-    await removeMyPromptPay.execute(guy(), { userId: PRAE });
+    await removeMyPersonalAccount.execute(guy(), { userId: PRAE });
     expect(stored()).toHaveLength(1);
   });
 
   it("takes an e-Wallet ID from the person's own QR, like the Money holder's", async () => {
-    await setMyPromptPay.execute(prae(), { promptPayQr: promptPayPayload({ kind: "ewallet", value: "140000898765432" }) });
+    await setMyPersonalAccount.execute(prae(), { promptPayQr: promptPayPayload({ kind: "ewallet", value: "140000898765432" }) });
     expect(stored()[0]).toMatchObject({ promptPayId: "140000898765432" });
   });
 
   it("works for a Left member, who may still be owed money", async () => {
     const { tripId } = await trip();
     fake.tables("members").find((m) => m.$id === "m-prae")!.leftAt = "2027-04-04T00:00:00.000Z";
-    await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE });
-    expect(await getMyPromptPayFor(prae())).toEqual({ kind: "phone", masked: "xxx-xxx-5432", last4: "5432" });
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
+    expect((await getMyPersonalAccountFor(prae()))?.method).toEqual({ kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432", last4: "5432" });
     sideExpense(tripId, "m-prae", "m-guy", 50_000);
     expect(await getPayeePromptPayFor(guy(), tripId, "m-prae", SETTLING)).not.toBeNull();
   });
 });
 
-describe("getMyPromptPayFor", () => {
+describe("getMyPersonalAccountFor, a PromptPay", () => {
   it("shows the actor their own number, masked; nothing for anyone else", async () => {
-    await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE });
-    expect(await getMyPromptPayFor(prae())).toEqual({ kind: "phone", masked: "xxx-xxx-5432", last4: "5432" });
-    expect(await getMyPromptPayFor(guy())).toBeNull();
-    expect(await getMyPromptPayFor(as(null))).toBeNull();
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
+    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432", last4: "5432" }, waiting: null });
+    expect(await getMyPersonalAccountFor(guy())).toEqual({ method: null, waiting: null });
+    expect(await getMyPersonalAccountFor(as(null))).toBeNull();
   });
 
   it("shows none once the actor removed theirs", async () => {
-    await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE });
-    await removeMyPromptPay.execute(prae(), {});
-    expect(await getMyPromptPayFor(prae())).toBeNull();
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
+    await removeMyPersonalAccount.execute(prae(), {});
+    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: null, waiting: null });
   });
 });
 
@@ -220,8 +228,8 @@ describe("getPayeePromptPayFor: the visibility gate", () => {
   async function owed() {
     const { tripId } = await trip();
     sideExpense(tripId, "m-prae", "m-guy", 50_000);
-    await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE });
-    await setMyPromptPay.execute(guy(), { promptPayId: "0811111111" });
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
+    await setMyPersonalAccount.execute(guy(), { promptPayId: "0811111111" });
     return { tripId };
   }
 
@@ -277,7 +285,7 @@ describe("getPayeePromptPayFor: the visibility gate", () => {
 
   it("is null when the payee has no number, or is a Name-only Member", async () => {
     const { tripId } = await owed();
-    await removeMyPromptPay.execute(prae(), {});
+    await removeMyPersonalAccount.execute(prae(), {});
     expect(await getPayeePromptPayFor(guy(), tripId, "m-prae", SETTLING)).toBeNull();
     sideExpense(tripId, "m-june", "m-guy", 10_000);
     expect(await getPayeePromptPayFor(guy(), tripId, "m-june", SETTLING)).toBeNull();
@@ -285,7 +293,7 @@ describe("getPayeePromptPayFor: the visibility gate", () => {
 
   it("follows SUC-27's transfers: the Money holder pays out Pool money left over, though their own Balance is zero", async () => {
     const { tripId } = await trip();
-    await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE });
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
     // แพร paid ฿1,000 into the Pool wallet and nothing was spent: ต้น (Money holder) pays it back.
     fake.tables("payments").push({ $id: "p1", $createdAt: "2027-04-01T03:00:00.000Z", tripId, collectionId: null, memberId: "m-prae", amountSatang: 100_000, status: "confirmed", via: "manual" });
     expect(await getPayeePromptPayFor(ton(), tripId, "m-prae", SETTLING)).toMatchObject({ payee: { memberId: "m-prae" } });
@@ -305,18 +313,27 @@ describe("getPayeeAccountChangedFor: SUC-48's notice, for a transfer to a Member
   afterEach(() => vi.useRealTimers());
   const DAY = 24 * 60 * 60_000;
 
-  /** แพร paid ฿500 for กาย: กาย owes แพร. แพร set her number on 1 Apr; `changedOn`, she changed it. */
+  /**
+   * แพร paid ฿500 for กาย: กาย owes แพร. แพร set her number on 1 Apr; `changedOn`, she changed it. Before
+   * the Settling phase (8 Apr) that is in use at once; from then on it waits first (ADR 0008 §6), and
+   * `changedAt` is when it took effect. The clock is left at `changedOn`.
+   */
   async function owed(changedOn?: string) {
     vi.setSystemTime(new Date("2027-04-01T03:00:00Z"));
     const { tripId } = await trip();
     sideExpense(tripId, "m-prae", "m-guy", 50_000);
-    await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE });
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
     if (changedOn) {
       vi.setSystemTime(new Date(changedOn));
-      await setMyPromptPay.execute(prae(), { promptPayId: PRAE_NATIONAL_ID });
+      await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_NATIONAL_ID });
     }
     return { tripId };
   }
+  /** The clock moves to `now`, as every read's own clock does: a waiting change has taken effect by then. */
+  const changedFor = (ctx: MutationContext, tripId: string, now: number, today = SETTLING) => {
+    vi.setSystemTime(new Date(now));
+    return getPayeeAccountChangedFor(ctx, tripId, "m-prae", today, now);
+  };
 
   it("a first save keeps no change time", async () => {
     await owed();
@@ -327,7 +344,7 @@ describe("getPayeeAccountChangedFor: SUC-48's notice, for a transfer to a Member
     // 17:30 UTC on 7 Apr is 00:30 on 8 Apr in Bangkok.
     const { tripId } = await owed("2027-04-07T17:30:00Z");
     const now = Date.parse("2027-04-07T17:30:00Z") + 3 * DAY;
-    expect(await getPayeeAccountChangedFor(guy(), tripId, "m-prae", SETTLING, now)).toEqual({ holderName: "แพร", changedOn: "2027-04-08" });
+    expect(await changedFor(guy(), tripId, now)).toEqual({ holderName: "แพร", changedOn: "2027-04-08" });
   });
 
   it("says nothing after 7 days", async () => {
@@ -344,31 +361,32 @@ describe("getPayeeAccountChangedFor: SUC-48's notice, for a transfer to a Member
   it("a number added after removing the old one is a change: the payer is told", async () => {
     const { tripId } = await owed();
     vi.setSystemTime(new Date("2027-04-08T03:00:00Z"));
-    await removeMyPromptPay.execute(prae(), {});
-    expect(await setMyPromptPay.execute(prae(), { promptPayId: PRAE_NATIONAL_ID })).toBe("changed");
+    await removeMyPersonalAccount.execute(prae(), {});
+    // กาย owes her in the Settling phase: remove-then-set is a replace, so it waits (ADR 0008 §6).
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_NATIONAL_ID })).toBe("waiting");
     const now = Date.parse("2027-04-09T03:00:00Z");
-    expect(await getPayeeAccountChangedFor(guy(), tripId, "m-prae", SETTLING, now)).toEqual({ holderName: "แพร", changedOn: "2027-04-08" });
+    expect(await changedFor(guy(), tripId, now)).toEqual({ holderName: "แพร", changedOn: "2027-04-08" });
   });
 
   it("the same number added again after removing it is a change too: a number was there before", async () => {
     const { tripId } = await owed();
     vi.setSystemTime(new Date("2027-04-08T03:00:00Z"));
-    await removeMyPromptPay.execute(prae(), {});
-    expect(await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE })).toBe("changed");
+    await removeMyPersonalAccount.execute(prae(), {});
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE })).toBe("waiting");
     const now = Date.parse("2027-04-09T03:00:00Z");
-    expect(await getPayeeAccountChangedFor(guy(), tripId, "m-prae", SETTLING, now)).toEqual({ holderName: "แพร", changedOn: "2027-04-08" });
+    expect(await changedFor(guy(), tripId, now)).toEqual({ holderName: "แพร", changedOn: "2027-04-08" });
   });
 
   it("says nothing once the number is removed, though it changed lately: there is no number to pay", async () => {
     const { tripId } = await owed("2027-04-08T03:00:00Z");
-    await removeMyPromptPay.execute(prae(), {});
+    await removeMyPersonalAccount.execute(prae(), {});
     expect(await getPayeeAccountChangedFor(guy(), tripId, "m-prae", SETTLING, Date.parse("2027-04-09T03:00:00Z"))).toBeNull();
   });
 
   it("passes the same gate as the QR: nothing for a non-payer, outside the Settling phase, or for anyone else", async () => {
     const { tripId } = await owed("2027-04-08T03:00:00Z");
     const now = Date.parse("2027-04-09T03:00:00Z");
-    expect(await getPayeeAccountChangedFor(guy(), tripId, "m-prae", SETTLING, now)).not.toBeNull();
+    expect(await changedFor(guy(), tripId, now)).not.toBeNull();
     // ต้น owes แพร nothing.
     expect(await getPayeeAccountChangedFor(ton(), tripId, "m-prae", SETTLING, now)).toBeNull();
     expect(await getPayeeAccountChangedFor(prae(), tripId, "m-prae", SETTLING, now)).toBeNull();
@@ -383,7 +401,7 @@ describe("no leak in other reads", () => {
   it("no other Trip read carries the number, for any viewer", async () => {
     const { tripId } = await trip();
     sideExpense(tripId, "m-prae", "m-guy", 50_000);
-    await setMyPromptPay.execute(prae(), { promptPayId: PRAE_PHONE });
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_PHONE });
     for (const viewer of [ton(), prae(), guy()]) {
       const reads = await Promise.all([
         listMembersFor(viewer, tripId),

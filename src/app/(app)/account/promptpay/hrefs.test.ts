@@ -12,6 +12,13 @@ describe("my PromptPay links (SUC-38)", () => {
     expect(doneHrefOf(undefined, "removed")).toBe("/account/promptpay?promptPay=removed");
   });
 
+  it("a replace that waits (ADR 0008) always lands on this screen, keeping the Trip to go back to", () => {
+    expect(doneHrefOf(undefined, "waiting")).toBe("/account/promptpay?promptPay=waiting");
+    expect(doneHrefOf("t1", "waiting")).toBe("/account/promptpay?from=t1&promptPay=waiting");
+    // Not one of the Members screen's toasts.
+    expect(toastOf("waiting")).toBeNull();
+  });
+
   it("links back to this screen, keeping only a checked Trip ID, asking for a fresh sign-in when told (SUC-48)", () => {
     expect(screenHrefOf(undefined)).toBe("/account/promptpay");
     expect(screenHrefOf("t1")).toBe("/account/promptpay?from=t1");

@@ -749,12 +749,33 @@ export const SCHEMA: TableSpec[] = [
       // Normalized digits only, as pool_wallets.promptPayId: a Thai mobile number, a national ID, or a
       // 15-digit e-Wallet ID read from the person's own QR. No QR image, bank or account name.
       // Never queried, never logged, masked in the UI. Encrypted in the app as pool_wallets.promptPayId
-      // (SUC-53), with this column's own name bound in. Null once removed (removeMyPromptPay).
+      // (SUC-53), with this column's own name bound in. Null once removed (removeMyPersonalAccount).
       { key: "promptPayId", type: "varchar", size: 128, required: false },
       // SUC-48: when the person last changed the number (not a first save; a number added after a removed
       // one is a change), so whoever owes them sees it for 7 days. Read only through
       // getPayeeAccountChangedFor's gate.
       { key: "changedAt", type: "datetime", required: false },
+      // ---- SUC-87 (ADR 0008): the Personal account's Receiving method. Additive; every column optional.
+      // Which method is in use. Null on a row saved before SUC-87: PromptPay when promptPayId is set.
+      { key: "receivingMethod", type: "enum", required: false, elements: ["promptpay", "bank"] },
+      // The bank, by Bank of Thailand code (domain/bank-account.ts BANK_CODES): 3 digits, not secret, plain.
+      { key: "bankCode", type: "varchar", size: 3, required: false },
+      // The account number: 10 to 15 digits, encrypted as promptPayId is, with this column's own name
+      // bound in. An encrypted 15-digit value is 62 characters; 128 as promptPayId, room for a later key.
+      { key: "bankAccountNumber", type: "varchar", size: 128, required: false },
+      // The account name: at most 100 characters of at most 3 bytes each, encrypted under this column's
+      // own name. Encrypted, at most 442 characters (SEALED_TEXT_MAX_LENGTH); 512 leaves room.
+      { key: "bankAccountName", type: "varchar", size: 512, required: false },
+      // A replaced Receiving method waiting to take effect (the Personal account wait,
+      // receiving-account-delay.ts). All null when nothing waits. Each encrypted value under its own
+      // column name, so a waiting value never opens as the one payers are shown.
+      { key: "pendingReceivingMethod", type: "enum", required: false, elements: ["promptpay", "bank"] },
+      { key: "pendingPromptPayId", type: "varchar", size: 128, required: false },
+      { key: "pendingBankCode", type: "varchar", size: 3, required: false },
+      { key: "pendingBankAccountNumber", type: "varchar", size: 128, required: false },
+      { key: "pendingBankAccountName", type: "varchar", size: 512, required: false },
+      { key: "pendingEffectiveAt", type: "datetime", required: false },
+      // ---- end SUC-87
     ],
     indexes: [{ key: "user", type: "unique", columns: ["userId"] }],
   },

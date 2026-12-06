@@ -46,6 +46,8 @@ function WithHost({ text, host }: { text: string; host: string }) {
 }
 
 type SummaryProps = Asker & {
+  /** The client_id URL's path as the server parsed it (ASCII). Shown as text under the host, never as a link. */
+  path: string;
   /** What the app calls itself, already cleaned and cut on the server (one line, 40 characters). Null: none. */
   claimedName: string | null;
   signedInAs: string;
@@ -56,10 +58,11 @@ type SummaryProps = Asker & {
 
 /**
  * The part every unverified-app page shares, top to bottom (designer, SUC-90 comment 12304): the
- * warning, who asks (the host as the name; what it calls itself small under it, never alone), what it
+ * warning, who asks (the host as the name; the client ID's path and what it calls itself small under it,
+ * never alone), what it
  * can read, what it never gets, that it can't change anything, where the data goes and for how long.
  */
-function Summary({ host, claimedName, signedInAs, askedWrite, titleId }: SummaryProps) {
+function Summary({ host, path, claimedName, signedInAs, askedWrite, titleId }: SummaryProps) {
   const consent = getStrings().claudeConnection.consent;
   const t = consent.unverified;
   const read: [LucideIcon, string][] = [
@@ -82,6 +85,10 @@ function Summary({ host, claimedName, signedInAs, askedWrite, titleId }: Summary
         <h2 id={titleId} className="m-0 max-w-full text-[26px] leading-[1.25] font-bold [overflow-wrap:anywhere]">
           {host}
         </h2>
+        {/* The path tells two apps on one shared host apart (ADR 0007 section 4): plain text, in full, never a link. */}
+        <p dir="ltr" className="m-0 max-w-full text-small text-ink-muted [overflow-wrap:anywhere]">
+          {path}
+        </p>
         {claimedName ? (
           <p className="m-0 flex max-w-full justify-center text-small text-ink-muted">
             <span className="min-w-0 truncate">{format(t.callsItself, { name: claimedName })}</span>

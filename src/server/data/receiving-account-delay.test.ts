@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import {
   NO_DELAY_WHILE_NOTHING_PAID,
-  RECEIVING_ACCOUNT_DELAY_MS,
+  PERSONAL_ACCOUNT_DELAY_MS,
+  personalAccountDelayRule,
+  TRIP_ACCOUNT_DELAY_MS,
   receivingAccountDelay,
   receivingAccountDelayRule,
 } from "./receiving-account-delay";
@@ -17,7 +19,7 @@ beforeEach(() => {
 
 describe("the receiving-account delay rule (SUC-62, security 12188 and 12191)", () => {
   it("is 12 hours", () => {
-    expect(RECEIVING_ACCOUNT_DELAY_MS).toBe(TWELVE_HOURS);
+    expect(TRIP_ACCOUNT_DELAY_MS).toBe(TWELVE_HOURS);
   });
 
   it("security accepted PM's point (12191): no delay while nothing has been paid yet", () => {
@@ -76,5 +78,26 @@ describe("receivingAccountDelay reads 'nothing paid yet' wider than the Money ho
     fake.tables("slips").push({ $id: "s-other", tripId: "trip2", status: "waiting", memberId: "m1" });
     fake.tables("payments").push({ $id: "p-other", tripId: "trip2", status: "confirmed", memberId: "m1", amountSatang: 1 });
     expect(await delay()).toEqual({ delayMs: 0 });
+  });
+});
+
+describe("the Personal account's delay rule (ADR 0008 §6)", () => {
+  const HOUR = 60 * 60 * 1000;
+
+  it("is 1 hour, its own constant beside the Trip account's 12", () => {
+    expect(PERSONAL_ACCOUNT_DELAY_MS).toBe(HOUR);
+    expect(TRIP_ACCOUNT_DELAY_MS).toBe(TWELVE_HOURS);
+  });
+
+  it("a first set never waits; every replace waits the hour", () => {
+    expect(personalAccountDelayRule({ replacing: false })).toEqual({ delayMs: 0 });
+    expect(personalAccountDelayRule({ replacing: true })).toEqual({ delayMs: HOUR });
+  });
+
+  it("takes one fact and no database: it has nothing to read a Trip with", () => {
+    expect(personalAccountDelayRule.length).toBe(1);
+    // A fact from the first version of the rule ("someone owes them now") changes nothing.
+    const facts = (owedNow: boolean) => ({ replacing: true, owedNow }) as { replacing: boolean };
+    expect(personalAccountDelayRule(facts(false))).toEqual(personalAccountDelayRule(facts(true)));
   });
 });

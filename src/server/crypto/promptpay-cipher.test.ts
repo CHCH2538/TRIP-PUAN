@@ -165,6 +165,109 @@ describe("sealPromptPayId / openPromptPayId (SUC-53)", () => {
     });
   });
 
+  describe("bank account number and name (ADR 0008 §10.1)", () => {
+    // Obviously fake values only: the repo is public.
+    const NUMBER = "1234567890";
+    const NAME = "บุญมา สมใจ";
+    const NUMBER_COLUMN = "account_promptpay.bankAccountNumber";
+    const NAME_COLUMN = "account_promptpay.bankAccountName";
+
+    it("with a key, seals each under its own column and reads it back", async () => {
+      vi.stubEnv("PROMPTPAY_KEY", hex);
+      const { sealBankAccountNumber, openBankAccountNumber, sealBankAccountName, openBankAccountName } = await load();
+      const number = sealBankAccountNumber(NUMBER_COLUMN, NUMBER);
+      const name = sealBankAccountName(NAME_COLUMN, NAME);
+      expect(number).toMatch(/^v1:/);
+      expect(name).toMatch(/^v1:/);
+      expect(name).not.toContain(NAME);
+      expect(openBankAccountNumber(NUMBER_COLUMN, number)).toBe(NUMBER);
+      expect(openBankAccountName(NAME_COLUMN, name)).toBe(NAME);
+      // A value moved between columns fails: in use to waiting, and the other way.
+      expect(() => openBankAccountNumber("account_promptpay.pendingBankAccountNumber", number)).toThrow(/decrypted/);
+      expect(() => openBankAccountName("account_promptpay.pendingBankAccountName", name)).toThrow(/decrypted/);
+    });
+
+    it("in Production with no key, refuses to save either, and the error carries neither value", async () => {
+      vi.stubEnv("VERCEL_ENV", "production");
+      vi.stubEnv("PROMPTPAY_KEY", "");
+      const { sealBankAccountNumber, sealBankAccountName, PromptPayKeyMissingError } = await load();
+      for (const save of [() => sealBankAccountNumber(NUMBER_COLUMN, NUMBER), () => sealBankAccountName(NAME_COLUMN, NAME)]) {
+        const error = (() => {
+          try {
+            save();
+          } catch (e) {
+            return e as Error;
+          }
+        })();
+        expect(error).toBeInstanceOf(PromptPayKeyMissingError);
+        expect(error?.message).not.toContain(NUMBER);
+        expect(error?.message).not.toContain(NAME);
+      }
+    });
+
+    it("in Production, a plain value in a new column is refused whatever PROMPTPAY_STRICT says, logged once by column name only", async () => {
+      for (const strict of ["", "on"]) {
+        vi.resetModules();
+        vi.stubEnv("VERCEL_ENV", "production");
+        vi.stubEnv("PROMPTPAY_KEY", hex);
+        vi.stubEnv("PROMPTPAY_STRICT", strict);
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        warn.mockClear();
+        const { openBankAccountNumber, openBankAccountName, openPromptPayId } = await load();
+        expect(() => openBankAccountNumber(NUMBER_COLUMN, NUMBER)).toThrow(/stored unencrypted/);
+        expect(() => openBankAccountNumber(NUMBER_COLUMN, NUMBER)).toThrow(/stored unencrypted/);
+        expect(() => openBankAccountName(NAME_COLUMN, NAME)).toThrow(/stored unencrypted/);
+        expect(() => openBankAccountNumber("account_promptpay.pendingBankAccountNumber", NUMBER)).toThrow(/stored unencrypted/);
+        expect(() => openBankAccountName("account_promptpay.pendingBankAccountName", NAME)).toThrow(/stored unencrypted/);
+        // The waiting PromptPay ID of a Personal account is a new column too.
+        expect(() => openPromptPayId("account_promptpay.pendingPromptPayId", "0812345678")).toThrow(/stored unencrypted/);
+        expect(warn).toHaveBeenCalledTimes(5);
+        expect(JSON.stringify(warn.mock.calls)).not.toContain(NUMBER);
+        expect(JSON.stringify(warn.mock.calls)).not.toContain(NAME);
+        expect(JSON.stringify(warn.mock.calls)).not.toContain("0812345678");
+      }
+    });
+
+    it("in Production with strict off, the older columns still read an older plain value (their conversion is the owner's step)", async () => {
+      vi.stubEnv("VERCEL_ENV", "production");
+      vi.stubEnv("PROMPTPAY_KEY", hex);
+      const { openPromptPayId } = await load();
+      expect(openPromptPayId("account_promptpay.promptPayId", "0812345678")).toBe("0812345678");
+      expect(openPromptPayId("pool_wallets.pendingPromptPayId", "0812345678")).toBe("0812345678");
+    });
+
+    it("in dev and Preview with no key, saves and reads both plain, with the one warning and no value in it", async () => {
+      vi.stubEnv("VERCEL_ENV", "preview");
+      vi.stubEnv("PROMPTPAY_KEY", "");
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      warn.mockClear();
+      const { sealBankAccountNumber, openBankAccountNumber, sealBankAccountName, openBankAccountName } = await load();
+      expect(openBankAccountNumber(NUMBER_COLUMN, sealBankAccountNumber(NUMBER_COLUMN, NUMBER))).toBe(NUMBER);
+      expect(openBankAccountName(NAME_COLUMN, sealBankAccountName(NAME_COLUMN, NAME))).toBe(NAME);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0])).not.toContain(NUMBER);
+      expect(String(warn.mock.calls[0])).not.toContain(NAME);
+    });
+
+    it("with no key, still saves nothing but a whole number and a plain name", async () => {
+      vi.stubEnv("PROMPTPAY_KEY", "");
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const { sealBankAccountNumber, sealBankAccountName } = await load();
+      expect(() => sealBankAccountNumber(NUMBER_COLUMN, "12345-67890")).toThrow();
+      expect(() => sealBankAccountName(NAME_COLUMN, "")).toThrow();
+      expect(() => sealBankAccountName(NAME_COLUMN, "v1:abc:def")).toThrow();
+    });
+
+    it("with PROMPTPAY_STRICT on outside Production, a plain value is refused there too", async () => {
+      vi.stubEnv("PROMPTPAY_KEY", hex);
+      vi.stubEnv("PROMPTPAY_STRICT", "on");
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const { openBankAccountNumber, openBankAccountName } = await load();
+      expect(() => openBankAccountNumber(NUMBER_COLUMN, NUMBER)).toThrow(/PROMPTPAY_STRICT/);
+      expect(() => openBankAccountName(NAME_COLUMN, NAME)).toThrow(/PROMPTPAY_STRICT/);
+    });
+  });
+
   it("refuses to read an encrypted value once the key is gone", async () => {
     vi.stubEnv("PROMPTPAY_KEY", hex);
     const sealed = (await load()).sealPromptPayId("pool_wallets.promptPayId", "0812345678");

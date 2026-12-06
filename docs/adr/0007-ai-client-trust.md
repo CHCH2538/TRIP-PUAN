@@ -2,10 +2,12 @@
 
 Date: 2026-12-06. Status: **accepted** by the owner (6 Dec). Build ticket: SUC-90, then SUC-89. File it as `docs/adr/0007`.
 
-Revised three times after acceptance, the same day:
+Revised five times after acceptance, the same day:
 1. Section 6 carries the owner's rule for money tools ("Apply the new rule to all").
 2. The owner answered the open points on Collections, the Invite link and the consent boxes. Sections 4 and 6 carry the answers, and section 9 is closed.
 3. Section 2 says how ChatGPT's document declares its auth method, found while building SUC-90. The rule itself is unchanged: we take `none` only.
+4. After the security review of PR #277: section 3 says who a metadata fetch is counted against and how long a failure is kept; section 4 adds the `client_id` path to the consent page (PM's yes); section 5 lists every limit for unknown apps, by host, per person and for all unknown apps together.
+5. The live ChatGPT test moves from "before merge" to directly after the first Production deploy (PM's decision; Consequences).
 
 Owner decisions (question dialogs, 6 Dec):
 1. ChatGPT and Gemini first, plus any MCP app. "Known list full, others read-only + warning". "Security checks, you approve".
@@ -120,8 +122,8 @@ A `client_id` on a known app's host that does **not** match its entry is **refus
 - resolve the name and refuse loopback, private, link-local (`169.254.0.0/16`, cloud metadata), CGNAT, multicast and reserved addresses, for IPv4 and IPv6;
 - connect to the resolved address, so DNS rebinding can't switch it;
 - https on port 443 only, no redirects, 5 s and 10 KB, as today;
-- keep a failed fetch for at least 10 minutes for unknown hosts;
-- a global cap on new unknown-host fetches per minute.
+- keep a failed fetch for 10 minutes for unknown hosts: for the whole host when it could not be reached (DNS, a non-public address, a timeout, a network error), and for that `client_id` only when the host answered (a redirect, a status other than 200, too many bytes, a document that can't be used). So one bad path on a shared host can't get every app on that host refused;
+- two caps on new unknown-host fetches, both failing closed: **5 a minute per signed-in person**, checked first, then **30 a minute for the whole site**. A person over their own cap takes nothing from the site's, so one person trying made-up hosts can't get every other unknown app refused. Every fetch is made for a signed-in person; nothing signed out can cause one.
 
 **Redirect rules for unknown apps:**
 - https only;
@@ -172,7 +174,7 @@ New tools are not for unknown apps unless the ADR is amended.
 
 **For an unknown app:**
 1. a **warning banner**: "Unverified app. Trip Puan has not checked this app."
-2. the **`client_id` host in large type**, as the name of who is asking. The document's `client_name` appears only in small type, as "calls itself '…'", and never alone;
+2. the **`client_id` host in large type**, as the name of who is asking. Under it, in small type, the **`client_id`'s path**: a host can be a shared file host where anyone can put a document, and the path is what tells two apps on it apart. The path is shown as text only, never as a link. The document's `client_name` appears only in small type, as "calls itself '…'", and never alone;
 3. the **redirect host**: "After you answer, you go to {host}";
 4. a plain list of what it **can read** (Trips, Members' names, amounts, Balances, expenses) and what it **never gets** (account numbers, Slip images, any change);
 5. **no write boxes**;
@@ -195,7 +197,11 @@ The page keeps today's CSRF and anti-framing protection.
 
 **Rate limits:**
 - per grant, as today (10 reads per minute; 10 writes per minute, for known apps only);
-- **new, per unknown `client_id` across all its users:** 60 reads per minute and 20 new grants per day, so one unknown app can't sweep many accounts;
+- **per unknown app, counted by its `client_id` host across all its users:** 60 reads per minute and 20 new connections per Bangkok day, so one unknown app can't sweep many accounts. By host, so every `client_id` on one host shares the count. One person allowing the same host again in a day is counted once, so one person can't use up an app's day;
+- **for all unknown apps together:** 300 reads per minute and 100 new connections per Bangkok day. A host name costs nothing, so an app that uses a new host for every person never reaches a count kept by host; these two hold whatever the host names are;
+- **per person:** 10 new unknown hosts per Bangkok day, so one person can't use up the day's 100 alone;
+- **order:** each count is taken only when the one before it had room (a connection: the person's, the host's, then everyone's; a read: the grant's, the host's, then everyone's). All fail closed. Known apps are in none of them;
+- **what the shared counts cost:** about 10 accounts working together can use up the day's 100 new connections, or the minute's 300 reads, for every unknown app. Known apps are not affected. Accepted: it fails closed, and it is the price of a cap that a new host name can't get around;
 - known apps get a per-client ceiling too (500 reads per minute), set high and only to stop runaway loops.
 
 ### 6. What each kind of client can do, and what no client can do
@@ -265,7 +271,7 @@ None. The two that stood here are decided (6 Dec):
 
 ## Consequences
 
-- ChatGPT works as a full app once its entry ships. The per-callback form needs a real ChatGPT test before merge, because of the reported mismatch.
+- ChatGPT works as a full app once its entry ships. The per-callback form needs a live ChatGPT test **on Production directly after the deploy that first carries it**, because of the reported mismatch. Not before merge: the OAuth issuer is the Production address, and a Preview deployment has another one, so a test there proves nothing. Until that test passes, ChatGPT is not announced as working; if it fails, the entry is taken out again. A wrong entry fails closed (ChatGPT is refused), and Claude's entry does not change.
 - Gemini most likely can't connect at launch (section 3, "Gemini today"). Nothing is built for it.
 - Unknown apps that use CIMD can read. Apps that use only DCR (many today) can't connect at all.
 - Fetching any host is new attack surface. The SSRF rules above are a merge blocker, with tests for each refused address class and for rebinding.

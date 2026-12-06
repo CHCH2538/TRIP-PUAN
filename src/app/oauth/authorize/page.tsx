@@ -8,7 +8,7 @@ import { getDataContext, runAction } from "@/server/data";
 import { unknownConnectionsFull } from "@/server/data/claude-grants";
 import { getStoredAuthorizationRequest, storeAuthorizationRequest, storedRequestIdOf } from "@/server/data/oauth-requests";
 import { AUTHORIZATION_PARAMS, checkAuthorizationRequest, type RawParams } from "@/server/oauth/authorization-request";
-import { isLoopbackRedirect } from "@/server/oauth/client-metadata";
+import { clientIdPath, isLoopbackRedirect } from "@/server/oauth/client-metadata";
 import { boxesOf } from "@/server/oauth/scopes";
 import { getLocale, getRequestStrings } from "@/server/locale";
 import { getStrings } from "@/strings";
@@ -94,7 +94,7 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
   }
 
   const asker = { host: client.host, returnsToHost };
-  const summary = { ...asker, claimedName: client.claimedName, signedInAs: actor.name, askedWrite: boxesOf(scopes).length > 0 };
+  const summary = { ...asker, path: clientIdPath(client.clientId), claimedName: client.claimedName, signedInAs: actor.name, askedWrite: boxesOf(scopes).length > 0 };
 
   if (await unknownConnectionsFull(ctx)) {
     return (
