@@ -25,7 +25,7 @@ describe("CollectionDues", () => {
     const pay = screen.getByRole("link", { name: "จ่าย ฿10,000" });
     expect(pay.getAttribute("href")).toBe("/trips/t1/collections/c1/pay");
     expect(pay.className).toContain("shadow-offset");
-    const early = screen.getByRole("link", { name: "จ่ายรอบที่ 2 ก่อน ฿5,000" });
+    const early = screen.getByRole("link", { name: "จ่ายรอบที่\u00a02 ก่อน ฿5,000" });
     expect(early.className).toContain("rounded-full");
   });
 
@@ -93,7 +93,7 @@ describe("CollectionDues", () => {
 
   it("keeps paying early secondary while the due Collection waits for the Money holder", () => {
     renderDues({ collections: [collection(1, { status: "waiting" }), collection(2, { owedSatang: 500_000, remainingSatang: 500_000 })] });
-    expect(screen.getByRole("link", { name: "จ่ายรอบที่ 2 ก่อน ฿5,000" }).className).toContain("rounded-full");
+    expect(screen.getByRole("link", { name: "จ่ายรอบที่\u00a02 ก่อน ฿5,000" }).className).toContain("rounded-full");
   });
 
   it("marks an overdue Collection with words and an icon", () => {

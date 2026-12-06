@@ -172,7 +172,7 @@ describe("the Trip home's review button", () => {
   it("Thai: the title row, the sub lines and the time keep their Thai", () => {
     inLocale("th", block([slip({ memberName: "นุ่น" })], 1));
     expect(heard()).toContain(locales.th.approvals.homeRow.replace("{name}", "นุ่น"));
-    expect(heard()).toContain("รอบที่ 1 · 14:32 น.");
+    expect(heard()).toContain("รอบที่\u00a01 · 14:32\u00a0น.");
     expect(THAI.test(heard())).toBe(true);
   });
 

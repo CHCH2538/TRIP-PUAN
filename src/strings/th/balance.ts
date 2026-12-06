@@ -52,7 +52,7 @@ export const balance = {
   },
 
   row: {
-    payment: "จ่ายรอบที่ {number}",
+    payment: "จ่ายรอบที่\u00a0{number}",
     paymentSub: "เข้ากองกลาง",
     /** A confirmed payment with no Collection (a Slip sent in chat while none was open). */
     poolPayment: "โอนเข้ากองกลาง",

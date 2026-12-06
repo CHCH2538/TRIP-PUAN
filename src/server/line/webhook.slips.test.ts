@@ -428,7 +428,7 @@ describe("in a linked group", () => {
       await sendImage(await slipImage("REF2103"), { userId: GUY, groupId: GROUP });
 
       // The default name shows as its short label, as for any unnamed Collection.
-      expect(altText()).toBe("ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน: รอบที่ 1, รอบที่ 2");
+      expect(altText()).toBe("ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน: รอบที่\u00a01, รอบที่\u00a02");
       expect(json()).not.toContain("ค่าห้องเดี่ยว");
     });
 

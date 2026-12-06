@@ -38,10 +38,10 @@ export const botSlip = {
     lead: "ยังต้องจ่ายอยู่ {count} รอบ เลือกรอบที่สลิปนี้จ่าย แล้วบอทจะส่งให้คนถือเงินตรวจ",
     due: "ภายใน {date}",
     /** A quick reply label, at most 20 characters. */
-    choice: "รอบที่ {number} · {amount}",
-    choiceShort: "รอบที่ {number}",
+    choice: "รอบที่\u00a0{number} · {amount}",
+    choiceShort: "รอบที่\u00a0{number}",
     /** What the chat shows as the Member's answer. */
-    picked: "สลิปนี้จ่ายรอบที่ {number}",
+    picked: "สลิปนี้จ่ายรอบที่\u00a0{number}",
   },
   pickGroup: {
     alt: "ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน: {choices}",

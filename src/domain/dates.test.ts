@@ -39,19 +39,19 @@ describe("dateLabel", () => {
 describe("formatTime", () => {
   // 07:32 UTC is 14:32 in Bangkok; 18:30 UTC is already the next day there.
   it("today: the Bangkok time only", () => {
-    expect(formatTime("2027-01-03T07:32:00Z", "2027-01-03", "th")).toBe("14:32 น.");
+    expect(formatTime("2027-01-03T07:32:00Z", "2027-01-03", "th")).toBe("14:32\u00a0น.");
     expect(formatTime("2027-01-03T07:32:00Z", "2027-01-03", "en")).toBe("14:32");
   });
 
   it("another day: the Bangkok day, then the time", () => {
-    expect(formatTime("2027-01-03T18:30:00Z", "2027-01-10", "th")).toBe("4 ม.ค. 01:30 น.");
+    expect(formatTime("2027-01-03T18:30:00Z", "2027-01-10", "th")).toBe("4 ม.ค. 01:30\u00a0น.");
     expect(formatTime("2027-01-03T18:30:00Z", "2027-01-10", "en")).toBe("4 Jan, 01:30");
   });
 });
 
 describe("formatDayTime (SUC-62)", () => {
   it("always writes the day, in Bangkok time", () => {
-    expect(formatDayTime("2026-12-06T07:30:00Z", "th")).toBe("6 ธ.ค. 14:30 น.");
+    expect(formatDayTime("2026-12-06T07:30:00Z", "th")).toBe("6 ธ.ค. 14:30\u00a0น.");
     expect(formatDayTime("2026-12-06T07:30:00Z", "en")).toBe("6 Dec, 14:30");
     expect(formatDayTime(new Date().toISOString(), "en")).toMatch(/^\d{1,2} [A-Z][a-z]{2}, \d\d:\d\d$/);
   });

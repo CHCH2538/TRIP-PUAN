@@ -18,6 +18,13 @@ describe("strings", () => {
     }
   });
 
+  it("SUC-99: a Thai รอบที่ never breaks from its number", () => {
+    expect(format(locales.th.botSlip.pick.choiceShort, { number: 2 })).toBe("รอบที่\u00a02");
+    // collections.defaultName stays a plain space on purpose: older rows store it as text and are matched against it.
+    const loose = leaves(locales.th).filter(([path, value]) => path !== "collections.defaultName" && /รอบที่ \{/.test(value as string));
+    expect(loose.map(([path]) => path)).toEqual([]);
+  });
+
   it("Thai UI text uses no polite particles (design content rule)", () => {
     for (const [path, value] of leaves(locales.th)) {
       expect(value as string, path).not.toMatch(/ครับ|ค่ะ/);

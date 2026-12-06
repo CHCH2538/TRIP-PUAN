@@ -314,7 +314,7 @@ describe("CreateTripForm", () => {
     expect(screen.getByText(t.errors.collectionDue.required)).toBeTruthy();
     expect(createTripAction).not.toHaveBeenCalled();
 
-    press("ลบเก็บเงินรอบที่ 3");
+    press("ลบเก็บเงินรอบที่\u00a03");
     expect(screen.queryByText(t.errors.collectionDue.required)).toBeNull();
     createTripAction.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [{ path: "collections.1.dueDate", code: "past" }] });
     await submit();
@@ -398,9 +398,9 @@ describe("CreateTripForm", () => {
     press(t.money.addCollection);
     expect(document.activeElement).toBe(screen.getAllByLabelText(t.money.collectionAmount)[1]);
 
-    press("ลบเก็บเงินรอบที่ 2");
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "ลบเก็บเงินรอบที่ 1" }));
-    press("ลบเก็บเงินรอบที่ 1");
+    press("ลบเก็บเงินรอบที่\u00a02");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "ลบเก็บเงินรอบที่\u00a01" }));
+    press("ลบเก็บเงินรอบที่\u00a01");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: t.money.addCollection }));
   });
 

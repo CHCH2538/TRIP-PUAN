@@ -489,7 +489,7 @@ describe("Trip home page (S06)", () => {
     getTripHomeFor.mockResolvedValueOnce(home());
     render(await TripPage(props({ deleted: "2" })));
     // The toast arrives with the page, so its words go in just after mount (Toast, C-6).
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("ลบเก็บเงินรอบที่ 2 แล้ว"));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("ลบเก็บเงินรอบที่\u00a02 แล้ว"));
     cleanup();
 
     for (const deleted of ["0", "-1", "2.5", "<b>x</b>", "99999"]) {

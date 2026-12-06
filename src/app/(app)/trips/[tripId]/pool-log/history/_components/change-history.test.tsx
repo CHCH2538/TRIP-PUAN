@@ -155,12 +155,12 @@ describe("ChangeHistory", () => {
     expect(titles).toEqual([
       "แพร ยืนยันสลิปของนุ่น",
       "แพร บันทึกการจ่ายของกาย",
-      "ต้น (ฉัน) แก้ไขเก็บเงินรอบที่ 2",
-      "ต้น (ฉัน) ลบเก็บเงินรอบที่ 3",
+      "ต้น (ฉัน) แก้ไขเก็บเงินรอบที่\u00a02",
+      "ต้น (ฉัน) ลบเก็บเงินรอบที่\u00a03",
     ]);
-    expect(items()[0]?.textContent).toContain("14:32 น.");
+    expect(items()[0]?.textContent).toContain("14:32\u00a0น.");
     // A custom Collection name leads the second line.
-    expect(items()[2]?.textContent).toContain("ค่าที่พัก · 12:00 น.");
+    expect(items()[2]?.textContent).toContain("ค่าที่พัก · 12:00\u00a0น.");
   });
 
   it("names the AI app's host a change came through (SUC-90) after its time, and nothing on the others", () => {
@@ -322,7 +322,7 @@ describe("ChangeHistory", () => {
       "กาย ลบรายจ่าย “ราเมนอิจิรัน”",
     ]);
     // No Collection name on an expense: the second line is the time alone.
-    expect(items()[1]?.querySelectorAll("p")[1]?.textContent).toBe("12:40 น.");
+    expect(items()[1]?.querySelectorAll("p")[1]?.textContent).toBe("12:40\u00a0น.");
   });
 
   it("reads a Pool expense's fields: title, category, หารกับ (ทุกคน or names) and the date", () => {

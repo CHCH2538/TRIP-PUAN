@@ -180,7 +180,7 @@ describe("Pay page (S09)", () => {
     const sheet = screen.getByRole("dialog").textContent ?? "";
     expect(qrSvg).toHaveBeenCalledWith(promptPayPayload(id, 750000));
     expect(sheet).toContain("xxx-xxx-5678");
-    expect(sheet).toContain("โอนเข้าบัญชีนี้ได้ตามปกติ จะเปลี่ยนเป็นบัญชีลงท้าย 5432 11 ม.ค. 02:30 น.");
+    expect(sheet).toContain("โอนเข้าบัญชีนี้ได้ตามปกติ จะเปลี่ยนเป็นบัญชีลงท้าย 5432 11 ม.ค. 02:30\u00a0น.");
     expect(sheet).not.toMatch(/\d{5,}/);
   });
 });

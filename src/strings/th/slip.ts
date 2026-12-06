@@ -1,6 +1,6 @@
 // Send a Slip for a Collection, and see what happened to it (SUC-12). Look: ui-v1 S09 upload and S10.
 export const slip = {
-  collection: "เก็บเงินรอบที่ {number}",
+  collection: "เก็บเงินรอบที่\u00a0{number}",
   holder: "{name} (คนถือเงิน)",
 
   // pick (S09 upload, as a screen)

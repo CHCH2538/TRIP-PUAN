@@ -153,7 +153,7 @@ export const poolLog = {
     },
     more: "ดูเพิ่ม",
     deleted: "ลบแล้ว",
-    collection: "เก็บเงินรอบที่ {number}",
+    collection: "เก็บเงินรอบที่\u00a0{number}",
     payment: {
       createSlip: "{actor} ยืนยันสลิปของ{member}",
       createManual: "{actor} บันทึกการจ่ายของ{member}",

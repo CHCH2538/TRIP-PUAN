@@ -8,7 +8,7 @@ export const collections = {
   /** One generic line for `{ ok: false, error: "failed" | "forbidden" }`. */
   failed: "บันทึกไม่สำเร็จ ลองอีกครั้ง",
   /** The Trip home toast after a Collection is deleted (`?deleted=<number>`). */
-  deleted: "ลบเก็บเงินรอบที่ {number} แล้ว",
+  deleted: "ลบเก็บเงินรอบที่\u00a0{number} แล้ว",
 
   /** S08 created: the message LINE's share screen pre-fills. Never a Balance. */
   share: {
@@ -69,7 +69,7 @@ export const collections = {
     /** Due today or the server sent no day count. */
     overdueTitleToday: "เลยกำหนดแล้ว",
     overdueBody: "ครบกำหนด {date} · ยังไม่จ่าย {count} คน",
-    createdTitle: "เริ่มเก็บเงินรอบที่ {number} แล้ว",
+    createdTitle: "เริ่มเก็บเงินรอบที่\u00a0{number} แล้ว",
     createdBody: "แชร์ในกลุ่ม LINE ให้ทุกคนเห็นว่าต้องจ่ายเท่าไร แล้วกดจ่ายได้เลย ข้อความจะส่งในชื่อคุณ",
     sections: {
       unpaid: "ยังไม่จ่าย ({count})",
@@ -124,7 +124,7 @@ export const collections = {
 
   /** S08 edit sheet: name and due date only. Amounts are fixed once the Collection has started. */
   edit: {
-    title: "แก้ไขเก็บเงินรอบที่ {number}",
+    title: "แก้ไขเก็บเงินรอบที่\u00a0{number}",
     nameLabel: "ชื่อรอบ (ไม่ใส่ก็ได้)",
     nameHelp: "ไม่ใส่ จะใช้ชื่อ {name} · ชื่อนี้ขึ้นในกลุ่ม LINE ด้วย อย่าใส่ชื่อคน",
     dueLabel: "ครบกำหนด",
@@ -149,7 +149,7 @@ export const collections = {
 
   /** S08 delete: the confirm step. Only while nobody has paid or sent a Slip. */
   delete: {
-    title: "ลบเก็บเงินรอบที่ {number}?",
+    title: "ลบเก็บเงินรอบที่\u00a0{number}?",
     body: "ยังไม่มีใครจ่ายรอบนี้ ลบแล้วรอบนี้จะหายจากทริป แต่ยังอยู่ในประวัติการแก้ไข",
     confirm: "ลบรอบเก็บเงินนี้",
     cancel: "ยกเลิก",

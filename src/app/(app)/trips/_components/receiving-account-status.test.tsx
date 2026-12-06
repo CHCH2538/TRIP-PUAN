@@ -53,8 +53,8 @@ describe("ReceivingAccountStatus (SUC-62 §4)", () => {
   it("§4a: the Money holder or Trip creator sees what waits, who asked and when, and can cancel", () => {
     render(<ReceivingAccountStatus tripId="t1" waiting={waiting(true)} />);
     expect(screen.getByText(t.title)).toBeTruthy();
-    expect(text()).toContain("บัญชีใหม่ลงท้าย 5432 จะเริ่มใช้ 7 ธ.ค. 02:30 น. ระหว่างนี้ทุกคนยังโอนเข้าบัญชีเดิมลงท้าย 5678");
-    expect(text()).toContain("แพรขอเปลี่ยนเมื่อ 6 ธ.ค. 14:30 น.");
+    expect(text()).toContain("บัญชีใหม่ลงท้าย 5432 จะเริ่มใช้ 7 ธ.ค. 02:30\u00a0น. ระหว่างนี้ทุกคนยังโอนเข้าบัญชีเดิมลงท้าย 5678");
+    expect(text()).toContain("แพรขอเปลี่ยนเมื่อ 6 ธ.ค. 14:30\u00a0น.");
     expect(text()).toContain(t.why);
     expect(screen.getByRole("button", { name: t.cancel })).toBeTruthy();
   });
@@ -62,7 +62,7 @@ describe("ReceivingAccountStatus (SUC-62 §4)", () => {
   it("§4b: every other Member is told to keep paying the old account, and who can cancel; no button", () => {
     render(<ReceivingAccountStatus tripId="t1" waiting={waiting(false)} />);
     expect(screen.getByText(t.member.title)).toBeTruthy();
-    expect(text()).toContain("โอนเข้าบัญชีเดิมลงท้าย 5678 ได้ตามปกติ บัญชีใหม่ลงท้าย 5432 เริ่มใช้ 7 ธ.ค. 02:30 น.");
+    expect(text()).toContain("โอนเข้าบัญชีเดิมลงท้าย 5678 ได้ตามปกติ บัญชีใหม่ลงท้าย 5432 เริ่มใช้ 7 ธ.ค. 02:30\u00a0น.");
     expect(text()).toContain("บอกแพรหรือต้นให้กดยกเลิก");
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -131,7 +131,7 @@ describe("ReceivingAccountStatus (SUC-62 §4)", () => {
 
   it("§4g: a change in the last 24 hours, for every Member", () => {
     render(<ReceivingAccountStatus tripId="t1" waiting={null} recent={{ name: "แพร", last4: "5432", changedAt: "2026-12-06T07:30:00.000Z" }} />);
-    expect(text()).toContain("แพรเปลี่ยนบัญชีรับเงินเป็นบัญชีลงท้าย 5432 เมื่อ 6 ธ.ค. 14:30 น.");
+    expect(text()).toContain("แพรเปลี่ยนบัญชีรับเงินเป็นบัญชีลงท้าย 5432 เมื่อ 6 ธ.ค. 14:30\u00a0น.");
   });
 
   it("shows nothing, and no extra status region, when nothing waits or changed lately", () => {

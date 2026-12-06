@@ -41,7 +41,7 @@ describe("ExpenseDetail", () => {
     expect(screen.getByRole("heading", { level: 2, name: "ราเมนอิจิรัน" })).toBeTruthy();
     expect(screen.getByText("จ่ายจากกองกลาง · อาหาร")).toBeTruthy();
     expect(screen.getByText("หักจากกองกลางแล้ว")).toBeTruthy();
-    expect(fact("บันทึกโดย")).toBe("นุ่น (ฉัน) · 4 เม.ย. 12:40 น.");
+    expect(fact("บันทึกโดย")).toBe("นุ่น (ฉัน) · 4 เม.ย. 12:40\u00a0น.");
     expect(fact("วันที่จ่าย")).toBe("4 เม.ย.");
     expect(fact("หมวด")).toBe("อาหาร");
     expect(fact("จ่ายจาก")).toBe("กองกลาง");
