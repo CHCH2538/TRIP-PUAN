@@ -106,3 +106,42 @@ describe("getSidePaymentFor", () => {
     expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ status: "cancelled", canAct: false });
   });
 });
+
+describe("getSidePaymentChoicesFor: awaitingMe (the Trip home section)", () => {
+  it("lists the sent payments the viewer confirms, and nothing for the sender or before it is sent", async () => {
+    const { tripId, ids, a, b } = await world();
+    const first = await payOf(guy(), tripId, [a]);
+    await payOf(guy(), tripId, [b]);
+    expect((await getSidePaymentChoicesFor(prae(), tripId))!.awaitingMe).toEqual([]);
+    await markSideExpensePaymentSent.execute(guy(), moveOf(tripId, first));
+    const awaiting = (await getSidePaymentChoicesFor(prae(), tripId))!.awaitingMe;
+    expect(awaiting).toEqual([
+      expect.objectContaining({ paymentId: first, itemCount: 1, satang: 5_000, forNameOnly: false, sender: expect.objectContaining({ memberId: ids.guy }) }),
+    ]);
+    expect((await getSidePaymentChoicesFor(guy(), tripId))!.awaitingMe).toEqual([]);
+    expect((await getSidePaymentChoicesFor(ton(), tripId))!.awaitingMe).toEqual([]);
+    await confirmSideExpensePayment.execute(prae(), moveOf(tripId, first));
+    expect((await getSidePaymentChoicesFor(prae(), tripId))!.awaitingMe).toEqual([]);
+  });
+
+  it("names whoever confirms for a Name-only receiver, as the payment does", async () => {
+    const { tripId, ids } = await newTrip();
+    const owed = await sideExpenseOf(ton(), tripId, "60", [ids.ton, ids.guy], "ของต้น");
+    const { tables } = await import("@/test/side-payment-trip");
+    tables("side_expenses").find((e) => e.$id === owed)!.paidByMemberId = ids.nong;
+    const paymentId = await payOf(guy(), tripId, [owed]);
+    await markSideExpensePaymentSent.execute(guy(), moveOf(tripId, paymentId));
+    expect((await getSidePaymentChoicesFor(ton(), tripId))!.awaitingMe).toEqual([
+      expect.objectContaining({ paymentId, forNameOnly: true, receiver: expect.objectContaining({ memberId: ids.nong }) }),
+    ]);
+    expect((await getSidePaymentChoicesFor(prae(), tripId))!.awaitingMe).toEqual([]);
+  });
+
+  it("is empty once the Settlement has started: an unconfirmed payment is already cancelled", async () => {
+    const { tripId, a } = await world();
+    const paymentId = await payOf(guy(), tripId, [a]);
+    await markSideExpensePaymentSent.execute(guy(), moveOf(tripId, paymentId));
+    await startTheSettlement(tripId);
+    expect((await getSidePaymentChoicesFor(prae(), tripId))!.awaitingMe).toEqual([]);
+  });
+});

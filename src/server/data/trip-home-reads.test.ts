@@ -13,6 +13,7 @@ import { recordPayment } from "./payments";
 import { recordPoolExpense } from "./pool-expenses";
 import { acceptMoneyHolder, getMoneyHolderRequestFor, getReceivingAccountStatusFor, proposeMoneyHolder } from "./pool-wallets";
 import { getSettlementFor } from "./settlement";
+import { getSidePaymentChoicesFor } from "./side-payment-views";
 import { listSideExpensesFor, recordSideExpense } from "./side-expenses";
 import { listSlipsToReviewFor } from "./slip-review";
 import { myRejectionsFor } from "./slips";
@@ -97,6 +98,8 @@ async function loadTripHome(ctx: MutationContext, tripId: string, today: string)
     canRecordAdvanceFor(ctx, tripId),
     getItineraryFor(ctx, tripId, today),
     getReceivingAccountStatusFor(ctx, tripId),
+    // SUC-85: the "จ่ายแยกที่ฉันต้องคืน" row and the "รอคุณยืนยัน" section.
+    getSidePaymentChoicesFor(ctx, tripId, { forTripHome: true }),
   ]);
   const phase = page[0]?.phaseInfo.phase;
   const settling = phase === "settling" || phase === "closed" ? await Promise.all([getSettlementFor(ctx, tripId, { today }), getMyPersonalAccountFor(ctx)]) : null;

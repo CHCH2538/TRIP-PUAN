@@ -37,8 +37,21 @@ export type ChoiceGroup = {
   alsoOwesMeSatang: Satang;
 };
 
+/** A sent Side payment the viewer is to confirm: as the receiver, or for a Name-only receiver (SUC-82). */
+export type AwaitingPayment = {
+  paymentId: string;
+  sender: ExpenseMember;
+  receiver: ExpenseMember;
+  itemCount: number;
+  satang: Satang;
+  /** The viewer confirms for the receiver, who has no account. */
+  forNameOnly: boolean;
+};
+
 export type SidePaymentChoices = {
   groups: ChoiceGroup[];
+  /** Sent, not yet confirmed, and the viewer may confirm them (never after the Settlement starts): the Trip home section. */
+  awaitingMe: AwaitingPayment[];
   /** The viewer may make a Side payment: the Trip takes changes, the Settlement has not started, they have not left. */
   canPay: boolean;
   settlementStarted: boolean;
@@ -48,20 +61,23 @@ export type SidePaymentChoices = {
 };
 
 /** The Side expenses the viewer owes other Members, by payer, with what each payer owes the viewer. Null for a non-Member. */
-export async function getSidePaymentChoicesFor(ctx: Ctx, tripId: string): Promise<SidePaymentChoices | null> {
+export async function getSidePaymentChoicesFor(ctx: Ctx, tripId: string, options: { forTripHome?: boolean } = {}): Promise<SidePaymentChoices | null> {
   if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
   const { db } = ctx;
-  const [me, trip, members, expenses, shares, items, payments, settlement] = await Promise.all([
+  const [me, trip, members, expenses, shares, payments] = await Promise.all([
     actorMemberRow(ctx, tripId),
     getTripRecord(db, tripId),
     listMemberRows(db, tripId),
     listSideExpenseRows(db, tripId),
     listSideExpenseShareRowsOfTrip(db, tripId),
-    listItemRowsOfTrip(db, tripId),
     listSidePaymentRows(db, tripId),
-    getSettlementRow(db, tripId),
   ]);
   if (!me || !trip) return null;
+  // The Trip home only needs the Settlement row once a Side payment exists, as the Balances do (the home does
+  // not show the row once the Settling phase starts); the choose screen always reads it, to say it has started.
+  const settlement = options.forTripHome && payments.length === 0 ? null : await getSettlementRow(db, tripId);
+  // The Trip home reads this too: a Trip with no Side payment reads no item rows.
+  const items = payments.length > 0 ? await listItemRowsOfTrip(db, tripId) : [];
   const started = settlement !== null;
   const statusOf = new Map(payments.map((p) => [p.$id, effectiveStatusOf(p.status, started)]));
   // The state of one owed share: paid (a confirmed item), in a live payment, or free to tick.
@@ -100,7 +116,14 @@ export async function getSidePaymentChoicesFor(ctx: Ctx, tripId: string): Promis
   }
   const order = new Map(members.map((m, i) => [m.$id, i]));
   const groups = [...byPayee.values()].filter((g) => g.bills.length > 0).toSorted((a, b) => (order.get(a.payee.memberId) ?? 0) - (order.get(b.payee.memberId) ?? 0));
-  return { groups, canPay: acceptsChanges(trip) && !started && !isLeftMember(me), settlementStarted: started, unpaidCount, unpaidSatang };
+  const awaitingMe = payments.flatMap((p): AwaitingPayment[] => {
+    if (effectiveStatusOf(p.status, started) !== "sent") return [];
+    const behalf = onBehalfOf(trip, members, p);
+    const forNameOnly = p.toMemberId !== me.$id && (behalf?.memberIds.includes(me.$id) ?? false);
+    if (p.toMemberId !== me.$id && !forNameOnly) return [];
+    return [{ paymentId: p.$id, sender: memberRef(p.fromMemberId, members, me.$id), receiver: memberRef(p.toMemberId, members, me.$id), itemCount: p.itemCount, satang: p.amountSatang, forNameOnly }];
+  });
+  return { groups, awaitingMe, canPay: acceptsChanges(trip) && !started && !isLeftMember(me), settlementStarted: started, unpaidCount, unpaidSatang };
 }
 
 export type SidePaymentItemView = { sideExpenseId: string; title: string; spentOn: string; satang: Satang };
