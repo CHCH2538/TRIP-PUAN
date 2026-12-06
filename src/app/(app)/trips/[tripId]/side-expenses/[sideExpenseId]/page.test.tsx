@@ -142,4 +142,10 @@ describe("Side expense page (SUC-23)", () => {
     render(await SideExpensePage(props({ edited: "1" })));
     expect(await screen.findByText("บันทึกการแก้ไขแล้ว")).toBeTruthy();
   });
+
+  it("after the receiver cancelled a Side payment from here (SUC-85): the toast says it can be edited again", async () => {
+    getSideExpenseFor.mockResolvedValue(view(true));
+    render(await SideExpensePage(props({ cancelled: "1" })));
+    expect(await screen.findByText("ยกเลิกแล้ว แก้รายการนี้ได้อีกครั้ง")).toBeTruthy();
+  });
 });

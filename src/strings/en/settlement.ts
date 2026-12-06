@@ -39,7 +39,7 @@ export const settlement = {
     /** SUC-82: under a row the viewer pays to a Name-only Member. */
     confirmsOnBehalf: "{confirmer} confirms for {name}",
     /** SUC-82: transfers to a Name-only Member the viewer confirms for them. */
-    waitingForYou: "Waiting for you to confirm",
+    waitingForYou: "Waiting for you to confirm for others",
     nothing: "Nothing for you to send or receive. Your Balance is all square.",
     allDone: "All your transfers are settled",
     whole: "Whole Trip",

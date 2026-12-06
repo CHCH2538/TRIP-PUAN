@@ -49,6 +49,25 @@ export const sidePayments = {
     busy: "Cancelling…",
   },
 
+  solo: {
+    note: "Nobody else in this trip can confirm for {name}. Once you tap Sent, these {n} {n|bill leaves|bills leave} your Balance and {name}'s.",
+    button: "Sent, confirm it",
+    confirmTitle: "Confirm this payment yourself?",
+    confirmBody: "{amount} to {name} ({n} {n|bill|bills}) leaves your Balance and {name}'s, and can't be undone. The history records that nobody else could confirm.",
+    confirm: "Sent, confirm",
+    confirmedSub: "Confirmed {when} · nobody else could confirm",
+  },
+
+  settlementNotice: "Side payments that weren't confirmed were cancelled. They're already in the Settlement.",
+
+  lock: {
+    pending: "This bill is in a Side payment waiting to be confirmed, so its amount and split can't change.",
+    paid: "This bill is paid, so its amount and split can't change.",
+  },
+
+  /** The Side expense detail, under the amount of a share whose payment is confirmed (in place of "Owes you"). */
+  sharePaid: "Paid back",
+
   confirm: {
     section: "Waiting for you to confirm",
     rowTitle: "{name} says they paid you",

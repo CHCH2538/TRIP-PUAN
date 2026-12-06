@@ -144,7 +144,7 @@ export const sideExpenses = {
     owes: "Owes {name}",
     /** The viewer paid: "Owes you" reads better than their own name. */
     owesViewer: "Owes you",
-    settle: "Already in each person's Balance. Paid back at the Settlement.",
+    settle: "Already in each person's Balance. Pay it back during the Trip, or at the Settlement.",
     history: "See this item's Change history",
     /** Everyone but the Member who recorded it. */
     onlyRecorder: "Only {name}, who recorded this, can edit or delete it.",

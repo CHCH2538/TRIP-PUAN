@@ -612,6 +612,24 @@ export type ChangeSubject =
    * payer and the amount, so the row has no fields.
    */
   | { kind: "settlementReceivedOnBehalf"; recordId: string; member: PoolLogMemberRef; payer: PoolLogMemberRef; satang: Satang; sole: boolean }
+  /**
+   * SUC-85: one move of a Side payment, by its sender and receiver, the amount and the number of bills (never a
+   * Side expense title or an account). `onBehalf`: a confirm for a Name-only receiver; `sole`: by the sender, as
+   * nobody else could. The title says it all, so the row has no fields. recordId: the Side payment.
+   */
+  | {
+      kind: "sidePayment";
+      recordId: string;
+      event: "created" | "sent" | "sentUndone" | "notReceived" | "confirmed" | "cancelled";
+      sender: PoolLogMemberRef;
+      receiver: PoolLogMemberRef;
+      satang: Satang;
+      count: number;
+      onBehalf: boolean;
+      sole: boolean;
+    }
+  /** SUC-85: the Settlement started and `count` unconfirmed Side payments were cancelled. recordId: the Trip. */
+  | { kind: "sidePaymentsCancelled"; recordId: string; count: number }
   /** SUC-79: the Trip's name, destination or dates changed (edit). recordId: the Trip. The title says it all. */
   | { kind: "tripDetails"; recordId: string; change: TripDetailsChange }
   /**
@@ -691,6 +709,15 @@ const ACTIONS: Partial<Record<StoredAction, ChangeEntry["action"]>> = {
   settlement_transfer_received_on_behalf: "create",
   member_joined: "create",
   holder_request_cancelled: "create",
+  // SUC-85: a Side payment's moves read as their own lines; none is a delete (no strike-through, no pill).
+  side_payment_created: "create",
+  side_payment_sent: "create",
+  side_payment_sent_undone: "edit",
+  side_payment_not_received: "edit",
+  side_payment_confirmed: "create",
+  side_payment_confirmed_on_behalf: "create",
+  side_payment_cancelled: "edit",
+  side_payments_cancelled: "edit",
   // SUC-79: the Trip's own details, so every Member sees who changed them.
   trip_renamed: "edit",
   trip_destination_changed: "edit",
@@ -705,6 +732,17 @@ const ACTIONS: Partial<Record<StoredAction, ChangeEntry["action"]>> = {
   own_money_cost_deleted: "delete",
   // SUC-84: the Money holder took money back from the Pool wallet (create). The title says it all.
   pool_take_back: "create",
+};
+
+/** SUC-85: which move of a Side payment each stored action is. */
+const SIDE_PAYMENT_EVENTS: Partial<Record<StoredAction, Extract<ChangeSubject, { kind: "sidePayment" }>["event"]>> = {
+  side_payment_created: "created",
+  side_payment_sent: "sent",
+  side_payment_sent_undone: "sentUndone",
+  side_payment_not_received: "notReceived",
+  side_payment_confirmed: "confirmed",
+  side_payment_confirmed_on_behalf: "confirmed",
+  side_payment_cancelled: "cancelled",
 };
 
 const value = z.union([z.string(), z.number(), z.array(z.string()), z.null()]).optional();
@@ -951,6 +989,28 @@ export async function getChangeHistoryFor(
         satang: amount.after,
         sole: fields.some((f) => f.field === "soleConfirmer"),
       };
+    } else if (row.action === "side_payments_cancelled") {
+      const count = parseFields(row.fields).find((f) => f.field === "count")?.after;
+      if (!isNumber(count)) return [];
+      subject = { kind: "sidePaymentsCancelled", recordId: row.targetId, count };
+    } else if (row.action in SIDE_PAYMENT_EVENTS) {
+      const fields = parseFields(row.fields);
+      const amount = fields.find((f) => f.field === "amountSatang")?.after;
+      const count = fields.find((f) => f.field === "itemCount")?.after;
+      const sender = fields.find((f) => f.field === "sender")?.memberId;
+      const receiver = fields.find((f) => f.field === "receiver")?.memberId;
+      if (!isNumber(amount) || !isNumber(count) || !sender || !receiver) return [];
+      subject = {
+        kind: "sidePayment",
+        recordId: row.targetId,
+        event: SIDE_PAYMENT_EVENTS[row.action]!,
+        sender: memberRef(sender),
+        receiver: memberRef(receiver),
+        satang: amount,
+        count,
+        onBehalf: row.action === "side_payment_confirmed_on_behalf",
+        sole: fields.some((f) => f.field === "soleConfirmer"),
+      };
     } else if (row.action === "pool_take_back") {
       const amount = parseFields(row.fields).find((f) => f.field === "amountSatang")?.after;
       if (!isNumber(amount)) return [];
@@ -1000,7 +1060,7 @@ export async function getChangeHistoryFor(
         action,
         subject,
         // SUC-82: these two say everything in their title.
-        fields: row.action === "settlement_transfer_sent_undone" || row.action === "settlement_transfer_received_on_behalf" ? [] : toChangeFields(row.fields, subject, refs, names),
+        fields: subject.kind === "sidePayment" || subject.kind === "sidePaymentsCancelled" || row.action === "settlement_transfer_sent_undone" || row.action === "settlement_transfer_received_on_behalf" ? [] : toChangeFields(row.fields, subject, refs, names),
         ...(row.reason ? { reason: row.reason } : {}),
         ...(changeViaHost(row) && { via: changeViaHost(row)! }),
       },

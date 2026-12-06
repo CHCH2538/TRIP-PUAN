@@ -186,6 +186,16 @@ export type TripHomeProps = {
    */
   sideExpensesSlot?: ReactNode;
   /**
+   * SUC-85: "จ่ายแยกที่ฉันต้องคืน", the row into the choose screen. Before the Settlement starts only (Pre-trip
+   * and Trip phases), right after "ยอดของฉัน". Leave out when the viewer owes no Side expense.
+   */
+  sidePaymentsOweSlot?: ReactNode;
+  /**
+   * SUC-85: "รอคุณยืนยัน" (and "รอคุณยืนยันแทน" for a Name-only receiver): sent Side payments waiting on the
+   * viewer, under the approvals. Open phases only; empty once the Settlement starts.
+   */
+  sidePaymentsAwaitingSlot?: ReactNode;
+  /**
    * SUC-22: the "สำรองจ่ายของฉัน" section (MyAdvancesSection), with its own heading. Every phase, right
    * after the Pool log: an Advance is a Trip cost, paid outside the Pool wallet. It is every Member's
    * way in to record one. Closed: no add link, and nothing at all when the viewer has none.

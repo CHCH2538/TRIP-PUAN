@@ -98,6 +98,10 @@ const data = (over: Partial<PaymentData> = {}): PaymentData => ({
   items: [{ sideExpenseId: "s1", title: "ค่านวด", satang: 5_000 }, { sideExpenseId: "s2", title: "ค่ากาแฟ", satang: 1_500 }],
   notReceived: false,
   canAct: true,
+  solo: false,
+  confirmedSole: false,
+  confirmedWhen: null,
+  cancelledBySettlement: false,
   ...over,
 });
 const act = () => vi.fn(async () => ({ ok: true as const, data: undefined }));
@@ -162,7 +166,7 @@ describe("PaymentView, the receiver", () => {
 
   it("confirming for a Name-only receiver asks once more first", () => {
     render(<PaymentView data={asReceiver({ status: "sent", role: "on_behalf" })} actions={{ confirm: act(), notReceived: act() }} chooseHref="/c" homeHref="/h" />);
-    fireEvent.click(screen.getByRole("button", { name: t.confirm.yes }));
+    fireEvent.click(screen.getByRole("button", { name: getStrings().settlement.onBehalf.button }));
     expect(screen.getByRole("button", { name: getStrings().settlement.onBehalf.confirm })).toBeTruthy();
   });
 
@@ -225,6 +229,30 @@ describe.each([["th" as const], ["en" as const]])("PaymentView by role (%s)", (l
     show({ role, mayConfirm: true, status: "sent" });
     expect(screen.getByText(waiting)).toBeTruthy();
     expect(screen.queryByText(itemsLine)).toBeNull();
+  });
+
+  it("a cancelled payment shows no 'from the bills you ticked' line to anyone", () => {
+    for (const role of ["sender", "receiver", "on_behalf"] as const) {
+      show({ role, mayConfirm: role !== "sender", status: "cancelled" });
+      expect(screen.queryByText(itemsLine)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("on_behalf: the first confirm step uses the Settlement's on-behalf words, not the receiver's", () => {
+    show({ role: "on_behalf", mayConfirm: true, status: "sent" });
+    expect(screen.getByText(format(s.settlement.onBehalf.title, { name: "แพร" }))).toBeTruthy();
+    expect(screen.getByText(format(s.settlement.onBehalf.body, { name: "แพร" }))).toBeTruthy();
+    expect(screen.getByRole("button", { name: s.settlement.onBehalf.button })).toBeTruthy();
+    expect(screen.queryByText(format(p.confirm.description, { n: 2, name: "กาย" }))).toBeNull();
+    expect(screen.queryByText(format(p.confirm.title, { name: "กาย" }))).toBeNull();
+    expect(screen.queryByRole("button", { name: p.confirm.yes })).toBeNull();
+  });
+
+  it("the receiver's own sheet keeps the receiver's words", () => {
+    show({ role: "receiver", mayConfirm: true, status: "sent" });
+    expect(screen.getByText(format(p.confirm.description, { n: 2, name: "กาย" }))).toBeTruthy();
+    expect(screen.getByRole("button", { name: p.confirm.yes })).toBeTruthy();
   });
 
   it("bill amounts are inline amounts, not the mono font", () => {

@@ -197,6 +197,20 @@ export const poolLog = {
       soloClose: "{actor} paid {receiver} and cleared it, as nobody else could confirm",
       subject: "Transfer to {member}",
     },
+    // SUC-85: a Side payment's life. English from SUC-85 comment 12383 and the designer's review on PR #304. Where the actor is the sender or the receiver, only the other one is named.
+    sidePayment: {
+      created: "{actor} made a Side payment to {receiver}: {amount} · {n} {n|bill|bills}",
+      sent: "{actor} marked a Side payment to {receiver} as sent: {amount} · {n} {n|bill|bills}",
+      sentUndone: "{actor} undid “Sent” on the Side payment to {receiver}: {amount}",
+      confirmed: "{actor} confirmed the Side payment from {sender} came in: {amount}",
+      notReceived: "{actor} said the money from {sender} hasn't come in: {amount}",
+      notReceivedOnBehalf: "{actor} said for {receiver} that the money from {sender} hasn't come in: {amount}",
+      cancelledBySender: "{actor} cancelled the Side payment to {receiver}: {amount} · {n} {n|bill|bills}",
+      cancelledByReceiver: "{actor} cancelled the Side payment from {sender}: {amount} · {n} {n|bill|bills}",
+      cancelledOnBehalf: "{actor} cancelled, for {receiver}, the Side payment from {sender}: {amount} · {n} {n|bill|bills}",
+      allCancelled: "{count} unconfirmed Side {count|payment was|payments were} cancelled because the Settlement started. They're already in the Settlement.",
+      subject: "Side payment {sender} → {receiver}",
+    },
     // SUC-79: the Trip creator changed the Trip's name, destination or dates. The title says old and new.
     tripDetails: {
       name: "{actor} renamed the trip from “{old}” to “{new}”",

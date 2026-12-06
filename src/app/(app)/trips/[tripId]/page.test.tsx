@@ -35,6 +35,8 @@ vi.mock("@/server/data/slips", () => ({ myRejectionsFor: () => myRejectionsFor()
 type SideList = Awaited<ReturnType<typeof import("@/server/data/side-expenses").listSideExpensesFor>>;
 const listSideExpensesFor = vi.fn(async (): Promise<SideList> => null);
 vi.mock("@/server/data/side-expenses", () => ({ listSideExpensesFor: () => listSideExpensesFor() }));
+// SUC-85: the Side payment read is covered by side-payment-views.test.ts and the read budget test.
+vi.mock("@/server/data/side-payment-views", () => ({ getSidePaymentChoicesFor: async () => null }));
 type Pending = Awaited<ReturnType<typeof import("@/server/data/advances").listPendingAdvancesFor>>;
 const listPendingAdvancesFor = vi.fn(async (): Promise<Pending> => null);
 type Mine = Awaited<ReturnType<typeof import("@/server/data/advances").listMyAdvancesFor>>;

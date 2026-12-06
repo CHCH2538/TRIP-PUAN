@@ -27,6 +27,13 @@ export type PaymentData = {
   notReceived: boolean;
   /** The Trip takes changes and the Settlement has not started. */
   canAct: boolean;
+  /** The sender is the one who may confirm, as nobody else can for a Name-only receiver (SUC-82 solo). */
+  solo: boolean;
+  /** Confirmed by the sender alone: the line under the pill. `confirmedWhen` is the time as the page formatted it. */
+  confirmedSole: boolean;
+  confirmedWhen: string | null;
+  /** The Settlement started before it was confirmed: it reads as cancelled, with a notice for both sides. */
+  cancelledBySettlement: boolean;
 };
 
 /** How the sender pays: SUC-87's receiver card. Masked values only; the whole number comes from the show / copy action. */
@@ -38,6 +45,8 @@ export type PaymentActions = {
   cancel?: SidePaymentAction;
   confirm?: SidePaymentAction;
   notReceived?: SidePaymentAction;
+  /** The sender's one button when `solo`: "sent" and the confirm. */
+  soloConfirm?: SidePaymentAction;
 };
 
 const none: SidePaymentAction = async () => ({ ok: false, error: "failed" });
@@ -113,16 +122,19 @@ export function PaymentView(props: {
   const [cancelState, cancel, cancelling] = useActionState(actions.cancel ?? none, null);
   const [notState, notReceived, notReceiving] = useActionState(actions.notReceived ?? none, null);
   const [confirmState, confirm, confirming] = useActionState(actions.confirm ?? none, null);
+  const [soloState, soloRun, soloing] = useActionState(actions.soloConfirm ?? none, null);
   const [toast, setToast] = useState(props.toast ?? null);
   const hideToast = useCallback(() => setToast(null), []);
   const [asking, setAsking] = useState(false);
 
   const isSender = data.role === "sender";
-  const answer = [confirmState, notState, cancelState, undoState, markState].find((s) => s !== null) ?? null;
+  const answer = [soloState, confirmState, notState, cancelState, undoState, markState].find((s) => s !== null) ?? null;
   const line = useRefusalLine(answer, data.senderName);
   const n = data.items.length;
   const hidden = <Hidden data={data} />;
   const open = data.canAct && (data.status === "to_pay" || data.status === "sent");
+  // The sender closes their own: one button, one final step. Never for the receiver or anyone confirming for them.
+  const soloOpen = isSender && data.solo && open && Boolean(actions.soloConfirm);
 
   const toastMessage =
     toast === "confirmed"
@@ -154,6 +166,9 @@ export function PaymentView(props: {
       <p className="m-0 text-[16px] leading-[1.4] font-bold">{headline}</p>
       <Amount satang={data.amountSatang} size="lg" className="mt-1" />
       {pill ? <div className="mt-2">{pill}</div> : null}
+      {data.status === "confirmed" && data.confirmedSole && data.confirmedWhen ? (
+        <p className="m-0 mt-1 text-small text-ink-muted">{format(t.solo.confirmedSub, { when: data.confirmedWhen })}</p>
+      ) : null}
     </div>
   );
 
@@ -180,8 +195,19 @@ export function PaymentView(props: {
             <ReceiverDetails name={data.receiverName} satang={data.amountSatang} account={details.account} revealAction={details.revealAction} className={details.qr ? "mt-3" : undefined} />
           </div>
         ) : null}
-        <Items data={data} line={data.status === "sent" ? format(t.pay.itemsLineWaiting, { n }) : t.pay.itemsLine} />
-        {open && data.status === "sent" ? (
+        <Items data={data} line={data.status === "sent" ? format(t.pay.itemsLineWaiting, { n }) : data.status === "to_pay" ? t.pay.itemsLine : null} />
+        {soloOpen ? (
+          <>
+            <p className="m-0 mt-4 flex items-start gap-2 text-[14px] leading-normal font-medium">
+              <Icon icon={Clock} className="mt-0.5 shrink-0" />
+              {format(t.solo.note, { name: data.receiverName, n })}
+            </p>
+            <Button block icon={Send} className="mt-4" onClick={() => setAsking(true)}>
+              {t.solo.button}
+            </Button>
+          </>
+        ) : null}
+        {open && data.status === "sent" && !soloOpen ? (
           <>
             <p className="m-0 mt-4 flex items-start gap-2 text-[14px] leading-normal font-semibold">
               <Icon icon={Clock} className="mt-0.5 shrink-0" />
@@ -199,7 +225,7 @@ export function PaymentView(props: {
         ) : null}
         {open && data.status === "to_pay" ? (
           <>
-            {actions.markSent ? (
+            {actions.markSent && !soloOpen ? (
               <form action={mark} className="mt-4">
                 {hidden}
                 <Button type="submit" block icon={Send} busy={marking} busyLabel={t.pay.sending}>
@@ -243,13 +269,45 @@ export function PaymentView(props: {
 
   return (
     <>
+      {data.cancelledBySettlement ? <Banner variant="info" title={t.settlementNotice} className="mb-3" /> : null}
       {body}
-      {line && !confirmOpen ? <Banner live="alert" title={line} className="mt-3" /> : null}
+      {line && !confirmOpen && !(soloOpen && asking) ? <Banner live="alert" title={line} className="mt-3" /> : null}
+      {soloOpen && asking ? (
+        <Sheet
+          open
+          onOpenChange={(next) => !next && setAsking(false)}
+          title={t.solo.confirmTitle}
+          footer={
+            <div className="grid gap-3">
+              <form action={soloRun}>
+                {hidden}
+                <input type="hidden" name="from" value={data.status} />
+                <Button type="submit" block icon={Check} busy={soloing} busyLabel={t.confirm.busy}>
+                  {t.solo.confirm}
+                </Button>
+              </form>
+              <Button variant="secondary" block onClick={() => setAsking(false)}>
+                {strings.settlement.onBehalf.notYet}
+              </Button>
+            </div>
+          }
+        >
+          <p className="m-0 text-body text-pretty">{format(t.solo.confirmBody, { amount: formatBaht(data.amountSatang), name: data.receiverName, n })}</p>
+          <Amount satang={data.amountSatang} size="lg" className="mt-3" />
+          {line ? <Banner live="alert" title={line} className="mt-3" /> : null}
+        </Sheet>
+      ) : null}
       {confirmOpen ? (
         <Sheet
           open
           onOpenChange={(next) => !next && router.replace(props.homeHref, { scroll: false })}
-          title={asking ? format(onBehalf.confirmTitle, { name: data.receiverName }) : format(t.confirm.title, { name: data.senderName })}
+          title={
+            asking
+              ? format(onBehalf.confirmTitle, { name: data.receiverName })
+              : data.role === "on_behalf"
+                ? format(onBehalf.title, { name: data.receiverName })
+                : format(t.confirm.title, { name: data.senderName })
+          }
           footer={
             asking ? (
               <div className="grid gap-3">
@@ -267,7 +325,7 @@ export function PaymentView(props: {
               <div className="grid gap-3">
                 {data.role === "on_behalf" ? (
                   <Button block icon={Check} onClick={() => setAsking(true)}>
-                    {t.confirm.yes}
+                    {onBehalf.button}
                   </Button>
                 ) : (
                   <form action={confirm}>
@@ -292,7 +350,9 @@ export function PaymentView(props: {
           <p className="m-0 text-body text-pretty">
             {asking
               ? format(onBehalf.confirmBody, { payer: data.senderName, name: data.receiverName, amount: formatBaht(data.amountSatang) })
-              : format(t.confirm.description, { n, name: data.senderName })}
+              : data.role === "on_behalf"
+                ? format(onBehalf.body, { name: data.receiverName })
+                : format(t.confirm.description, { n, name: data.senderName })}
           </p>
           <Amount satang={data.amountSatang} size="lg" className="mt-3" />
           {line ? <Banner live="alert" title={line} className="mt-3" /> : null}
