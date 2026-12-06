@@ -31,6 +31,8 @@ vi.mock("../actions", () => ({ updateTripDetailsAction: (tripId: string, details
 const { TripDetailsForm } = await import("./trip-details-form");
 
 const strings = getStrings();
+// The count never breaks from its unit: no-break spaces after the dot and before the unit (designer, PR #267).
+const NBSP = "\u00A0";
 const t = strings.trip.details;
 const labels = strings.createTrip.details;
 const errors = strings.createTrip.errors;
@@ -90,7 +92,7 @@ describe("TripDetailsForm (SUC-79)", () => {
     render(<TripDetailsForm details={DETAILS} />);
     expect(nameField().value).toBe("เชียงใหม่ปีใหม่");
     expect(destinationField().value).toBe("เชียงใหม่");
-    expect(datesField().textContent).toContain("28 ธ.ค. 2569 – 2 ม.ค. 2570 · 6 วัน");
+    expect(datesField().textContent).toContain(`28 ธ.ค. 2569 – 2 ม.ค. 2570 ·${NBSP}6${NBSP}วัน`);
     expect(describedBy(nameField())).toBe(t.nameHelp);
     expect(describedBy(datesField())).toBe(t.datesHelp);
     expect(screen.getByText(t.lookHint)).toBeTruthy();
@@ -138,6 +140,56 @@ describe("TripDetailsForm (SUC-79)", () => {
     expect(describedBy(destinationField())).toBe(errors.destination);
     expect(describedBy(datesField())).toBe(errors.beforeStart);
     expect(datesField().dataset.invalid).toBe("true");
+  });
+
+  it("puts the Trip input limits the server refuses with under the fields, in Create trip's words (SUC-93)", async () => {
+    action.mockResolvedValueOnce({
+      ok: false,
+      error: "invalid",
+      issues: [
+        { path: "details.name", code: "bad_character" },
+        { path: "details.destination", code: "bad_character" },
+        { path: "details.endDate", code: "too_long" },
+      ],
+    });
+    render(<TripDetailsForm details={DETAILS} />);
+    fireEvent.change(nameField(), { target: { value: "เชียงใหม่\u202Eปีใหม่" } });
+    await save();
+    expect(describedBy(nameField())).toBe("มีอักขระที่ใช้ไม่ได้ ซึ่งมักมากับข้อความที่วางมา ลบแล้วพิมพ์ใหม่");
+    expect(describedBy(destinationField())).toBe("มีอักขระที่ใช้ไม่ได้ ซึ่งมักมากับข้อความที่วางมา ลบแล้วพิมพ์ใหม่");
+    expect(describedBy(datesField())).toBe("ทริปยาวได้ไม่เกิน 366 วัน เลือกวันกลับให้ใกล้ขึ้น");
+    expect(document.activeElement).toBe(nameField());
+    // What was typed stays, and no Banner shows: the fix is at the fields.
+    expect(nameField().value).toBe("เชียงใหม่\u202Eปีใหม่");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    for (const path of ["details.startDate", "details.endDate"]) {
+      action.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [{ path, code: "too_far" }] });
+      await save();
+      expect(describedBy(datesField())).toBe("วันที่ไกลจากวันนี้เกินไป เลือกวันที่ใกล้กว่านี้");
+      expect(describedBy(nameField())).toBe(t.nameHelp);
+    }
+  });
+
+  it("says the limits in English too", async () => {
+    action.mockResolvedValueOnce({
+      ok: false,
+      error: "invalid",
+      issues: [
+        { path: "details.name", code: "bad_character" },
+        { path: "details.startDate", code: "too_far" },
+      ],
+    });
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <TripDetailsForm details={DETAILS} />
+      </StringsProvider>,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: en.trip.settings.save }));
+    });
+    expect(describedBy(screen.getByLabelText(en.createTrip.details.name))).toBe("This has a character that can't be used, often from pasted text. Delete it and type it again.");
+    expect(describedBy(screen.getByRole("button", { name: new RegExp(`^${en.createTrip.details.dates}`) }))).toBe("These dates are too far from today. Pick dates closer to now.");
   });
 
   it("names the Itinerary items the new dates leave out, and keeps what was typed", async () => {
@@ -201,12 +253,60 @@ describe("TripDetailsForm (SUC-79)", () => {
     expect(action).toHaveBeenCalledWith("t1", { name: "ชื่อใหม่", destination: "เชียงใหม่", startDate: "2026-12-28", endDate: "2027-01-02" });
   });
 
-  it("says so and reloads when the Settlement started while the form was open", async () => {
-    action.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [{ path: "dates", code: "settlement_started" }] });
+  // The designer's words (PR #271, Jira SUC-79), as ChangedNotice shows them: a title, then the body.
+  const CHANGED = [
+    {
+      issue: { path: "dates", code: "settlement_started" },
+      th: ["เริ่มเคลียร์เงินแล้วระหว่างที่คุณแก้อยู่", "ที่คุณแก้ไว้ยังไม่ได้บันทึก ชื่อทริปกับที่หมายยังแก้ได้ กดบันทึกอีกครั้ง"],
+      en: ["Settling started while you were editing", "Your changes were not saved. You can still change the name and destination. Tap Save again."],
+    },
+    {
+      issue: { path: "trip", code: "closed" },
+      th: ["ทริปปิดแล้วระหว่างที่คุณแก้อยู่", "ที่คุณแก้ไว้ยังไม่ได้บันทึก"],
+      en: ["The trip was closed while you were editing", "Your changes were not saved."],
+    },
+    {
+      issue: { path: "trip", code: "archived" },
+      th: ["ทริปเก็บเข้าคลังแล้วระหว่างที่คุณแก้อยู่", "ที่คุณแก้ไว้ยังไม่ได้บันทึก"],
+      en: ["The trip was archived while you were editing", "Your changes were not saved."],
+    },
+  ] as const;
+
+  it.each(CHANGED)("says what changed while the form was open, that nothing was saved, and reloads: $issue.code", async ({ issue, th: [title, body] }) => {
+    action.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [issue] });
     render(<TripDetailsForm details={DETAILS} />);
+    fireEvent.change(nameField(), { target: { value: "ชื่อใหม่" } });
     await save();
-    expect(screen.getByRole("alert").textContent).toContain(t.datesLocked.settlement);
+    const notice = screen.getByRole("alert");
+    expect(notice.textContent).toBe(title + body);
+    // Above the fields, with no button of its own: the form reloads the Trip by itself.
+    expect(notice.compareDocumentPosition(nameField()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByRole("button", { hidden: true })).toEqual([datesField(), saveButton()]);
     expect(refresh).toHaveBeenCalledTimes(1);
+    // What was typed stays, to save again where it still can.
+    expect(nameField().value).toBe("ชื่อใหม่");
+  });
+
+  it.each(CHANGED)("says it in English: $issue.code", async ({ issue, en: [title, body] }) => {
+    action.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [issue] });
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <TripDetailsForm details={DETAILS} />
+      </StringsProvider>,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: en.trip.settings.save }));
+    });
+    expect(screen.getByRole("alert").textContent).toBe(title + body);
+  });
+
+  it("keeps the notice after the reload, with the lock reason under the dates", async () => {
+    action.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [{ path: "dates", code: "settlement_started" }] });
+    const { rerender } = render(<TripDetailsForm details={DETAILS} />);
+    await save();
+    rerender(<TripDetailsForm details={{ ...DETAILS, datesLock: "settlement" }} />);
+    expect(screen.getByRole("alert").textContent).toContain("เริ่มเคลียร์เงินแล้วระหว่างที่คุณแก้อยู่");
+    expect(describedBy(datesField())).toBe(t.datesLocked.settlement);
   });
 
   it("is read-only on a Closed or archived Trip: no Save, and the reason under the dates", () => {

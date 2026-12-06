@@ -11,9 +11,9 @@ import { getStrings } from "@/strings/thai";
 export type ClaudeConnectionItem = {
   /** The grant ID: the Disconnect form sends it as `grantId`. */
   id: string;
-  /** The client's own `client_name`, or null. Untrusted: escaped, and never shown without the host. */
+  /** Our own name for a known app (Claude, ChatGPT), never the client's `client_name`. Null: the host stands alone. */
   name: string | null;
-  /** The client_id URL's host (claude.ai). */
+  /** The client_id URL's host (claude.ai, chatgpt.com). */
   host: string;
   /** "3 ธ.ค." */
   connectedOn: string;
@@ -108,14 +108,14 @@ function ConnectionRow({ connection: c, action, startOpen }: { connection: Claud
       >
         {state?.ok === false ? <Banner live="alert" title={t.disconnectFailed} className="mt-2" /> : null}
         <p className="m-0 mt-2 text-body font-semibold [overflow-wrap:anywhere]">{title}</p>
-        <p className="m-0 mt-1 text-body text-pretty">{t.confirm.body}</p>
+        <p className="m-0 mt-1 text-body text-pretty">{format(t.confirm.body, { name: nameOf(c) })}</p>
       </Sheet>
     </>
   );
 }
 
 /**
- * /account/claude under its TopBar (SUC-29): the lead line, then one row per connection (name and
+ * /account/claude under its TopBar (SUC-29, SUC-90): the lead line, then one row per connected AI app (name and
  * host, when connected and last used, a round scope pill in words, and Disconnect), or the empty
  * state that says how to connect. Disconnect asks once in a sheet; the confirm is the danger button.
  * Only the signed-in person's own connections are ever passed in.

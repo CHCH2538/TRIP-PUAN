@@ -2,8 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ActionResult } from "@/lib/action-result";
-import { ViaClaudeLabel } from "@/components/tp";
-import { getStrings } from "@/strings";
+import { ViaAppLabel } from "@/components/tp";
+import { format, getStrings } from "@/strings";
 import { ClaudeConnections, type ClaudeConnectionItem } from "./claude-connections";
 
 beforeAll(() => {
@@ -24,20 +24,21 @@ afterEach(cleanup);
 const t = getStrings().claudeConnection.settings;
 const CONNECTIONS: ClaudeConnectionItem[] = [
   { id: "a".repeat(32), name: "Claude", host: "claude.ai", connectedOn: "1 ธ.ค.", lastUsed: "4 ธ.ค.", scope: "read" },
-  { id: "b".repeat(32), name: null, host: "claude.ai", connectedOn: "3 ธ.ค.", lastUsed: null, scope: "readWrite" },
+  { id: "b".repeat(32), name: "ChatGPT", host: "chatgpt.com", connectedOn: "3 ธ.ค.", lastUsed: null, scope: "readWrite" },
 ];
 
-describe("ClaudeConnections (SUC-29)", () => {
-  it("lists each connection by name and host, its dates, and its access in words", () => {
+describe("ClaudeConnections: connected AI apps (SUC-29, SUC-90)", () => {
+  it("lists each app by our name for it and its host, its dates, and its access in words", () => {
     render(<ClaudeConnections connections={CONNECTIONS} disconnectAction={vi.fn()} />);
     expect(screen.getByText("Claude · claude.ai")).toBeTruthy();
+    expect(screen.getByText("ChatGPT · chatgpt.com")).toBeTruthy();
     expect(screen.getByText("เชื่อมเมื่อ 1 ธ.ค.")).toBeTruthy();
     expect(screen.getByText("ใช้ล่าสุด 4 ธ.ค.")).toBeTruthy();
     expect(screen.getByText(t.neverUsed)).toBeTruthy();
     expect(screen.getByText(t.readOnly)).toBeTruthy();
     expect(screen.getByText(t.readWrite)).toBeTruthy();
     const buttons = screen.getAllByRole("button", { name: new RegExp(`^${t.disconnect}`) });
-    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([`${t.disconnect} Claude · claude.ai`, `${t.disconnect} claude.ai`]);
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([`${t.disconnect} Claude · claude.ai`, `${t.disconnect} ChatGPT · chatgpt.com`]);
   });
 
   it("asks once in a sheet, and the danger confirm sends the row's grantId", async () => {
@@ -49,7 +50,7 @@ describe("ClaudeConnections (SUC-29)", () => {
     fireEvent.click(screen.getAllByRole("button", { name: new RegExp(`^${t.disconnect}`) })[0]!);
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("ยกเลิกการเชื่อม Claude?");
-    expect(dialog.textContent).toContain(t.confirm.body);
+    expect(dialog.textContent).toContain(format(t.confirm.body, { name: "Claude" }));
     const confirm = screen.getByRole("button", { name: t.confirm.submit });
     await act(async () => {
       fireEvent.click(confirm);
@@ -65,9 +66,9 @@ describe("ClaudeConnections (SUC-29)", () => {
   });
 });
 
-describe("ViaClaudeLabel (SUC-29)", () => {
-  it("says it in words", () => {
-    render(<ViaClaudeLabel />);
-    expect(screen.getByText(getStrings().claudeConnection.viaClaude)).toBeTruthy();
+describe("ViaAppLabel (SUC-29, SUC-90)", () => {
+  it("names the app's host in words", () => {
+    render(<ViaAppLabel host="chatgpt.com" />);
+    expect(screen.getByText("ผ่าน chatgpt.com")).toBeTruthy();
   });
 });

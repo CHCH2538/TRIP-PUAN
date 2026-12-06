@@ -28,8 +28,8 @@ export type AuthorizationRequest = {
 };
 
 /**
- * client: not a Claude client (or its document can't be read). redirect_uri: not one its document
- * lists. Neither may redirect anywhere. invalid_request: anything else wrong; this server shows a page
+ * client: not a known app's client (or its document can't be read). redirect_uri: not one its
+ * document lists and its KNOWN_CLIENTS entry allows. Neither may redirect anywhere. invalid_request: anything else wrong; this server shows a page
  * for it too, rather than redirect.
  */
 export type AuthorizationRequestError = "client" | "redirect_uri" | "invalid_request";
@@ -56,7 +56,7 @@ function scopesOf(value: string | undefined): Scope[] | null {
 /**
  * Checks an authorization request on the server: the page runs it before showing consent, and the
  * Allow and Deny actions run it again rather than trust anything the browser sends back. The client
- * and redirect URI come first, so nothing redirects before they are known to be Claude's.
+ * and redirect URI come first, so nothing redirects before they are known to be a known app's.
  */
 export async function checkAuthorizationRequest(
   params: RawParams,
@@ -67,7 +67,7 @@ export async function checkAuthorizationRequest(
   if (!client) return { ok: false, error: "client" };
 
   const redirectUri = single(params, "redirect_uri");
-  if (!redirectUri || !redirectUriAllowed(redirectUri, client.redirectUris)) return { ok: false, error: "redirect_uri" };
+  if (!redirectUri || !redirectUriAllowed(redirectUri, client)) return { ok: false, error: "redirect_uri" };
 
   const invalid = { ok: false, error: "invalid_request" } as const;
   if (AUTHORIZATION_PARAMS.some((name) => Array.isArray(params[name]))) return invalid;

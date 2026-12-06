@@ -31,6 +31,20 @@ export const trip = {
       archived: "ทริปเก็บเข้าคลังแล้ว แก้รายละเอียดไม่ได้",
     },
     /**
+     * The same three arrived while the form was open, and the save was refused (ChangedNotice, above the
+     * fields, no button: the form reloads by itself). The body is `body`; once the Settlement has started
+     * `stillEditable` follows it, as the name and destination still save.
+     */
+    changedWhileEditing: {
+      title: {
+        settlement: "เริ่มเคลียร์เงินแล้วระหว่างที่คุณแก้อยู่",
+        closed: "ทริปปิดแล้วระหว่างที่คุณแก้อยู่",
+        archived: "ทริปเก็บเข้าคลังแล้วระหว่างที่คุณแก้อยู่",
+      },
+      body: "ที่คุณแก้ไว้ยังไม่ได้บันทึก",
+      stillEditable: "ชื่อทริปกับที่หมายยังแก้ได้ กดบันทึกอีกครั้ง",
+    },
+    /**
      * The new dates leave Itinerary items out. {items}: at most three by name, "ดอยสุเทพ (3 ม.ค.) และ
      * ตลาดวโรรส (4 ม.ค.)", or "หนึ่ง (3 ม.ค.), สอง (4 ม.ค.), สาม (5 ม.ค.) และอีก 2 รายการ".
      */

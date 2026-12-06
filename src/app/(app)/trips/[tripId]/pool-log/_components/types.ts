@@ -217,6 +217,6 @@ export type ChangeEntry = {
   fields: ChangeField[];
   /** The actor's reason, in their words. */
   reason?: string;
-  /** SUC-29: made through a Claude connection. Absent: the app or the bot. */
-  via?: "claude";
+  /** SUC-90: the host of the AI app the change was made through. Absent: the app or the bot. */
+  via?: string;
 };

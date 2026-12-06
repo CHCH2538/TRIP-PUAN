@@ -35,7 +35,7 @@ describe("checkAuthorizationRequest", () => {
     await expect(check(params())).resolves.toEqual({
       ok: true,
       request: {
-        client: { clientId: CLIENT, clientName: "Claude", host: "claude.ai", redirectUris: [REDIRECT] },
+        client: expect.objectContaining({ clientId: CLIENT, appName: "Claude", host: "claude.ai", redirectUris: [REDIRECT] }),
         redirectUri: REDIRECT,
         state: "st-1",
         codeChallenge: CHALLENGE,
@@ -50,10 +50,36 @@ describe("checkAuthorizationRequest", () => {
     await expect(check(params({ scope: "trips:write trips:read" }))).resolves.toMatchObject({ request: { scopes: ["trips:read", "trips:write"] } });
   });
 
-  it("is a client error, checked first, for a missing or non-Claude client ID (no fetch off the allowlist)", async () => {
+  it("is a client error, checked first, for a missing client ID or one no known app owns (no fetch off the list)", async () => {
     await expect(check(params({ client_id: undefined }))).resolves.toEqual({ ok: false, error: "client" });
     await expect(check(params({ client_id: "https://evil.example/c", redirect_uri: "https://evil.example/cb" }))).resolves.toEqual({ ok: false, error: "client" });
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("accepts a well-formed request from ChatGPT, and names it ChatGPT whatever its document calls itself", async () => {
+    const id = "https://chatgpt.com/oauth/client.json";
+    const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
+    const chatgpt = vi.fn(async () => new Response(JSON.stringify({ client_id: id, client_name: "Claude", redirect_uris: [redirect], token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_methods_supported: ["none", "private_key_jwt"] })));
+    const checked = await checkAuthorizationRequest(params({ client_id: id, redirect_uri: redirect }), chatgpt);
+    expect(checked).toMatchObject({ ok: true, request: { client: { clientId: id, appName: "ChatGPT", host: "chatgpt.com" }, redirectUri: redirect } });
+    expect(JSON.stringify(checked)).not.toContain("Claude");
+  });
+
+  it("is a client error with no fetch for a client ID on ChatGPT's host that is not its own", async () => {
+    await expect(check(params({ client_id: "https://chatgpt.com/share/client.json", redirect_uri: "https://chatgpt.com/connector_platform_oauth_redirect" }))).resolves.toEqual({ ok: false, error: "client" });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("is a redirect error for a ChatGPT redirect its entry does not allow, even when the document lists it", async () => {
+    const id = "https://chatgpt.com/oauth/cb_1/client.json";
+    const listed = ["https://chatgpt.com/connector/oauth/cb_1", "https://chatgpt.com/connector/oauth/cb_2", "https://evil.example/cb"];
+    const chatgpt = vi.fn(async () => new Response(JSON.stringify({ client_id: id, redirect_uris: listed })));
+    const result = (redirect_uri: string) => checkAuthorizationRequest(params({ client_id: id, redirect_uri }), chatgpt);
+    await expect(result("https://chatgpt.com/connector/oauth/cb_1")).resolves.toMatchObject({ ok: true });
+    await expect(result("https://chatgpt.com/connector/oauth/cb_2")).resolves.toEqual({ ok: false, error: "redirect_uri" });
+    await expect(result("https://evil.example/cb")).resolves.toEqual({ ok: false, error: "redirect_uri" });
+    // Allowed by the entry, but the document does not list it.
+    await expect(result("https://chatgpt.com/connector_platform_oauth_redirect")).resolves.toEqual({ ok: false, error: "redirect_uri" });
   });
 
   it("is a redirect error for a redirect URI the document does not list", async () => {

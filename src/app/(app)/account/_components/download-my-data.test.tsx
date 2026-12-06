@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getStrings } from "@/strings";
+import { StringsProvider } from "@/strings/client";
+import { en } from "@/strings/en";
 
 const openInPhoneBrowser = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/liff", () => ({ openInPhoneBrowser }));
@@ -121,7 +123,9 @@ describe("download my data (SUC-81)", () => {
       await screen.findByText(t.ready);
       tap();
     }
-    expect(await screen.findByText(t.lineCantSave)).toBeTruthy();
+    // A problem reads in ink, not as muted small print.
+    expect((await screen.findByText(t.lineCantSave)).className).toContain("font-semibold text-ink");
+    expect(screen.getByText(t.lineCantSave).className).not.toContain("text-ink-muted");
     const open = screen.getByRole("link", { name: t.openInBrowser });
     expect(fireEvent.click(open)).toBe(false);
     expect(openInPhoneBrowser.mock.calls).toStrictEqual([[`${window.location.origin}/account?openExternalBrowser=1`]]);
@@ -136,11 +140,110 @@ describe("download my data (SUC-81)", () => {
     fetchExport.mockImplementationOnce(answer);
     render(<DownloadMyData href={HREF} />);
     tap();
-    expect(await screen.findByText(t.failed)).toBeTruthy();
+    expect((await screen.findByText(t.failed)).className).toContain("font-semibold text-ink");
+    expect(screen.getByText(t.failed).className).not.toContain("text-ink-muted");
     expect(share).not.toHaveBeenCalled();
     expect(screen.queryByRole("link", { name: t.openInBrowser })).toBeNull();
     tap();
     await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(fetchExport).toHaveBeenCalledTimes(2);
+  });
+
+  it("the two progress lines stay muted: getting the file ready, and ready for the next press", async () => {
+    let answer: (response: Response) => void = () => {};
+    fetchExport.mockImplementation(() => new Promise<Response>((resolve) => (answer = resolve)));
+    share.mockRejectedValueOnce(named("AbortError"));
+    render(<DownloadMyData href={HREF} />);
+    tap();
+    const status = await screen.findByText(t.preparing);
+    expect(status.className).toContain("text-ink-muted");
+    expect(status.className).not.toContain("font-semibold");
+    answer(exportResponse());
+    expect((await screen.findByText(t.ready)).className).toContain("text-ink-muted");
+    expect(screen.getByText(t.ready).className).not.toContain("font-semibold");
+  });
+
+  it("the can't-save line says to sign in again in the phone's browser (designer, Jira 12334)", () => {
+    expect(t.lineCantSave).toBe("LINE บันทึกไฟล์นี้ไม่ได้ เปิดหน้านี้ในเบราว์เซอร์ของเครื่อง เข้าสู่ระบบ แล้วกดดาวน์โหลดอีกครั้ง");
+    expect(en.account.data.lineCantSave).toBe("LINE can't save this file. Open this page in your phone's browser, sign in, then tap Download again.");
+  });
+});
+
+// SUC-94: inside LINE the file goes to the share sheet, where one wrong tap sends it to a chat. One
+// line says what the file holds, before the press. The designer's words (Jira 12334).
+describe("the warning before the share sheet (SUC-94)", () => {
+  const WARNING = "ไฟล์นี้มีรหัสบัญชี LINE และเลขพร้อมเพย์ของคุณ บันทึกเก็บไว้ในเครื่อง อย่าส่งเข้าแชต";
+  const WARNING_EN = "This file has your LINE user ID and PromptPay ID. Save it to your phone. Don't send it to a chat.";
+  const isBefore = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it("inside LINE: on screen before any press, above the download button, and read out with it", () => {
+    render(<DownloadMyData href={HREF} />);
+    const warning = screen.getByText(WARNING);
+    expect(isBefore(warning, link())).toBe(true);
+    expect(link().getAttribute("aria-describedby")).toBe(warning.id);
+    // Ink and semibold with one icon: not muted small print, and not an alert that interrupts.
+    expect(warning.className).toContain("font-semibold");
+    expect(warning.className).toContain("text-ink");
+    expect(warning.className).not.toContain("text-ink-muted");
+    expect(warning.querySelectorAll("svg")).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Nothing was fetched or shared just to show it.
+    expect(fetchExport).not.toHaveBeenCalled();
+    expect(share).not.toHaveBeenCalled();
+  });
+
+  it("inside LINE, in English", () => {
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <DownloadMyData href={HREF} />
+      </StringsProvider>,
+    );
+    expect(screen.getByText(WARNING_EN)).toBeTruthy();
+  });
+
+  it("outside LINE: no line, since the browser saves the file and no share sheet opens", () => {
+    browser(SAFARI_UA);
+    render(<DownloadMyData href={HREF} />);
+    expect(screen.queryByText(WARNING)).toBeNull();
+    expect(link().hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("stays on screen through every step: preparing, ready, shared", async () => {
+    let answer: (response: Response) => void = () => {};
+    fetchExport.mockImplementation(() => new Promise<Response>((resolve) => (answer = resolve)));
+    share.mockRejectedValueOnce(named("AbortError"));
+    render(<DownloadMyData href={HREF} />);
+    tap();
+    await screen.findByText(t.preparing);
+    expect(screen.getByText(WARNING)).toBeTruthy();
+    answer(exportResponse());
+    await screen.findByText(t.ready);
+    expect(screen.getByText(WARNING)).toBeTruthy();
+    tap();
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(screen.queryByText(t.ready)).toBeNull());
+    expect(screen.getByText(WARNING)).toBeTruthy();
+  });
+
+  it("stays on screen when the download failed, and when LINE can't save the file", async () => {
+    fetchExport.mockImplementationOnce(async () => new Response(null, { status: 401 }));
+    render(<DownloadMyData href={HREF} />);
+    tap();
+    await screen.findByText(t.failed);
+    expect(screen.getByText(WARNING)).toBeTruthy();
+    cleanup();
+
+    canShare.mockReturnValue(false);
+    render(<DownloadMyData href={HREF} />);
+    tap();
+    await screen.findByText(t.lineCantSave);
+    expect(screen.getByText(WARNING)).toBeTruthy();
+  });
+
+  it("the share sheet still opens on the first press: the line adds no confirm step", async () => {
+    render(<DownloadMyData href={HREF} />);
+    tap();
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(fetchExport).toHaveBeenCalledTimes(1);
   });
 });

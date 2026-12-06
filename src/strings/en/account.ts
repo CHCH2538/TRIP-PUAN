@@ -23,21 +23,23 @@ export const account = {
 
   /** The section and row sub for /account/claude (SUC-29). The row's title is claudeConnection.settings.title. */
   claude: {
-    title: "Claude",
-    sub: "See or disconnect your Claude connection",
+    title: "AI apps",
+    sub: "See or disconnect your connected AI apps",
   },
 
   data: {
     title: "My data",
     lead: "One JSON file with your profile, the Trips you're in and the records you made.",
     download: "Download my data",
+    /** SUC-94, inside LINE only, above the button from the start: what the file holds, before the share sheet opens. */
+    shareWarning: "This file has your LINE user ID and PromptPay ID. Save it to your phone. Don't send it to a chat.",
     // SUC-81, inside LINE only: its browser saves no file, so the file goes to the phone's share sheet.
     preparing: "Getting your file ready…",
     /** The share sheet didn't open by itself (or was closed): the file is kept for the next press. */
     ready: "Your file is ready. Tap Download again to save it.",
     failed: "Couldn't download. Try again.",
     /** This phone can't hand a file to the share sheet from LINE: why, and what to do. */
-    lineCantSave: "LINE can't save this file. Open this page in your phone's browser, then tap Download again.",
+    lineCantSave: "LINE can't save this file. Open this page in your phone's browser, sign in, then tap Download again.",
     openInBrowser: "Open in browser",
   },
 

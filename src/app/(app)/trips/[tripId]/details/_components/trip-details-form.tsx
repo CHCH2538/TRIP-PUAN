@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { flushSync } from "react-dom";
-import { Banner, Button, DateRangeField, Field } from "@/components/tp";
+import { errorsFromIssues, type FieldErrors } from "@/app/(app)/trips/new/_components/create-trip-steps";
+import { fieldErrorText } from "@/app/(app)/trips/new/_components/field-error-text";
+import { Banner, Button, ChangedNotice, DateRangeField, Field } from "@/components/tp";
 import type { DateRange } from "@/domain/date-range";
 import { formatDate } from "@/domain/dates";
 import type { ActionIssue } from "@/lib/action-result";
@@ -14,23 +16,12 @@ import { format } from "@/strings/format";
 import type { Locale } from "@/strings/locale";
 import { updateTripDetailsAction } from "../actions";
 
-type FieldName = "name" | "destination" | "dates";
-type FieldErrors = Partial<Record<FieldName, "required" | "beforeStart">>;
-
-/** What the Banner above the fields says. */
+/** What shows above the fields: a Banner, or for `locked` a ChangedNotice. */
 type Notice =
   | ({ kind: "itinerary" } & ItineraryItemsOutside)
   /** The Trip changed while the form was open: the Settlement started, or the Trip was Closed or archived. */
   | { kind: "locked"; lock: TripDatesLock }
   | { kind: "notCreator" | "failed" | "tryLater" };
-
-/** The server's field issues (updateTripDetails: tripDetailsInput), as this form's field errors. */
-const FIELD_ISSUES: Readonly<Record<string, [FieldName, "required" | "beforeStart"]>> = {
-  "details.name": ["name", "required"],
-  "details.destination": ["destination", "required"],
-  "details.startDate": ["dates", "required"],
-  "details.endDate": ["dates", "beforeStart"],
-};
 
 /** The server's refusals for the state the Trip is in now, as "path/code". */
 const LOCK_ISSUES: Readonly<Record<string, TripDatesLock>> = {
@@ -40,15 +31,6 @@ const LOCK_ISSUES: Readonly<Record<string, TripDatesLock>> = {
 };
 
 const lockOf = (issues: ReadonlyArray<ActionIssue>) => issues.flatMap((i) => LOCK_ISSUES[`${i.path}/${i.code}`] ?? [])[0];
-
-function fieldErrorsOf(issues: ReadonlyArray<ActionIssue>): FieldErrors {
-  const errors: FieldErrors = {};
-  for (const issue of issues) {
-    const found = FIELD_ISSUES[issue.path];
-    if (found && !errors[found[0]]) errors[found[0]] = found[1];
-  }
-  return errors;
-}
 
 /** "ดอยสุเทพ (3 ม.ค.) และ ตลาดวโรรส (4 ม.ค.)", or three names "และอีก 2 รายการ". */
 function itemsLine({ count, items }: ItineraryItemsOutside, t: Strings["trip"]["details"]["itineraryOutside"], locale: Locale): string {
@@ -62,6 +44,9 @@ function itemsLine({ count, items }: ItineraryItemsOutside, t: Strings["trip"]["
  * SUC-79: the Trip creator edits the Trip's name, destination and dates, in Create trip's order. The
  * server decides everything (updateTripDetails); the checks here only save a round trip. Dates that
  * can't change show a lock and the reason; on a Closed or archived Trip nothing can, so there is no Save.
+ *
+ * The server's field refusals, the Trip input limits (SUC-93) among them, are read and worded by
+ * Create trip's own modules: the same paths and codes, the same lines under the same fields.
  */
 export function TripDetailsForm({ details }: { details: TripDetailsView }) {
   const strings = useStrings();
@@ -86,7 +71,7 @@ export function TripDetailsForm({ details }: { details: TripDetailsView }) {
     flushSync(() => setErrors(found));
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus();
   };
-  /** Shows the Banner and brings it into view: it sits above the fields. */
+  /** Shows the notice and brings it into view: it sits above the fields. */
   const showNotice = (next: Notice) => {
     flushSync(() => setNotice(next));
     formRef.current?.querySelector<HTMLElement>('[role="alert"]')?.scrollIntoView?.({ block: "nearest" });
@@ -112,22 +97,26 @@ export function TripDetailsForm({ details }: { details: TripDetailsView }) {
         // The page reads the Trip again: the dates lock, or the whole form turns read-only.
         return router.refresh();
       }
-      const fields = fieldErrorsOf(result.issues);
+      const fields = errorsFromIssues(result.issues).errors;
       if (Object.keys(fields).length > 0) return showErrors(fields);
       showNotice({ kind: "failed" });
     });
   };
 
-  const errorText = (field: FieldName) => {
-    const error = errors[field];
-    if (!error) return undefined;
-    if (field === "dates") return error === "beforeStart" ? strings.createTrip.errors.beforeStart : strings.createTrip.errors.dates;
-    return strings.createTrip.errors[field];
-  };
+  const errorText = (field: "name" | "destination" | "dates") => fieldErrorText(strings.createTrip.errors, errors, field);
 
   return (
     <form ref={formRef} method="post" noValidate onSubmit={save} className="pb-8">
-      {notice ? <Banner live="alert" className="mt-4" {...bannerText(notice, strings, locale)} /> : null}
+      {notice?.kind === "locked" ? (
+        // No button: the form has already reloaded the Trip, and the line under the dates keeps the reason.
+        <ChangedNotice
+          className="mt-4"
+          title={t.changedWhileEditing.title[notice.lock]}
+          body={notice.lock === "settlement" ? `${t.changedWhileEditing.body} ${t.changedWhileEditing.stillEditable}` : t.changedWhileEditing.body}
+        />
+      ) : notice ? (
+        <Banner live="alert" className="mt-4" {...bannerText(notice, strings, locale)} />
+      ) : null}
       <Field
         label={labels.name}
         value={name}
@@ -167,7 +156,7 @@ export function TripDetailsForm({ details }: { details: TripDetailsView }) {
   );
 }
 
-function bannerText(notice: Notice, strings: Strings, locale: Locale): { title: string; body?: string } {
+function bannerText(notice: Exclude<Notice, { kind: "locked" }>, strings: Strings, locale: Locale): { title: string; body?: string } {
   const t = strings.trip.details;
   switch (notice.kind) {
     case "itinerary":
@@ -175,8 +164,6 @@ function bannerText(notice: Notice, strings: Strings, locale: Locale): { title: 
         title: format(t.itineraryOutside.title, { count: notice.count }),
         body: format(t.itineraryOutside.body, { items: itemsLine(notice, t.itineraryOutside, locale), count: notice.count }),
       };
-    case "locked":
-      return { title: t.datesLocked[notice.lock] };
     case "notCreator":
       return { title: t.notCreator };
     case "tryLater":
