@@ -513,9 +513,9 @@ describe("ChangeHistory: own-money costs (SUC-84)", () => {
   it("names the payer only when someone else added, edited or deleted it, so a reader never takes them for the actor", () => {
     render(<ChangeHistory changes={rows} />);
     expect(titles()).toEqual([
-      "แพร เพิ่มรายจ่ายเงินตัวเอง “มัดจำที่พัก”",
-      "กาย แก้ไขรายจ่ายเงินตัวเองของแพร “มัดจำที่พัก”",
-      "กาย ลบรายจ่ายเงินตัวเองของแพร “มัดจำที่พัก”",
+      "แพร เพิ่มรายจ่ายที่จ่ายเงินตัวเอง “มัดจำที่พัก”",
+      "กาย แก้ไขรายจ่ายที่แพรจ่ายเงินตัวเอง “มัดจำที่พัก”",
+      "กาย ลบรายจ่ายที่แพรจ่ายเงินตัวเอง “มัดจำที่พัก”",
     ]);
   });
 
@@ -526,7 +526,7 @@ describe("ChangeHistory: own-money costs (SUC-84)", () => {
       </StringsProvider>,
     );
     expect(titles()).toEqual([
-      "แพร added own-money cost “มัดจำที่พัก”",
+      "แพร added the own-money cost “มัดจำที่พัก”",
       "กาย edited แพร's own-money cost “มัดจำที่พัก”",
       "กาย deleted แพร's own-money cost “มัดจำที่พัก”",
     ]);

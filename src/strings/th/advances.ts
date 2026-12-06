@@ -51,6 +51,7 @@ export const advances = {
     label: "จ่ายจาก",
     pool: "กองกลาง",
     own: "เงินตัวเอง",
+    poolSub: "เงินออกจากกองกลางทันที",
     ownSubBefore: "กองกลางติดเงินคุณ เอาคืนได้ก่อนเริ่มเคลียร์เงิน",
     ownSubAfter: "กองกลางติดเงินคุณ คืนให้ในรายการเคลียร์เงิน",
   },
@@ -74,20 +75,20 @@ export const advances = {
     submitNew: "ส่งให้อนุมัติ",
     submitEdit: "บันทึกการแก้ไข",
     submitResend: "บันทึกและส่งให้อนุมัติอีกครั้ง",
-    // SUC-84, the Money holder's own-money cost. TODO(designer): the title, button and footnote are placeholders.
-    titleOwn: "บันทึกจ่ายเงินตัวเอง",
-    submitOwn: "บันทึก",
-    footnoteOwn: "ทุกคนในทริปเห็นรายจ่ายนี้ และเห็นว่ามีใบเสร็จหรือไม่",
+    // SUC-84, the Money holder's own-money cost (designer, PR 292). The title is the Pool expense sheet's.
+    titleOwn: "เพิ่มรายจ่าย",
+    submitOwn: "บันทึกรายจ่าย",
+    footnoteOwn: "ทุกคนในทริปเห็นรายการนี้ พร้อมจำนวนเงิน ใบเสร็จ และประวัติการแก้ไข ถ้าไม่แนบใบเสร็จ ทุกคนจะเห็นว่าไม่มี",
     /** The note under the form (designer, Jira SUC-84 12289 and 12360). {amount}: what it will owe them. */
     ownNote: {
       title: "นับทันที ไม่ต้องรออนุมัติ",
       bodyBefore: "กองกลางจะติดเงินคุณ {amount} เอาคืนจากกองกลางได้จนกว่าจะเริ่มเคลียร์เงิน ที่เหลือคืนให้ตอนเคลียร์เงิน",
       bodyAfter: "กองกลางจะติดเงินคุณ {amount} เริ่มเคลียร์เงินแล้ว จึงคืนให้ในรายการเคลียร์เงิน",
       /** Before an amount is typed. */
-      bodyNoAmount: "กองกลางจะติดเงินคุณเท่าที่ใส่",
+      bodyNoAmount: "กองกลางจะติดเงินคุณเท่าจำนวนที่ใส่",
     },
     /** `recordAdvance` refused the Money holder (they hold the money, so nobody could approve it). */
-    holderRefused: "ตอนนี้คุณถือเงินของทริปเอง ให้เลือกจ่ายจาก “เงินตัวเอง” แทน",
+    holderRefused: "บันทึกเป็นสำรองจ่ายไม่ได้ เพราะตอนนี้คุณถือเงินของทริปเอง เลือกจ่ายจาก “เงินตัวเอง” แทน",
   },
 
   row: {
@@ -144,10 +145,13 @@ export const advances = {
       others: "ไม่มีใบเสร็จ · {name}ยังไม่ได้แนบใบเสร็จ รายจ่ายนี้นับแล้ว",
       mine: "ไม่มีใบเสร็จ · ทุกคนในทริปเห็นว่ารายจ่ายนี้ไม่มีใบเสร็จ แนบได้ทุกเมื่อ",
     },
-    // TODO(designer): an own-money cost's explain line and what a viewer who may not change it sees.
-    ownMoneyExplain: "นับแล้ว ไม่ต้องรออนุมัติ กองกลางติดเงิน{name} {amount} คืนให้ตอนเคลียร์เงิน",
+    /** The pill on an own-money cost, in the detail and the lists, in place of "อนุมัติแล้ว" (designer, PR 292). */
+    ownMoneyPill: "จ่ายเงินตัวเอง",
+    ownMoneyExplain: "{name}จ่ายเงินตัวเองตอนถือเงินของทริป จึงนับทันที ไม่ต้องอนุมัติ กองกลางติดเงิน{name} {amount}",
     ownMoneyLocked: "แก้หรือลบได้เฉพาะ{name}ที่ถือเงินของทริปอยู่",
-    ownMoneyLockedManagers: "แก้หรือลบได้เฉพาะคนถือเงินและคนสร้างทริป",
+    ownMoneyLockedManagers: "แก้หรือลบได้เฉพาะคนถือเงินตอนนี้และคนสร้างทริป",
+    ownMoneyLockedHolder: "แก้หรือลบได้เฉพาะคนถือเงินตอนนี้",
+    ownMoneyLockedMine: "คุณไม่ได้ถือเงินของทริปแล้ว จึงแก้หรือลบรายจ่ายนี้เองไม่ได้ คนถือเงินตอนนี้แก้ให้ได้",
     history: "ดูประวัติการแก้ไขของรายการนี้",
 
     decide: {

@@ -44,8 +44,8 @@ type ReceiptRow = Models.Row & {
 /**
  * An approved Advance's Receipt is what it was approved on: nobody replaces or waives it after (SUC-22).
  * Nor does an Advance's payer waive their own Receipt: approval needs a Receipt or someone else's waiver.
- * An own-money cost is the exception for attaching: nobody approved its Receipt, so one is attached or
- * replaced after it counts (ADR 0009 section 2). Nobody waives it either way.
+ * An own-money cost is the exception for attaching: nobody approved its Receipt, so one is attached after
+ * it counts (ADR 0009 section 2), by whoever may change the cost, and only while it has none. Nobody waives it.
  */
 const isLockedAdvance = (row: ReceiptRow) => row.advanceStatus === "approved" && !row.ownMoney;
 
@@ -79,7 +79,17 @@ async function attacherOf(ctx: Ctx, tripId: string, expenseId: string) {
     getReceiptRow(ctx.db, tripId, expenseId),
   ]);
   if (!trip || !acceptsChanges(trip) || !me || !row || isLockedAdvance(row)) return null;
-  const may = row.recordedByMemberId === me.$id || me.userId === trip.creatorUserId || me.$id === holderId;
+  const isCreator = me.userId === trip.creatorUserId;
+  // An own-money cost follows its edit rule (ADR 0009 section 3): the payer alone while they hold the money,
+  // otherwise the Trip creator or the Money holder, never the payer. And a Receipt it already has is not
+  // replaced (security #292): the old photo would be deleted with no record of it. A wrong photo means
+  // deleting the cost and recording it again.
+  if (row.ownMoney) {
+    const payerHolds = row.paidByMemberId === holderId;
+    const mayChange = payerHolds ? me.$id === row.paidByMemberId : (isCreator || me.$id === holderId) && me.$id !== row.paidByMemberId;
+    return mayChange && !row.receiptFileId ? { me, row } : null;
+  }
+  const may = row.recordedByMemberId === me.$id || isCreator || me.$id === holderId;
   return may ? { me, row } : null;
 }
 

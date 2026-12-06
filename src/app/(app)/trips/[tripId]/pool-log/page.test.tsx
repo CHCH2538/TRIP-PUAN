@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PoolExpenseForm } from "@/server/data/pool-expenses";
 import type { PoolLogQuery, PoolLogView } from "@/server/data/pool-log";
@@ -30,7 +30,8 @@ vi.mock("../expenses/actions", () => ({ recordPoolExpenseAction: async () => nul
 type NewAdvance = Awaited<ReturnType<typeof import("@/server/data/advances").getNewAdvanceFor>>;
 const getNewAdvanceFor = vi.fn<() => Promise<NewAdvance>>(async () => null);
 vi.mock("@/server/data/advances", () => ({ getNewAdvanceFor: () => getNewAdvanceFor() }));
-vi.mock("../advances/actions", () => ({ recordAdvanceAction: async () => null, recordOwnMoneyCostAction: async () => null }));
+const recordOwnMoneyCostAction = vi.fn<(...args: unknown[]) => Promise<null>>(async () => null);
+vi.mock("../advances/actions", () => ({ recordAdvanceAction: async () => null, recordOwnMoneyCostAction: (...args: unknown[]) => recordOwnMoneyCostAction(...args) }));
 const acceptsSlips = vi.fn(async () => true);
 vi.mock("@/server/data/settlement", () => ({ acceptsSlips: () => acceptsSlips() }));
 type VoidView = Awaited<ReturnType<typeof import("@/server/data/payments").getVoidPaymentFor>>;
@@ -282,7 +283,7 @@ describe("Pool log page (S12)", () => {
     getPoolLogFor.mockResolvedValue(view());
     getNewAdvanceFor.mockResolvedValueOnce(holderForm);
     render(await PoolLogPage(props({ advance: "new" })));
-    const sheet = screen.getByRole("dialog", { name: "บันทึกจ่ายเงินตัวเอง" });
+    const sheet = screen.getByRole("dialog", { name: "เพิ่มรายจ่าย" });
     expect(sheet.textContent).toContain("นับทันที ไม่ต้องรออนุมัติ");
     expect(sheet.textContent).toContain("กองกลางติดเงินคุณ เอาคืนได้ก่อนเริ่มเคลียร์เงิน");
     expect(sheet.textContent).not.toContain("เอาคืนได้ทุกเมื่อ");
@@ -294,7 +295,7 @@ describe("Pool log page (S12)", () => {
     acceptsSlips.mockResolvedValueOnce(false);
     getNewAdvanceFor.mockResolvedValueOnce(holderForm);
     render(await PoolLogPage(props({ advance: "new" })));
-    expect(screen.getByRole("dialog", { name: "บันทึกจ่ายเงินตัวเอง" }).textContent).toContain("กองกลางติดเงินคุณ คืนให้ในรายการเคลียร์เงิน");
+    expect(screen.getByRole("dialog", { name: "เพิ่มรายจ่าย" }).textContent).toContain("กองกลางติดเงินคุณ คืนให้ในรายการเคลียร์เงิน");
     cleanup();
 
     // S11 for the holder says "จ่ายจาก: กองกลาง / เงินตัวเอง".
@@ -312,6 +313,7 @@ describe("Pool log page (S12)", () => {
     getNewAdvanceFor.mockResolvedValueOnce(holderForm);
     render(await PoolLogPage(props({ expense: "new" })));
     expect(screen.getByRole("link", { name: "เงินตัวเอง" }).getAttribute("href")).toBe("/trips/t1/pool-log?advance=new");
+    expect(screen.getByText("เงินออกจากกองกลางทันที")).toBeTruthy();
     canRecord.mockResolvedValue(false);
     getPoolLogFor.mockReset();
   });
@@ -339,6 +341,37 @@ describe("Pool log page (S12)", () => {
     render(await PoolLogPage(props({ expense: "new" })));
     expect(screen.queryByRole("link", { name: "ตั้งคนถือเงิน" })).toBeNull();
     canRecord.mockResolvedValue(false);
+    getPoolLogFor.mockReset();
+  });
+
+  it("saves an own-money cost once: the save button is busy and inert while it is pending (security #292)", async () => {
+    getPoolLogFor.mockResolvedValue(view());
+    getNewAdvanceFor.mockResolvedValueOnce({
+      members: [{ memberId: "m1", displayName: "แพร", isViewer: true }],
+      categories: [{ categoryId: "food", name: "อาหาร", defaultKey: "food" }],
+      defaultCategoryId: "food",
+      today: "2027-01-03",
+      approvers: { kind: "payerHoldsMoney" },
+      isCreatorOrHolder: true,
+      isHolder: true,
+    });
+    let finish: () => void = () => {};
+    recordOwnMoneyCostAction.mockClear();
+    recordOwnMoneyCostAction.mockImplementation(() => new Promise<null>((resolve) => (finish = () => resolve(null))));
+    render(await PoolLogPage(props({ advance: "new" })));
+    const save = screen.getByRole("button", { name: "บันทึกรายจ่าย" });
+    expect(save.getAttribute("aria-busy")).toBeNull();
+    await act(async () => {
+      fireEvent.submit(screen.getByRole("dialog").querySelector("form")!);
+    });
+    const busy = screen.getByRole("button", { name: /กำลังบันทึก/ });
+    expect(busy.getAttribute("aria-busy")).toBe("true");
+    expect(busy.getAttribute("aria-disabled")).toBe("true");
+    // A press while pending is ignored: it is not a submit button any more.
+    expect(busy.getAttribute("type")).toBe("button");
+    expect(recordOwnMoneyCostAction).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    recordOwnMoneyCostAction.mockImplementation(async () => null);
     getPoolLogFor.mockReset();
   });
 

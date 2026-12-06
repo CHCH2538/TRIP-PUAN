@@ -64,7 +64,7 @@ export const balance = {
     advance: "สำรองจ่าย",
     /** Their share of an approved Advance: "ต้นสำรองจ่าย · ฿600 หาร 6 คน". */
     advanceShareSub: "{name}สำรองจ่าย · {total} หาร {count} คน",
-    /** SUC-84, an own-money cost counts like an approved Advance, with its own words. TODO(designer): placeholders. */
+    /** SUC-84, an own-money cost counts like an approved Advance, with its own words (designer, PR 292). */
     ownMoney: "จ่ายเงินตัวเอง",
     ownMoneyShareSub: "{name}จ่ายเงินตัวเอง · {total} หาร {count} คน",
     /** The Money holder paid them back early; the sub is the Advance's title. */

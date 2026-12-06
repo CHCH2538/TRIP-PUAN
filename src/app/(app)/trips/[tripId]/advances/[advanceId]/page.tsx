@@ -209,10 +209,13 @@ function toUiAdvance({ advance }: AdvanceView): Advance {
 }
 
 /** An own-money cost this viewer can't change: who can (SUC-84, ADR 0009 section 3). */
-function lockedLineOf({ advance, canEdit }: AdvanceView): string | undefined {
+function lockedLineOf({ advance, canEdit, viewer }: AdvanceView): string | undefined {
   if (!advance.ownMoney || canEdit) return undefined;
   const d = getStrings().advances.detail;
-  return advance.ownMoneyChange === "payer" ? format(d.ownMoneyLocked, { name: advance.paidBy.displayName }) : d.ownMoneyLockedManagers;
+  // The payer still holds the money: they alone. Otherwise the payer is barred, and the line says why.
+  if (advance.ownMoneyChange === "payer") return format(d.ownMoneyLocked, { name: advance.paidBy.displayName });
+  if (advance.paidBy.memberId === viewer.memberId) return d.ownMoneyLockedMine;
+  return advance.payerIsCreator ? d.ownMoneyLockedHolder : d.ownMoneyLockedManagers;
 }
 
 function editingOf({ advance }: AdvanceView): AdvanceFormProps["editing"] {

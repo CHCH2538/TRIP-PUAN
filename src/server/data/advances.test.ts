@@ -1504,8 +1504,9 @@ describe("recordOwnMoneyCost", () => {
     const bucket = fakeSlipImages();
     await attachReceipt({ images: bucket.images }).execute(prae(), { tripId, expenseId, image: jpeg });
     expect(advanceRow(expenseId).receiptFileId).toBeTruthy();
-    // Replaced once more: counting does not lock an own-money cost's Receipt.
-    await attachReceipt({ images: bucket.images }).execute(prae(), { tripId, expenseId, image: jpeg });
+    // Once it has a Receipt, nobody replaces it: not even the payer (the photo is wrong: delete and record again).
+    await expect(attachReceipt({ images: bucket.images }).execute(prae(), { tripId, expenseId, image: jpeg })).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await getAdvanceFor(prae(), tripId, expenseId))!.canAttachReceipt).toBe(false);
     // Nobody waives it, the payer least.
     advanceRow(expenseId).receiptFileId = null;
     await expect(waiveReceipt.execute(prae(), { tripId, expenseId })).rejects.toBeInstanceOf(ForbiddenError);
@@ -1513,6 +1514,52 @@ describe("recordOwnMoneyCost", () => {
     // An Advance approved from the waiting state is still locked.
     const approved = await approvedAdvance(tripId);
     await expect(attachReceipt({ images: bucket.images }).execute(guy(), { tripId, expenseId: approved, image: jpeg })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  // Security #292: attaching follows the edit rule, so it never reaches someone barred from changing the cost.
+  describe("its Receipt is attached only by whoever may change the cost (security #292)", () => {
+    const jpegOf = async () => new Uint8Array(await sharp({ create: { width: 10, height: 10, channels: 3, background: "#fff" } }).jpeg().toBuffer());
+    const attach = async (who: MutationContext, tripId: string, expenseId: string) =>
+      attachReceipt({ images: fakeSlipImages().images }).execute(who, { tripId, expenseId, image: await jpegOf() });
+
+    it("while the payer holds the money: the payer alone; not the Trip creator, not another Member", async () => {
+      const { tripId } = await newTrip();
+      const expenseId = await praesCost(tripId);
+      for (const who of [ton(), guy(), mint(), stranger(), as(null)]) {
+        await expect(attach(who, tripId, expenseId)).rejects.toBeInstanceOf(ForbiddenError);
+        expect(advanceRow(expenseId).receiptFileId ?? null).toBeNull();
+      }
+      expect((await getAdvanceFor(ton(), tripId, expenseId))!.canAttachReceipt).toBe(false);
+      await attach(prae(), tripId, expenseId);
+      expect(advanceRow(expenseId).receiptFileId).toBeTruthy();
+    });
+
+    it("after the role moved: the Trip creator and the new Money holder; not the former holder who paid, not another Member", async () => {
+      const { tripId } = await newTrip();
+      const expenseId = await praesCost(tripId);
+      holderIs("Guy");
+      for (const who of [prae(), mint(), stranger()]) {
+        await expect(attach(who, tripId, expenseId)).rejects.toBeInstanceOf(ForbiddenError);
+      }
+      expect((await getAdvanceFor(prae(), tripId, expenseId))!.canAttachReceipt).toBe(false);
+      expect((await getAdvanceFor(ton(), tripId, expenseId))!.canAttachReceipt).toBe(true);
+      await attach(guy(), tripId, expenseId);
+      expect(advanceRow(expenseId).receiptFileId).toBeTruthy();
+    });
+
+    it("once it has a Receipt it is not replaced by anyone, the old photo stays, and no change is written", async () => {
+      const { tripId } = await newTrip();
+      const expenseId = await praesCost(tripId);
+      await attach(prae(), tripId, expenseId);
+      const kept = advanceRow(expenseId).receiptFileId;
+      const changes = fake.tables("change_history").length;
+      holderIs("Guy");
+      for (const who of [prae(), ton(), guy(), mint()]) {
+        await expect(attach(who, tripId, expenseId)).rejects.toBeInstanceOf(ForbiddenError);
+      }
+      expect(advanceRow(expenseId).receiptFileId).toBe(kept);
+      expect(fake.tables("change_history")).toHaveLength(changes);
+    });
   });
 
   // Section 3: who edits and deletes while the payer holds the money.

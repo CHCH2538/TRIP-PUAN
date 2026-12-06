@@ -817,6 +817,8 @@ export type AdvanceView = {
      * money; `managers` (the Trip creator and the Money holder, never the payer) once they don't.
      */
     ownMoneyChange?: "payer" | "managers";
+    /** An own-money cost only: its payer is the Trip creator, so only the Money holder can change it now. */
+    payerIsCreator?: boolean;
     /** Current Members in Trip order, then any Left member in the split. */
     shares: Array<{ member: ExpenseMember; satang: Satang }>;
     chargedToAll: boolean;
@@ -938,7 +940,12 @@ export async function getAdvanceFor(ctx: Ctx, tripId: string, expenseId: string)
       recordedAt: advance.$createdAt,
       status: advance.advanceStatus,
       ownMoney: Boolean(advance.ownMoney),
-      ...(advance.ownMoney ? { ownMoneyChange: advance.paidByMemberId === roles.holderId ? ("payer" as const) : ("managers" as const) } : {}),
+      ...(advance.ownMoney
+        ? {
+            ownMoneyChange: advance.paidByMemberId === roles.holderId ? ("payer" as const) : ("managers" as const),
+            payerIsCreator: memberRows.find((m) => m.$id === advance.paidByMemberId)?.userId === trip?.creatorUserId,
+          }
+        : {}),
       shares: order.map((memberId) => ({ member: memberRef(memberId, members, me.$id), satang: satangOf.get(memberId)! })),
       chargedToAll,
       ...(decided && {

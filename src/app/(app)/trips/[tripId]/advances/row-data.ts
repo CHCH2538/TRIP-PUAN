@@ -23,6 +23,7 @@ export function myAdvanceRowData(advance: MyAdvance): AdvanceRowData {
     category: advance.category,
     shareCount: advance.shareCount,
     state,
+    ...(advance.ownMoney && { ownMoney: true }),
   };
 }
 

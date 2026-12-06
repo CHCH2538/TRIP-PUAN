@@ -70,6 +70,8 @@ export type Advance = {
 export type AdvanceRowData = Pick<Advance, "advanceId" | "title" | "satang" | "paidBy" | "category"> & {
   shareCount: number;
   state: AdvanceState;
+  /** SUC-84: the Money holder's own-money cost: its pill says "จ่ายเงินตัวเอง", not "อนุมัติแล้ว". */
+  ownMoney?: boolean;
 };
 
 /** The five ways an Advance can read. */

@@ -1,6 +1,6 @@
 // No hooks: the Trip home, a Member's list and S14 render these on the server.
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { Check, HandCoins } from "lucide-react";
 import { Amount, Avatar, Icon, ListRow, Pill } from "@/components/tp";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
@@ -9,8 +9,16 @@ import { ADVANCE_PILL, payerLabel } from "./advance-format";
 import type { AdvanceRowData, AdvanceState } from "./types";
 
 /** The state in a pill: "รออนุมัติ", "อนุมัติแล้ว", "คืนแล้วบางส่วน", "คืนเงินแล้ว", "ไม่อนุมัติ". */
-export function AdvanceStatusPill({ state, className }: { state: AdvanceState; className?: string }) {
+export function AdvanceStatusPill({ state, className, ownMoney }: { state: AdvanceState; className?: string; ownMoney?: boolean }) {
   const { variant, icon } = ADVANCE_PILL[state];
+  // SUC-84: nobody approved an own-money cost, so no pill says "approved". It counts at once: "จ่ายเงินตัวเอง".
+  if (ownMoney && state === "approved") {
+    return (
+      <Pill variant={variant} icon={HandCoins} className={className}>
+        {getStrings().advances.detail.ownMoneyPill}
+      </Pill>
+    );
+  }
   return (
     <Pill variant={variant} icon={icon} className={className}>
       {getStrings().advances.status[state]}
@@ -47,7 +55,7 @@ export function AdvanceRow({ advance, href, id }: AdvanceRowProps) {
           {/* The state on its own line under the words, not beside the amount: at 375px a pill there
               squeezes the title into three lines. Ink, so the pill keeps its own colours. */}
           <span className="mt-1 block text-ink">
-            <AdvanceStatusPill state={advance.state} />
+            <AdvanceStatusPill state={advance.state} ownMoney={advance.ownMoney} />
           </span>
         </>
       }
@@ -101,8 +109,10 @@ export function PaidBySwitch({
         {option("pool")}
         {option("own")}
       </div>
-      {holder && current === "own" ? (
-        <p className="m-0 text-small text-ink-muted">{holder.settlementStarted ? s.paidFrom.ownSubAfter : s.paidFrom.ownSubBefore}</p>
+      {holder ? (
+        <p className="m-0 text-small text-ink-muted">
+          {current === "pool" ? s.paidFrom.poolSub : holder.settlementStarted ? s.paidFrom.ownSubAfter : s.paidFrom.ownSubBefore}
+        </p>
       ) : null}
     </div>
   );

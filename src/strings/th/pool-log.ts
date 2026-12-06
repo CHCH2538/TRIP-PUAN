@@ -70,7 +70,6 @@ export const poolLog = {
     in: "เงินเข้า",
     out: "เงินออก",
     /** SUC-84: an own-money cost. It is no money moving, so the end says what it is instead of in or out. */
-    // TODO(designer): the end label of an own-money row.
     ownMoneyEnd: "เงินตัวเอง",
     /** The second line: "{name} จ่ายเงินตัวเอง". A space: {name} may carry "(ฉัน)". */
     ownMoneyBy: "{name} จ่ายเงินตัวเอง",
@@ -81,12 +80,10 @@ export const poolLog = {
   owed: {
     /** Designer, Jira SUC-84 12289. */
     title: "กองกลางติดเงิน{name}",
-    // TODO(designer): the box's count line.
-    costs: "จากรายจ่ายเงินตัวเอง {count} รายการ",
+    costs: "จ่ายเงินตัวเอง {count} รายการ",
     /** Designer, Jira SUC-84 12360: a second line while any cost in the box has no Receipt. */
     noReceipt: "ไม่มีใบเสร็จ {count} รายการ",
-    // TODO(designer): says who held the money when the role has moved on.
-    notHolder: "ไม่ได้ถือเงินแล้ว",
+    notHolder: "คืนให้ตอนเคลียร์เงิน",
   },
   method: {
     transfer: "โอน",
@@ -113,15 +110,15 @@ export const poolLog = {
       subject: "การจ่ายของ{member} · {collection}",
     },
     // SUC-84. {payer}: who paid, named only when someone else added, edited or deleted it, so a reader never
-    // takes the payer for the actor. TODO(designer): all of the own-money lines below are placeholders.
+    // takes the payer for the actor (designer, PR 292).
     ownMoneyCost: {
-      create: "{actor} เพิ่มรายจ่ายเงินตัวเอง “{title}”",
-      edit: "{actor} แก้ไขรายจ่ายเงินตัวเอง “{title}”",
-      delete: "{actor} ลบรายจ่ายเงินตัวเอง “{title}”",
-      createFor: "{actor} เพิ่มรายจ่ายเงินตัวเองของ{payer} “{title}”",
-      editFor: "{actor} แก้ไขรายจ่ายเงินตัวเองของ{payer} “{title}”",
-      deleteFor: "{actor} ลบรายจ่ายเงินตัวเองของ{payer} “{title}”",
-      subject: "รายจ่ายเงินตัวเอง “{title}”",
+      create: "{actor} เพิ่มรายจ่ายที่จ่ายเงินตัวเอง “{title}”",
+      edit: "{actor} แก้ไขรายจ่ายที่จ่ายเงินตัวเอง “{title}”",
+      delete: "{actor} ลบรายจ่ายที่จ่ายเงินตัวเอง “{title}”",
+      createFor: "{actor} เพิ่มรายจ่ายที่{payer}จ่ายเงินตัวเอง “{title}”",
+      editFor: "{actor} แก้ไขรายจ่ายที่{payer}จ่ายเงินตัวเอง “{title}”",
+      deleteFor: "{actor} ลบรายจ่ายที่{payer}จ่ายเงินตัวเอง “{title}”",
+      subject: "รายจ่ายที่จ่ายเงินตัวเอง “{title}”",
     },
     expense: {
       create: "{actor} เพิ่มรายจ่าย “{title}”",

@@ -114,7 +114,7 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
             {t.cantApprove}
           </Pill>
         ) : (
-          <AdvanceStatusPill state={state} />
+          <AdvanceStatusPill state={state} ownMoney={advance.ownMoney} />
         )}
         {/* Plain, like the status pill beside it: the History link below is the way in (SUC-73). */}
         {advance.isEdited ? <Pill icon={Pencil}>{getStrings().expenses.detail.edited}</Pill> : null}
@@ -178,7 +178,8 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
       <dl className="m-0 mt-4 border-t-2 border-ink">
         <Fact label={d.paidBy}>{format(d.paidByValue, { name: memberLabel(payer) })}</Fact>
         <Fact label={d.recordedAt}>{formatThaiTime(advance.recordedAt, "")}</Fact>
-        {decision.status !== "pending" ? (
+        {/* Nobody approved an own-money cost, so there is no "approved by" row for it (ADR 0009 section 1). */}
+        {decision.status !== "pending" && !advance.ownMoney ? (
           <Fact label={decision.status === "approved" ? d.approvedBy : d.rejectedBy}>
             {format(d.byValue, { name: memberLabel(decision.decidedBy), time: formatThaiTime(decision.decidedAt, "") })}
           </Fact>

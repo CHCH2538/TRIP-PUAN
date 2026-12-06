@@ -232,8 +232,12 @@ describe("Advance page (SUC-22)", () => {
       render(await AdvancePage(props()));
       expect(screen.getByText("ไม่มีใบเสร็จ · Guy ยังไม่ได้แนบใบเสร็จ รายจ่ายนี้นับแล้ว")).toBeTruthy();
       // Counted at once: the explain line names no approver.
-      expect(screen.getByText("นับแล้ว ไม่ต้องรออนุมัติ กองกลางติดเงิน Guy ฿500 คืนให้ตอนเคลียร์เงิน")).toBeTruthy();
+      expect(screen.getByText(/จึงนับทันที ไม่ต้องอนุมัติ กองกลางติดเงิน Guy ฿500$/)).toBeTruthy();
       expect(screen.queryByText(/รอ.*อนุมัติ$/)).toBeNull();
+      // Nobody approved it: the pill says whose money, and no "approved by" row (with an empty name) is shown.
+      expect(screen.getByText("จ่ายเงินตัวเอง")).toBeTruthy();
+      expect(screen.queryByText("อนุมัติแล้ว")).toBeNull();
+      expect(screen.queryByText("อนุมัติโดย")).toBeNull();
       cleanup();
 
       // The payer.
@@ -260,9 +264,22 @@ describe("Advance page (SUC-22)", () => {
       expect(screen.getByText("แก้หรือลบได้เฉพาะ Guy ที่ถือเงินของทริปอยู่")).toBeTruthy();
       cleanup();
 
-      getAdvanceFor.mockResolvedValue(view(GUY, { ...own, ownMoneyChange: "managers" }));
+      // The payer no longer holds the money: another Member sees who can; the payer is told why they can't.
+      getAdvanceFor.mockResolvedValue(view(TON, { ...own, ownMoneyChange: "managers", payerIsCreator: false }));
       render(await AdvancePage(props()));
-      expect(screen.getByText("แก้หรือลบได้เฉพาะคนถือเงินและคนสร้างทริป")).toBeTruthy();
+      expect(screen.getByText("แก้หรือลบได้เฉพาะคนถือเงินตอนนี้และคนสร้างทริป")).toBeTruthy();
+      cleanup();
+
+      getAdvanceFor.mockResolvedValue(view(GUY, { ...own, ownMoneyChange: "managers", payerIsCreator: false }));
+      render(await AdvancePage(props()));
+      expect(screen.getByText("คุณไม่ได้ถือเงินของทริปแล้ว จึงแก้หรือลบรายจ่ายนี้เองไม่ได้ คนถือเงินตอนนี้แก้ให้ได้")).toBeTruthy();
+      cleanup();
+
+      // The payer is the Trip creator: only the Money holder can, so the creator is not named.
+      getAdvanceFor.mockResolvedValue(view(TON, { ...own, ownMoneyChange: "managers", payerIsCreator: true, paidBy: GUY }));
+      render(await AdvancePage(props()));
+      expect(screen.getByText("แก้หรือลบได้เฉพาะคนถือเงินตอนนี้")).toBeTruthy();
+      expect(screen.queryByText(/และคนสร้างทริป/)).toBeNull();
     });
   });
 });
