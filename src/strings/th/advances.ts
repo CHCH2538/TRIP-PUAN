@@ -167,12 +167,12 @@ export const advances = {
     paybackByName: "{name}คืนให้",
     /**
      * SUC-84, an own-money cost with money taken back from the Pool wallet. `takenLocked` is the designer's
-     * (Jira SUC-84 12353); the other three are TODO(designer): no copy in Jira yet.
+     * (Jira SUC-84 12353); the rest are the designer's (PR #294 comment 7454903838).
      */
     takenLocked: "เอาคืนไปแล้ว {taken} ลบหรือลดต่ำกว่านี้ไม่ได้",
     takeBackBy: "{name}เอาคืนจากกองกลาง",
     ownMoneyTakenPart: "{name}เอาคืนจากกองกลางแล้ว {paid} กองกลางยังติดเงิน {left}",
-    ownMoneyTakenAll: "{name}เอาคืนจากกองกลางครบแล้ว",
+    ownMoneyTakenAll: "{name}เอาคืนจากกองกลางครบแล้ว ไม่ต้องคืนตอนเคลียร์เงิน",
     payBack: "คืนเงินให้{name}ตอนนี้",
     payBackHelp: "ไม่ต้องรีบคืน ถ้าไม่คืนตอนนี้ จะคืนให้ตอนเคลียร์เงิน",
 

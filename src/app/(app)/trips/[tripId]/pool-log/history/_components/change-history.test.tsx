@@ -521,7 +521,7 @@ describe("ChangeHistory: a take-back (SUC-84)", () => {
         <ChangeHistory changes={[takeBack]} />
       </StringsProvider>,
     );
-    expect(within(screen.getByRole("list")).getByRole("listitem").querySelector("p")?.textContent).toBe("แพร took ฿250.50 back from the pool");
+    expect(within(screen.getByRole("list")).getByRole("listitem").querySelector("p")?.textContent).toBe("แพร took ฿250.50 back from the Pool wallet");
   });
 });
 

@@ -70,9 +70,9 @@ export const balance = {
     /** The Money holder paid them back early; the sub is the Advance's title. */
     payback: "คืนเงินสำรองจ่าย",
     paidBack: "คืนก่อนเคลียร์",
-    /** SUC-84: the Money holder took money back from the Pool wallet. TODO(designer): no copy in Jira for this row yet. */
+    /** SUC-84: the Money holder took money back from the Pool wallet. */
     takeBack: "เอาเงินคืนจากกองกลาง",
-    takeBackSub: "จ่ายเงินตัวเองไปก่อน",
+    takeBackSub: "ค่าที่จ่ายเงินตัวเองไปก่อน",
     /** A Side expense they paid: "จ่ายแยก · ฿300 หาร 3 คน". */
     sideExpenseSub: "จ่ายแยก · {total} หาร {count} คน",
     sideExpensePaid: "จ่ายแทน",
