@@ -113,6 +113,12 @@ export type MyPromptPayFormProps = {
   cancelHref: string;
   /** How long a replaced Personal account can wait, in hours (receiving-account-delay.ts), for the change sheet's words. */
   waitHours: number;
+  /**
+   * With no `current`: the person removed their account, so the one saved now will wait all the same
+   * (getMyPersonalAccountFor's `rowWithNoMethodInUse`). Only for the read-back sheet's words: the server
+   * decides the wait when the save runs.
+   */
+  waitsAfterRemove?: boolean;
 };
 
 const idOf = (entry: PromptPayEntry): PromptPayId | null => (entry.kind === "qr" ? entry.id : parsePromptPayId(entry.text));
@@ -147,7 +153,7 @@ const emptyBank = { code: "", number: "", name: "" };
  * masked account, then เปลี่ยน or ลบ (a sheet saying payers will get nothing to pay with). Removing
  * loses no money, so it is the normal button style.
  */
-export function MyPromptPayForm({ current, saveAction, removeAction, readQr, cancelHref, waitHours }: MyPromptPayFormProps) {
+export function MyPromptPayForm({ current, saveAction, removeAction, readQr, cancelHref, waitHours, waitsAfterRemove = false }: MyPromptPayFormProps) {
   const strings = useStrings();
   const t = strings.myPromptPay;
   const [editing, setEditing] = useState(current === null);
@@ -408,6 +414,12 @@ export function MyPromptPayForm({ current, saveAction, removeAction, readQr, can
             </ReadBack>
             <ReadBack label={t.bank.nameLabel}>{typedBank.name}</ReadBack>
           </dl>
+          {/* A replace waits (ADR 0008 §6), a set after a remove too, and this is the only sheet a bank account goes through. */}
+          {current ? (
+            <Points points={[format(t.changeSheet.points[0], { hours: waitHours })]} />
+          ) : waitsAfterRemove ? (
+            <Points points={[format(t.confirm.waitsAfterRemove, { hours: waitHours })]} />
+          ) : null}
         </Sheet>
       ) : null}
 

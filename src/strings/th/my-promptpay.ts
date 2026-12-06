@@ -6,7 +6,7 @@
 export const myPromptPay = {
   /** SUC-87 (designer 12271): the screen holds either Receiving method. The rows that open it keep `row.title`. */
   title: "บัญชีรับเงินของฉัน",
-  lead: "ใส่ไว้ ตอนเคลียร์เงินคนที่ต้องโอนให้คุณจะสแกน QR จ่ายได้เลย ไม่ต้องถามเลขบัญชีในแชต",
+  lead: "ใส่ไว้ ตอนเคลียร์เงินคนที่ต้องโอนให้คุณจะเห็นวิธีโอนในแอปเลย ไม่ต้องถามเลขบัญชีในแชต",
 
   /** Always on the screen, before anything is typed: who sees it, when. */
   who: {
@@ -69,6 +69,11 @@ export const myPromptPay = {
     body: "เทียบกับสมุดบัญชีหรือแอปธนาคารทีละตัว ถ้าเลขผิด เงินที่เพื่อนโอนจะเข้าบัญชีอื่น และแอปนี้ดึงคืนให้ไม่ได้",
     ok: "ถูกต้อง บันทึก",
     back: "กลับไปแก้",
+    /**
+     * Under the read-back when the person removed their account before (designer, PR #286): nothing is
+     * in use, and this one still waits. In place of changeSheet's first point, which names an old account.
+     */
+    waitsAfterRemove: "บัญชีนี้จะเริ่มใช้ใน {hours} ชั่วโมง ระหว่างนี้คนที่โอนให้คุณยังไม่เห็นบัญชีของคุณ",
   },
 
   /** The account set now. */
