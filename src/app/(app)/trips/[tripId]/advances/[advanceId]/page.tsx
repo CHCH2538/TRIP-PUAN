@@ -4,6 +4,7 @@ import { bangkokToday } from "@/domain/trip-phase";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getAdvanceFor, type AdvanceView } from "@/server/data/advances";
+import { getLocale } from "@/server/locale";
 import { format, getStrings } from "@/strings";
 import { SavedToast } from "../../collections/[collectionId]/_components/saved-toast";
 import { addExpenseCategoryAction, attachReceiptAction, waiveReceiptAction } from "../../expenses/actions";
@@ -27,6 +28,7 @@ import type { Advance } from "../_components/types";
 // One-time toasts: `?sent=1`, `?edited=1`, `?resent=1`, `?approved=1`, `?rejected=1`, `?paidBack=<id>`.
 // `?from=home|approvals|pool-log` sends Back where the person came from (else the Trip home).
 export default async function AdvancePage({ params, searchParams }: PageProps<"/trips/[tripId]/advances/[advanceId]">) {
+  await getLocale();
   const { tripId, advanceId } = await params;
   const query = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;

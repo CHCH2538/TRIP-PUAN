@@ -84,7 +84,8 @@ export function AdvanceForm({
 }: AdvanceFormProps) {
   const t = getStrings().advances;
   // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
-  const changed = useStrings().advances.changed;
+  const session = useStrings().advances;
+  const changed = session.changed;
   const f = t.form;
   const isEdit = form.initial !== undefined;
 
@@ -120,11 +121,11 @@ export function AdvanceForm({
         <div className="flex items-center gap-3">
           <Avatar name={payer.displayName} size="sm" still />
           <p className="m-0 min-w-0 text-[16px] leading-[1.35] font-semibold [overflow-wrap:anywhere]">
-            {payerLabel(payer)} <span className="font-medium text-ink-muted">· {f.ownMoney}</span>
+            {payerLabel(session, payer)} <span className="font-medium text-ink-muted">· {f.ownMoney}</span>
           </p>
         </div>
         {isEdit || ownMoney ? null : (
-          <p className="m-0 text-small text-ink-muted">{approversLine(approvers, { form: true })}</p>
+          <p className="m-0 text-small text-ink-muted">{approversLine(session, approvers, { form: true })}</p>
         )}
       </div>
       {editing?.status === "rejected" ? (
