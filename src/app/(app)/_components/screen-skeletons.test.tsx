@@ -34,7 +34,7 @@ afterEach(cleanup);
 // [name, loading.tsx, the real title it shows (null when the title is data)]
 const SCREENS: [string, () => Promise<ReactNode>, string | null][] = [
   ["S06 Trip home", TripHomeLoading, null],
-  ["S12 Pool log", PoolLogLoading, s.poolLog.title],
+  ["S12 Pool log", PoolLogLoading, s.tripHome.tabs.pool],
   ["S12 Change history", ChangeHistoryLoading, s.poolLog.history.title],
   ["S08 Collection", CollectionLoading, null],
   ["S09 Pay", PayLoading, s.pay.title],
