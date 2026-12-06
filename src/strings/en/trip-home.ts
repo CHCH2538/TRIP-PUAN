@@ -135,6 +135,7 @@ export const tripHome = {
     side: { title: "Side expense, outside the Pool wallet", sub: "For example, I paid the taxi for 3 people" },
     /** Shown when the Pool option is hidden. {holder}: the Money holder, or the Trip creator while there is no Trip account. */
     poolByHolder: "Paid from the Pool wallet: {holder} (Money holder) adds these",
+    poolByCreator: "Paid from the Pool wallet: {creator} adds these",
   },
 
   closed: {

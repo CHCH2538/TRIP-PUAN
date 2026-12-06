@@ -16,6 +16,8 @@ export type AddExpenseSheetProps = {
   hrefs: { pool: string; advance: string; side: string };
   /** The Money holder's name, or the Trip creator's while there is no Trip account. For the line under the list. */
   holderName: string;
+  /** No Trip account yet (SUC-86): holderName is the Trip creator, who has no Money holder role to name. */
+  noTripAccount?: boolean;
   closeHref: string;
   /** The button's id, for focus to come back to on close. */
   openerId: string;
@@ -31,7 +33,7 @@ function Lead({ shape, children }: { shape: string; children: ReactNode }) {
 }
 
 /** The sheet the Trip home's "เพิ่มรายจ่าย" opens (`?add=1`). Links only: each form keeps its own checks. */
-export function AddExpenseSheet({ options, hrefs, holderName, closeHref, openerId }: AddExpenseSheetProps) {
+export function AddExpenseSheet({ options, hrefs, holderName, noTripAccount = false, closeHref, openerId }: AddExpenseSheetProps) {
   const t = useStrings().tripHome.addExpense;
   const router = useRouter();
   useReturnFocus(openerId);
@@ -63,7 +65,7 @@ export function AddExpenseSheet({ options, hrefs, holderName, closeHref, openerI
           />
         ) : null}
       </List>
-      {options.pool ? null : <p className="m-0 mt-3 text-small text-ink-muted">{format(t.poolByHolder, { holder: holderName })}</p>}
+      {options.pool ? null : <p className="m-0 mt-3 text-small text-ink-muted">{noTripAccount ? format(t.poolByCreator, { creator: holderName }) : format(t.poolByHolder, { holder: holderName })}</p>}
     </Sheet>
   );
 }

@@ -132,6 +132,8 @@ export const tripHome = {
     side: { title: "จ่ายแยก ไม่ผ่านกองกลาง", sub: "เช่น ฉันจ่ายค่าแท็กซี่ให้ 3 คน" },
     /** Shown when the Pool option is hidden. {holder}: the Money holder, or the Trip creator while there is no Trip account. */
     poolByHolder: "จ่ายจากกองกลาง: {holder} (คนถือเงิน) เป็นคนเพิ่ม",
+    /** The same line while there is no Trip account (SUC-86): the Trip creator adds them, with no Money holder role yet. */
+    poolByCreator: "จ่ายจากกองกลาง: {creator} เป็นคนเพิ่ม",
   },
 
   closed: {

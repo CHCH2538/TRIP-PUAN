@@ -651,12 +651,13 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
       expect(screen.getByText(format(a.poolByHolder, { holder: "แพร" }))).toBeTruthy();
     });
 
-    it("no Trip account: the line names the Trip creator", async () => {
+    it("no Trip account: the line names the Trip creator, without the Money holder role (SUC-86)", async () => {
       getTripHomeFor.mockResolvedValueOnce(
         home({ viewer: member, noTripAccount: { creatorName: "ต้น", askedName: null, locked: false } }),
       );
       render(await TripPage(props({ add: "1" })));
-      expect(screen.getByText(format(a.poolByHolder, { holder: "ต้น" }))).toBeTruthy();
+      expect(screen.getByText(format(a.poolByCreator, { creator: "ต้น" }))).toBeTruthy();
+      expect(screen.queryByText(format(a.poolByHolder, { holder: "ต้น" }))).toBeNull();
     });
 
     it("without ?add=1 there is no sheet, only the button", async () => {

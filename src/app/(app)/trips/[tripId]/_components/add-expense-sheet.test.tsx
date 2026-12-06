@@ -64,9 +64,10 @@ describe("AddExpenseSheet", () => {
     expect(screen.getByText("จ่ายจากกองกลาง: แพร (คนถือเงิน) เป็นคนเพิ่ม")).toBeTruthy();
   });
 
-  it("with no Trip account the line names whoever the page passes: the Trip creator", () => {
-    renderSheet({ options: { pool: false, advance: true, side: true }, holderName: "ต้น" });
-    expect(screen.getByText("จ่ายจากกองกลาง: ต้น (คนถือเงิน) เป็นคนเพิ่ม")).toBeTruthy();
+  it("with no Trip account the line names the Trip creator, without the Money holder role (SUC-86)", () => {
+    renderSheet({ options: { pool: false, advance: true, side: true }, holderName: "ต้น", noTripAccount: true });
+    expect(screen.getByText("จ่ายจากกองกลาง: ต้น เป็นคนเพิ่ม")).toBeTruthy();
+    expect(screen.queryByText(/คนถือเงิน/)).toBeNull();
   });
 
   it("shows only the options it is given", () => {

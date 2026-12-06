@@ -200,6 +200,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         hrefs={{ pool: `${tripPath}/pool-log?expense=new`, advance: `${tripPath}/pool-log?advance=new`, side: `${tripPath}/side-expenses?side=new` }}
         // SUC-86: with no Trip account the Trip creator holds the money meanwhile.
         holderName={home.noTripAccount?.creatorName ?? home.moneyHolderName}
+        noTripAccount={Boolean(home.noTripAccount)}
         closeHref={tripPath}
         openerId={ADD_EXPENSE_OPENER_ID}
       />
