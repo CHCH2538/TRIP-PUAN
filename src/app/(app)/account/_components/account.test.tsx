@@ -114,7 +114,7 @@ describe("AccountOverview: a Personal account change that waits (SUC-95)", () =>
     renderIt({ method: NEW_BANK, effectiveAt: EFFECTIVE_AT });
     const row = screen.getByRole("link", { name: /บัญชีส่วนตัวของฉัน/ });
     expect(row.getAttribute("href")).toBe("/account/promptpay");
-    expect(row.textContent).toContain("บัญชีใหม่ กสิกรไทย ···· 7890 จะเริ่มใช้ 2 ม.ค. 08:15 น. · กดเพื่อดูหรือยกเลิก");
+    expect(row.textContent).toContain("บัญชีใหม่ กสิกรไทย ···· 7890 จะเริ่มใช้ 2 ม.ค. 08:15\u00a0น. · กดเพื่อดูหรือยกเลิก");
     expect(row.textContent).toContain("รอเปลี่ยนบัญชี");
     // The old sub line is replaced, not kept beside it.
     expect(row.textContent).not.toContain("เพื่อนโอนคืนให้คุณเข้าบัญชีนี้");

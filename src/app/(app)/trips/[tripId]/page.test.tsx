@@ -832,7 +832,7 @@ describe("Trip home: a Personal account change that waits (SUC-95)", () => {
     await renderHome();
     const link = banner()!;
     expect(link.getAttribute("href")).toBe("/account/promptpay");
-    expect(link.textContent).toContain(format(t.body, { when: "2 ม.ค. 08:15 น." }));
+    expect(link.textContent).toContain(format(t.body, { when: "2 ม.ค. 08:15\u00a0น." }));
     expect(link.textContent!.endsWith(t.action)).toBe(true);
   });
 
