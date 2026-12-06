@@ -434,9 +434,9 @@ describe("สำรองจ่ายของฉัน", () => {
 
 describe("approvalsReviewLabel", () => {
   it("names what is waiting", () => {
-    expect(approvalsReviewLabel(2, 0)).toBe("ตรวจสลิป");
-    expect(approvalsReviewLabel(0, 1)).toBe("ตรวจสำรองจ่าย");
-    expect(approvalsReviewLabel(2, 1)).toBe("ตรวจทั้งหมด");
+    expect(approvalsReviewLabel(locales.th.approvals, 2, 0)).toBe("ตรวจสลิป");
+    expect(approvalsReviewLabel(locales.th.approvals, 0, 1)).toBe("ตรวจสำรองจ่าย");
+    expect(approvalsReviewLabel(locales.th.approvals, 2, 1)).toBe("ตรวจทั้งหมด");
   });
 });
 
