@@ -79,7 +79,7 @@ export const poolLog = {
 
   history: {
     title: "Change history",
-    note: "Every add, edit and delete in this Trip: money records, Members and Invite links. Nobody can edit or delete this list.",
+    note: "Every add, edit and delete in this Trip: money records, Members, Invite links and Trip details, plus Itinerary items deleted through an AI app. Nobody can edit or delete this list.",
     only: "Only: {subject}",
     showAll: "Show all",
     empty: {
@@ -139,7 +139,7 @@ export const poolLog = {
       subject: "Trip details",
     },
     itineraryItem: {
-      delete: "{actor} deleted the Itinerary item “{title}”",
+      delete: "{actor} deleted “{title}” from the Itinerary",
       subject: "Itinerary item “{title}”",
     },
     fields: {

@@ -41,7 +41,7 @@ export const claudeConnection = {
       optional: "Optional",
       none: "Tick none and {name} can only look.",
       boxes: {
-        itinerary: { label: "Write the Itinerary", sub: "Add, edit and delete items in the Trip's Itinerary." },
+        itinerary: { label: "Write the Itinerary", sub: "See, add, edit and delete items in the Trip's Itinerary." },
         money: {
           label: "Record money",
           sub: "Add Collections, Pool expenses, Side expenses and Advances, including costs the Money holder pays with their own money, which count at once with no approval. {name} can edit only what it added, and can't delete.",
@@ -66,7 +66,7 @@ export const claudeConnection = {
     cannot: {
       payments: "Record payments or mark money received",
       confirmSlip: "Confirm a Slip the check can't prove (who got the money and how much)",
-      money: "Change where money goes (PromptPay, Money holder)",
+      money: "Change where money goes (receiving account, Money holder)",
       endTrip: "Delete, close or archive a Trip",
       group: "Link a LINE group",
       join: "Join a Trip",

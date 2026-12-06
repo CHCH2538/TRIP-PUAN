@@ -124,7 +124,7 @@ const items = () => screen.getAllByRole("listitem").filter((li) => li.querySelec
 describe("ChangeHistory", () => {
   it("says it is read-only and the same for everyone, then groups changes by day", () => {
     render(<ChangeHistory changes={[slipConfirmed, manual, edited, deleted]} />);
-    expect(screen.getByText("ทุกการเพิ่ม แก้ไข และลบในทริปนี้ ทั้งรายการเงิน สมาชิก และลิงก์เชิญ ประวัตินี้แก้ไขหรือลบไม่ได้")).toBeTruthy();
+    expect(screen.getByText("ทุกการเพิ่ม แก้ไข และลบในทริปนี้ ทั้งรายการเงิน สมาชิก ลิงก์เชิญ และรายละเอียดทริป รวมถึงรายการในกำหนดการที่ลบผ่านแอป AI ประวัตินี้แก้ไขหรือลบไม่ได้")).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["15 ม.ค.", "10 ม.ค.", "9 ม.ค."]);
     expect(screen.queryByRole("button")).toBeNull();
     // A note carries a left rule, not a boxed outline that reads like a field or a card (SUC-74).
@@ -156,7 +156,7 @@ describe("ChangeHistory", () => {
   it("an Itinerary item deleted through an AI app: who, the app, and all it held, so a person can add it back; its link is text, never pressable (SUC-89)", () => {
     render(<ChangeHistory changes={[itineraryDeleted]} recordFilter={{ subject: itineraryDeleted.subject, clearHref: "/trips/t1/pool-log/history" }} />);
     const row = items()[0]!;
-    expect(row.querySelector("p")?.textContent).toBe("ต้น (ฉัน) ลบกำหนดการ “ซูชิ”");
+    expect(row.querySelector("p")?.textContent).toBe("ต้น (ฉัน) ลบ “ซูชิ” ออกจากกำหนดการ");
     expect(within(row).getByText("ลบแล้ว")).toBeTruthy();
     expect(row.textContent).toContain("น.ผ่าน claude.ai");
     for (const line of ["วัน ก่อนลบ 4 เม.ย.", "เวลา ก่อนลบ 19:00", "รายการ ก่อนลบ ซูชิ", "หมายเหตุ ก่อนลบ จองไว้ 6 คน", "ลิงก์แผนที่ ก่อนลบ https://maps.example/sushi"]) {
@@ -171,7 +171,7 @@ describe("ChangeHistory", () => {
         <ChangeHistory changes={[itineraryDeleted]} />
       </StringsProvider>,
     );
-    expect(items()[0]?.querySelector("p")?.textContent).toBe("ต้น (you) deleted the Itinerary item “ซูชิ”");
+    expect(items()[0]?.querySelector("p")?.textContent).toBe("ต้น (you) deleted “ซูชิ” from the Itinerary");
     expect(screen.getByText("Map link before it was deleted: https://maps.example/sushi")).toBeTruthy();
   });
 
@@ -356,7 +356,7 @@ describe("ChangeHistory: Members, Invite links, rejected Slips and sent marks (S
       "แพร rejected กาย's Slip",
       "แพร marked a transfer to กาย as sent",
     ]);
-    expect(screen.getByText("Every add, edit and delete in this Trip: money records, Members and Invite links. Nobody can edit or delete this list.")).toBeTruthy();
+    expect(screen.getByText("Every add, edit and delete in this Trip: money records, Members, Invite links and Trip details, plus Itinerary items deleted through an AI app. Nobody can edit or delete this list.")).toBeTruthy();
     expect(screen.getAllByText("Deleted")).toHaveLength(1);
     expect(within(items()[5]!).getByText("Amount ฿10,000")).toBeTruthy();
   });
