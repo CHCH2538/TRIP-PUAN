@@ -1,12 +1,12 @@
-// Claude connection (SUC-29): the consent screen at /oauth/authorize, the settings list at
-// /account/claude, and the "via Claude" label on Change history rows. The app asking is named by its
-// host (claude.ai), which can't be faked; the name its own document gives is shown beside it, never
-// alone. `{name}`, `{host}` and `{date}` are filled in.
+// AI app connection (SUC-29, SUC-90): the consent screen at /oauth/authorize, the list of connected AI
+// apps at /account/claude, and the "via {host}" label on Change history rows. A known app is named by
+// our own name for it (KNOWN_CLIENTS) and its host (claude.ai, chatgpt.com), which can't be faked.
+// `{name}`, `{host}` and `{date}` are filled in.
 import type { Strings } from "@/strings";
 
 export const claudeConnection = {
   consent: {
-    pageTitle: "Connect to Claude",
+    pageTitle: "Connect an AI app",
     title: "Let {name} access your Trips?",
     /** Under the title: where the request comes from (the trust signal, always shown in full). */
     from: "From {host}",
@@ -32,15 +32,15 @@ export const claudeConnection = {
     hidden: "Full PromptPay and e-Wallet numbers, and Slip images",
 
     /** PDPA minimum (security review): other Members' data leaves the app. */
-    privacy: "Trip data you can see, including other Members' names and amounts, will be sent to Claude.",
+    privacy: "Trip data you can see, including other Members' names and amounts, will be sent to {name}.",
 
     /** The write tick box, only when write is asked for. Off until the person ticks it. */
     writeLabel: "Let it make changes for you too",
     writeSub:
-      "Add, edit and delete Collections, Pool expenses and Side expenses, add or remove Members and mark who left, turn invite links on or off, start the Settlement, mark transfers sent, and reject Slips. Leave it unticked and Claude can only look.",
+      "Add, edit and delete Collections, Pool expenses and Side expenses, add or remove Members and mark who left, turn invite links on or off, start the Settlement, mark transfers sent, and reject Slips. Leave it unticked and {name} can only look.",
 
-    /** What Claude can't do even with write, one row each. */
-    cannotTitle: "Can't do through Claude",
+    /** What the app can't do even with write, one row each. */
+    cannotTitle: "Can't do through {name}",
     cannotReadOnly: "Add, change or delete anything in a Trip",
     cannot: {
       payments: "Record payments or mark money received",
@@ -56,26 +56,26 @@ export const claudeConnection = {
     allowing: "Connecting…",
     deny: "Don't allow",
     denying: "Going back…",
-    manage: "Disconnect any time in Claude settings",
+    manage: "Disconnect any time on the AI apps page",
 
-    /** The request isn't from Claude: nothing is sent anywhere. */
-    notClaude: {
-      title: "Only Claude can connect",
-      body: "This link didn't come from Claude, so Trip Puan didn't send anything.",
+    /** A client we refuse (SUC-90). It names no host and no app: nothing about a refused client is checked. */
+    refused: {
+      title: "This app can't connect to Trip Puan",
+      body: "This app doesn't meet Trip Puan's rules, so Trip Puan didn't send anything. If you didn't start this yourself, just close this page.",
     },
     /** A broken, changed or expired request. */
     invalid: {
       title: "Can't open this request",
-      body: "The link is incomplete, wrong or expired. Connect again from Claude.",
+      body: "The link is incomplete, wrong or expired. Connect again from your AI app.",
     },
     /** Allow refused: the 10 live connections are used up. (Rate limits use `limits.tryLater`.) */
-    tooMany: "You have 10 Claude connections already. Disconnect one you don't use in settings first.",
+    tooMany: "You have 10 AI app connections already. Disconnect one you don't use on the AI apps page first.",
     failed: "Couldn't connect. Try again.",
   },
 
   settings: {
-    title: "Connect to Claude",
-    lead: "A connected Claude can see your Trips. Disconnect it and it stops at once.",
+    title: "Connected AI apps",
+    lead: "Connected AI apps can see your Trips. Disconnect one and it stops at once.",
     /** The scope pill on each row. */
     readOnly: "View only",
     readWrite: "View and edit",
@@ -88,18 +88,18 @@ export const claudeConnection = {
     /** The confirm sheet. */
     confirm: {
       title: "Disconnect {name}?",
-      body: "Claude stops working with your Trips at once. You can connect again from Claude any time.",
+      body: "{name} stops working with your Trips at once. You can connect again from {name} any time.",
       submit: "Disconnect",
       cancel: "Keep it",
     },
     /** After a Disconnect: the row is already gone. */
     disconnected: "Disconnected",
     empty: {
-      title: "Not connected to Claude",
-      body: "Add Trip Puan as a connector in Claude, then come back here to see or disconnect it.",
+      title: "No AI app connected",
+      body: "Add Trip Puan as a connector in Claude or ChatGPT, then come back here to see or disconnect it.",
     },
   },
 
-  /** On a Change history row made through Claude. A fact, not a warning. */
-  viaClaude: "Via Claude",
+  /** On a Change history row made through a connected AI app, named by its host. A fact, not a warning. */
+  viaApp: "Via {host}",
 } as const satisfies Strings["claudeConnection"];

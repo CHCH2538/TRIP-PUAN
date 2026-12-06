@@ -197,8 +197,8 @@ export async function handleMcp(request: Request, deps: OAuthDeps): Promise<Resp
 
       let outcome: ToolOutcome;
       try {
-        // Every Change history row a tool writes is marked as made through Claude (SUC-29); nothing else changes.
-        const ctx = { actor: grant.actor, db: withChangeSource(deps.db, "claude") };
+        // Every Change history row a tool writes names the connected app's host (SUC-90); nothing else changes.
+        const ctx = { actor: grant.actor, db: withChangeSource(deps.db, grant.clientHost) };
         outcome = await callTool(TOOLS, name, args, { ctx, grantId: grant.grantId, scopes: grant.scopes });
       } catch (error) {
         console.error("mcp tools/call failed", { tool: known, error: error instanceof Error ? error.name : "unknown error", grant: grantHash(grant.grantId) });

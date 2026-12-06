@@ -102,14 +102,14 @@ describe("a Member removed from the Trip, then deleting their account", () => {
     expect(history().filter((r) => r.memberName === "แพร").length).toBeGreaterThan(1);
   });
 
-  it("removed through Claude's remove_member tool: the rows carry the reference beside via claude, and lose the name the same way", async () => {
+  it("removed through Claude's remove_member tool: the rows carry the reference beside the app's host, and lose the name the same way", async () => {
     const { tripId } = await setup();
     const mintId = memberIdOf("มิ้นท์");
-    const ctx = { ...ton(), db: withChangeSource(fake.db, "claude") };
+    const ctx = { ...ton(), db: withChangeSource(fake.db, "claude.ai") };
     const outcome = await callTool(TOOLS, "remove_member", { tripId, memberId: mintId }, { ctx, grantId: randomUUID(), scopes: ["trips:read", "trips:write"] });
     expect(outcome.kind).toBe("ok");
     const ref = refOf(MINT);
-    expect(history().find((r) => r.action === "member_removed")).toEqual(expect.objectContaining({ via: "claude", accountRef: ref }));
+    expect(history().find((r) => r.action === "member_removed")).toEqual(expect.objectContaining({ viaHost: "claude.ai", accountRef: ref }));
     expect(history().find((r) => r.action === "member_joined" && r.memberId === mintId)).toEqual(expect.objectContaining({ accountRef: ref }));
 
     await deleteMyAccount(mint());
@@ -118,7 +118,7 @@ describe("a Member removed from the Trip, then deleting their account", () => {
       ["member", "delete", LABEL, "ต้น"],
       ["memberJoined", "create", LABEL, LABEL],
     ]);
-    expect(history().find((r) => r.action === "member_removed")).toEqual(expect.objectContaining({ via: "claude", accountRef: null }));
+    expect(history().find((r) => r.action === "member_removed")).toEqual(expect.objectContaining({ viaHost: "claude.ai", accountRef: null }));
     expect(historyText()).not.toContain("มิ้นท์");
   });
 

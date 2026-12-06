@@ -289,12 +289,19 @@ describe("getChangeHistoryFor", () => {
     expect(change.actor).toEqual({ memberId: "removedHolder", displayName: "อดีตสมาชิก", isViewer: false });
   });
 
-  it("says a change came through Claude (SUC-29) only when its row says so", async () => {
+  it("names the AI app's host a change came through (SUC-90) only when its row says so", async () => {
     const { tripId, c1, c2 } = await newTrip();
+    fake.tables("change_history").find((h) => h.targetId === c1)!.viaHost = "chatgpt.com";
+    const { changes } = (await getChangeHistoryFor(guy(), tripId))!;
+    expect(changes.find((c) => c.subject.recordId === c1)!.via).toBe("chatgpt.com");
+    expect(changes.find((c) => c.subject.recordId === c2)).not.toHaveProperty("via");
+  });
+
+  it("shows a row made through Claude before SUC-90 (via: claude, no host) as claude.ai", async () => {
+    const { tripId, c1 } = await newTrip();
     fake.tables("change_history").find((h) => h.targetId === c1)!.via = "claude";
     const { changes } = (await getChangeHistoryFor(guy(), tripId))!;
-    expect(changes.find((c) => c.subject.recordId === c1)!.via).toBe("claude");
-    expect(changes.find((c) => c.subject.recordId === c2)).not.toHaveProperty("via");
+    expect(changes.find((c) => c.subject.recordId === c1)!.via).toBe("claude.ai");
   });
 
   it("pages by `limit`", async () => {
