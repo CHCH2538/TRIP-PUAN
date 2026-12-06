@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Satang } from "@/domain/money";
 import { getStrings } from "@/strings";
-import { ReceiverDetails, SaveQrButton, type ReceiverAccount, type RevealAccountAction } from "./receiver-details";
+import { ReceiverDetails, SaveQrButton, type LoadQrAction, type ReceiverAccount, type RevealAccountAction } from "./receiver-details";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh }) }));
@@ -293,5 +293,56 @@ describe("SaveQrButton", () => {
       fireEvent.click(screen.getByRole("button", { name: getStrings().pay.saveQr }));
     });
     expect(screen.queryByText(getStrings().pay.saved)).toBeNull();
+  });
+
+  // Security's LOW 1 on #284: a card on the Trip home is given no QR. It asks for the picture on the tap.
+  describe("with the QR fetched on the tap (a card on the Trip home)", () => {
+    const loader = (answer: Awaited<ReturnType<LoadQrAction>>) => vi.fn<LoadQrAction>(async () => answer);
+    const tap = () =>
+      act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: getStrings().pay.saveQr }));
+      });
+
+    it("asks nothing before the tap; a tap fetches the picture and saves it, and every tap asks again", async () => {
+      saveQrImage.mockResolvedValue("shared");
+      const load = loader({ ok: true, data: { svg: SVG } });
+      render(<SaveQrButton svg={load} fileName="qr.png" />);
+      expect(load).not.toHaveBeenCalled();
+      expect(html()).not.toContain('viewBox="0 0 1 1"');
+      await tap();
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(saveQrImage).toHaveBeenCalledExactlyOnceWith(SVG, "qr.png");
+      expect(await screen.findByText(getStrings().pay.saved)).toBeTruthy();
+      await tap();
+      expect(load).toHaveBeenCalledTimes(2);
+      // Nothing of the picture stays in the page.
+      expect(html()).not.toContain('viewBox="0 0 1 1"');
+    });
+
+    it("the server refuses (the transfer is received, the Trip Closed): nothing is saved, it says so and reads the page again", async () => {
+      render(<SaveQrButton svg={loader({ ok: false, error: "forbidden" })} fileName="qr.png" />);
+      await tap();
+      expect(saveQrImage).not.toHaveBeenCalled();
+      expect(await screen.findByText(getStrings().pay.saveFailed)).toBeTruthy();
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("too many taps: try again in a moment, and the page stays", async () => {
+      render(<SaveQrButton svg={loader({ ok: false, error: "rate_limited" })} fileName="qr.png" />);
+      await tap();
+      expect(saveQrImage).not.toHaveBeenCalled();
+      expect(await screen.findByText(getStrings().limits.tryLater)).toBeTruthy();
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it("the action failing outright says the picture could not be saved", async () => {
+      const load = vi.fn<LoadQrAction>(async () => {
+        throw new Error("offline");
+      });
+      render(<SaveQrButton svg={load} fileName="qr.png" />);
+      await tap();
+      expect(saveQrImage).not.toHaveBeenCalled();
+      expect(await screen.findByText(getStrings().pay.saveFailed)).toBeTruthy();
+    });
   });
 });

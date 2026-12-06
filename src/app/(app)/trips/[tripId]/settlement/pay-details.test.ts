@@ -10,8 +10,14 @@ vi.mock("@/server/data/account-promptpay", () => ({
   payeeReceivingMethodOf: (ctx: unknown, tripId: string, payeeMemberId: string, today: string) => payeeMethod(ctx, tripId, payeeMemberId, today),
 }));
 const revealAction = vi.fn(async (tripId: string, payeeMemberId: string) => ({ ok: false as const, error: "forbidden" as const, tripId, payeeMemberId }));
-vi.mock("./actions", () => ({ revealPayeeAccountAction: (tripId: string, payeeMemberId: string) => revealAction(tripId, payeeMemberId) }));
-vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => `<svg data-for="${payload}"/>` }));
+const loadQr = vi.fn(async (tripId: string, transferId: string) => ({ ok: false as const, error: "forbidden" as const, tripId, transferId }));
+vi.mock("./actions", () => ({
+  revealPayeeAccountAction: (tripId: string, payeeMemberId: string) => revealAction(tripId, payeeMemberId),
+  loadPayQrAction: (tripId: string, transferId: string) => loadQr(tripId, transferId),
+}));
+// Were a QR made for a page's first render, it would hold the payload: nothing here may make one.
+const qrSvg = vi.fn((payload: string) => `<svg data-for="${payload}"/>`);
+vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => qrSvg(payload) }));
 
 const { payDetailsFor, payDetailsOf } = await import("./pay-details");
 
@@ -29,7 +35,9 @@ const transfer = (overrides: Partial<SettlementTransferView>): SettlementTransfe
   ...overrides,
 });
 // Example values only.
-const QR = { masked: "xxx-xxx-0001" as MaskedPromptPayId, payload: "PAYLOAD" };
+const QR = { masked: "xxx-xxx-0001" as MaskedPromptPayId, last4: "0001", payload: "PAYLOAD" };
+/** What of a card's details reaches the browser as data (a bound action goes as a reference). */
+const dataOf = (details: unknown) => JSON.stringify(details);
 const bank = { payee: { memberId: "m2", displayName: "m2" }, method: { kind: "bank", account: { bankCode: "004", last4: "0000", shortName: "ชื่อ ท." } }, payload: null } as NonNullable<PayeeMethod>;
 const promptPay = (idKind: "phone" | "national-id") =>
   ({ payee: { memberId: "m2", displayName: "m2" }, method: { kind: "promptpay", idKind, masked: "xxx-xxx-0001", last4: "0001" }, payload: "PAYLOAD" }) as NonNullable<PayeeMethod>;
@@ -38,6 +46,8 @@ beforeEach(() => {
   payeeMethod.mockReset();
   payeeMethod.mockResolvedValue(null);
   revealAction.mockClear();
+  loadQr.mockClear();
+  qrSvg.mockClear();
 });
 
 describe("payDetailsOf (SUC-87: what a page may carry about a receiver, ADR 0008 §7)", () => {
@@ -58,26 +68,34 @@ describe("payDetailsOf (SUC-87: what a page may carry about a receiver, ADR 0008
     const details = await payDetailsOf(CTX, "t1", transfer({}), TODAY);
     expect(payeeMethod).toHaveBeenCalledExactlyOnceWith(CTX, "t1", "m2", TODAY);
     expect(details?.account).toEqual({ kind: "bank", bankCode: "004", last4: "0000", shortName: "ชื่อ ท." });
-    expect(details?.qrSvg).toBeUndefined();
+    expect(details?.qrAction).toBeUndefined();
     // Bound, not called: the page's first render asks for no whole number.
     expect(revealAction).not.toHaveBeenCalled();
     await details!.revealAction!();
     expect(revealAction).toHaveBeenCalledExactlyOnceWith("t1", "m2");
   });
 
-  it("a PromptPay: the last 4 digits, the QR as a picture (never the payload), and the action", async () => {
+  it("a PromptPay: the last 4 digits, and two actions bound, the number's and the QR's; no QR is made for the page", async () => {
     payeeMethod.mockResolvedValue(promptPay("phone"));
-    const details = await payDetailsOf(CTX, "t1", transfer({ qr: QR, receiverHasPromptPay: true }), TODAY);
+    const details = await payDetailsOf(CTX, "t1", transfer({ transferId: "t-9", qr: QR, receiverHasPromptPay: true }), TODAY);
     expect(details?.account).toEqual({ kind: "promptpay", last4: "0001" });
-    expect(details?.qrSvg).toBe('<svg data-for="PAYLOAD"/>');
     expect(details?.revealAction).toBeTypeOf("function");
-    expect(Object.keys(details!).sort()).toEqual(["account", "qrSvg", "revealAction"]);
+    expect(Object.keys(details!).sort()).toEqual(["account", "qrAction", "revealAction"]);
+    // Security's LOW 1 on #284: the first render carries no QR. It is fetched on the tap of "บันทึก QR",
+    // for this transfer of this Trip.
+    expect(qrSvg).not.toHaveBeenCalled();
+    expect(dataOf(details)).toBe('{"account":{"kind":"promptpay","last4":"0001"}}');
+    expect(loadQr).not.toHaveBeenCalled();
+    await details!.qrAction!();
+    expect(loadQr).toHaveBeenCalledExactlyOnceWith("t1", "t-9");
   });
 
-  it("§7.5: a PromptPay that is a national ID number gets no action; the QR stays, and nothing says which kind it is", async () => {
+  it("§7.5: a PromptPay that is a national ID number gets no number action; the QR's stays, and nothing says which kind it is", async () => {
     payeeMethod.mockResolvedValue(promptPay("national-id"));
     const details = await payDetailsOf(CTX, "t1", transfer({ qr: QR, receiverHasPromptPay: true }), TODAY);
-    expect(details).toEqual({ account: { kind: "promptpay", last4: "0001" }, qrSvg: '<svg data-for="PAYLOAD"/>' });
+    expect(Object.keys(details!).sort()).toEqual(["account", "qrAction"]);
+    expect(dataOf(details)).toBe('{"account":{"kind":"promptpay","last4":"0001"}}');
+    expect(qrSvg).not.toHaveBeenCalled();
   });
 
   it("the Money holder paying out of the Pool wallet reads the receiver the same way", async () => {
@@ -86,12 +104,23 @@ describe("payDetailsOf (SUC-87: what a page may carry about a receiver, ADR 0008
     expect(details?.account?.kind).toBe("bank");
   });
 
-  it("§7.2: into the Pool wallet, the Trip account by QR only: no Member's account is read and no action is bound", async () => {
+  it("§7.2: into the Pool wallet, the Trip account by QR only: no Member's account is read and no number action is bound", async () => {
     const details = await payDetailsOf(CTX, "t1", transfer({ to: pool(false), qr: QR, receiverHasPromptPay: true }), TODAY);
-    expect(details).toEqual({ account: { kind: "promptpay", last4: "0001" }, qrSvg: '<svg data-for="PAYLOAD"/>' });
+    expect(Object.keys(details!).sort()).toEqual(["account", "qrAction"]);
+    expect(dataOf(details)).toBe('{"account":{"kind":"promptpay","last4":"0001"}}');
     expect(payeeMethod).not.toHaveBeenCalled();
+    expect(qrSvg).not.toHaveBeenCalled();
     // While a new Money holder is asked the data layer gives no QR: then nothing at all.
     expect(await payDetailsOf(CTX, "t1", transfer({ to: pool(false), receiverHasPromptPay: true }), TODAY)).toBeUndefined();
+  });
+
+  // Security's LOW 2 on #284: cut from the mask ("x-xxxx-xxxx0-70-8"), the card showed "70-8", and
+  // its shape said what kind of number it is (§7.5).
+  it("a Trip account that is a national ID number: the last 4 digits as the data layer gives them, never cut from the mask", async () => {
+    const qr = { masked: "x-xxxx-xxxx0-70-8" as MaskedPromptPayId, last4: "0708", payload: "PAYLOAD" };
+    const details = await payDetailsOf(CTX, "t1", transfer({ to: pool(false), qr, receiverHasPromptPay: true }), TODAY);
+    expect(details?.account).toEqual({ kind: "promptpay", last4: "0708" });
+    expect(dataOf(details)).not.toContain("-");
   });
 
   it("the gate's refusal, or nothing on file: an empty account, never a guess", async () => {
@@ -101,7 +130,7 @@ describe("payDetailsOf (SUC-87: what a page may carry about a receiver, ADR 0008
   it("a QR for a method that is a bank account by now (it changed between the two reads) is dropped", async () => {
     payeeMethod.mockResolvedValue(bank);
     const details = await payDetailsOf(CTX, "t1", transfer({ qr: QR, receiverHasPromptPay: true }), TODAY);
-    expect(details?.qrSvg).toBeUndefined();
+    expect(details?.qrAction).toBeUndefined();
   });
 });
 

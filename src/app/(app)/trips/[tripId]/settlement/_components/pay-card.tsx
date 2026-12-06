@@ -7,20 +7,20 @@ import { Clock, Send } from "lucide-react";
 import { Amount, Banner, Button, Icon, buttonVariants } from "@/components/tp";
 import { format } from "@/strings/format";
 import { useStrings } from "@/strings/client";
-import { ReceiverDetails, type ReceiverAccount, type RevealAccountAction } from "../../../_components/receiver-details";
+import { ReceiverDetails, type LoadQrAction, type ReceiverAccount, type RevealAccountAction } from "../../../_components/receiver-details";
 import { PartyFace, TransferStatus, actorName, partyName } from "./settlement-parts";
 import { confirmerName, type SettlementAction, type SettlementTransfer } from "./types";
 
 /**
  * How to pay one transfer's receiver (SUC-87), made on the server for the payer only and only while the
- * transfer can still be paid. Masked values, the QR as a picture, and the show / copy action: never a
- * whole number or a whole account name (ADR 0008 §7).
+ * transfer can still be paid. Masked values and two actions: never a whole number, a whole account name
+ * or a QR (ADR 0008 §7).
  */
 export type PayDetails = {
   /** Null: the receiver has nothing on file. */
   account: ReceiverAccount | null;
-  /** PromptPay: the QR with this transfer's exact amount, for "บันทึก QR". */
-  qrSvg?: string;
+  /** PromptPay: fetches the QR with this transfer's exact amount, on the tap of "บันทึก QR". */
+  qrAction?: LoadQrAction;
   /** Left out where the number is never copied (a PromptPay paid by QR only). */
   revealAction?: RevealAccountAction;
 };
@@ -84,7 +84,7 @@ export function PayCard({ transfer: x, details, version, markSentAction, primary
             behalf ? { title: format(t.pay.noQrTitleNameOnly, { name: receiver }), body: format(t.pay.noQrBodyNameOnly, { name: receiver }) } : undefined
           }
           revealAction={details.revealAction}
-          qr={details.qrSvg ? { svg: details.qrSvg, fileName: `trip-puan-qr-${x.transferId}.png`, href: x.href } : undefined}
+          qr={details.qrAction ? { svg: details.qrAction, fileName: `trip-puan-qr-${x.transferId}.png`, href: x.href } : undefined}
           className="mt-3 border-t-2 border-ink pt-2"
         />
       ) : null}

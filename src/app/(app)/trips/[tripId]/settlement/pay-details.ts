@@ -3,9 +3,8 @@ import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { payeeReceivingMethodOf } from "@/server/data/account-promptpay";
 import type { MutationContext } from "@/server/data/mutation";
 import type { SettlementTransferView } from "@/server/data/settlement";
-import { qrSvg } from "@/server/qr-svg";
 import type { ReceiverAccount } from "../../_components/receiver-details";
-import { revealPayeeAccountAction } from "./actions";
+import { loadPayQrAction, revealPayeeAccountAction } from "./actions";
 import type { PayDetails } from "./_components/pay-card";
 import { isMine } from "./_components/types";
 
@@ -25,12 +24,16 @@ const receiverAccountOf = (method: MaskedReceivingMethod): ReceiverAccount =>
  * Masked values only (ADR 0008 §7.1). To a Member: their Receiving method in use, read through the gate
  * (payeeReceivingMethodOf), with the show / copy action bound to them unless their PromptPay is paid by
  * QR only. Into the Pool wallet: the Trip account the data layer already gave this payer a QR for, by QR
- * only. The QR is the picture getSettlementFor's own gate allowed, never a payload.
+ * only.
+ *
+ * No QR, as payload or as picture: a QR holds the whole PromptPay ID, and only the transfer a payer
+ * opens has one in its page (S15). Where getSettlementFor's own gate allowed one, the action that
+ * fetches the picture on the tap of "บันทึก QR" is bound to this transfer instead.
  */
 export async function payDetailsOf(ctx: Pick<MutationContext, "actor" | "db">, tripId: string, t: SettlementTransferView, today: string): Promise<PayDetails | undefined> {
   if (t.status === "received" || !isMine(t.from)) return undefined;
-  const qr = t.qr ? qrSvg(t.qr.payload) : undefined;
-  if (t.to.kind === "pool") return t.qr && qr ? { account: { kind: "promptpay", last4: t.qr.masked.slice(-4) }, qrSvg: qr } : undefined;
+  const qrAction = t.qr ? loadPayQrAction.bind(null, tripId, t.transferId) : undefined;
+  if (t.to.kind === "pool") return t.qr && qrAction ? { account: { kind: "promptpay", last4: t.qr.last4 }, qrAction } : undefined;
   const memberId = t.to.memberId;
   const payee = await payeeReceivingMethodOf(ctx, tripId, memberId, today);
   if (!payee) return { account: null };
@@ -38,7 +41,7 @@ export async function payDetailsOf(ctx: Pick<MutationContext, "actor" | "db">, t
   const copies = method.kind === "bank" || method.idKind !== "national-id";
   return {
     account: receiverAccountOf(method),
-    ...(qr && method.kind === "promptpay" && { qrSvg: qr }),
+    ...(qrAction && method.kind === "promptpay" && { qrAction }),
     ...(copies && { revealAction: revealPayeeAccountAction.bind(null, tripId, memberId) }),
   };
 }

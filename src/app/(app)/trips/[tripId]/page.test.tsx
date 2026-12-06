@@ -63,12 +63,16 @@ vi.mock("@/server/data/account-promptpay", () => ({
 }));
 const isClosedTripFor = vi.fn(async () => false);
 vi.mock("@/server/data/pool-expenses", () => ({ isClosedTripFor: () => isClosedTripFor() }));
-vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => `<svg xmlns="http://www.w3.org/2000/svg" data-made-from="${payload.length}"/>` }));
+// A QR made for this page would hold its payload, so a test can see one (security's LOW 1 on #284).
+const qrSvg = vi.fn((payload: string) => `<svg xmlns="http://www.w3.org/2000/svg" data-made-from="${payload}"/>`);
+vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => qrSvg(payload) }));
 const revealAction = vi.fn();
+const loadPayQrAction = vi.fn();
 vi.mock("./settlement/actions", () => ({
   startSettlementAction: vi.fn(),
   markTransferSentAction: vi.fn(),
   revealPayeeAccountAction: (...args: unknown[]) => revealAction(...args),
+  loadPayQrAction: (...args: unknown[]) => loadPayQrAction(...args),
 }));
 vi.mock("./settlement/close-actions", () => ({ closeTripAction: vi.fn() }));
 
@@ -617,7 +621,7 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
             satang: 10_000 as never,
             status: "todo",
             receiverHasPromptPay: true,
-            qr: { masked: "xxx-xxx-0001" as never, payload: "PAYLOAD-WITH-0800000001" },
+            qr: { masked: "xxx-xxx-0001" as never, last4: "0001", payload: "PAYLOAD-WITH-0800000001" },
           },
         ],
       });
@@ -657,6 +661,12 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
       expect(container.ownerDocument.body.innerHTML).not.toContain("PAYLOAD");
       expect(container.ownerDocument.body.innerHTML).not.toContain("0800000001");
       expect(revealAction).not.toHaveBeenCalled();
+      // No transfer is opened on the Trip home, so its first render holds no QR, as payload or as
+      // picture, for any transfer: none is made here at all, and none is asked for before a tap.
+      expect(qrSvg).not.toHaveBeenCalled();
+      expect(loadPayQrAction).not.toHaveBeenCalled();
+      // The card still offers the QR: a link to the transfer's own sheet, and "บันทึก QR".
+      expect(screen.getByRole("button", { name: "บันทึก QR" })).toBeTruthy();
       payeeMethod.mockReset();
       payeeMethod.mockResolvedValue(null);
     });
