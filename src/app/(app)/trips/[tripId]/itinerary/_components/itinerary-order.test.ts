@@ -8,10 +8,10 @@ import {
   itineraryOpenerId,
   mapHref,
   moveItem,
-  nextItinerary,
   readItineraryTarget,
   slotPosition,
   sortDay,
+  todayItinerary,
   tripDays,
   type ItineraryEntry,
 } from "./itinerary-order";
@@ -107,33 +107,24 @@ describe("labels and links", () => {
   });
 });
 
-describe("nextItinerary (Trip home)", () => {
+describe("todayItinerary (Trip home)", () => {
   // A 3-day Trip, 15 to 17 Jan 2028.
   const items = [
-    item("u1", "2028-01-15"),
-    item("t1", "2028-01-15", "14:00"),
+    item("u1", "2028-01-16"),
+    item("t1", "2028-01-16", "14:00"),
     item("t2", "2028-01-16", "09:00"),
-    item("u2", "2028-01-17"),
+    item("other", "2028-01-17", "08:00"),
     item("off", "2028-01-20"),
   ];
-  const next = (today: string) => nextItinerary(items, "2028-01-15", "2028-01-17", today);
+  const today = (day: string) => ids(todayItinerary(items, "2028-01-15", "2028-01-17", day));
 
-  it("before the Trip: the first three from day 1, in the order the screen shows", () => {
-    expect(next("2027-12-01").map((i) => [i.itemId, i.isToday])).toEqual([
-      ["t1", false],
-      ["u1", false],
-      ["t2", false],
-    ]);
+  it("is today's items in the order the screen shows them: timed first, earliest first", () => {
+    expect(today("2028-01-16")).toEqual(["t2", "t1", "u1"]);
   });
 
-  it("during the Trip: from today on, today's marked", () => {
-    expect(next("2028-01-16").map((i) => [i.itemId, i.isToday])).toEqual([
-      ["t2", true],
-      ["u2", false],
-    ]);
-  });
-
-  it("leaves out dates outside the Trip, so nothing is left after its last planned day", () => {
-    expect(next("2028-01-18")).toEqual([]);
+  it("is empty on a day with nothing planned, and outside the Trip's days", () => {
+    expect(today("2028-01-15")).toEqual([]);
+    expect(today("2027-12-01")).toEqual([]);
+    expect(today("2028-01-20")).toEqual([]);
   });
 });

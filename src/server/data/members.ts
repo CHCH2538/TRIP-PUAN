@@ -1,6 +1,7 @@
 import "server-only";
 import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
+import { bangkokToday, tripPhaseInfo, type TripPhaseInfo } from "@/domain/trip-phase";
 import { accountRefOf } from "./account-ref";
 import { addChange, stampAccountRef } from "./change-history";
 import { AlreadyClaimedError, bindClaim, createClaim, deleteClaimsOn, listPendingClaims } from "./claims";
@@ -96,6 +97,8 @@ export type MemberView = {
 };
 
 export type MembersPage = {
+  /** The Trip's phase (Closed beats the dates): which tabs the Trip's bar shows. */
+  phase: TripPhaseInfo["phase"];
   isViewerCreator: boolean;
   /** Money has moved through the Pool wallet (moneyHolderLock): the Money holder can't change. */
   isMoneyHolderLocked: boolean;
@@ -139,7 +142,7 @@ export async function listMembersFor(ctx: Ctx, tripId: string): Promise<MembersP
   const pendingClaims = isViewerCreator
     ? claims.map((c) => ({ id: c.id, memberId: c.memberId, memberName: nameOf.get(c.memberId) ?? "", claimantName: c.name }))
     : [];
-  return { isViewerCreator, isMoneyHolderLocked, closed: !acceptsChanges(trip), members, pendingClaims };
+  return { phase: tripPhaseInfo(trip, bangkokToday()).phase, isViewerCreator, isMoneyHolderLocked, closed: !acceptsChanges(trip), members, pendingClaims };
 }
 
 /** S05 Join: what an Invite link shows the signed-in person. Never the Trip's ID unless they are already in. */

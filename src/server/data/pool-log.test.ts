@@ -83,6 +83,20 @@ describe("getPoolLogFor", () => {
     expect(await getPoolLogFor(ton(), "../etc")).toBeNull();
   });
 
+  it("says which phase the Trip is in for the tab bar: by its dates, and Closed beats them (SUC-102)", async () => {
+    const { tripId } = await newTrip();
+    const trip = fake.tables("trips")[0]!;
+    trip.startDate = "2027-04-03";
+    trip.endDate = "2027-04-07";
+    const phaseOn = async (day: string) => {
+      at(`${day}T03:00:00Z`);
+      return (await getPoolLogFor(guy(), tripId))!.phase;
+    };
+    expect([await phaseOn("2027-04-02"), await phaseOn("2027-04-05"), await phaseOn("2027-04-08")]).toEqual(["pre-trip", "trip", "settling"]);
+    trip.closedAt = "2027-05-01T00:00:00.000Z";
+    expect(await phaseOn("2027-04-05")).toBe("closed");
+  });
+
   it("lists every confirmed payment, newest first, with who paid, who recorded it and the Collection", async () => {
     const { tripId, c1, c2, p1, p2, p3, p4 } = await newTrip();
     const view = (await getPoolLogFor(guy(), tripId))!;

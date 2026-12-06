@@ -508,69 +508,57 @@ describe("Trip home page (S06)", () => {
     }
   });
 
-  describe("Itinerary (SUC-19)", () => {
+  describe("the วันนี้ row (SUC-19, SUC-102)", () => {
     // The Trip runs 3 to 7 Apr 2027.
     const itinerary = (over: Partial<NonNullable<Itinerary>> = {}): NonNullable<Itinerary> => ({
+      phase: "trip",
       startDate: "2027-04-03",
       endDate: "2027-04-07",
-      today: "2027-01-10",
+      today: "2027-04-04",
       items: [
-        { itemId: "i1", date: "2027-04-03", title: "ตลาดเย็น" },
-        { itemId: "i2", date: "2027-04-03", time: "14:00", title: "เช็กอิน" },
-        { itemId: "i3", date: "2027-04-04", time: "09:00", title: "วัดอาซากุสะ" },
-        { itemId: "i4", date: "2027-04-05", title: "ช้อปปิ้ง" },
+        { itemId: "i1", date: "2027-04-03", time: "14:00", title: "เช็กอิน" },
+        { itemId: "i2", date: "2027-04-04", title: "ตลาดเย็น" },
+        { itemId: "i3", date: "2027-04-04", time: "19:00", title: "อาหารเย็น" },
+        { itemId: "i4", date: "2027-04-04", time: "09:00", title: "ดำน้ำ" },
+        { itemId: "i5", date: "2027-04-05", time: "10:00", title: "ช้อปปิ้ง" },
       ],
       canEdit: true,
       ...over,
     });
-    const section = () => screen.queryByRole("heading", { name: strings.tripHome.itinerary.title })?.closest("section") ?? null;
-    const sectionLinks = () => [...section()!.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
+    const tripHome = () => home({ phaseInfo: { phase: "trip", day: 2, days: 5 } });
+    const row = () => screen.queryByRole("link", { name: /^วันนี้/ });
 
-    it("shows the next three items from the data layer, in the Itinerary's order, and links to it", async () => {
-      getTripHomeFor.mockResolvedValueOnce(home());
+    it("during the Trip, shows up to two of today's items, earliest first, each time kept with its title", async () => {
+      getTripHomeFor.mockResolvedValueOnce(tripHome());
       getItineraryFor.mockResolvedValueOnce(itinerary());
       render(await TripPage(props()));
       expect(getItineraryFor).toHaveBeenLastCalledWith(expect.anything(), "t1", expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
-      const text = section()!.textContent!;
-      expect(text.indexOf("เช็กอิน")).toBeLessThan(text.indexOf("ตลาดเย็น"));
-      expect(text.indexOf("ตลาดเย็น")).toBeLessThan(text.indexOf("วัดอาซากุสะ"));
-      expect(text).not.toContain("ช้อปปิ้ง");
-      expect(sectionLinks()).toEqual([[`${strings.tripHome.itinerary.all} ${strings.tripHome.itinerary.title}`, "/trips/t1/itinerary"]]);
+      expect(row()!.textContent).toBe("วันนี้ดำน้ำ\u00a009:00 · อาหารเย็น\u00a019:00");
+      expect(row()!.getAttribute("href")).toBe("/trips/t1/itinerary#day-2027-04-04");
+      expect(screen.queryByRole("heading", { name: "กำหนดการ" })).toBeNull();
     });
 
-    it("during the Trip, starts at today and links straight to today's day", async () => {
-      getTripHomeFor.mockResolvedValueOnce(home({ phaseInfo: { phase: "trip", day: 2, days: 5 } }));
-      getItineraryFor.mockResolvedValueOnce(itinerary({ today: "2027-04-04" }));
+    it("shows nothing when today has no items, however much is planned on other days", async () => {
+      getTripHomeFor.mockResolvedValueOnce(tripHome());
+      getItineraryFor.mockResolvedValueOnce(itinerary({ today: "2027-04-06" }));
       render(await TripPage(props()));
-      const text = section()!.textContent!;
-      expect(text).toContain(strings.tripHome.itinerary.today);
-      expect(text).not.toContain("เช็กอิน");
-      expect(sectionLinks()).toEqual([[`${strings.tripHome.itinerary.all} ${strings.tripHome.itinerary.title}`, "/trips/t1/itinerary#day-2027-04-04"]]);
+      expect(row()).toBeNull();
+      expect(screen.queryByRole("heading", { name: "กำหนดการ" })).toBeNull();
     });
 
-    it("offers the Trip creator the add sheet while nothing is planned and the Trip accepts changes", async () => {
-      getTripHomeFor.mockResolvedValueOnce(home());
-      getItineraryFor.mockResolvedValueOnce(itinerary({ items: [] }));
-      render(await TripPage(props()));
-      expect(screen.getByRole("link", { name: strings.tripHome.itinerary.add }).getAttribute("href")).toBe("/trips/t1/itinerary?item=new");
-      cleanup();
-
-      // An archived Trip, or anyone else: no add link, just the way into the Itinerary.
-      for (const viewer of [home().viewer, { ...home().viewer, isCreator: false, canCreateCollection: false }]) {
-        getTripHomeFor.mockResolvedValueOnce(home({ viewer }));
-        getItineraryFor.mockResolvedValueOnce(itinerary({ items: [], canEdit: false }));
+    it("is for the Trip phase only: not before the Trip, not once settling, not when Closed", async () => {
+      for (const phaseInfo of [
+        { phase: "pre-trip" as const, daysToStart: 10 },
+        { phase: "settling" as const },
+        { phase: "closed" as const, closedOn: "2027-04-12" },
+      ]) {
+        getTripHomeFor.mockResolvedValueOnce(home({ phaseInfo }));
+        getItineraryFor.mockResolvedValueOnce(itinerary({ today: phaseInfo.phase === "pre-trip" ? "2027-04-03" : "2027-04-04" }));
         render(await TripPage(props()));
-        expect(screen.queryByRole("link", { name: strings.tripHome.itinerary.add })).toBeNull();
-        expect(section()!.textContent).toContain(strings.tripHome.itinerary.empty);
+        expect(row()).toBeNull();
+        expect(screen.queryByRole("heading", { name: "กำหนดการ" })).toBeNull();
         cleanup();
       }
-    });
-
-    it("hides the section when every planned item is behind", async () => {
-      getTripHomeFor.mockResolvedValueOnce(home({ phaseInfo: { phase: "trip", day: 5, days: 5 } }));
-      getItineraryFor.mockResolvedValueOnce(itinerary({ today: "2027-04-07" }));
-      render(await TripPage(props()));
-      expect(section()).toBeNull();
     });
   });
 });

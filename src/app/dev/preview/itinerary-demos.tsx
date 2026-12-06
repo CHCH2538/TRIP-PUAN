@@ -8,7 +8,6 @@ import { useSearchParams } from "next/navigation";
 import { TopBar, buttonVariants } from "@/components/tp";
 import type { ActionResult } from "@/lib/action-result";
 import type { FormAction } from "@/app/(app)/trips/[tripId]/collections/_components/types";
-import { ItineraryNext } from "@/app/(app)/trips/[tripId]/_components/itinerary-next";
 import { DeleteItinerarySheet } from "@/app/(app)/trips/[tripId]/itinerary/_components/delete-itinerary-sheet";
 import { ItineraryItemSheet } from "@/app/(app)/trips/[tripId]/itinerary/_components/itinerary-item-sheet";
 import { ItineraryList } from "@/app/(app)/trips/[tripId]/itinerary/_components/itinerary-list";
@@ -227,23 +226,6 @@ export function ItineraryDemos() {
         <Screen>
           <ItineraryList tripId="t1" startDate={START} endDate={END} today={TODAY} items={[]} canEdit={false} basePath={BASE} />
         </Screen>
-      </State>
-
-      <State label="Trip home entry (ItineraryNext): the next items, ดูทั้งหมด opens the Itinerary">
-        <ItineraryNext
-          href="#itinerary"
-          items={[
-            { itemId: "g", date: TODAY, time: "09:00", title: "ขึ้นเขาชมวิว", isToday: true },
-            { itemId: "h", date: TODAY, time: "12:30", title: "อาหารกลางวัน", isToday: true },
-            { itemId: "i", date: TODAY, title: "คาเฟ่ริมน้ำ", isToday: true },
-          ]}
-        />
-      </State>
-      <State label="Trip home entry: Trip creator, nothing planned (เพิ่มกำหนดการ opens the add sheet)">
-        <ItineraryNext href="#itinerary" addHref={q("item=new")} items={[]} />
-      </State>
-      <State label="Trip home entry: Member, nothing planned">
-        <ItineraryNext href="#itinerary" items={[]} />
       </State>
 
       <Suspense fallback={null}>

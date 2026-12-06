@@ -113,13 +113,9 @@ export type HomeBalance = {
 
 export type ItineraryItem = {
   itemId: string;
-  /** "YYYY-MM-DD". */
-  date: string;
   /** "HH:mm", 24-hour. */
   time?: string;
   title: string;
-  note?: string;
-  isToday: boolean;
 };
 
 export type HomeMoneyHolderRequest = {
@@ -147,10 +143,8 @@ export type TripHomeHrefs = {
   invite: string;
   /** S11 on the Pool log (`pool-log?expense=new`). The hero shows it to the Trip creator and Money holder only. */
   newExpense?: string;
-  /** With `itinerary` only. */
+  /** The "วันนี้" row's link: the Itinerary at today's day. With `itinerary` only. */
   itinerary?: string;
-  /** SUC-19, Trip creator only: the Itinerary's add sheet (`itinerary?item=new`), shown while nothing is planned. */
-  newItinerary?: string;
 };
 
 export type TripHomeProps = {
@@ -165,7 +159,7 @@ export type TripHomeProps = {
   collections: HomeCollection[];
   /** null: not computed yet (Stage 1). The row is hidden; Settling falls back to the Pool wallet hero. */
   balance: HomeBalance | null;
-  /** Up to 3, already chosen by the server. undefined: no Itinerary data (the section is hidden). */
+  /** Today's Itinerary items in the Itinerary's order, chosen by the server (the first two show). Trip phase only; none: no "วันนี้" row. */
   itinerary?: ItineraryItem[];
   /** SUC-14's RecentPoolLog, rendered by the page. null/undefined: the Pool log is empty. */
   recentPoolLog?: ReactNode;
@@ -215,7 +209,7 @@ export type TripHomeProps = {
   noTripAccount?: { creatorName: string; askedName?: string | null; locked?: boolean };
   /** SUC-13: the Money holder's "รออนุมัติ" block. Top of every phase but Closed. */
   approvalsSlot?: ReactNode;
-  /** The number on the หน้าทริป tab. */
+  /** The number on the ของฉัน tab. */
   approvalsCount?: number;
   /**
    * SUC-62 §4: the receiving account is changing, or just changed (ReceivingAccountStatus). Shown above

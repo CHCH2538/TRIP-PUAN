@@ -20,6 +20,7 @@ import { POOL_LOG_LIMIT, poolLogHref, poolLogMoreHref, readPoolLogFilters } from
 import { PoolLogScreen } from "./_components/pool-log-screen";
 import { getLocale, getRequestStrings } from "@/server/locale";
 import type { TakeBackBox } from "./_components/pool-owed-box";
+import { TripTabs } from "../_components/trip-tabs";
 import { TakeBackSheet } from "./_components/take-back-sheet";
 import { VoidPaymentSheet } from "./_components/void-payment-sheet";
 import { takeBackFromPoolAction, voidPaymentAction } from "./actions";
@@ -104,7 +105,7 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
             : null;
 
   return (
-    <main className="flex flex-1 flex-col pb-8">
+    <main className="flex flex-1 flex-col pb-28">
       <TopBar title={t.poolLog.title} backHref={tripPath} />
       {/* A reading screen: adding an expense is a round secondary, as on the Trip home's Pool block, not
           the full-width primary (no offset block to collide with the totals). Its own row, clear of both. */}
@@ -171,7 +172,8 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
       {isTakingBack && take && takeBack?.state === "ready" ? (
         <TakeBackSheet take={take} action={takeBackFromPoolAction.bind(null, tripId, take.version)} closeHref={here} />
       ) : null}
-      {toast ? <SavedToast message={toast} clearHref={here} /> : null}
+      {toast ? <SavedToast message={toast} clearHref={here} aboveTabBar /> : null}
+      <TripTabs tripId={tripId} phase={view.phase} current="pool" />
     </main>
   );
 }

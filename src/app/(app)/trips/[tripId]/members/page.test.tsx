@@ -70,6 +70,7 @@ const member = (overrides: Partial<MemberView>): MemberView => ({
 });
 
 const data = (isViewerCreator: boolean): MembersData => ({
+  phase: "trip",
   isViewerCreator,
   isMoneyHolderLocked: false,
   closed: false,
@@ -80,6 +81,10 @@ const data = (isViewerCreator: boolean): MembersData => ({
   ],
   pendingClaims: [],
 });
+
+/** The Trip menu's links in order: [href, aria-current]. Independent of the labels' catalogue joiners. */
+const tabLinks = () =>
+  [...screen.getByRole("navigation", { name: "เมนูทริป" }).querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.getAttribute("aria-current")]);
 
 const props = { params: Promise.resolve({ tripId: "t1" }), searchParams: Promise.resolve({}) } as PageProps<"/trips/[tripId]/members">;
 
@@ -95,6 +100,25 @@ describe("Members page (S16)", () => {
     expect(within(rows[1]!).getByText("แพร (ฉัน)")).toBeTruthy();
     expect(within(rows[1]!).getByText(t.list.moneyHolder)).toBeTruthy();
     expect(within(rows[2]!).getByText(t.list.nameOnly)).toBeTruthy();
+  });
+
+  it("shows the Trip's tabs with สมาชิก the current one, and no แผน once settling", async () => {
+    listMembers.mockResolvedValueOnce(data(false));
+    render(await MembersPage(props));
+    expect(tabLinks()).toEqual([
+      ["/trips/t1", null],
+      ["/trips/t1/pool-log", null],
+      ["/trips/t1/itinerary", null],
+      ["/trips/t1/members", "page"],
+    ]);
+    cleanup();
+    listMembers.mockResolvedValueOnce({ ...data(false), phase: "closed" });
+    render(await MembersPage(props));
+    expect(tabLinks()).toEqual([
+      ["/trips/t1", null],
+      ["/trips/t1/pool-log", null],
+      ["/trips/t1/members", "page"],
+    ]);
   });
 
   it("shows every Member's Balance, each opening its breakdown, and the Pool line", async () => {

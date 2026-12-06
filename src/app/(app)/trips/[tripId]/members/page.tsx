@@ -18,6 +18,7 @@ import { accountRowText } from "../../_components/receiving-method-text";
 import { accountChangedToast } from "../promptpay/account-changed-toast";
 import { SavedToast } from "../collections/[collectionId]/_components/saved-toast";
 import { bringBackMemberAction, markMemberLeftAction } from "./actions";
+import { TripTabs } from "../_components/trip-tabs";
 import { AddMemberSheet } from "./_components/add-member-sheet";
 import { BalanceSummary, type BalanceSummaryRow } from "./_components/balance-summary";
 import { HolderRequest } from "./_components/holder-request";
@@ -79,7 +80,7 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   );
 
   return (
-    <main className="flex flex-1 flex-col pb-8">
+    <main className="flex flex-1 flex-col pb-28">
       <TopBar title={format(t.list.title, { count: page.members.length })} backHref={tripPath} />
       <HolderRequest
         tripId={tripId}
@@ -141,8 +142,9 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
           bringBackAction={bringBackMemberAction}
         />
       ) : null}
-      {accountToast ? <SavedToast message={accountToast} clearHref={base} /> : null}
-      {promptPayToast ? <SavedToast message={getRequestStrings().myPromptPay.toast[promptPayToast]} clearHref={base} /> : null}
+      {accountToast ? <SavedToast message={accountToast} clearHref={base} aboveTabBar /> : null}
+      {promptPayToast ? <SavedToast message={getRequestStrings().myPromptPay.toast[promptPayToast]} clearHref={base} aboveTabBar /> : null}
+      <TripTabs tripId={tripId} phase={page.phase} current="members" />
     </main>
   );
 }

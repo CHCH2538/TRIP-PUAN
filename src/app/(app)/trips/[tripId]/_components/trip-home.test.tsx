@@ -51,16 +51,47 @@ describe("TripHome", () => {
     expect(screen.getByRole("link", { name: "ดูทั้งหมด บันทึกกองกลาง" }).getAttribute("href")).toBe("/trips/t1/pool-log");
   });
 
-  it("hides the Balance row while the Balance is null (Stage 1) and the Itinerary when there is no data", () => {
+  it("hides the Balance row while the Balance is null (Stage 1)", () => {
     renderHome();
     expect(screen.queryByText("ยอดของฉัน")).toBeNull();
-    expect(screen.queryByRole("heading", { name: "กำหนดการ" })).toBeNull();
   });
 
-  it("shows the Balance row and the Itinerary when the server sends them", () => {
-    renderHome({ balance: { satang: 0, hasShares: false }, itinerary: [] });
+  it("shows the Balance row when the server sends it", () => {
+    renderHome({ balance: { satang: 0, hasShares: false } });
     expect(screen.getByText("ยอดของฉัน")).toBeTruthy();
-    expect(screen.getByText("ยังไม่มีกำหนดการ")).toBeTruthy();
+  });
+
+  describe("the วันนี้ row", () => {
+    const TRIP = { phase: "trip" as const, day: 2, days: 5 };
+    const today = [
+      { itemId: "a", time: "09:00", title: "ดำน้ำ" },
+      { itemId: "b", time: "19:00", title: "อาหารเย็น" },
+      { itemId: "c", title: "คาเฟ่" },
+    ];
+    const hrefs = { ...homeProps().hrefs, itinerary: "/trips/t1/itinerary#day-2027-04-04" };
+    const row = () => screen.queryByRole("link", { name: /^วันนี้/ });
+
+    it("during the Trip: the title, the first two items with their times, a link to today's day", () => {
+      renderHome({ phaseInfo: TRIP, itinerary: today, hrefs });
+      expect(row()!.textContent).toBe("วันนี้ดำน้ำ\u00a009:00 · อาหารเย็น\u00a019:00");
+      expect(row()!.getAttribute("href")).toBe("/trips/t1/itinerary#day-2027-04-04");
+    });
+
+    it("an item with no time shows its title alone", () => {
+      renderHome({ phaseInfo: TRIP, itinerary: [today[2]!, today[0]!], hrefs });
+      expect(row()!.textContent).toBe("วันนี้คาเฟ่ · ดำน้ำ\u00a009:00");
+    });
+
+    it("is left out when today has no items, and in every phase but the Trip", () => {
+      renderHome({ phaseInfo: TRIP, itinerary: [], hrefs });
+      expect(row()).toBeNull();
+      for (const phaseInfo of [{ phase: "pre-trip" as const, daysToStart: 10 }, { phase: "settling" as const }, { phase: "closed" as const, closedOn: "2027-04-12" }]) {
+        cleanup();
+        renderHome({ phaseInfo, itinerary: today, hrefs });
+        expect(row()).toBeNull();
+        expect(screen.queryByRole("heading", { name: "กำหนดการ" })).toBeNull();
+      }
+    });
   });
 
   it("says the Pool log is empty in the phase's words", () => {
@@ -130,12 +161,11 @@ describe("TripHome", () => {
     expect(h2s()).toEqual(["บันทึกกองกลาง"]);
   });
 
-  it("settling: the Settlement slot and the Pool log; no Collections, Itinerary or spending", () => {
+  it("settling: the Settlement slot and the Pool log; no Collections, วันนี้ row or spending", () => {
     renderHome({
       phaseInfo: { phase: "settling" },
       settlementSlot: <section><h2>ที่ฉันต้องโอน</h2></section>,
       spendingSlot: <p>chart</p>,
-      itinerary: [],
     });
     expect(h2s()).toEqual(["ที่ฉันต้องโอน", "บันทึกกองกลาง"]);
     expect(screen.queryByText("chart")).toBeNull();
@@ -155,14 +185,33 @@ describe("TripHome", () => {
     expect(screen.queryByRole("link", { name: /จ่าย/ })).toBeNull();
   });
 
-  it("puts the approvals slot first and its count on the หน้าทริป tab", () => {
+  it("puts the approvals slot first and its count on the ของฉัน tab", () => {
     renderHome({ approvalsSlot: <p>approvals</p>, approvalsCount: 2 });
     expect(screen.getByText("approvals")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "เมนูทริป" });
-    const home = within(nav).getByRole("link", { name: /หน้าทริป/ });
-    expect(home.getAttribute("aria-current")).toBe("page");
-    expect(home.textContent).toContain("2 รายการรออนุมัติ");
-    expect(within(nav).getByRole("link", { name: "กองกลาง" }).getAttribute("href")).toBe("/trips/t1/pool-log");
+    const mine = within(nav).getByRole("link", { name: /ของฉัน/ });
+    expect(mine.getAttribute("aria-current")).toBe("page");
+    expect(mine.textContent).toContain("2 รายการรออนุมัติ");
+    expect(within(nav).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
+      "/trips/t1",
+      "/trips/t1/pool-log",
+      "/trips/t1/itinerary",
+      "/trips/t1/members",
+    ]);
+  });
+
+  it("the tab bar has แผน before and during the Trip, and three tabs once settling or Closed", () => {
+    const tabs = () => within(screen.getByRole("navigation", { name: "เมนูทริป" })).getAllByRole("link").length;
+    for (const [phaseInfo, count] of [
+      [{ phase: "pre-trip" as const, daysToStart: 10 }, 4],
+      [{ phase: "trip" as const, day: 2, days: 5 }, 4],
+      [{ phase: "settling" as const }, 3],
+      [{ phase: "closed" as const, closedOn: "2027-04-12" }, 3],
+    ] as const) {
+      cleanup();
+      renderHome({ phaseInfo });
+      expect(tabs()).toBe(count);
+    }
   });
 
   it("SUC-85: the Side payment row sits under the Balance before and during the Trip; the confirm section shows while the Trip is open", () => {

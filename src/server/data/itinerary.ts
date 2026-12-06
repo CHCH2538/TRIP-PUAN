@@ -2,7 +2,7 @@ import "server-only";
 import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import { isMapUrl, MAP_URL_MAX, moveItem, NOTE_MAX, TITLE_MAX, type ItineraryEntry } from "@/domain/itinerary";
-import { bangkokToday, isCalendarDate } from "@/domain/trip-phase";
+import { bangkokToday, isCalendarDate, tripPhaseInfo, type TripPhaseInfo } from "@/domain/trip-phase";
 import { addChange, fieldsFit, type FieldChange } from "./change-history";
 import { actorMemberRow } from "./collections";
 import { choice, optionalName, requiredText } from "./fields";
@@ -93,6 +93,8 @@ const toEntry = (row: ItineraryItemRow): ItineraryEntry => ({
 // ---------------------------------------------------------------- reads
 
 export type ItineraryView = {
+  /** The Trip's phase (Closed beats the dates): which tabs the Trip's bar shows. */
+  phase: TripPhaseInfo["phase"];
   /** The Trip's dates, YYYY-MM-DD. */
   startDate: string;
   endDate: string;
@@ -111,6 +113,7 @@ export async function getItineraryFor(ctx: Ctx, tripId: string, today: string = 
   const [trip, member, rows] = await Promise.all([getTripRecord(ctx.db, tripId), isMember(ctx.db, tripId, userId), listItemRows(ctx.db, tripId)]);
   if (!trip || !member) return null;
   return {
+    phase: tripPhaseInfo(trip, today).phase,
     startDate: trip.startDate,
     endDate: trip.endDate,
     today,

@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FormAction } from "../../collections/_components/types";
-import { ItineraryNext } from "../../_components/itinerary-next";
 import { DeleteItinerarySheet } from "./delete-itinerary-sheet";
 import { ItineraryItemSheet } from "./itinerary-item-sheet";
 import { ItineraryList, type ItineraryListProps } from "./itinerary-list";
@@ -236,14 +235,5 @@ describe("DeleteItinerarySheet", () => {
     });
     expect(screen.queryByRole("button", { name: "ลบรายการ" })).toBeNull();
     expect(screen.getByRole("link", { name: "ปิด" })).toBeTruthy();
-  });
-});
-
-describe("ItineraryNext (Trip home entry)", () => {
-  it("offers the Trip creator the first item while nothing is planned", () => {
-    render(<ItineraryNext items={[]} href="/trips/t1/itinerary" addHref="/trips/t1/itinerary?item=new" />);
-    expect(screen.getByText("ยังไม่มีกำหนดการ ใส่แผนแต่ละวันไว้ให้ทุกคนดู")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "เพิ่มกำหนดการ" }).getAttribute("href")).toBe("/trips/t1/itinerary?item=new");
-    expect(screen.queryByRole("link", { name: /ดูทั้งหมด/ })).toBeNull();
   });
 });
