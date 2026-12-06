@@ -5,8 +5,6 @@
 export const sidePayments = {
   /** The Trip home row, and the title of the choose screen. */
   title: "จ่ายแยกที่ฉันต้องคืน",
-  /** The Trip home row's sub line. */
-  rowSub: "{n} รายการ · {amount}",
 
   choose: {
     lead: "ติ๊กรายการที่อยากจ่ายตอนนี้ โอนครั้งเดียวต่อคน จ่ายได้จนกว่าจะเริ่มเคลียร์เงิน ที่ไม่ได้ติ๊กจะรวมตอนเคลียร์เงิน",

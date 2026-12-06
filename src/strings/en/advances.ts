@@ -178,7 +178,6 @@ export const advances = {
    */
   mine: {
     title: "My Advances",
-    all: "See all",
     empty: "Paid for a Trip cost with your own money? Record it here and the Pool wallet pays you back.",
     emptyClosed: "You have no Advances in this Trip.",
     add: "Record Advance",
