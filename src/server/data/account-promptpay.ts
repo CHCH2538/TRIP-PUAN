@@ -232,6 +232,13 @@ export type MyPersonalAccount = {
   method: MaskedReceivingMethod | null;
   /** A replaced one still waiting, and when it takes effect. */
   waiting: { method: MaskedReceivingMethod; effectiveAt: string } | null;
+  /**
+   * True when the person has a row and no method is in use: they removed theirs (a waiting one may sit
+   * in it). Their next set is then a replace and waits (setMyPersonalAccount decides that when it runs;
+   * this only lets their own screen say so before the save). False with no row, and with a method in
+   * use. Nothing of the removed account, and no time, is kept or told.
+   */
+  rowWithNoMethodInUse: boolean;
 };
 
 /**
@@ -246,6 +253,7 @@ export async function getMyPersonalAccountFor(ctx: Ctx): Promise<MyPersonalAccou
   return {
     method: inUse ? maskReceivingMethod(inUse) : null,
     waiting: waiting ? { method: maskReceivingMethod(waiting.method), effectiveAt: waiting.effectiveAt } : null,
+    rowWithNoMethodInUse: row !== null && !inUse,
   };
 }
 

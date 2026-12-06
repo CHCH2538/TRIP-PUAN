@@ -14,6 +14,7 @@ import {
   UNKNOWN_HOST_FETCHES_PER_PERSON_PER_MINUTE,
   UNKNOWN_NEW_GRANTS_PER_PERSON_PER_DAY,
 } from "./client-limits";
+import { issueTokens, type GrantRow } from "../data/oauth-tokens";
 import { revoke, token, TOKEN_CALLS_PER_MINUTE, type OAuthDeps } from "./token-endpoint";
 
 // The metadata document is fetched by safeFetch (real DNS, a pinned socket: safe-fetch.test.ts). Here it
@@ -63,8 +64,13 @@ const params = (overrides: Record<string, string | undefined> = {}) =>
     }).filter(([, v]) => v !== undefined),
   );
 
+/** Every scope a connection can hold, and the three write boxes of the consent page (SUC-89), written out on purpose. */
+const ALL_SCOPES = "trips:read trips:itinerary trips:money trips:members";
+const ALL_BOXES = ["itinerary", "money", "members"];
+
+/** `write`: every write box ticked. */
 const allow = (actor: Actor | null = me, overrides: Record<string, string | undefined> = {}, write = false) =>
-  allowClaude.execute({ actor, db: fake.db }, { params: params(overrides), write });
+  allowClaude.execute({ actor, db: fake.db }, { params: params(overrides), boxes: write ? ALL_BOXES : [] });
 
 /** Allow, then the code from the redirect. */
 async function codeFor(actor: Actor = me, overrides: Record<string, string | undefined> = {}, write = false) {
@@ -143,18 +149,35 @@ describe("Allow", () => {
   });
 
   it("refuses parameters it does not know", async () => {
-    await expect(allowClaude.execute({ actor: me, db: fake.db }, { params: { ...params(), userId: OTHER }, write: false })).rejects.toThrow("Invalid input");
+    await expect(allowClaude.execute({ actor: me, db: fake.db }, { params: { ...params(), userId: OTHER } })).rejects.toThrow("Invalid input");
   });
 
-  it("grants write only when it was asked for and ticked", async () => {
-    const scopeOf = async (scope: string, write: boolean) => {
+  it("grants a write scope only when its box was asked for AND ticked: each box alone, nothing for an unasked or unticked one (SUC-89)", async () => {
+    const scopeOf = async (scope: string, boxes: string[]) => {
       fake = fakeTablesDb();
-      const result = await exchange(await codeFor(me, { scope }, write));
+      const redirect = await allowClaude.execute({ actor: me, db: fake.db }, { params: params({ scope }), boxes });
+      const result = await exchange(new URL(redirect).searchParams.get("code")!);
       return result.ok ? result.body.scope : result.error;
     };
-    expect(await scopeOf("trips:read trips:write", false)).toBe("trips:read");
-    expect(await scopeOf("trips:read trips:write", true)).toBe("trips:read trips:write");
-    expect(await scopeOf("trips:read", true)).toBe("trips:read");
+    // Nothing ticked: read only, whatever was asked for.
+    expect(await scopeOf(ALL_SCOPES, [])).toBe("trips:read");
+    // One box ticked: that box's scope and no other.
+    expect(await scopeOf(ALL_SCOPES, ["itinerary"])).toBe("trips:read trips:itinerary");
+    expect(await scopeOf(ALL_SCOPES, ["money"])).toBe("trips:read trips:money");
+    expect(await scopeOf(ALL_SCOPES, ["members"])).toBe("trips:read trips:members");
+    expect(await scopeOf(ALL_SCOPES, ALL_BOXES)).toBe(ALL_SCOPES);
+    // A box that is ticked in the form but was not asked for (so never shown) gives nothing.
+    expect(await scopeOf("trips:read trips:itinerary", ["itinerary", "money"])).toBe("trips:read trips:itinerary");
+    expect(await scopeOf("trips:read", ALL_BOXES)).toBe("trips:read");
+    // The single write scope of before SUC-89 asks for no box.
+    expect(await scopeOf("trips:read trips:write", ALL_BOXES)).toBe("trips:read");
+  });
+
+  it("takes only a box's own name from the form: anything else refuses the Allow, and no grant is made", async () => {
+    for (const boxes of [["write"], ["trips:money"], ["money", "admin"], "money", [1]]) {
+      await expect(allowClaude.execute({ actor: me, db: fake.db }, { params: params({ scope: ALL_SCOPES }), boxes })).rejects.toThrow("Invalid input");
+    }
+    expect(fake.tables("claude_grants")).toEqual([]);
   });
 
   it(`counts Allows per person, ${ALLOWS_PER_MINUTE} a minute, and a Disconnect gives none back`, async () => {
@@ -329,7 +352,7 @@ describe("refresh", () => {
     const first = await connect();
     await expect(refresh(first.refresh_token, { client_id: "https://claude.ai/oauth/claude-code-client-metadata" })).resolves.toEqual({ ok: false, error: "invalid_grant" });
     await expect(refresh(first.refresh_token, { resource: "https://evil.example/api/mcp" })).resolves.toEqual({ ok: false, error: "invalid_target" });
-    await expect(refresh(first.refresh_token, { scope: "trips:read trips:write" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
+    await expect(refresh(first.refresh_token, { scope: "trips:read trips:money" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
     await expect(refresh(first.refresh_token, {}, later(30 * 24 * 60 * 60_000 + 1))).resolves.toEqual({ ok: false, error: "invalid_grant" });
     accounts[ME] = { status: false, labels: ["line"] };
     await expect(refresh(first.refresh_token)).resolves.toEqual({ ok: false, error: "invalid_grant" });
@@ -342,7 +365,7 @@ describe("refresh that asks for less (SUC-60, RFC 6749 §6)", () => {
 
   /** A read-and-write connection's tokens. */
   async function connectWrite() {
-    const result = await exchange(await codeFor(me, { scope: "trips:read trips:write" }, true));
+    const result = await exchange(await codeFor(me, { scope: ALL_SCOPES }, true));
     if (!result.ok) throw new Error(result.error);
     return result.body;
   }
@@ -361,7 +384,7 @@ describe("refresh that asks for less (SUC-60, RFC 6749 §6)", () => {
 
   it("the narrowed refresh token caps later refreshes: asking for write again is invalid_scope, asking for nothing stays read-only", async () => {
     const body = await narrowed();
-    await expect(refresh(body.refresh_token, { scope: "trips:read trips:write" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
+    await expect(refresh(body.refresh_token, { scope: "trips:read trips:money" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
     const again = await refresh(body.refresh_token);
     if (!again.ok) throw new Error(again.error);
     expect(again.body.scope).toBe("trips:read");
@@ -371,23 +394,125 @@ describe("refresh that asks for less (SUC-60, RFC 6749 §6)", () => {
   it("a refresh with no scope keeps the refresh token's scope: the whole grant's when never narrowed", async () => {
     const result = await refresh((await connectWrite()).refresh_token);
     if (!result.ok) throw new Error(result.error);
-    expect(result.body.scope).toBe("trips:read trips:write");
-    expect(await scopesOf(result.body.access_token)).toEqual(["trips:read", "trips:write"]);
+    expect(result.body.scope).toBe(ALL_SCOPES);
+    expect(await scopesOf(result.body.access_token)).toEqual(["trips:read", "trips:itinerary", "trips:money", "trips:members"]);
   });
 
   it("a token with its own scope uses it; one issued before SUC-60 (no scope stored) uses its grant's", async () => {
     const { access_token } = await connectWrite();
     const row = fake.tables("oauth_tokens").find((r) => r.kind === "access")!;
     delete row.scope;
-    expect(await scopesOf(access_token)).toEqual(["trips:read", "trips:write"]);
+    expect(await scopesOf(access_token)).toEqual(["trips:read", "trips:itinerary", "trips:money", "trips:members"]);
     row.scope = "trips:read";
     expect(await scopesOf(access_token)).toEqual(["trips:read"]);
   });
 
+  // Security review of #282 (MEDIUM 1): the retired write scope is left out of what a refresh asks
+  // for, and what is left may be nothing. Nothing asked must never read as "the whole grant's".
+  it("a token narrowed to read, refreshed with only the retired write scope, stays read: never its grant's scopes back", async () => {
+    const result = await refresh((await narrowed()).refresh_token, { scope: "trips:write" });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.body.scope).toBe("trips:read");
+    expect(await scopesOf(result.body.access_token)).toEqual(["trips:read"]);
+    // Its new refresh token is capped the same way.
+    await expect(refresh(result.body.refresh_token, { scope: "trips:read trips:money" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
+    const again = await refresh(result.body.refresh_token);
+    if (!again.ok) throw new Error(again.error);
+    expect(again.body.scope).toBe("trips:read");
+    expect(await scopesOf(again.body.access_token)).toEqual(["trips:read"]);
+    // No token of this connection was ever stored with an empty scope.
+    expect(fake.tables("oauth_tokens").filter((r) => r.scope === "")).toEqual([]);
+  });
+
+  it("the retired write scope mixed with a scope the narrowed token holds gives that scope only; mixed with one it does not hold, invalid_scope", async () => {
+    const body = await narrowed();
+    await expect(refresh(body.refresh_token, { scope: "trips:write trips:money" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
+    const result = await refresh(body.refresh_token, { scope: "trips:write trips:read" });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.body.scope).toBe("trips:read");
+    expect(await scopesOf(result.body.access_token)).toEqual(["trips:read"]);
+  });
+
+  it("a token narrowed to two scopes, refreshed with only the retired write scope, keeps those two and no more", async () => {
+    const two = await refresh((await connectWrite()).refresh_token, { scope: "trips:read trips:itinerary" });
+    if (!two.ok) throw new Error(two.error);
+    const result = await refresh(two.body.refresh_token, { scope: "trips:write" });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.body.scope).toBe("trips:read trips:itinerary");
+    expect(await scopesOf(result.body.access_token)).toEqual(["trips:read", "trips:itinerary"]);
+  });
+
+  it("a token stored with an empty scope, or with only a scope that no longer counts, has none: it never falls back to its grant's", async () => {
+    const { access_token, refresh_token } = await connectWrite();
+    const rows = fake.tables("oauth_tokens").filter((r) => r.kind === "access" || r.kind === "refresh");
+    for (const scope of ["", "trips:write"]) {
+      for (const row of rows) row.scope = scope;
+      expect([scope, await scopesOf(access_token)]).toEqual([scope, []]);
+    }
+    // And its refresh token gets no new tokens: none are written.
+    const tokens = fake.tables("oauth_tokens").length;
+    await expect(refresh(refresh_token)).resolves.toEqual({ ok: false, error: "invalid_grant" });
+    expect(fake.tables("oauth_tokens")).toHaveLength(tokens);
+  });
+
+  it("no tokens are ever issued for an empty scope list", async () => {
+    await connectWrite();
+    const tokens = fake.tables("oauth_tokens").length;
+    const grant = fake.tables("claude_grants")[0] as unknown as GrantRow;
+    expect(await issueTokens(fake.db, grant, [], new Date())).toBeNull();
+    expect(fake.tables("oauth_tokens")).toHaveLength(tokens);
+  });
+
   it("never wider than the grant: a read-only connection asking for write is still invalid_scope", async () => {
     const first = await connect();
-    await expect(refresh(first.refresh_token, { scope: "trips:read trips:write" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
-    await expect(refresh(first.refresh_token, { scope: "trips:write" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
+    await expect(refresh(first.refresh_token, { scope: "trips:read trips:money" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
+    await expect(refresh(first.refresh_token, { scope: "trips:members" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
+  });
+
+  it("one box ticked: a refresh can't reach another box's scope", async () => {
+    const result = await exchange(new URL(await allowClaude.execute({ actor: me, db: fake.db }, { params: params({ scope: ALL_SCOPES }), boxes: ["itinerary"] })).searchParams.get("code")!);
+    if (!result.ok) throw new Error(result.error);
+    await expect(refresh(result.body.refresh_token, { scope: "trips:read trips:money" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
+    expect(await scopesOf(result.body.access_token)).toEqual(["trips:read", "trips:itinerary"]);
+  });
+});
+
+describe("a connection made before SUC-89 with the single write box ticked (ADR 0007 section 6)", () => {
+  const grantOf = async (accessToken: string) => resolveBearerGrant(new Request(RESOURCE, { headers: { authorization: `Bearer ${accessToken}` } }), deps());
+
+  /** Connected as it was then: the row says "trips:read trips:write", and nothing migrates it. */
+  async function connectedBefore() {
+    const tokens = await connect();
+    fake.tables("claude_grants")[0]!.scope = "trips:read trips:write";
+    return tokens;
+  }
+
+  it("reads only: its access token carries no write scope at all", async () => {
+    const tokens = await connectedBefore();
+    expect((await grantOf(tokens.access_token))?.scopes).toEqual(["trips:read"]);
+  });
+
+  it("keeps working as a read-only connection: a refresh answers with scope trips:read, also when it still asks for the old write scope", async () => {
+    const tokens = await connectedBefore();
+    const plain = await refresh(tokens.refresh_token);
+    if (!plain.ok) throw new Error(plain.error);
+    expect(plain.body.scope).toBe("trips:read");
+    const asking = await refresh(plain.body.refresh_token, { scope: "trips:read trips:write" });
+    if (!asking.ok) throw new Error(asking.error);
+    expect(asking.body.scope).toBe("trips:read");
+    expect((await grantOf(asking.body.access_token))?.scopes).toEqual(["trips:read"]);
+    // A new write scope is still more than it has.
+    await expect(refresh(asking.body.refresh_token, { scope: "trips:read trips:money" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
+  });
+
+  it("the person's list shows it as read only, and marks that it lost write (the notice); a new connection is not marked", async () => {
+    await connectedBefore();
+    expect(await listClaudeConnectionsFor({ actor: me, db: fake.db })).toEqual([expect.objectContaining({ boxes: [], lostWrite: true })]);
+    fake = fakeTablesDb();
+    const result = await exchange(new URL(await allowClaude.execute({ actor: me, db: fake.db }, { params: params({ scope: ALL_SCOPES }), boxes: ["money", "itinerary"] })).searchParams.get("code")!);
+    if (!result.ok) throw new Error(result.error);
+    // In the consent page's order, whatever order the form sent.
+    expect(await listClaudeConnectionsFor({ actor: me, db: fake.db })).toEqual([expect.objectContaining({ boxes: ["itinerary", "money"], lostWrite: false })]);
   });
 });
 
@@ -426,10 +551,10 @@ describe("resolveBearer", () => {
       resolveBearerGrant(new Request(RESOURCE, { headers: { authorization: `Bearer ${accessToken}` } }), deps());
     const read = await grantOf((await connect()).access_token);
     expect(read).toEqual({ actor: me, grantId: fake.tables("claude_grants")[0]!.$id, scopes: ["trips:read"], clientHost: "claude.ai", app: { unverified: false, limitKey: CLIENT } });
-    const exchanged = await exchange(await codeFor(me, { scope: "trips:read trips:write" }, true));
+    const exchanged = await exchange(await codeFor(me, { scope: ALL_SCOPES }, true));
     if (!exchanged.ok) throw new Error(exchanged.error);
     const write = await grantOf(exchanged.body.access_token);
-    expect(write?.scopes).toEqual(["trips:read", "trips:write"]);
+    expect(write?.scopes).toEqual(["trips:read", "trips:itinerary", "trips:money", "trips:members"]);
     expect(await grantOf("x".repeat(43))).toBeNull();
   });
 });
@@ -462,7 +587,7 @@ describe("the person's connections", () => {
     await allow(); // Allowed but never connected: not listed.
     const list = await listClaudeConnectionsFor({ actor: me, db: fake.db });
     expect(list).toEqual([
-      { id: expect.stringMatching(/^[0-9a-f]{32}$/), name: "Claude", host: "claude.ai", canWrite: false, connectedAt: expect.any(String), lastUsedAt: expect.any(String), unverified: false, endsAt: null },
+      { id: expect.stringMatching(/^[0-9a-f]{32}$/), name: "Claude", host: "claude.ai", boxes: [], lostWrite: false, connectedAt: expect.any(String), lastUsedAt: expect.any(String), unverified: false, endsAt: null },
     ]);
     expect(await listClaudeConnectionsFor({ actor: null, db: fake.db })).toEqual([]);
   });
@@ -522,7 +647,7 @@ describe("an unknown app (SUC-90, ADR 0007 sections 3 to 5)", () => {
     params({ client_id: app(n), redirect_uri: app(n).replace("client.json", "callback"), ...overrides });
 
   const allowApp = (actor: Actor | null = fresh(), options: { n?: number | ""; trust?: boolean; write?: boolean; scope?: string } = {}) =>
-    allowClaude.execute({ actor, db: fake.db }, { params: appParams(options.n ?? "", { scope: options.scope ?? "trips:read" }), write: options.write ?? false, trust: options.trust ?? true });
+    allowClaude.execute({ actor, db: fake.db }, { params: appParams(options.n ?? "", { scope: options.scope ?? "trips:read" }), boxes: options.write ? ALL_BOXES : [], trust: options.trust ?? true });
 
   const exchangeApp = async (redirect: string, n: number | "" = "", now?: Date) =>
     exchange(new URL(redirect).searchParams.get("code")!, { client_id: app(n), redirect_uri: app(n).replace("client.json", "callback") }, now);
@@ -548,13 +673,13 @@ describe("an unknown app (SUC-90, ADR 0007 sections 3 to 5)", () => {
   it("Allow needs the trust tick, checked on the server: a form without it gets no code", async () => {
     await expect(allowApp(fresh(), { trust: false })).rejects.toMatchObject({ issues: [{ path: "trust", code: "required" }] });
     // The field left out altogether is the same as unticked.
-    await expect(allowClaude.execute({ actor: fresh(), db: fake.db }, { params: appParams(), write: false })).rejects.toMatchObject({ issues: [{ path: "trust", code: "required" }] });
+    await expect(allowClaude.execute({ actor: fresh(), db: fake.db }, { params: appParams() })).rejects.toMatchObject({ issues: [{ path: "trust", code: "required" }] });
     expect(fake.tables("claude_grants")).toEqual([]);
     expect(fake.tables("oauth_tokens")).toEqual([]);
   });
 
   it("gets read only, whatever it asked for and whatever the form sent, and the grant is stored as unknown", async () => {
-    const result = await exchangeApp(await allowApp(fresh(), { scope: "trips:read trips:write", write: true }));
+    const result = await exchangeApp(await allowApp(fresh(), { scope: ALL_SCOPES, write: true }));
     if (!result.ok) throw new Error(result.error);
     expect(result.body.scope).toBe("trips:read");
     expect(fake.tables("claude_grants")).toEqual([expect.objectContaining({ userId: ME, clientId: APP, scope: "trips:read", tier: "unknown" })]);
@@ -572,7 +697,7 @@ describe("an unknown app (SUC-90, ADR 0007 sections 3 to 5)", () => {
   it("a grant row that says write is still read only for an unknown app, and so is a known-looking row with no known client", async () => {
     const tokens = await connectApp();
     const row = fake.tables("claude_grants")[0]!;
-    row.scope = "trips:read trips:write";
+    row.scope = ALL_SCOPES;
     expect((await grantOf(tokens.access_token))?.scopes).toEqual(["trips:read"]);
     await expect(refreshApp(tokens.refresh_token)).resolves.toMatchObject({ ok: true, body: { scope: "trips:read" } });
     // The tier column lost (or never written): the client ID is on no list, so it is still unknown.
@@ -580,7 +705,7 @@ describe("an unknown app (SUC-90, ADR 0007 sections 3 to 5)", () => {
     const again = await exchangeApp(await allowApp(fresh(), { n: 2 }), 2);
     if (!again.ok) throw new Error(again.error);
     delete fake.tables("claude_grants")[1]!.tier;
-    fake.tables("claude_grants")[1]!.scope = "trips:read trips:write";
+    fake.tables("claude_grants")[1]!.scope = ALL_SCOPES;
     expect(await grantOf(again.body.access_token)).toMatchObject({ scopes: ["trips:read"], app: { unverified: true, limitKey: "tripbot2.example" } });
   });
 
@@ -767,14 +892,15 @@ describe("an unknown app (SUC-90, ADR 0007 sections 3 to 5)", () => {
   it("the person's list shows it by its host alone, read only, marked unverified, with the day it ends", async () => {
     await connectApp();
     const row = fake.tables("claude_grants")[0]!;
-    row.scope = "trips:read trips:write";
+    row.scope = ALL_SCOPES;
     const list = await listClaudeConnectionsFor({ actor: me, db: fake.db });
     expect(list).toEqual([
       {
         id: row.$id,
         name: null,
         host: "tripbot.example",
-        canWrite: false,
+        boxes: [],
+        lostWrite: false,
         connectedAt: row.$createdAt,
         lastUsedAt: expect.any(String),
         unverified: true,

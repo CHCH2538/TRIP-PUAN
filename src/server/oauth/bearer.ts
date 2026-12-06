@@ -1,7 +1,8 @@
 import "server-only";
 import type { Actor } from "../data/mutation";
 import { appLimitKey, findActiveActor, getLiveGrant, getLiveToken, isUnknownAppGrant, oauthDeps, tokenScopes, type OAuthDeps } from "../data/oauth-tokens";
-import { mcpResource, type Scope } from "./config";
+import { mcpResource } from "./config";
+import type { Scope } from "./scopes";
 
 /** Our access tokens: 43 base64url characters (32 random bytes). Anything else is not one. */
 const BEARER = /^Bearer ([A-Za-z0-9_-]{43})$/i;

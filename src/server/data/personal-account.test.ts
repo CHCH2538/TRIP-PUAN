@@ -135,11 +135,11 @@ describe("a bank account as a Receiving method (ADR 0008 §2 and §3)", () => {
       expect.objectContaining({ userId: PRAE, receivingMethod: "bank", promptPayId: null, bankCode: "004", bankAccountNumber: "1234567890", bankAccountName: "บุญมา สมใจ" }),
     ]);
     const mine = await getMyPersonalAccountFor(prae());
-    expect(mine).toEqual({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } }, waiting: null });
+    expect(mine).toEqual({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } }, waiting: null, rowWithNoMethodInUse: false });
     // §7: masked for everyone, the account's owner included.
     expect(JSON.stringify(mine)).not.toContain("123456");
     expect(JSON.stringify(mine)).not.toContain("สมใจ");
-    expect(await getMyPersonalAccountFor(guy())).toEqual({ method: null, waiting: null });
+    expect(await getMyPersonalAccountFor(guy())).toEqual({ method: null, waiting: null, rowWithNoMethodInUse: false });
     expect(await getMyPersonalAccountFor(as(null))).toBeNull();
   });
 
@@ -176,7 +176,7 @@ describe("a bank account as a Receiving method (ADR 0008 §2 and §3)", () => {
     await setMyPersonalAccount.execute(prae(), BANK);
     await removeMyPersonalAccount.execute(prae(signedInAgo(60)), {});
     expect(stored()).toEqual([expect.objectContaining({ userId: PRAE, receivingMethod: null, promptPayId: null, bankCode: null, bankAccountNumber: null, bankAccountName: null })]);
-    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: null, waiting: null });
+    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: null, waiting: null, rowWithNoMethodInUse: true });
     // A set after a removal is a replace, the same account too: it waits.
     expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("waiting");
   });
@@ -288,6 +288,7 @@ describe("§10.4: the Personal account's wait (ADR 0008 §6)", () => {
     expect(await getMyPersonalAccountFor(prae())).toEqual({
       method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432", last4: "5432" },
       waiting: { method: { kind: "promptpay", idKind: "national-id", masked: expect.any(String), last4: "0708" }, effectiveAt },
+      rowWithNoMethodInUse: false,
     });
 
     // During the wait: the old account everywhere, and no "account changed" notice yet.
@@ -310,7 +311,7 @@ describe("§10.4: the Personal account's wait (ADR 0008 §6)", () => {
     await setMyPersonalAccount.execute(prae(), { promptPayId: PHONE });
     await setMyPersonalAccount.execute(prae(), BANK);
     later(HOUR);
-    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } }, waiting: null });
+    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } }, waiting: null, rowWithNoMethodInUse: false });
     expect(stored()[0]).toMatchObject({ receivingMethod: "bank", promptPayId: null, bankAccountNumber: "1234567890", pendingBankAccountNumber: null, pendingBankAccountName: null, pendingBankCode: null });
   });
 
@@ -350,6 +351,36 @@ describe("§10.4: the Personal account's wait (ADR 0008 §6)", () => {
     expect(await getMyPersonalAccountFor(outsider())).toMatchObject({ method: null, waiting: { method: { kind: "promptpay", last4: "5432" } } });
     later(HOUR);
     expect(await getMyPersonalAccountFor(outsider())).toMatchObject({ method: { kind: "promptpay", last4: "5432" }, waiting: null });
+  });
+
+  // The designer's review of #286: the person's own screen says, before the save, that a set after a
+  // remove will wait. Security allowed their own view one more fact for it, and nothing else: a row is on
+  // file and no method is in use.
+  it("the person's own view says when a row is on file with no method in use, and nothing more of it", async () => {
+    // No row: a first set, which does not wait.
+    expect(await getMyPersonalAccountFor(outsider())).toEqual({ method: null, waiting: null, rowWithNoMethodInUse: false });
+    // A method in use.
+    await setMyPersonalAccount.execute(outsider(), { promptPayId: PHONE });
+    expect(await getMyPersonalAccountFor(outsider())).toEqual({ method: expect.objectContaining({ last4: "5432" }), waiting: null, rowWithNoMethodInUse: false });
+    // A method in use and another waiting.
+    await setMyPersonalAccount.execute(outsider(), BANK);
+    expect(await getMyPersonalAccountFor(outsider())).toMatchObject({ method: { last4: "5432" }, waiting: { method: { kind: "bank" } }, rowWithNoMethodInUse: false });
+    // Blanked by a remove: the row stays, so the next set is a replace.
+    await removeMyPersonalAccount.execute(outsider(), {});
+    const removed = await getMyPersonalAccountFor(outsider());
+    expect(removed).toEqual({ method: null, waiting: null, rowWithNoMethodInUse: true });
+    // Nothing of the removed account, and no time: the three keys and no other.
+    expect(Object.keys(removed!).sort()).toEqual(["method", "rowWithNoMethodInUse", "waiting"]);
+    // Only a waiting method after a remove: still none in use. Another set would still be a replace
+    // and still wait, and meanwhile payers still see no account, so it is still true.
+    expect(await setMyPersonalAccount.execute(outsider(), BANK)).toBe("waiting");
+    expect(await getMyPersonalAccountFor(outsider())).toMatchObject({ method: null, waiting: { method: { kind: "bank" } }, rowWithNoMethodInUse: true });
+    // Once the waiting one is in use, it is an account on file again.
+    later(HOUR);
+    expect(await getMyPersonalAccountFor(outsider())).toMatchObject({ method: { kind: "bank" }, waiting: null, rowWithNoMethodInUse: false });
+    // Their own view only: another person's says nothing of this row.
+    expect(await getMyPersonalAccountFor(guy())).toEqual({ method: null, waiting: null, rowWithNoMethodInUse: false });
+    expect(await getMyPersonalAccountFor(as(null))).toBeNull();
   });
 
   it("a second replace during the wait takes the waiting one's place and starts the hour again", async () => {
@@ -454,7 +485,7 @@ describe("§10.4: the Personal account's wait (ADR 0008 §6)", () => {
     await setMyPersonalAccount.execute(prae(), BANK);
     await removeMyPersonalAccount.execute(prae(), {});
     later(2 * HOUR);
-    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: null, waiting: null });
+    expect(await getMyPersonalAccountFor(prae())).toEqual({ method: null, waiting: null, rowWithNoMethodInUse: true });
     expect(await payeeReceivingMethodOf(guy(), tripId, praeId)).toBeNull();
   });
 });

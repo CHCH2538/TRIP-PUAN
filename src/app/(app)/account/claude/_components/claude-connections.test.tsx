@@ -23,8 +23,8 @@ afterEach(cleanup);
 
 const t = getStrings().claudeConnection.settings;
 const CONNECTIONS: ClaudeConnectionItem[] = [
-  { id: "a".repeat(32), name: "Claude", host: "claude.ai", connectedOn: "1 ธ.ค.", lastUsed: "4 ธ.ค.", scope: "read" },
-  { id: "b".repeat(32), name: "ChatGPT", host: "chatgpt.com", connectedOn: "3 ธ.ค.", lastUsed: null, scope: "readWrite" },
+  { id: "a".repeat(32), name: "Claude", host: "claude.ai", connectedOn: "1 ธ.ค.", lastUsed: "4 ธ.ค.", boxes: [] },
+  { id: "b".repeat(32), name: "ChatGPT", host: "chatgpt.com", connectedOn: "3 ธ.ค.", lastUsed: null, boxes: ["money", "members"] },
 ];
 
 describe("ClaudeConnections: connected AI apps (SUC-29, SUC-90)", () => {
@@ -35,8 +35,11 @@ describe("ClaudeConnections: connected AI apps (SUC-29, SUC-90)", () => {
     expect(screen.getByText("เชื่อมเมื่อ 1 ธ.ค.")).toBeTruthy();
     expect(screen.getByText("ใช้ล่าสุด 4 ธ.ค.")).toBeTruthy();
     expect(screen.getByText(t.neverUsed)).toBeTruthy();
-    expect(screen.getByText(t.readOnly)).toBeTruthy();
-    expect(screen.getByText(t.readWrite)).toBeTruthy();
+    // A pill per ticked box, after "ดู" (SUC-89). A connection with no box ticked is "ดูอย่างเดียว".
+    const pillsOf = (title: string) => [...screen.getByRole("button", { name: `${t.disconnect} ${title}` }).parentElement!.firstElementChild!.children].map((pill) => pill.textContent);
+    expect(pillsOf("Claude · claude.ai")).toEqual(["ดูอย่างเดียว"]);
+    expect(pillsOf("ChatGPT · chatgpt.com")).toEqual(["ดู", "บันทึกเงิน", "จัดการสมาชิก"]);
+    expect(screen.queryByText("เขียนกำหนดการ")).toBeNull();
     const buttons = screen.getAllByRole("button", { name: new RegExp(`^${t.disconnect}`) });
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([`${t.disconnect} Claude · claude.ai`, `${t.disconnect} ChatGPT · chatgpt.com`]);
   });
@@ -60,7 +63,7 @@ describe("ClaudeConnections: connected AI apps (SUC-29, SUC-90)", () => {
   });
 
   it("an unverified app's row is its host alone, the unverified pill before the access pill, and the day it ends (SUC-90)", async () => {
-    const row: ClaudeConnectionItem = { id: "c".repeat(32), name: null, host: "tripbot.example", connectedOn: "1 ธ.ค.", lastUsed: "4 ธ.ค.", scope: "read", unverified: true, expires: "31 ธ.ค." };
+    const row: ClaudeConnectionItem = { id: "c".repeat(32), name: null, host: "tripbot.example", connectedOn: "1 ธ.ค.", lastUsed: "4 ธ.ค.", boxes: [], unverified: true, expires: "31 ธ.ค." };
     const { container } = render(<ClaudeConnections connections={[row, CONNECTIONS[0]!]} disconnectAction={vi.fn()} />);
     expect(screen.getByText("tripbot.example")).toBeTruthy();
     expect(container.textContent).toContain(format(t.expires, { date: "31 ธ.ค." }));
@@ -75,6 +78,17 @@ describe("ClaudeConnections: connected AI apps (SUC-29, SUC-90)", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("tripbot.example");
     expect(dialog.textContent).toContain(t.unverified);
+  });
+
+  it("shows the notice that old write access was closed only when the page says a connection lost it (SUC-89)", () => {
+    render(<ClaudeConnections connections={CONNECTIONS} disconnectAction={vi.fn()} />);
+    expect(screen.queryByText("สิทธิ์แก้ไขของแอปที่เชื่อมไว้ถูกปิดแล้ว")).toBeNull();
+    cleanup();
+    render(<ClaudeConnections connections={CONNECTIONS} disconnectAction={vi.fn()} lostWrite />);
+    expect(screen.getByText("สิทธิ์แก้ไขของแอปที่เชื่อมไว้ถูกปิดแล้ว")).toBeTruthy();
+    expect(screen.getByText("ตอนนี้สิทธิ์แก้ไขแยกเป็น 3 ข้อ แอปที่เคยแก้ไขได้จึงดูได้อย่างเดียว อยากให้แก้ได้อีก กดเชื่อมใหม่จากแอปนั้น แล้วติ๊กข้อที่ต้องการ")).toBeTruthy();
+    // A notice, not an alarm: it interrupts nobody.
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("with no connection, says how to add one", () => {

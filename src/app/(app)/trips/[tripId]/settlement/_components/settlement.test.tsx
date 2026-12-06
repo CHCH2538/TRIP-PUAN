@@ -11,6 +11,8 @@ import type { SettlementAction, SettlementParty, SettlementTransfer } from "./ty
 
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh: vi.fn() }) }));
+const saveQrImage = vi.fn<(svg: string, fileName: string) => Promise<"shared" | "downloaded" | "cancelled">>();
+vi.mock("../../collections/[collectionId]/pay/_components/save-qr", () => ({ saveQrImage: (svg: string, fileName: string) => saveQrImage(svg, fileName) }));
 
 beforeAll(() => {
   window.matchMedia ??= ((query: string) => ({
@@ -32,6 +34,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   replace.mockClear();
+  saveQrImage.mockReset();
 });
 
 // Example people only.
@@ -94,7 +97,7 @@ describe("SettlementSection", () => {
   it("a receiver with nothing on file: the card says so and how to pay instead", () => {
     render(<SettlementSection started transfers={transfersAs("บอม")} listHref="#all" pay={{ details: { x4: { account: null } } }} />);
     expect(screen.getByRole("heading", { name: "มิ้นท์ยังไม่ได้ใส่บัญชีรับเงิน" })).toBeTruthy();
-    expect(screen.getByText("ถามเลขบัญชีของมิ้นท์ในแชต หรือจ่ายเป็นเงินสด แล้วกด “โอนแล้ว”")).toBeTruthy();
+    expect(screen.getByText("ถามเลขบัญชีของมิ้นท์ในแชต หรือจ่ายเป็นเงินสด แล้วกดปุ่มด้านล่าง")).toBeTruthy();
   });
 
   it("SUC-87: a receiver with an account on file sees what payers see, masked, with the way to change it", () => {
@@ -179,6 +182,15 @@ describe("TransferSheet", () => {
   it("SUC-87, payer with a QR: บันทึก QR sits under it", () => {
     render(<TransferSheet transfer={transfersAs("นุ่น")[0]!} today={TODAY} qr={QR} markSentAction={vi.fn()} closeHref="#s" />);
     expect(screen.getByRole("button", { name: "บันทึก QR" })).toBeTruthy();
+  });
+
+  it("SUC-87, a save that fails: the QR is on the sheet, so it says to take a screenshot", async () => {
+    saveQrImage.mockRejectedValueOnce(new Error("qr_no_canvas"));
+    render(<TransferSheet transfer={transfersAs("นุ่น")[0]!} today={TODAY} qr={QR} markSentAction={vi.fn()} closeHref="#s" />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึก QR" }));
+    });
+    expect(await screen.findByText("บันทึก QR ไม่สำเร็จ แคปหน้าจอแทนได้เลย")).toBeTruthy();
   });
 
   it("payer who already told: waiting, and no second โอนแล้ว", () => {
@@ -421,6 +433,55 @@ describe("the payer's cards on the Trip home (SUC-87)", () => {
     expect(screen.getByRole("link", { name: "ดู QR พร้อมเพย์ ฿770" }).getAttribute("href")).toBe("#x1");
     expect(screen.getAllByRole("button", { name: "บันทึก QR" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "คัดลอกพร้อมเพย์" })).toBeTruthy();
+  });
+
+  // The designer's pass on #284: a card shows no QR to screenshot, so its line names the link that does.
+  it("a save that fails on a card: it says to open the QR's link and take a screenshot there", async () => {
+    saveQrImage.mockRejectedValueOnce(new Error("qr_no_canvas"));
+    render(<SettlementSection started transfers={two()} listHref="#all" pay={{ details, version: "v7", markSentAction: sent() }} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึก QR" }));
+    });
+    expect(await screen.findByText("บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน")).toBeTruthy();
+    expect(screen.queryByText("บันทึก QR ไม่สำเร็จ แคปหน้าจอแทนได้เลย")).toBeNull();
+  });
+
+  // The designer on #286 (comment 7448698839): each way the card's save can fail has its own line.
+  const cardWhoseQrAnswers = (answer: Awaited<ReturnType<NonNullable<PayDetails["qrAction"]>>>) =>
+    render(
+      <SettlementSection
+        started
+        transfers={[two()[0]!]}
+        listHref="#all"
+        pay={{ details: { x1: { ...PROMPTPAY_DETAILS, qrAction: async () => answer } }, version: "v7", markSentAction: sent() }}
+      />,
+    );
+  const tapSaveQr = () =>
+    act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึก QR" }));
+    });
+
+  it("the server refuses the card's QR (the transfer was received, the Trip Closed): the transfer may have changed", async () => {
+    cardWhoseQrAnswers({ ok: false, error: "forbidden" });
+    await tapSaveQr();
+    expect(await screen.findByText("บันทึก QR ไม่ได้ รายการโอนอาจเปลี่ยนไปแล้ว")).toBeTruthy();
+    expect(screen.queryByText("บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน")).toBeNull();
+    expect(saveQrImage).not.toHaveBeenCalled();
+  });
+
+  it("the card's QR could not be fetched: the line that names the QR's link", async () => {
+    cardWhoseQrAnswers({ ok: false, error: "failed" });
+    await tapSaveQr();
+    expect(await screen.findByText("บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน")).toBeTruthy();
+    expect(saveQrImage).not.toHaveBeenCalled();
+  });
+
+  it("too many taps on a card's บันทึก QR: try again in a moment", async () => {
+    cardWhoseQrAnswers({ ok: false, error: "rate_limited" });
+    await tapSaveQr();
+    expect(await screen.findByText("ลองใหม่อีกครั้งในอีกสักครู่")).toBeTruthy();
+    expect(screen.queryByText("บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน")).toBeNull();
+    expect(screen.queryByText("บันทึก QR ไม่ได้ รายการโอนอาจเปลี่ยนไปแล้ว")).toBeNull();
   });
 
   it("a bank card: the bank, the last 4 digits and the short name, with no QR", () => {

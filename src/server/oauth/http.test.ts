@@ -82,6 +82,8 @@ describe("metadata", () => {
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
     });
+    // The read scope and one per write box of the consent page (SUC-89). The single write scope of before is gone.
+    expect(doc.scopes_supported).toEqual(["trips:read", "trips:itinerary", "trips:money", "trips:members"]);
     expect(doc).not.toHaveProperty("registration_endpoint");
   });
 });

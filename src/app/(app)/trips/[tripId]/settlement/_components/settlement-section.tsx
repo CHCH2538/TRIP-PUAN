@@ -144,7 +144,7 @@ export function SettlementSection(props: SettlementSectionProps) {
             </p>
           ) : props.myPromptPaySlot ? (
             <div className="mt-4">
-              <p className="m-0 mb-1 text-small text-ink-muted">{s.addAccount}</p>
+              <p className="m-0 mb-1 text-small text-pretty text-ink-muted">{s.addAccount}</p>
               {props.myPromptPaySlot}
             </div>
           ) : null}

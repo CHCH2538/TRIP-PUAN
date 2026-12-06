@@ -9,11 +9,11 @@ import { as, at, fake, GUY, guy, MINT, memberIdOf, mint, prae, resetSlipTrip, se
 import { accountDeletion, deleteAccount } from "./account-delete";
 import { accountLabels, accountRefOf, savedAccountRefsOf } from "./account-ref";
 import { saveLocalePref } from "./locale-pref";
-import { withChangeSource } from "./change-history";
 import { addNameOnlyMember, joinTrip, removeMember } from "./members";
 import type { MutationContext } from "./mutation";
 import { recordPayment } from "./payments";
 import { getChangeHistoryFor, type ChangeEntry } from "./pool-log";
+import { throughAiApp } from "./record-origin";
 import { getSettlementFor, markTransferSent, startSettlement, type SettlementView } from "./settlement";
 import { rejectSlip } from "./slip-review";
 
@@ -108,8 +108,9 @@ describe("a Member removed from the Trip, then deleting their account", () => {
   it("removed through Claude's remove_member tool: the rows carry the reference beside the app's host, and lose the name the same way", async () => {
     const { tripId } = await setup();
     const mintId = memberIdOf("มิ้นท์");
-    const ctx = { ...ton(), db: withChangeSource(fake.db, "claude.ai") };
-    const outcome = await callTool(TOOLS, "remove_member", { tripId, memberId: mintId }, { ctx, grantId: randomUUID(), scopes: ["trips:read", "trips:write"], app: CLAUDE });
+    const grantId = randomUUID();
+    const ctx = { ...ton(), db: throughAiApp(fake.db, { host: "claude.ai", grantId }) };
+    const outcome = await callTool(TOOLS, "remove_member", { tripId, memberId: mintId }, { ctx, grantId, scopes: ["trips:read", "trips:members"], app: CLAUDE });
     expect(outcome.kind).toBe("ok");
     const ref = refOf(MINT);
     expect(history().find((r) => r.action === "member_removed")).toEqual(expect.objectContaining({ viaHost: "claude.ai", accountRef: ref }));

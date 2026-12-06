@@ -262,11 +262,20 @@ describe("ReceiverDetails (SUC-87, ADR 0008 §7)", () => {
     });
   });
 
+  // The designer's review of #286: under 360 px the copy buttons show their icon only, so the masked
+  // number fits beside them. The word stays for a screen reader, and the name is the button's own label.
+  it("a copy button keeps its name where its word is hidden on a narrow phone", () => {
+    render(<ReceiverDetails name="บุญมา" satang={SATANG} account={BANK} revealAction={vi.fn()} />);
+    const button = copyButton("เลขบัญชี");
+    expect(button.getAttribute("aria-label")).toBe("คัดลอกเลขบัญชี");
+    expect(button.querySelector("span.max-\\[359px\\]\\:sr-only")?.textContent).toBe("คัดลอก");
+  });
+
   describe("nothing on file", () => {
     it("says so and how to pay instead, with nothing to copy", () => {
       render(<ReceiverDetails name="มิ้นท์" satang={SATANG} account={null} />);
       expect(screen.getByRole("heading", { name: "มิ้นท์ยังไม่ได้ใส่บัญชีรับเงิน" })).toBeTruthy();
-      expect(screen.getByText("ถามเลขบัญชีของมิ้นท์ในแชต หรือจ่ายเป็นเงินสด แล้วกด “โอนแล้ว”")).toBeTruthy();
+      expect(screen.getByText("ถามเลขบัญชีของมิ้นท์ในแชต หรือจ่ายเป็นเงินสด แล้วกดปุ่มด้านล่าง")).toBeTruthy();
       expect(screen.queryByRole("button")).toBeNull();
     });
 
@@ -298,6 +307,8 @@ describe("SaveQrButton", () => {
   // Security's LOW 1 on #284: a card on the Trip home is given no QR. It asks for the picture on the tap.
   describe("with the QR fetched on the tap (a card on the Trip home)", () => {
     const loader = (answer: Awaited<ReturnType<LoadQrAction>>) => vi.fn<LoadQrAction>(async () => answer);
+    // No QR shows where the picture is fetched, so the line names the link that shows it.
+    const ON_CARD = "บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน";
     const tap = () =>
       act(async () => {
         fireEvent.click(screen.getByRole("button", { name: getStrings().pay.saveQr }));
@@ -323,7 +334,8 @@ describe("SaveQrButton", () => {
       render(<SaveQrButton svg={loader({ ok: false, error: "forbidden" })} fileName="qr.png" />);
       await tap();
       expect(saveQrImage).not.toHaveBeenCalled();
-      expect(await screen.findByText(getStrings().pay.saveFailed)).toBeTruthy();
+      expect(await screen.findByText("บันทึก QR ไม่ได้ รายการโอนอาจเปลี่ยนไปแล้ว")).toBeTruthy();
+      expect(screen.queryByText(ON_CARD)).toBeNull();
       expect(refresh).toHaveBeenCalledTimes(1);
     });
 
@@ -335,6 +347,13 @@ describe("SaveQrButton", () => {
       expect(refresh).not.toHaveBeenCalled();
     });
 
+    it("the picture is fetched but can't be saved: the same line", async () => {
+      saveQrImage.mockRejectedValueOnce(new Error("qr_no_canvas"));
+      render(<SaveQrButton svg={loader({ ok: true, data: { svg: SVG } })} fileName="qr.png" />);
+      await tap();
+      expect(await screen.findByText(ON_CARD)).toBeTruthy();
+    });
+
     it("the action failing outright says the picture could not be saved", async () => {
       const load = vi.fn<LoadQrAction>(async () => {
         throw new Error("offline");
@@ -342,7 +361,7 @@ describe("SaveQrButton", () => {
       render(<SaveQrButton svg={load} fileName="qr.png" />);
       await tap();
       expect(saveQrImage).not.toHaveBeenCalled();
-      expect(await screen.findByText(getStrings().pay.saveFailed)).toBeTruthy();
+      expect(await screen.findByText(ON_CARD)).toBeTruthy();
     });
   });
 });
