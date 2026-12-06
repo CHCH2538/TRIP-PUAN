@@ -6,6 +6,7 @@ import { defineMutation, InvalidInputError, type MutationContext } from "./mutat
 import { DATABASE_ID, TABLES } from "./schema";
 import { AUTHORIZATION_PARAMS, checkAuthorizationRequest, type RawParams } from "../oauth/authorization-request";
 import { CODE_TTL_MS, REFRESH_TTL_MS } from "../oauth/config";
+import { knownAppOf } from "../oauth/known-clients";
 import { authorizationRedirect, deleteRows, getGrant, revokeGrant, type GrantRow } from "./oauth-tokens";
 import { newSecret, tokenRowId } from "../oauth/tokens";
 import { checkLimit } from "../limits";
@@ -82,7 +83,7 @@ export const allowClaude = defineMutation({
       databaseId: DATABASE_ID,
       tableId: TABLES.claudeGrants,
       rowId: grantId,
-      data: { userId, clientId: client.clientId, clientName: client.clientName, scope, resource, lastUsedAt: null },
+      data: { userId, clientId: client.clientId, scope, resource, lastUsedAt: null },
     });
     const code = newSecret();
     await db.createRow({
@@ -104,7 +105,7 @@ export async function denyRedirect(params: RawParams): Promise<string | null> {
 
 export type ClaudeConnection = {
   id: string;
-  /** Self-asserted by the client: shown with `host`, never alone. */
+  /** Our own name for a known app (KNOWN_CLIENTS), never the client's `client_name`. Null: the host stands alone. */
   name: string | null;
   host: string;
   canWrite: boolean;
@@ -128,7 +129,7 @@ export async function listClaudeConnectionsFor(ctx: MutationContext, now: Date =
   });
   return rows.map((row) => ({
     id: row.$id,
-    name: row.clientName ?? null,
+    name: knownAppOf(row.clientId)?.name ?? null,
     host: new URL(row.clientId).hostname,
     canWrite: row.scope.split(" ").includes("trips:write"),
     connectedAt: row.$createdAt,

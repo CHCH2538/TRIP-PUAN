@@ -34,7 +34,7 @@ const renderIt = (props: Partial<ClaudeConsentProps> = {}) =>
   );
 
 describe("ClaudeConsent (SUC-29)", () => {
-  it("names the client with its host, who is signed in, what it sees and never sees, and the PDPA line", () => {
+  it("names the app with its host, who is signed in, what it sees and never sees, and the PDPA line", () => {
     renderIt();
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(format(t.title, { name: "Claude" }));
     expect(screen.getByText("จาก claude.ai")).toBeTruthy();
@@ -42,23 +42,25 @@ describe("ClaudeConsent (SUC-29)", () => {
     for (const line of Object.values(t.read)) expect(screen.getByText(line)).toBeTruthy();
     expect(screen.getByText(t.hidden)).toBeTruthy();
     for (const line of Object.values(t.cannot)) expect(screen.getByText(line)).toBeTruthy();
-    expect(screen.getByText(t.privacy)).toBeTruthy();
+    expect(screen.getByText(format(t.privacy, { name: "Claude" }))).toBeTruthy();
+    expect(screen.getByText("ทำผ่าน Claude ไม่ได้")).toBeTruthy();
     expect(screen.getByText("เสร็จแล้วจะกลับไปที่ claude.ai")).toBeTruthy();
     expect(screen.getByRole("link", { name: t.manage }).getAttribute("href")).toBe("/account/claude");
   });
 
-  it("escapes the client's own name and falls back to the host when there is none", () => {
-    renderIt({ client: { name: "<b>Claude</b>", host: "claude.ai" } });
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(format(t.title, { name: "<b>Claude</b>" }));
-    cleanup();
-    renderIt({ client: { name: null, host: "claude.ai" } });
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(format(t.title, { name: "claude.ai" }));
+  it("names ChatGPT the same way: our name for it, its host, and no word about Claude (SUC-90)", () => {
+    const { container } = renderIt({ client: { name: "ChatGPT", host: "chatgpt.com" }, returnsToHost: "chatgpt.com", asksWrite: true });
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("ให้ ChatGPT เข้า\u2060ถึงทริปของคุณไหม");
+    expect(screen.getByText("จาก chatgpt.com")).toBeTruthy();
+    expect(screen.getByText(format(t.privacy, { name: "ChatGPT" }))).toBeTruthy();
+    expect(screen.getByText(format(t.writeSub, { name: "ChatGPT" }))).toBeTruthy();
+    expect(container.textContent).not.toContain("Claude");
   });
 
-  it("offers no write box unless write is asked for, and then says Claude can't change anything", () => {
+  it("offers no write box unless write is asked for, and then says the app can't change anything", () => {
     renderIt();
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByText(t.writeSub)).toBeNull();
+    expect(screen.queryByText(format(t.writeSub, { name: "Claude" }))).toBeNull();
     expect(screen.getByText(t.cannotReadOnly)).toBeTruthy();
     cleanup();
     renderIt({ asksWrite: true });
@@ -96,8 +98,9 @@ describe("ClaudeConsent (SUC-29)", () => {
 
 describe("ClaudeConsentError (SUC-29)", () => {
   it("is the screen's h1 with one way on, to My Trips, and no link back to the client", () => {
-    render(<ClaudeConsentError kind="notClaude" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(t.notClaude.title);
+    const { container } = render(<ClaudeConsentError kind="refused" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("แอปนี้เชื่อมกับทริปป่วนไม่ได้");
+    expect(container.textContent).not.toContain("Claude");
     const links = screen.getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual(["/"]);
     cleanup();

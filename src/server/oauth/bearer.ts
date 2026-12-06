@@ -6,8 +6,11 @@ import { mcpResource, type Scope } from "./config";
 /** Our access tokens: 43 base64url characters (32 random bytes). Anything else is not one. */
 const BEARER = /^Bearer ([A-Za-z0-9_-]{43})$/i;
 
-/** Who an access token acts for, the grant it belongs to, and the scopes this token may use (tokenScopes). */
-export type BearerGrant = { actor: Actor; grantId: string; scopes: Scope[] };
+/**
+ * Who an access token acts for, the grant it belongs to, the scopes this token may use (tokenScopes),
+ * and the host of the connected app's client ID (what Change history names).
+ */
+export type BearerGrant = { actor: Actor; grantId: string; scopes: Scope[]; clientHost: string };
 
 /**
  * For /api/mcp: the grant behind a request's access token, or null. Only the `Authorization: Bearer`
@@ -24,7 +27,7 @@ export async function resolveBearerGrant(request: Request, deps?: OAuthDeps): Pr
   if (!row || !grant || grant.resource !== mcpResource()) return null;
   const actor = await findActiveActor(users, grant.userId);
   if (!actor) return null;
-  return { actor, grantId: grant.$id, scopes: tokenScopes(row, grant) };
+  return { actor, grantId: grant.$id, scopes: tokenScopes(row, grant), clientHost: new URL(grant.clientId).hostname };
 }
 
 /** The person a request's access token acts for, or null. See resolveBearerGrant. */

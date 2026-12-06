@@ -7,6 +7,9 @@ import { getStrings } from "@/strings";
 import { StringsProvider } from "@/strings/client";
 import { DateRangeField } from "./date-range-field";
 
+// The count never breaks from its unit: no-break spaces after the dot and before the unit (designer, PR #267).
+const NBSP = "\u00A0";
+
 // vaul measures and listens for media queries; jsdom has neither.
 vi.stubGlobal(
   "matchMedia",
@@ -65,7 +68,7 @@ describe("DateRangeField, locked (SUC-79)", () => {
     expect(field().getAttribute("aria-haspopup")).toBeNull();
     // Not `disabled`: a screen reader can still land on it and hear the reason in the help line.
     expect((field() as HTMLButtonElement).disabled).toBe(false);
-    expect(field().textContent).toContain("28 ธ.ค. 2569 – 2 ม.ค. 2570 · 6 วัน");
+    expect(field().textContent).toContain(`28 ธ.ค. 2569 – 2 ม.ค. 2570 ·${NBSP}6${NBSP}วัน`);
     expect(document.getElementById(field().getAttribute("aria-describedby")!)?.textContent).toBe("เลือกได้ทั้งอดีตและอนาคต");
     expect(field().className).toContain("border-line");
     expect(field().className).toContain("text-ink-muted");
@@ -107,9 +110,9 @@ describe("DateRangeField (SUC-88)", () => {
     // Nothing reaches the form until the range is confirmed.
     expect(onChange).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "ใช้ 28 ธ.ค. 2569 – 2 ม.ค. 2570 · 6 วัน" }));
+    fireEvent.click(screen.getByRole("button", { name: `ใช้ 28 ธ.ค. 2569 – 2 ม.ค. 2570 ·${NBSP}6${NBSP}วัน` }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ start: "2026-12-28", end: "2027-01-02" });
-    expect(field().textContent).toContain("28 ธ.ค. 2569 – 2 ม.ค. 2570 · 6 วัน");
+    expect(field().textContent).toContain(`28 ธ.ค. 2569 – 2 ม.ค. 2570 ·${NBSP}6${NBSP}วัน`);
     await waitFor(() => expect(screen.getByRole("dialog").getAttribute("data-state")).toBe("closed"));
   });
 
@@ -120,7 +123,7 @@ describe("DateRangeField (SUC-88)", () => {
     tap("31 ธันวาคม 2569");
     tap("31 ธันวาคม 2569, วันไป");
     expect(day("31 ธันวาคม 2569, วันไปและวันกลับ")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "ใช้ 31 ธ.ค. · 1 วัน" }));
+    fireEvent.click(screen.getByRole("button", { name: `ใช้ 31 ธ.ค. ·${NBSP}1${NBSP}วัน` }));
     expect(onChange).toHaveBeenCalledWith({ start: "2026-12-31", end: "2026-12-31" });
   });
 
@@ -146,7 +149,7 @@ describe("DateRangeField (SUC-88)", () => {
     tap("10 ธันวาคม 2569");
     fireEvent.click(screen.getByRole("button", { name: getStrings().tp.close }));
     expect(onChange).not.toHaveBeenCalled();
-    expect(field().textContent).toContain("28 ธ.ค. 2569 – 2 ม.ค. 2570 · 6 วัน");
+    expect(field().textContent).toContain(`28 ธ.ค. 2569 – 2 ม.ค. 2570 ·${NBSP}6${NBSP}วัน`);
 
     await open();
     expect(day("28 ธันวาคม 2569, วันไป")).toBeTruthy();
@@ -209,11 +212,27 @@ describe("DateRangeField (SUC-88)", () => {
       </StringsProvider>,
     );
     const button = screen.getByRole("button", { name: /^Trip dates/ });
-    expect(button.textContent).toContain("28 Dec 2026 – 2 Jan 2027 · 6 days");
+    expect(button.textContent).toContain(`28 Dec 2026 – 2 Jan 2027 ·${NBSP}6${NBSP}days`);
     fireEvent.click(button);
     await waitFor(() => screen.getByRole("dialog"));
     expect(screen.getByRole("grid", { name: "January 2027" })).toBeTruthy();
     expect(day("28 December 2026, start date")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Use 28 Dec 2026 – 2 Jan 2027 · 6 days" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: `Use 28 Dec 2026 – 2 Jan 2027 ·${NBSP}6${NBSP}days` })).toBeTruthy();
+  });
+
+  it("keeps the count with its unit on a narrow screen: the four strings are the designer's (PR #267)", () => {
+    const th = getStrings().tp.dateRange;
+    const en = getStrings("en").tp.dateRange;
+    expect(th.value).toBe("{range} ·\u00A0{days}\u00A0วัน");
+    expect(th.use).toBe("ใช้ {range} ·\u00A0{days}\u00A0วัน");
+    expect(en.value).toBe("{range} ·\u00A0{days}\u00A0{days|day|days}");
+    expect(en.use).toBe("Use {range} ·\u00A0{days}\u00A0{days|day|days}");
+    // One day, in English: the singular keeps its no-break space too.
+    render(
+      <StringsProvider locale="en" strings={getStrings("en")}>
+        <DateRangeField label="Trip dates" start="2026-12-31" end="2026-12-31" today={TODAY} onChange={() => {}} />
+      </StringsProvider>,
+    );
+    expect(screen.getByRole("button", { name: /^Trip dates/ }).textContent).toContain(`31 Dec ·${NBSP}1${NBSP}day`);
   });
 });

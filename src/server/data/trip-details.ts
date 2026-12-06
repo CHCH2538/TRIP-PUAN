@@ -1,5 +1,7 @@
 import "server-only";
 import { z } from "zod";
+import { tripDateIssue, tripRangeIssue, tripTextIssue } from "@/domain/trip-input-limits";
+import { bangkokToday } from "@/domain/trip-phase";
 import { addChange, type ChangeAction, type FieldChange } from "./change-history";
 import { actorMemberRow } from "./collections";
 import { listItemsOutside } from "./itinerary";
@@ -15,6 +17,11 @@ import { creatorOfTrip, rowId, tripDetailsInput } from "./trips";
  * the Settlement has started, and new dates must still cover every Itinerary item. Each detail that
  * changed gets its own Change history row, written with the Trip in one transaction. A date change
  * sends nothing to the LINE group.
+ *
+ * SUC-93: a detail that changed must pass the Trip input limits (src/domain/trip-input-limits.ts), under
+ * the paths and codes createTrip refuses with. A detail that did not change is never checked, so a Trip
+ * saved before the limits can still have its other details edited. The dates are one detail: once
+ * either changes, both must be inside the year window and the range no longer than the longest Trip.
  *
  * The Settlement is checked before the write and again after it, as acceptMoneyHolder does: if it
  * started in between, the old dates are written back, with a Change history row that shows it.
@@ -68,8 +75,24 @@ export const updateTripDetails = defineMutation({
     }
     if (changes.length === 0) return { status: "unchanged" };
 
+    if (datesChanged && (await getSettlementRow(db, tripId))) throw new InvalidInputError(NAME, [{ path: "dates", code: "settlement_started" }]);
+
+    // SUC-93: the Trip input limits, on what changed only. After the dates lock: locked dates can't be fixed.
+    const limits: Array<[path: string, code: string | null]> = [];
+    if (next.name !== trip.name) limits.push(["details.name", tripTextIssue(next.name)]);
+    if (next.destination !== trip.destination) limits.push(["details.destination", tripTextIssue(next.destination)]);
     if (datesChanged) {
-      if (await getSettlementRow(db, tripId)) throw new InvalidInputError(NAME, [{ path: "dates", code: "settlement_started" }]);
+      const today = bangkokToday();
+      limits.push(
+        ["details.startDate", tripDateIssue(next.startDate, today)],
+        ["details.endDate", tripDateIssue(next.endDate, today)],
+        ["details.endDate", tripRangeIssue(next.startDate, next.endDate)],
+      );
+    }
+    const overLimit = limits.flatMap(([path, code]) => (code ? [{ path, code }] : []));
+    if (overLimit.length > 0) throw new InvalidInputError(NAME, overLimit);
+
+    if (datesChanged) {
       const outside = await listItemsOutside(db, tripId, next.startDate, next.endDate);
       if (outside.length > 0) return { status: "itinerary_outside", count: outside.length, items: outside.slice(0, NAMED_ITEMS) };
     }

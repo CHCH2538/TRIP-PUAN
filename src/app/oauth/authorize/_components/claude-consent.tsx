@@ -30,11 +30,10 @@ export type ConsentErrorKind = "failed" | "tooMany" | "rateLimited" | "invalid";
 
 export type ClaudeConsentProps = {
   /**
-   * The checked client. `name` is the `client_name` from its metadata document (untrusted: React
-   * escapes it, and it is never shown without the host); `host` is the client_id URL's host, the one
-   * thing that can't be faked, always shown in full.
+   * The checked client, a known app. `name` is our own name for it (KNOWN_CLIENTS), never the
+   * `client_name` its metadata document gives; `host` is the client_id URL's host, always shown in full.
    */
-  client: { name: string | null; host: string };
+  client: { name: string; host: string };
   /** The signed-in person's display name (the session's actor). */
   signedInAs: string;
   /** The redirect URI is http://127.0.0.1 or http://localhost (Claude Code): shows the "this computer" Banner. */
@@ -74,9 +73,9 @@ function Point({ icon, children }: { icon: LucideIcon; children: string }) {
 }
 
 /**
- * SUC-29 consent, under the page's TopBar: who asks (name and host) and who is signed in, what Claude
- * can see and never sees, the write box when write is asked for (off by default), what Claude can
- * never do, the PDPA line, where the browser goes back to, then Allow and Don't allow. Asked every
+ * SUC-29 consent for a known app, under the page's TopBar: who asks (our name for it and its host) and
+ * who is signed in, what the app can see and never sees, the write box when write is asked for (off by
+ * default), what it can never do, the PDPA line, where the browser goes back to, then Allow and Don't allow. Asked every
  * time, never skipped. Reads top to bottom on a phone; the buttons sit at the foot, in thumb reach.
  */
 export function ClaudeConsent({ client, signedInAs, loopback, returnsToHost, asksWrite, allowAction, denyAction, error }: ClaudeConsentProps) {
@@ -117,7 +116,7 @@ export function ClaudeConsent({ client, signedInAs, loopback, returnsToHost, ask
           </b>
         </span>
         <h2 id={titleId} className="m-0 mt-2.5 text-[22px] leading-[1.3] font-bold text-balance [overflow-wrap:anywhere]">
-          {format(t.title, { name: client.name ?? client.host })}
+          {format(t.title, { name: client.name })}
         </h2>
         <p className="m-0 text-[17px] leading-[1.4] font-bold [overflow-wrap:anywhere]">{format(t.from, { host: client.host })}</p>
         <p className="m-0 text-small text-ink-muted [overflow-wrap:anywhere]">{format(t.signedInAs, { name: signedInAs })}</p>
@@ -146,7 +145,7 @@ export function ClaudeConsent({ client, signedInAs, loopback, returnsToHost, ask
           <CheckChoices
             label={t.writeLabel}
             layout="list"
-            options={[{ value: "write", label: t.writeLabel, sub: t.writeSub }]}
+            options={[{ value: "write", label: t.writeLabel, sub: format(t.writeSub, { name: client.name }) }]}
             value={write}
             onValueChange={setWrite}
           />
@@ -155,7 +154,7 @@ export function ClaudeConsent({ client, signedInAs, loopback, returnsToHost, ask
         </div>
       ) : null}
 
-      <Section as="h3" title={t.cannotTitle}>
+      <Section as="h3" title={format(t.cannotTitle, { name: client.name })}>
         <ul className="m-0 mt-3 grid list-none gap-2.5 p-0 text-body">
           {(asksWrite ? Object.values(t.cannot) : [t.cannotReadOnly, ...Object.values(t.cannot)]).map((label) => (
             <Point key={label} icon={Ban}>
@@ -165,7 +164,7 @@ export function ClaudeConsent({ client, signedInAs, loopback, returnsToHost, ask
         </ul>
       </Section>
 
-      <Banner variant="info" icon={Send} title={t.privacy} className="mt-space-5" />
+      <Banner variant="info" icon={Send} title={format(t.privacy, { name: client.name })} className="mt-space-5" />
 
       <div className="mt-auto grid gap-3 pt-space-6">
         <p className="m-0 text-center text-small font-semibold [overflow-wrap:anywhere]">{format(t.returnsTo, { host: returnsToHost })}</p>

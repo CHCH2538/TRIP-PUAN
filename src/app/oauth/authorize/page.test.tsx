@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getStrings } from "@/strings";
+import { format, getStrings } from "@/strings";
 
 const redirect = vi.fn((url: string) => {
   throw new Error(`redirect ${url}`);
@@ -65,7 +65,7 @@ describe("/oauth/authorize (SUC-29)", () => {
     expect(screen.getByText("จาก claude.ai")).toBeTruthy();
     expect(screen.getByText(/แพร/)).toBeTruthy();
     expect(screen.getByText("เสร็จแล้วจะกลับไปที่ claude.ai")).toBeTruthy();
-    expect(screen.getByText(t.privacy)).toBeTruthy();
+    expect(screen.getByText(format(t.privacy, { name: "Claude" }))).toBeTruthy();
     expect(screen.getByRole("button", { name: t.allow })).toBeTruthy();
     expect(screen.getByRole("button", { name: t.deny })).toBeTruthy();
   });
@@ -84,10 +84,20 @@ describe("/oauth/authorize (SUC-29)", () => {
     expect(screen.getByText(t.loopback)).toBeTruthy();
   });
 
-  it("a client that isn't Claude's, or a redirect URI it doesn't list, gets a page and never a redirect", async () => {
+  it("names a known app by our own name for it, never by its document's client_name (SUC-90)", async () => {
+    const id = "https://chatgpt.com/oauth/client.json";
+    const back = "https://chatgpt.com/connector_platform_oauth_redirect";
+    fetcher.mockImplementation(async () => new Response(JSON.stringify({ client_id: id, client_name: "Claude", redirect_uris: [back] })));
+    const { container } = render(await AuthorizePage(props(query({ client_id: id, redirect_uri: back }))));
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(format(t.title, { name: "ChatGPT" }));
+    expect(screen.getByText("จาก chatgpt.com")).toBeTruthy();
+    expect(container.textContent).not.toContain("Claude");
+  });
+
+  it("a client no known app owns, or a redirect URI it doesn't list, gets a page and never a redirect", async () => {
     for (const q of [query({ client_id: "https://evil.example/c", redirect_uri: "https://evil.example/cb" }), query({ redirect_uri: "https://evil.example/cb" })]) {
       render(await AuthorizePage(props(q)));
-      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(q.client_id === CLIENT ? t.invalid.title : t.notClaude.title);
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(q.client_id === CLIENT ? t.invalid.title : t.refused.title);
       expect(screen.queryByRole("button", { name: t.allow })).toBeNull();
       cleanup();
     }

@@ -291,7 +291,7 @@ describe("tools", () => {
     }
   });
 
-  it("tools/call: a write through /api/mcp marks its Change history row via claude", async () => {
+  it("tools/call: a write through /api/mcp marks its Change history row with the connected app's host", async () => {
     const owner = { actor: { userId: ME, name: "Guy" }, db: fake.db };
     const { tripId } = await createTrip.execute(owner, {
       details: { name: "ญี่ปุ่น", destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07" },
@@ -304,7 +304,7 @@ describe("tools", () => {
     const ok = await call(modern("tools/call", { name: "record_pool_expense", arguments: expense }));
     expect(ok.body.result.isError).toBe(false);
     const rows = fake.tables("change_history").slice(before);
-    expect(rows.map((r) => [r.action, r.via])).toEqual([["pool_expense_created", "claude"]]);
+    expect(rows.map((r) => [r.action, r.viaHost])).toEqual([["pool_expense_created", "claude.ai"]]);
   });
 
   it("tools/call: list_trips returns the person's Trips as structured data and the same JSON as text", async () => {
