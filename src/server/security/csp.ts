@@ -10,12 +10,12 @@ import type { NextRequest, NextResponse } from "next/server";
  */
 
 /**
- * PR 1 only reports: browsers log what the policy would block, and nothing breaks. PR 2 sets this to
- * true after the report-only run, and the same policy is enforced.
+ * The one switch. false sends the policy as Report-Only (browsers log what it would block, nothing
+ * breaks); true enforces the same policy. SUC-58 PR 2 enforces it after the report-only run.
  */
-const ENFORCED = false;
+const ENFORCED = true;
 
-const POLICY_HEADER = ENFORCED ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only";
+export const POLICY_HEADER = ENFORCED ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only";
 
 /** Every outside source the browser may reach, by name, with why. Nothing else is allowed. */
 const LINE_SOURCES = {
@@ -65,6 +65,11 @@ function policy(nonce: string): string {
 /**
  * Enforced on every path from next.config.ts while the full policy only reports, so the rules that
  * were already enforced stay so. Once ENFORCED, the proxy's policy covers them and this goes.
+ *
+ * It must stay empty while ENFORCED: on Vercel a Content-Security-Policy set in next.config headers()
+ * reaches the page render ahead of the proxy's request header, and Next reads the nonce from
+ * content-security-policy first. This baseline has no script-src, so Next would find no nonce and
+ * every script on the page would be blocked. csp.test.ts checks next.config sets none.
  */
 export const ENFORCED_BASELINE_HEADERS = ENFORCED
   ? []

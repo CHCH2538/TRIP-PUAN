@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import nextConfig from "../../../next.config";
 import { proxy } from "@/proxy";
 import { SESSION_COOKIE } from "@/server/auth/cookies";
+import { POLICY_HEADER as EXPORTED_POLICY_HEADER } from "@/server/security/csp";
 
-// PR 1 of SUC-58 reports only. PR 2 flips this to "content-security-policy".
-const POLICY_HEADER = "content-security-policy-report-only";
+// PR 2 of SUC-58: the policy is enforced, not just reported.
+const POLICY_HEADER = "content-security-policy";
 
 function request(path: string, { signedIn = false } = {}) {
   const req = new NextRequest(new URL(path, "https://trippuan.example"));
@@ -66,9 +67,25 @@ describe("Content-Security-Policy (SUC-58)", () => {
     expect(nonces.size).toBe(20);
   });
 
-  it("only reports in PR 1: no enforcing policy from the proxy", () => {
+  it("enforces: the proxy sends Content-Security-Policy and no Report-Only copy", () => {
     const response = proxy(request("/trips/trip-1", { signedIn: true }));
-    expect(response.headers.get("content-security-policy")).toBeNull();
+    expect(response.headers.get("content-security-policy")).toBeTruthy();
+    expect(response.headers.get("content-security-policy-report-only")).toBeNull();
+  });
+
+  it("script-src allows only our origin and the nonce: no unsafe-inline, no third-party script host", () => {
+    for (const env of ["production", "development"] as const) {
+      vi.stubEnv("NODE_ENV", env);
+      const scriptSrc = directive(policyOf(proxy(request("/trips/trip-1", { signedIn: true }))), "script-src");
+      expect(scriptSrc).not.toContain("'unsafe-inline'");
+      expect(scriptSrc.some((source) => /^(https?:)?\/\//.test(source) || source === "*")).toBe(false);
+      expect(scriptSrc.filter((source) => source.startsWith("'nonce-"))).toHaveLength(1);
+    }
+  });
+
+  it("sets no report endpoint, so there is none to break", () => {
+    const policy = policyOf(proxy(request("/trips/trip-1", { signedIn: true })));
+    expect(policy).not.toMatch(/report-(uri|to)/);
   });
 
   it("in production, scripts get neither unsafe-inline nor unsafe-eval", () => {
@@ -99,14 +116,16 @@ describe("Content-Security-Policy (SUC-58)", () => {
     );
   });
 
-  it("next.config keeps enforcing the framing, base, plugin and form rules while the full policy only reports", async () => {
-    const rules = await nextConfig.headers!();
-    const everyPath = rules.find((rule) => rule.source === "/:path*");
-    const enforced = everyPath?.headers.find((h) => h.key === "Content-Security-Policy")?.value ?? "";
-    expect(directive(enforced, "frame-ancestors")).toEqual(["'none'"]);
-    expect(directive(enforced, "base-uri")).toEqual(["'self'"]);
-    expect(directive(enforced, "object-src")).toEqual(["'none'"]);
-    expect(directive(enforced, "form-action")).toEqual(["'self'"]);
-    expect(enforced).not.toContain("script-src");
+  it("next.config sets no Content-Security-Policy on any path, in any letter case, while the proxy enforces", async () => {
+    // On Vercel a static policy from next.config reaches the page render ahead of the proxy's one; it has
+    // no script-src, so Next finds no nonce and every script is blocked (PM's console test, 6 Dec).
+    expect(EXPORTED_POLICY_HEADER).toBe("Content-Security-Policy");
+    const rules = (await nextConfig.headers?.()) ?? [];
+    const policyRules = rules.flatMap((rule) =>
+      rule.headers
+        .filter((header) => header.key.toLowerCase().startsWith("content-security-policy"))
+        .map((header) => `${rule.source}: ${header.key}`),
+    );
+    expect(policyRules).toEqual([]);
   });
 });
