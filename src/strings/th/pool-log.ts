@@ -97,8 +97,7 @@ export const poolLog = {
     settlementStarted: "เริ่มเคลียร์เงินแล้ว ที่เหลือรวมอยู่ในรายการเคลียร์เงินแล้ว",
   },
   /**
-   * SUC-84, the take-back sheet (designer, Jira SUC-84 12353 and 12360). A line marked TODO(designer) has
-   * no copy in Jira yet: a placeholder in the same voice, for the designer to replace.
+   * SUC-84, the take-back sheet (designer, Jira SUC-84 12353 and 12360, and PR #294 comment 7454903838).
    */
   takeBack: {
     title: "เอาเงินคืนจากกองกลาง",
@@ -115,36 +114,28 @@ export const poolLog = {
     /** In place of `left` when the Pool wallet holds less than is owed: what is still owed after this. */
     leftShort: "เหลือคืนตอนเคลียร์เงิน",
     submit: "บันทึกว่าเอาคืนแล้ว {amount}",
-    /** TODO(designer): no copy in Jira. */
     submitPlain: "บันทึกว่าเอาคืนแล้ว",
-    /** TODO(designer): no copy in Jira. */
     saving: "กำลังบันทึก…",
     cancel: "ยกเลิก",
     /** Over the limit. */
     over: "เอาคืนได้ไม่เกิน {max}",
-    /** TODO(designer): no copy in Jira. */
     errorSummary: "แก้ช่องจำนวนก่อนบันทึก",
     issues: {
       amount: {
-        /** TODO(designer): no copy in Jira. */
         required: "ใส่จำนวนที่เอาคืน",
         invalid: "ใส่เป็นตัวเลข เช่น 800",
         too_small: "ใส่จำนวนมากกว่า ฿0",
       },
-      /** TODO(designer): no copy in Jira. */
       other: "เช็กช่องนี้อีกครั้ง",
     },
     /** The refusal once the Settlement has started (designer, Jira SUC-84 12353). */
     settling: "เริ่มเคลียร์เงินแล้ว เอาคืนจากกองกลางไม่ได้ ที่เหลือรวมอยู่ในรายการเคลียร์เงินแล้ว",
     footnote: "ทุกคนเห็นรายการนี้ในบันทึกกองกลาง เป็นเงินออก",
-    /** TODO(designer): no copy in Jira. */
     failed: "บันทึกไม่สำเร็จ ลองอีกครั้ง",
-    /** TODO(designer): no copy in Jira. */
     closed: "ทริปนี้ปิดแล้ว เอาเงินคืนจากกองกลางไม่ได้",
-    /** TODO(designer): no copy in Jira. */
     forbidden: "ทำรายการนี้ไม่ได้แล้ว เอาเงินคืนจากกองกลางได้เฉพาะคนที่ถือเงินของทริปตอนนี้",
-    /** Toast after saving. TODO(designer): no copy in Jira. */
-    saved: "บันทึกว่าเอาเงินคืนจากกองกลางแล้ว",
+    /** Toast after saving. */
+    saved: "บันทึกแล้ว เอาเงินคืนจากกองกลาง",
   },
   method: {
     transfer: "โอน",
@@ -187,7 +178,7 @@ export const poolLog = {
      */
     takeBack: {
       create: "{actor} เอาเงินคืนจากกองกลาง {amount}",
-      /** The "only" filter's subject. TODO(designer): no copy in Jira. */
+      /** The "only" filter's subject. */
       subject: "เอาเงินคืนจากกองกลาง {amount}",
     },
     expense: {

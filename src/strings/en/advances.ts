@@ -156,11 +156,11 @@ export const advances = {
     paybackBy: "{name} paid back · {method}",
     /** The same, while how it was paid back isn't stored (dev, for the designer to check). */
     paybackByName: "{name} paid back",
-    /** SUC-84. TODO(designer): English not given in Jira; placeholders. */
+    /** SUC-84 (designer, PR #294 comment 7454903838). */
     takenLocked: "{taken} already taken back. You can't delete this or lower it below that.",
-    takeBackBy: "{name} took it back from the pool",
-    ownMoneyTakenPart: "{name} took {paid} back from the pool. The pool still owes {left}.",
-    ownMoneyTakenAll: "{name} took all of it back from the pool",
+    takeBackBy: "{name} took it back from the Pool wallet",
+    ownMoneyTakenPart: "{name} took {paid} back from the Pool wallet. It still owes {name} {left}.",
+    ownMoneyTakenAll: "{name} took all of it back from the Pool wallet. Nothing is left to pay back in the Settlement.",
     payBack: "Pay {name} back now",
     payBackHelp: "No rush. If you don't pay back now, it's paid back at the Settlement.",
 

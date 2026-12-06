@@ -76,37 +76,31 @@ export const poolLog = {
     ownMoneyEnd: "Own money",
     ownMoneyBy: "{name} paid with own money",
     noReceipt: "No Receipt",
-    takeBack: "{name} took money back from the pool",
+    takeBack: "{name} took money back from the Pool wallet",
   },
   owed: {
     title: "The Pool wallet owes {name}",
     costs: "{count} own-money {count|cost|costs}",
     noReceipt: "{count} with no Receipt",
     notHolder: "Paid back in the Settlement",
-    /** TODO(designer): English not given in Jira. */
-    holderCosts: "{count} own-money {count|cost|costs} · not out of the pool yet",
-    takeBack: "Take it back from the pool",
-    /** TODO(designer): English not given in Jira. */
-    takeBackNone: "The pool has no money to take back right now",
-    settlementStarted: "Settle-up has started. What's left is already in the settle-up transfers.",
+    holderCosts: "{count} own-money {count|cost|costs} · not out of the Pool wallet yet",
+    takeBack: "Take it back from the Pool wallet",
+    takeBackNone: "The Pool wallet has nothing to take back right now",
+    settlementStarted: "The Settlement has started. What's left is already in the Settlement transfers.",
   },
-  /**
-   * SUC-84, the take-back sheet. TODO(designer): Jira gives English only for `settling`; every other line
-   * here is a placeholder translation of the designer's Thai, for them to replace.
-   */
+  /** SUC-84, the take-back sheet (designer, PR #294 comment 7454903838). */
   takeBack: {
-    /** TODO(designer): English not given in Jira. */
-    title: "Take money back from the pool",
-    description: "The pool money sits in the Trip account you hold. This record tells everyone you took this part back.",
+    title: "Take money back from the Pool wallet",
+    description: "The Pool wallet's money is in the Trip account you hold. This record tells everyone you took this part back.",
     amountLabel: "How much to take back",
     help: "You can take back up to {max}",
-    helpWallet: "You can take back up to {max}, as much as the pool has",
-    owes: "The pool owes you",
-    wallet: "The pool has",
-    left: "The pool will have",
-    leftShort: "Left to pay back at settle-up",
-    submit: "Record taking back {amount}",
-    submitPlain: "Record taking it back",
+    helpWallet: "You can take back up to {max}, all the Pool wallet has",
+    owes: "The Pool wallet owes you",
+    wallet: "The Pool wallet has",
+    left: "The Pool wallet will have",
+    leftShort: "Paid back in the Settlement",
+    submit: "Record {amount} taken back",
+    submitPlain: "Record it as taken back",
     saving: "Saving…",
     cancel: "Cancel",
     over: "You can take back at most {max}",
@@ -119,12 +113,12 @@ export const poolLog = {
       },
       other: "Check this field again",
     },
-    settling: "Settle-up has started, so you can't take money back from the pool. What's left is already in the settle-up transfers.",
-    footnote: "Everyone sees this in the Pool log, as money out",
+    settling: "The Settlement has started, so you can't take money back from the Pool wallet. What's left is already in the Settlement transfers.",
+    footnote: "Everyone sees this in the Pool log, as money out.",
     failed: "Couldn't save. Try again.",
-    closed: "This Trip is closed, so you can't take money back from the pool",
-    forbidden: "You can't do this any more. Only whoever holds the Trip's money now can take money back from the pool.",
-    saved: "Recorded: money taken back from the pool",
+    closed: "This Trip is Closed, so you can't take money back from the Pool wallet.",
+    forbidden: "You can't do this anymore. Only the person holding the Trip's money now can take money back from the Pool wallet.",
+    saved: "Saved. You took money back from the Pool wallet.",
   },
   method: {
     transfer: "Transfer",
@@ -160,9 +154,8 @@ export const poolLog = {
       subject: "Own-money cost “{title}”",
     },
     takeBack: {
-      create: "{actor} took {amount} back from the pool",
-      /** TODO(designer): English not given in Jira. */
-      subject: "Took {amount} back from the pool",
+      create: "{actor} took {amount} back from the Pool wallet",
+      subject: "Take-back of {amount}",
     },
     expense: {
       create: "{actor} added the expense “{title}”",
