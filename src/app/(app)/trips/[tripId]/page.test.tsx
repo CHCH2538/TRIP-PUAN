@@ -54,7 +54,7 @@ vi.mock("@/server/data/settlement", () => ({
   isTryAgain: (state: object | null) => state !== null && "tryAgain" in state,
 }));
 type MyAccount = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").getMyPersonalAccountFor>>;
-const getMyPersonalAccountFor = vi.fn(async (): Promise<MyAccount> => ({ method: null, waiting: null }));
+const getMyPersonalAccountFor = vi.fn(async (): Promise<MyAccount> => ({ method: null, waiting: null, rowWithNoMethodInUse: false }));
 type PayeeMethod = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").payeeReceivingMethodOf>>;
 const payeeMethod = vi.fn<(tripId: string, payeeMemberId: string) => Promise<PayeeMethod>>(async () => null);
 vi.mock("@/server/data/account-promptpay", () => ({
@@ -599,7 +599,7 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
     settling();
     getSettlementFor.mockResolvedValueOnce(settlementView());
     // Example values only.
-    getMyPersonalAccountFor.mockResolvedValueOnce({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount }, waiting: null });
+    getMyPersonalAccountFor.mockResolvedValueOnce({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount }, waiting: null, rowWithNoMethodInUse: false });
     render(await TripPage(props()));
     expect(screen.queryByText(strings.settlement.section.addAccount)).toBeNull();
     expect(screen.getByText("คนที่โอนให้คุณเห็น กสิกรไทย ···· 7890")).toBeTruthy();

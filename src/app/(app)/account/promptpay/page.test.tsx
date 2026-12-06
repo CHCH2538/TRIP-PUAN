@@ -36,7 +36,7 @@ const requireActor = vi.fn<(returnTo: string) => Promise<{ userId: string; name:
 vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => requireActor(returnTo) }));
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 type Waiting = { method: MaskedReceivingMethod; effectiveAt: string };
-const mine = vi.fn(async (): Promise<{ method: MaskedReceivingMethod | null; waiting: Waiting | null } | null> => ({ method: null, waiting: null }));
+const mine = vi.fn(async (): Promise<{ method: MaskedReceivingMethod | null; waiting: Waiting | null; rowWithNoMethodInUse?: boolean } | null> => ({ method: null, waiting: null }));
 vi.mock("@/server/data/account-promptpay", () => ({ getMyPersonalAccountFor: () => mine() }));
 // The wait rule's own module reads the database: only its number is needed here.
 vi.mock("@/server/data/receiving-account-delay", () => ({ PERSONAL_ACCOUNT_DELAY_MS: 60 * 60 * 1000 }));
@@ -225,6 +225,34 @@ describe("My PromptPay page (SUC-38)", () => {
       mine.mockResolvedValueOnce({ method: null, waiting: WAITING });
       render(await MyPromptPayPage(props()));
       expect(screen.getByText(/^บัญชีใหม่ กสิกรไทย ···· 7890 จะเริ่มใช้ [^ร]*$/)).toBeTruthy();
+    });
+  });
+
+  // The designer's review of #286. The page only passes on what the data layer says of the person's own
+  // row; the server decides the wait when the save runs.
+  describe("a bank account set after a remove (ADR 0008 §6)", () => {
+    const readBack = () => {
+      fireEvent.click(screen.getByRole("radio", { name: /บัญชีธนาคาร/ }));
+      fireEvent.change(screen.getByRole("combobox", { name: "ธนาคาร" }), { target: { value: "004" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "เลขบัญชี" }), { target: { value: "0001112223" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "ชื่อบัญชี" }), { target: { value: "ชื่อ ทดสอบ" } });
+      fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชีรับเงิน" }));
+      return screen.getByRole("dialog", { name: "เช็กบัญชีก่อนบันทึก" }).textContent ?? "";
+    };
+    const WAITS = "บัญชีนี้จะเริ่มใช้ใน 1 ชั่วโมง ระหว่างนี้คนที่โอนให้คุณยังไม่เห็นบัญชีของคุณ";
+
+    it("a row with no method in use: the read-back sheet says the account waits, by the rule's own hours", async () => {
+      mine.mockResolvedValueOnce({ method: null, waiting: null, rowWithNoMethodInUse: true });
+      render(await MyPromptPayPage(props()));
+      expect(readBack()).toContain(WAITS);
+    });
+
+    it("no row at all (a first account): the sheet says nothing of a wait", async () => {
+      mine.mockResolvedValueOnce({ method: null, waiting: null, rowWithNoMethodInUse: false });
+      render(await MyPromptPayPage(props()));
+      const text = readBack();
+      expect(text).toContain("0001112223");
+      expect(text).not.toContain("จะเริ่มใช้ใน");
     });
   });
 

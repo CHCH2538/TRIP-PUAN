@@ -21,6 +21,8 @@ export const pay = {
   saving: "Saving…",
   saved: "QR saved. Open your bank app and scan it from your photos.",
   saveFailed: "Couldn't save the QR. Take a screenshot instead.",
+  saveFailedOnCard: "Couldn't save the QR. Tap “Show PromptPay QR” and take a screenshot instead.",
+  saveRefusedOnCard: "Couldn't save the QR. The transfer may have changed.",
   holderChangingTitle: "The Money holder is changing",
   holderChangingBody: "Wait for the new Money holder to accept, then come back to pay. No QR until then.",
 } as const satisfies Strings["pay"];

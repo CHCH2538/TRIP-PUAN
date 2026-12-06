@@ -42,7 +42,7 @@ const receivingAccount = vi.fn(async (): Promise<{ kind: "phone"; masked: Masked
 const holderRequest = vi.fn(async (): Promise<{ requestedBy: string; currentHolder: string } | null> => null);
 vi.mock("@/server/data/pool-wallets", () => ({ getMoneyHolderRequestFor: () => holderRequest(), getReceivingAccountFor: () => receivingAccount() }));
 type MyAccount = Awaited<ReturnType<typeof import("@/server/data/account-promptpay").getMyPersonalAccountFor>>;
-const myAccount = vi.fn(async (): Promise<MyAccount> => ({ method: null, waiting: null }));
+const myAccount = vi.fn(async (): Promise<MyAccount> => ({ method: null, waiting: null, rowWithNoMethodInUse: false }));
 vi.mock("@/server/data/account-promptpay", () => ({ getMyPersonalAccountFor: () => myAccount() }));
 
 const { default: MembersPage } = await import("./page");
@@ -208,14 +208,14 @@ describe("Members page (S16)", () => {
     expect(document.querySelector('a[href="/account/promptpay?from=t1"]')?.textContent).toContain(getStrings().myPromptPay.row.none);
     cleanup();
     listMembers.mockResolvedValueOnce(data(true));
-    myAccount.mockResolvedValueOnce({ method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432" as MaskedPromptPayId, last4: "5432" }, waiting: null });
+    myAccount.mockResolvedValueOnce({ method: { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5432" as MaskedPromptPayId, last4: "5432" }, waiting: null, rowWithNoMethodInUse: false });
     render(await MembersPage({ ...props, searchParams: Promise.resolve({ promptPay: "changed" }) }));
     expect(document.querySelector('a[href="/account/promptpay?from=t1"]')?.textContent).toContain("xxx-xxx-5432");
     expect(await screen.findByText(getStrings().myPromptPay.toast.changed)).toBeTruthy();
     cleanup();
     // SUC-87: a bank account on file shows by bank and last 4 digits, not as "not added".
     listMembers.mockResolvedValueOnce(data(true));
-    myAccount.mockResolvedValueOnce({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount }, waiting: null });
+    myAccount.mockResolvedValueOnce({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount }, waiting: null, rowWithNoMethodInUse: false });
     render(await MembersPage(props));
     const row = document.querySelector('a[href="/account/promptpay?from=t1"]')?.textContent;
     expect(row).toContain("กสิกรไทย ···· 7890");

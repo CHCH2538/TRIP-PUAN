@@ -19,6 +19,10 @@ export const pay = {
   saving: "กำลังบันทึก…",
   saved: "บันทึกรูป QR แล้ว เปิดแอปธนาคาร แล้วเลือกสแกนจากรูป",
   saveFailed: "บันทึก QR ไม่สำเร็จ แคปหน้าจอแทนได้เลย",
+  /** On a pay card of the Trip home: it shows no QR to screenshot, so this names the link that does. */
+  saveFailedOnCard: "บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน",
+  /** On a pay card, when the server refuses the QR: the transfer was received, or the Trip is Closed. */
+  saveRefusedOnCard: "บันทึก QR ไม่ได้ รายการโอนอาจเปลี่ยนไปแล้ว",
   holderChangingTitle: "กำลังเปลี่ยนคนถือเงิน",
   holderChangingBody: "รอคนถือเงินคนใหม่ตอบรับก่อน แล้วค่อยกลับมาจ่าย ระหว่างนี้ยังไม่มี QR",
 };
