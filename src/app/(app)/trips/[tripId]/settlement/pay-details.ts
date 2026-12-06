@@ -12,7 +12,7 @@ import { isMine } from "./_components/types";
 // view-data.ts, because it binds the show / copy action and actions.ts already imports view-data.ts.
 
 /** A masked Receiving method as the payer's card carries it: the last 4 digits, the bank, the shortened name. */
-const receiverAccountOf = (method: MaskedReceivingMethod): ReceiverAccount =>
+export const receiverAccountOf = (method: MaskedReceivingMethod): ReceiverAccount =>
   method.kind === "bank"
     ? { kind: "bank", bankCode: method.account.bankCode, last4: method.account.last4, shortName: method.account.shortName }
     : { kind: "promptpay", last4: method.last4 };
