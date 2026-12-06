@@ -5,13 +5,14 @@ import { collectionTotals, nextCollectionNumber, standingOf, type CollectionTota
 import type { Satang } from "@/domain/money";
 import { isCountedPayment } from "@/domain/payments";
 import { bangkokToday } from "@/domain/trip-phase";
-import { addChange } from "./change-history";
+import { addChange, type FieldChange } from "./change-history";
 import { bahtAmount, dueDate, memberBahtAmount, optionalName } from "./fields";
 import { shownName } from "./member-name";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { hasTripAccount } from "./receiving-account";
 import { mayEditRecord, originOf, type RecordOrigin } from "./record-origin";
-import { DATABASE_ID, MAX_COLLECTION_NUMBER, TABLES } from "./schema";
+import { DATABASE_ID, MAX_COLLECTION_NUMBER, MAX_SATANG, TABLES } from "./schema";
+import { getSettlementRow } from "./settlement-row";
 import { acceptsChanges, getTripRecord, rowId, type TripRecord } from "./trips";
 
 /**
@@ -216,6 +217,19 @@ export async function creatorOrMoneyHolderOfOpenTrip(ctx: Ctx, tripId: string): 
   ]);
   if (!trip || !acceptsChanges(trip) || !me) return null;
   return canManageMoney(trip, me, holderId) ? me.$id : null;
+}
+
+/**
+ * SUC-106 (ADR 0011 section 1): the actor's Member ID when they are the Trip creator, an active Member,
+ * on a Trip that is not Closed or archived, before any Settlement row exists (settlement-row.ts: the
+ * same test as acceptsSlips, which sits in settlement.ts and can't be imported here). The Money holder
+ * is not enough: only the creator lowers what others owe. Null otherwise.
+ */
+export async function creatorOfOpenTrip(ctx: Ctx, tripId: string): Promise<string | null> {
+  if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
+  const [trip, me] = await Promise.all([getTripRecord(ctx.db, tripId), writerMemberRow(ctx, tripId)]);
+  if (!trip || !me || !acceptsChanges(trip) || me.userId !== trip.creatorUserId) return null;
+  return (await getSettlementRow(ctx.db, tripId)) === null ? me.$id : null;
 }
 
 // ---------------------------------------------------------------- reads
@@ -488,6 +502,85 @@ export const updateCollection = defineMutation({
       await ctx.db.updateTransaction({ transactionId, commit: true });
     } catch (error) {
       await ctx.db.updateTransaction({ transactionId, rollback: true }).catch(() => undefined);
+      throw error;
+    }
+  },
+});
+
+const satangInt = z.number().int().min(0).max(MAX_SATANG);
+
+/**
+ * SUC-106 (ADR 0011): the Trip creator lowers a Collection's amount after collecting has started, never
+ * raises it. Without `memberId`: for everyone (1 <= new < the Collection's amount), and every Member's own
+ * amount above `new` comes down to it. With `memberId`: that one Member's amount owed (0 <= new < owed).
+ * `expectedSatang` is the amount the screen showed: if the live one differs, `expectedSatang` /
+ * `amount_changed` and the screen reloads. A raise or an equal amount is `newSatang` / `not_lower`.
+ *
+ * The amount, every lowered override and the Change history row (ids and satang only) are ONE
+ * transaction. Nothing else moves: payments, Slips, Balances and the Settlement are only read, and a
+ * Member who paid more than they now owe keeps the extra in their Balance for the Settlement. No LINE push.
+ */
+export const lowerCollectionAmount = defineMutation({
+  name: "lowerCollectionAmount",
+  input: z
+    .object({ tripId: rowId, collectionId: rowId, memberId: rowId.optional(), expectedSatang: satangInt, newSatang: satangInt })
+    .strict(),
+  authorize: async (ctx, input) => {
+    if ((await creatorOfOpenTrip(ctx, input.tripId)) === null) return false;
+    // C1: the Collection and the Member are this Trip's, whatever the browser sent.
+    const [collection, members] = await Promise.all([
+      getCollectionRow(ctx.db, input.tripId, input.collectionId),
+      input.memberId ? listMemberRows(ctx.db, input.tripId) : null,
+    ]);
+    return collection !== null && (members === null || members.some((m) => m.$id === input.memberId));
+  },
+  run: async (ctx, input) => {
+    const { db } = ctx;
+    const { tripId, collectionId, memberId, expectedSatang, newSatang } = input;
+    const [me, collection, amounts] = await Promise.all([actorMemberRow(ctx, tripId), getCollectionRow(db, tripId, collectionId), listAmountRows(db, collectionId)]);
+    if (!me || !collection) throw new ForbiddenError(lowerCollectionAmount.name);
+
+    // What is owed now, read live: the Collection's amount, or the Member's own (owedSatangOf's rule).
+    const own = memberId === undefined ? undefined : amounts.find((a) => a.memberId === memberId);
+    const liveSatang = memberId === undefined ? collection.amountSatang : (own?.amountSatang ?? collection.amountSatang);
+    if (expectedSatang !== liveSatang) throw new InvalidInputError(lowerCollectionAmount.name, [{ path: "expectedSatang", code: "amount_changed" }]);
+    if (memberId === undefined && newSatang < 1) throw new InvalidInputError(lowerCollectionAmount.name, [{ path: "newSatang", code: "too_small" }]);
+    if (newSatang >= liveSatang) throw new InvalidInputError(lowerCollectionAmount.name, [{ path: "newSatang", code: "not_lower" }]);
+
+    const lowered = memberId === undefined ? amounts.filter((a) => a.amountSatang > newSatang) : [];
+    const fields: FieldChange[] =
+      memberId === undefined
+        ? [
+            { field: "amountSatang", before: liveSatang, after: newSatang },
+            ...lowered.map((a) => ({ field: "amountSatang", memberId: a.memberId, before: a.amountSatang, after: newSatang })),
+          ]
+        : [{ field: "amountSatang", memberId, before: liveSatang, after: newSatang }];
+
+    const { $id: transactionId } = await db.createTransaction();
+    try {
+      if (memberId === undefined) {
+        await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.collections, rowId: collectionId, data: { amountSatang: newSatang }, transactionId });
+        for (const row of lowered) {
+          await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.collectionAmounts, rowId: row.$id, data: { amountSatang: newSatang }, transactionId });
+        }
+      } else if (own) {
+        await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.collectionAmounts, rowId: own.$id, data: { amountSatang: newSatang }, transactionId });
+      } else {
+        // A second lowering of the same Member at once collides on (collectionId, memberId) at commit and rolls back.
+        await db.createRow({
+          databaseId: DATABASE_ID,
+          tableId: TABLES.collectionAmounts,
+          rowId: ID.unique(),
+          data: { tripId, collectionId, memberId, amountSatang: newSatang },
+          transactionId,
+        });
+      }
+      await addChange(db, { tripId, memberId: me.$id, action: "collection_updated", targetId: collectionId, fields }, transactionId);
+      // The gate again, last, just before the commit: a Settlement that started since authorize keeps the amount.
+      if ((await creatorOfOpenTrip(ctx, tripId)) === null) throw new ForbiddenError(lowerCollectionAmount.name);
+      await db.updateTransaction({ transactionId, commit: true });
+    } catch (error) {
+      await db.updateTransaction({ transactionId, rollback: true }).catch(() => undefined);
       throw error;
     }
   },

@@ -101,6 +101,10 @@ _Avoid_: Round, fundraising, call for money
 Money a Member sends into the Pool wallet against a Collection. It counts once it is confirmed, from a checked Slip or by the Money holder recording it.
 _Avoid_: Contribution, deposit, top-up
 
+**Paid more**:
+A Member's confirmed Payments for a Collection above what they owe in it, for example after the Trip creator lowered the amount. It stays in their Balance and is returned in the Settlement.
+_Avoid_: Overpayment, credit, refund
+
 **Pool expense**:
 A cost charged to the Pool wallet and shared by all Members or a chosen subset of them.
 _Avoid_: Group expense, shared cost

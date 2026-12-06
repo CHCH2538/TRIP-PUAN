@@ -7,7 +7,8 @@ import type { Satang } from "@/domain/money";
 import { parsePartAmount, type PartAmountError } from "@/domain/part-pay";
 import { revealAccount } from "@/server/account-reveal";
 import { getDataContext, runAction } from "@/server/data";
-import { createCollection, deleteCollection, updateCollection } from "@/server/data/collections";
+import { createCollection, deleteCollection, lowerCollectionAmount, updateCollection } from "@/server/data/collections";
+import { ForbiddenError, InvalidInputError } from "@/server/data/mutation";
 import { getPartPayQrFor, recordPayment, revealTripAccountForCollection, type RevealedTripAccount } from "@/server/data/payments";
 import { checkLimit, WRITES_PER_MINUTE } from "@/server/limits";
 import { celebrateAfterConfirm } from "@/server/line/celebrations";
@@ -118,5 +119,61 @@ export async function makePartPayQrAction(tripId: string, collectionId: string, 
   } catch (error) {
     console.error("makePartPayQr failed:", error instanceof Error ? error.name : "unknown error");
     return { ok: false, text, error: "failed" };
+  }
+}
+
+/**
+ * SUC-106 (ADR 0011): what "ลดยอด" answers with (a useActionState state). `amount_changed`: the amount the
+ * screen showed is not the live one (reload it). `not_lower`: a raise or an equal amount.
+ */
+export type LowerCollectionState =
+  | { ok: true }
+  | { ok: false; error: PartAmountError | "amount_changed" | "not_lower" | "invalid" | "forbidden" | "rate_limited" | "failed" };
+
+/**
+ * SUC-106: the Trip creator lowers a Collection's amount, for everyone or (with `memberId`) for one Member.
+ * Bound to the Trip and Collection. The form carries `amount` (typed baht), `expected` (the satang the
+ * screen showed) and optionally `memberId`; the server parses the first two (C3), counts the tap per
+ * person first, failing closed (C4), and lowerCollectionAmount checks the gate, that the Collection and
+ * the Member belong to the Trip (C1, C2) and that the amount is lower. Nothing is pushed to LINE (C6).
+ */
+export async function lowerCollectionAmountAction(
+  tripId: string,
+  collectionId: string,
+  _state: LowerCollectionState | null,
+  formData: FormData,
+): Promise<LowerCollectionState> {
+  const field = (name: string) => {
+    const value = formData.get(name);
+    return typeof value === "string" ? value : "";
+  };
+  try {
+    const ctx = await getDataContext();
+    if (!ctx.actor) return { ok: false, error: "forbidden" };
+    if (!(await checkLimit(ctx.db, "lower-collection", ctx.actor.userId, { perMinute: WRITES_PER_MINUTE, failClosed: true }))) {
+      return { ok: false, error: "rate_limited" };
+    }
+    const memberId = field("memberId");
+    const amount = parsePartAmount(field("amount"), { allowZero: memberId !== "" });
+    if (!amount.ok) return { ok: false, error: amount.error };
+    const expected = field("expected");
+    if (!/^\d{1,15}$/.test(expected)) return { ok: false, error: "invalid" };
+    await lowerCollectionAmount.execute(ctx, {
+      tripId,
+      collectionId,
+      ...(memberId !== "" && { memberId }),
+      expectedSatang: Number(expected),
+      newSatang: amount.satang,
+    });
+    revalidatePath("/trips/[tripId]", "layout");
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof ForbiddenError) return { ok: false, error: "forbidden" };
+    if (error instanceof InvalidInputError) {
+      const code = error.issues[0]?.code;
+      return { ok: false, error: code === "amount_changed" || code === "not_lower" || code === "too_small" ? code : "invalid" };
+    }
+    console.error("lowerCollectionAmount failed:", error instanceof Error ? error.name : "unknown error");
+    return { ok: false, error: "failed" };
   }
 }
