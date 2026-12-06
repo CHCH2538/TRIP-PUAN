@@ -12,6 +12,7 @@ import { getRequestStrings } from "@/strings/use-strings";
 import { listRepaymentRows, repaidSatangOf, type RepaymentRow } from "./advance-repayments";
 import { changeViaHost, type ChangeAction as StoredAction } from "./change-history";
 import { keptName, shownName } from "./member-name";
+import { poolOwedOf } from "./advances";
 import { actorMemberRow, isLeftMember, listCollectionRows, listMemberRows, poolWalletRoles } from "./collections";
 import type { MutationContext } from "./mutation";
 import {
@@ -21,6 +22,7 @@ import {
   isAdvanceRow,
   isChargedToAll,
   listAllExpenseRows,
+  listAllShareRowsOfTrip,
   listCategories,
   listExpenseRows,
   listShareRowsOfTrip,
@@ -126,7 +128,32 @@ export type AdvanceRepaymentEntry = {
   isEdited: false;
 };
 
+/**
+ * SUC-84: an own-money cost, a cost the Money holder paid with their own money. Not money in and not
+ * money out of the Pool wallet, so it adds to no total; every Member sees it (ADR 0009 section 2).
+ */
+export type OwnMoneyCostEntry = {
+  kind: "ownMoneyCost";
+  entryId: string;
+  /** When it was recorded, if that was on its spentOn day; else noon of that day (Bangkok). */
+  at: string;
+  satang: Satang;
+  expenseId: string;
+  title: string;
+  category: PoolLogCategoryRef;
+  shareCount: number;
+  /** Who paid: the Money holder when it was recorded. */
+  payer: PoolLogMemberRef;
+  /** No Receipt photo. An own-money cost has no waiver, so the row says so plainly. */
+  hasNoReceipt: boolean;
+  isEdited: boolean;
+};
+
+/** Money moving in or out of the Pool wallet: what the Trip home, the bot and every total read. */
 export type PoolLogEntry = PoolPaymentEntry | PoolExpenseEntry | AdvanceRepaymentEntry;
+
+/** A row of the Pool log screen: money in or out, and (SUC-84) an own-money cost, which moves none. */
+export type PoolLogRow = PoolLogEntry | OwnMoneyCostEntry;
 
 export type PoolPaymentEntry = {
   kind: "collectionPayment";
@@ -147,6 +174,23 @@ export type PoolPaymentEntry = {
   isVoidable: boolean;
 };
 
+/**
+ * SUC-84: what the Pool owes one Member for their own-money costs (ADR 0009 sections 2 and 4), for every
+ * Member to read. The name is the Member's, never the role's: after the role changes the box keeps the old
+ * holder's name, and `isHolder` is false for it.
+ */
+export type PoolOwed = {
+  member: PoolLogMemberRef;
+  /** Still owed, above 0: the plain sum of their costs less what was taken back. */
+  satang: Satang;
+  /** The costs still owed something. */
+  costCount: number;
+  /** Of those, how many have no Receipt photo. */
+  noReceiptCount: number;
+  /** The Member is the Money holder now. */
+  isHolder: boolean;
+};
+
 export type PoolLogQuery = {
   q?: string;
   member?: string;
@@ -160,8 +204,10 @@ export type PoolLogQuery = {
 export type PoolLogView = {
   /** The whole Trip, never filtered. */
   totals: { inSatang: Satang; outSatang: Satang; poolSatang: Satang; shortfallSatang: Satang };
+  /** SUC-84: what the Pool owes each Member for their own-money costs, never filtered. Empty: nothing owed. */
+  owed: PoolOwed[];
   /** This page of matches, newest first. */
-  entries: PoolLogEntry[];
+  entries: PoolLogRow[];
   /** The query as applied: a Member or Collection that isn't in the Trip is dropped. */
   filters: PoolLogQuery;
   filterOptions: {
@@ -223,7 +269,7 @@ async function listChangeRows(db: Db, tripId: string): Promise<ChangeRow[]> {
 /** The records with an edit in the change history (Stage 2 adds payment edits; none in Stage 1). */
 export async function editedRecordIds(db: Db, tripId: string): Promise<ReadonlySet<string>> {
   const rows = await listChangeRows(db, tripId);
-  return new Set(rows.filter((r) => r.action.endsWith("_updated")).map((r) => r.targetId));
+  return new Set(rows.filter((r) => r.action.endsWith("_updated") || r.action === "own_money_cost_edited").map((r) => r.targetId));
 }
 
 /** "เก็บเงินรอบที่ 1" / "Collection 1", in the reader's language, unless the Collection has its own name (SUC-30). */
@@ -312,6 +358,34 @@ export function toPoolExpenseEntries(
     .sort(newestFirst);
 }
 
+/** SUC-84: the own-money costs as Pool log rows, newest first. They add to no total. */
+export function toOwnMoneyCostEntries(
+  costs: readonly ExpenseRow[],
+  shares: readonly ShareRow[],
+  categories: readonly PoolLogCategoryRef[],
+  refs: Refs,
+  edited: ReadonlySet<string>,
+): OwnMoneyCostEntry[] {
+  const { formerMember } = getStrings().account;
+  return costs
+    .map(
+      (e): OwnMoneyCostEntry => ({
+        kind: "ownMoneyCost",
+        entryId: e.$id,
+        at: expenseAt(e),
+        satang: e.amountSatang,
+        expenseId: e.$id,
+        title: e.title,
+        category: categories.find((c) => c.categoryId === e.categoryId) ?? { categoryId: e.categoryId, name: getRequestStrings().expenses.categories.other },
+        shareCount: shares.filter((s) => s.expenseId === e.$id).length,
+        payer: refs.members.get(e.paidByMemberId ?? "") ?? { memberId: e.paidByMemberId ?? "", displayName: formerMember, isViewer: false },
+        hasNoReceipt: !e.receiptFileId,
+        isEdited: edited.has(e.$id),
+      }),
+    )
+    .sort(newestFirst);
+}
+
 /** SUC-22: early Advance repayments as Pool log entries (money out), newest first. */
 export function toAdvanceRepaymentEntries(
   repayments: readonly RepaymentRow[],
@@ -342,8 +416,9 @@ export const newestFirst = (a: { at: string; entryId: string }, b: { at: string;
   b.at.localeCompare(a.at) || b.entryId.localeCompare(a.entryId);
 
 /** A voided payment (SUC-56 M5) stays in the list but adds to no total. */
-const sum = (entries: readonly PoolLogEntry[]) => entries.reduce((total, e) => total + (e.kind === "collectionPayment" && e.isVoided ? 0 : e.satang), 0);
-const direction = (entry: PoolLogEntry): "in" | "out" => (entry.kind === "collectionPayment" ? "in" : "out");
+const sum = (entries: readonly PoolLogRow[]) => entries.reduce((total, e) => total + (e.kind === "collectionPayment" && e.isVoided ? 0 : e.satang), 0);
+/** An own-money cost is neither: it moves no money in the Pool wallet (SUC-84). */
+const direction = (entry: PoolLogRow): "in" | "out" | null => (entry.kind === "ownMoneyCost" ? null : entry.kind === "collectionPayment" ? "in" : "out");
 const folded = (text: string) => text.normalize("NFC").toLowerCase();
 
 // ---------------------------------------------------------------- reads
@@ -357,22 +432,26 @@ export async function getPoolLogFor(ctx: Ctx, tripId: string, query: PoolLogQuer
   if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
   const me = await actorMemberRow(ctx, tripId);
   if (!me) return null;
-  const [refs, payments, edited, allExpenses, shares, categories, repayments] = await Promise.all([
+  const [refs, payments, edited, allExpenses, shares, allShares, categories, repayments, { holderId }] = await Promise.all([
     loadRefs(ctx.db, tripId, me.$id),
     listPaymentRowsOfTrip(ctx.db, tripId, "confirmed", { withVoided: true }),
     editedRecordIds(ctx.db, tripId),
     listAllExpenseRows(ctx.db, tripId),
     listShareRowsOfTrip(ctx.db, tripId),
+    listAllShareRowsOfTrip(ctx.db, tripId),
     listCategories(ctx.db, tripId),
     listRepaymentRows(ctx.db, tripId),
+    poolWalletRoles(ctx.db, tripId),
   ]);
   // SUC-22: Advances are not money out; only their early repayments are.
   const expenses = allExpenses.filter((e) => !isAdvanceRow(e));
   const categoryRefs = categories.map(({ categoryId, name }) => ({ categoryId, name }));
-  const all: PoolLogEntry[] = [
+  const ownCosts = allExpenses.filter((e) => e.ownMoney);
+  const all: PoolLogRow[] = [
     ...toPoolLogEntries(payments, refs, edited),
     ...toPoolExpenseEntries(expenses, shares, categoryRefs, edited),
     ...toAdvanceRepaymentEntries(repayments, allExpenses, refs),
+    ...toOwnMoneyCostEntries(ownCosts, allShares, categoryRefs, refs, edited),
   ].sort(newestFirst);
 
   const filters: PoolLogQuery = { ...query };
@@ -380,7 +459,7 @@ export async function getPoolLogFor(ctx: Ctx, tripId: string, query: PoolLogQuer
   if (filters.collection && !refs.collections.has(filters.collection)) delete filters.collection;
   if (filters.category && !categoryRefs.some((c) => c.categoryId === filters.category)) delete filters.category;
   const q = filters.q ? folded(filters.q) : "";
-  const sharesIn = (expenseId: string, memberId: string) => shares.some((s) => s.expenseId === expenseId && s.memberId === memberId);
+  const sharesIn = (expenseId: string, memberId: string) => allShares.some((s) => s.expenseId === expenseId && s.memberId === memberId);
   const matches = all.filter((e) => {
     if (filters.dir && direction(e) !== filters.dir) return false;
     if (filters.date && bangkokDay(e.at) !== filters.date) return false;
@@ -401,6 +480,15 @@ export async function getPoolLogFor(ctx: Ctx, tripId: string, query: PoolLogQuer
         (!q || folded(e.member.displayName).includes(q) || folded(e.title).includes(q))
       );
     }
+    if (e.kind === "ownMoneyCost") {
+      // The Member filter keeps the payer and every Member who shares it.
+      return (
+        !filters.collection &&
+        (!filters.category || e.category.categoryId === filters.category) &&
+        (!filters.member || e.payer.memberId === filters.member || sharesIn(e.expenseId, filters.member)) &&
+        (!q || folded(e.title).includes(q) || folded(e.category.name).includes(q) || folded(e.payer.displayName).includes(q))
+      );
+    }
     return (
       !filters.collection &&
       (!filters.category || e.category.categoryId === filters.category) &&
@@ -414,11 +502,18 @@ export async function getPoolLogFor(ctx: Ctx, tripId: string, query: PoolLogQuer
   const inSatang = payments.filter(isCountedPayment).reduce((total, p) => total + p.amountSatang, 0);
   const outSatang = expenses.reduce((total, e) => total + e.amountSatang, 0) + repaidSatangOf(repayments);
   const { walletSatang, shortfallSatang } = poolWalletFigures({ inSatang, outSatang });
-  const inOf = (entries: readonly PoolLogEntry[]) => sum(entries.filter((e) => direction(e) === "in"));
-  const outOf = (entries: readonly PoolLogEntry[]) => sum(entries.filter((e) => direction(e) === "out"));
+  const inOf = (entries: readonly PoolLogRow[]) => sum(entries.filter((e) => direction(e) === "in"));
+  const outOf = (entries: readonly PoolLogRow[]) => sum(entries.filter((e) => direction(e) === "out"));
   const used = new Set(expenses.map((e) => e.categoryId));
   return {
     totals: { inSatang, outSatang, poolSatang: walletSatang, shortfallSatang },
+    owed: poolOwedOf(allExpenses, repayments).map((o) => ({
+      member: refs.members.get(o.memberId) ?? { memberId: o.memberId, displayName: getStrings().account.formerMember, isViewer: false },
+      satang: o.satang,
+      costCount: o.costCount,
+      noReceiptCount: o.noReceiptCount,
+      isHolder: o.memberId === holderId,
+    })),
     entries: matches.slice(0, limit),
     filters,
     filterOptions: {
@@ -462,7 +557,13 @@ export type ChangeSubject =
    * SUC-89: an Itinerary item deleted (delete) or edited (edit) through an AI app, by the title it had
    * before. A delete's fields keep the rest; an edit's keep each field it replaced, before and after.
    */
-  | { kind: "itineraryItem"; recordId: string; title: string };
+  | { kind: "itineraryItem"; recordId: string; title: string }
+  /**
+   * SUC-84: an own-money cost added, edited or deleted, by its title and amount at that row. `was`: the
+   * amount before, only on an edit that changed it. `payer`: set only when someone other than the payer
+   * acted (after the role changed), so the line reads as the payer's cost and not the actor's.
+   */
+  | { kind: "ownMoneyCost"; recordId: string; title: string; satang: Satang; was?: Satang; payer?: PoolLogMemberRef };
 
 type TripDates = { startDate: string; endDate: string };
 
@@ -534,6 +635,10 @@ const ACTIONS: Partial<Record<StoredAction, ChangeEntry["action"]>> = {
   // and one edited through an AI app, with each field the edit replaced.
   itinerary_item_deleted: "delete",
   itinerary_item_edited: "edit",
+  // SUC-84: the Money holder's own-money costs, for every Member to read (ADR 0009 section 3).
+  own_money_cost_added: "create",
+  own_money_cost_edited: "edit",
+  own_money_cost_deleted: "delete",
 };
 
 const value = z.union([z.string(), z.number(), z.array(z.string()), z.null()]).optional();
@@ -646,6 +751,37 @@ function isShownTo(row: ChangeRow, viewerId: string, holderId: string | null): b
   return row.action !== "slip_rejected" || viewerId === row.targetId || viewerId === row.memberId || viewerId === holderId;
 }
 
+/** SUC-84: a row about an own-money cost. */
+const isOwnMoneyChange = (row: ChangeRow) => row.action.startsWith("own_money_cost_");
+
+/**
+ * What each own-money cost row says the cost was, from the rows alone: the cost may be gone (a delete)
+ * or edited again since. Oldest row first, a running title and amount: an add sets both, an edit sets
+ * what it changed, a delete keeps what it removed. `was` is the amount before an edit that changed it.
+ */
+function ownMoneyStates(rows: readonly ChangeRow[]): Map<string, { title: string; satang: Satang; was?: Satang }> {
+  const running = new Map<string, { title?: string; satang?: number }>();
+  const states = new Map<string, { title: string; satang: Satang; was?: Satang }>();
+  for (const row of rows.filter(isOwnMoneyChange).toReversed()) {
+    const fields = parseFields(row.fields);
+    const of = (name: string) => fields.find((f) => f.field === name);
+    const now = running.get(row.targetId) ?? {};
+    const [title, amount] = [of("title"), of("amountSatang")];
+    const deleted = row.action === "own_money_cost_deleted";
+    const [titleSeen, amountSeen] = [(deleted ? title?.before : title?.after) ?? title?.before, (deleted ? amount?.before : amount?.after) ?? amount?.before];
+    const next = {
+      title: isText(titleSeen) ? titleSeen : now.title,
+      satang: isNumber(amountSeen) ? amountSeen : now.satang,
+    };
+    running.set(row.targetId, next);
+    if (next.title !== undefined && next.satang !== undefined) {
+      const was = row.action === "own_money_cost_edited" && isNumber(amount?.before) ? amount.before : undefined;
+      states.set(row.$id, { title: next.title, satang: next.satang, ...(was !== undefined && { was }) });
+    }
+  }
+  return states;
+}
+
 /** SUC-89: a row about an Itinerary item, which holds what the item held. */
 const isItineraryChange = (row: ChangeRow) => row.action.startsWith("itinerary_item_");
 
@@ -712,6 +848,7 @@ export async function getChangeHistoryFor(
     return refs.members.get(memberId) ?? { memberId, displayName: removed ? shownName(removed) : formerMember, isViewer: false };
   };
   const counterpartOf = (row: ChangeRow) => parseFields(row.fields).find((f) => f.memberId)?.memberId;
+  const ownMoney = ownMoneyStates(rows);
 
   const changes = rows.flatMap((row): ChangeEntry[] => {
     const action = ACTIONS[row.action];
@@ -745,6 +882,16 @@ export async function getChangeHistoryFor(
         payer: memberRef(payer),
         satang: amount.after,
         sole: fields.some((f) => f.field === "soleConfirmer"),
+      };
+    } else if (isOwnMoneyChange(row)) {
+      const state = ownMoney.get(row.$id);
+      if (!state) return [];
+      const payerId = parseFields(row.fields).find((f) => f.field === "payer")?.memberId;
+      subject = {
+        kind: "ownMoneyCost",
+        recordId: row.targetId,
+        ...state,
+        ...(payerId && payerId !== row.memberId && { payer: memberRef(payerId) }),
       };
     } else if (isItineraryChange(row)) {
       // Named by the title the item had, which the row itself keeps: the item may be gone or renamed since.

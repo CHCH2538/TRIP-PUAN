@@ -961,6 +961,34 @@ export async function getAdvanceFor(ctx: Ctx, tripId: string, expenseId: string)
   };
 }
 
+// ---------------------------------------------------------------- what the Pool owes (SUC-84)
+
+/** What the Pool owes one Member for their own-money costs (ADR 0009 sections 2 and 4). */
+export type OwedToMember = { memberId: string; satang: Satang; costCount: number; noReceiptCount: number };
+
+/**
+ * What the Pool owes each Member for the own-money costs they paid, oldest cost first. The debt belongs
+ * to the Member who paid (`paidByMemberId`), never to the role. It is the plain sum of each cost's amount
+ * less what was taken back on it: a cost with more taken back than its amount counts as a minus, and
+ * only the total is floored at 0, so an excess comes off what is owed. Members owed nothing are left out.
+ * `costCount` and `noReceiptCount` count the costs still owed something.
+ */
+export function poolOwedOf(expenses: readonly ExpenseRow[], repayments: readonly Pick<RepaymentRow, "expenseId" | "amountSatang">[]): OwedToMember[] {
+  const costs = expenses.filter((e) => e.ownMoney && e.paidByMemberId).toSorted((a, b) => a.$createdAt.localeCompare(b.$createdAt));
+  const byMember = new Map<string, { satang: number; costCount: number; noReceiptCount: number }>();
+  for (const cost of costs) {
+    const owed = cost.amountSatang - repaidSatangOf(repayments.filter((r) => r.expenseId === cost.$id));
+    const sum = byMember.get(cost.paidByMemberId!) ?? { satang: 0, costCount: 0, noReceiptCount: 0 };
+    sum.satang += owed;
+    if (owed > 0) {
+      sum.costCount += 1;
+      if (!cost.receiptFileId) sum.noReceiptCount += 1;
+    }
+    byMember.set(cost.paidByMemberId!, sum);
+  }
+  return [...byMember].flatMap(([memberId, sum]) => (sum.satang > 0 ? [{ memberId, ...sum }] : []));
+}
+
 // ---------------------------------------------------------------- for Balances (SUC-24)
 
 /** An approved Advance's records, as Balances read them (balance.ts, SUC-24). */

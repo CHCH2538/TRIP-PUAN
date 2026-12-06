@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
-import { advanceVersionOf, approveAdvance, recordAdvance, recordAdvanceRepayment, rejectAdvance, type AdvanceRow } from "./advances";
+import {
+  advanceVersionOf,
+  approveAdvance,
+  deleteAdvance,
+  recordAdvance,
+  recordAdvanceRepayment,
+  recordOwnMoneyCost,
+  rejectAdvance,
+  updateAdvance,
+  type AdvanceRow,
+} from "./advances";
 import { listBalancesFor } from "./balance";
 import { getPayeePromptPayFor, setMyPersonalAccount } from "./account-promptpay";
 import { createCollection } from "./collections";
@@ -557,6 +567,24 @@ describe("recalculatedOn: the Bangkok day of the latest money-record change afte
     at("2027-01-15T03:00:00Z");
     await approveAdvance.execute(prae(), { tripId, expenseId, version: versionNow(expenseId) });
     expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-15");
+  });
+
+  // SUC-84, ADR 0009 test 25: an own-money cost moves a Balance at once, so each of its three actions counts.
+  it("counts an own-money cost recorded, edited and deleted after the start", async () => {
+    const { tripId } = await started();
+    const cost = { tripId, title: "มัดจำ", amount: "400", spentOn: "2027-01-11", categoryId: "stay", note: "", chargedTo: "all" };
+    at("2027-01-14T03:00:00Z");
+    const { expenseId } = await recordOwnMoneyCost.execute(prae(), cost);
+    expect(actions(tripId)).toContain("own_money_cost_added");
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-14");
+    at("2027-01-15T03:00:00Z");
+    await updateAdvance.execute(prae(), { ...cost, amount: "450", expenseId, version: versionNow(expenseId) });
+    expect(actions(tripId)).toContain("own_money_cost_edited");
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-15");
+    at("2027-01-16T03:00:00Z");
+    await deleteAdvance.execute(prae(), { tripId, expenseId, version: versionNow(expenseId) });
+    expect(actions(tripId)).toContain("own_money_cost_deleted");
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-16");
   });
 
   it("counts a payment voided after the start: one that raced it moves a Balance (SUC-56 M5)", async () => {
