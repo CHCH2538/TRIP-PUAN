@@ -58,6 +58,8 @@ export const myPromptPay = {
     saved: "บันทึกพร้อมเพย์รับเงินแล้ว",
     changed: "เปลี่ยนพร้อมเพย์รับเงินแล้ว",
     removed: "ลบพร้อมเพย์รับเงินแล้ว",
+    /** SUC-87: a replace that waits (someone still has to pay them). {hours} comes from PERSONAL_ACCOUNT_DELAY_MS. */
+    waiting: "บัญชีใหม่จะเริ่มใช้ใน {hours} ชั่วโมง",
   },
 
   invalid: "ใช้เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก ที่ผูกพร้อมเพย์",

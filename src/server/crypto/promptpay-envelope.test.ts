@@ -4,9 +4,16 @@ import { fakeTablesDb } from "@/test/fake-tables-db";
 import {
   convertPlainPromptPayIds,
   decryptPromptPayId,
+  decryptText,
   encryptPromptPayId,
+  encryptText,
+  PROMPTPAY_COLUMNS,
   REMOVED_PROMPTPAY_ID,
   SEALED_PROMPTPAY_ID_MAX_LENGTH,
+  SEALED_TEXT_MAX_BYTES,
+  SEALED_TEXT_MAX_LENGTH,
+  type BankAccountNameColumn,
+  type DigitsColumn,
 } from "./promptpay-envelope";
 
 // Keys are made here, per run: no key value is ever written down.
@@ -90,6 +97,82 @@ describe("encryptPromptPayId / decryptPromptPayId (SUC-53)", () => {
   });
 });
 
+describe("the bank account columns (ADR 0008 §10.1)", () => {
+  // Obviously fake values only: the repo is public.
+  const NUMBER = "1234567890";
+  const NAME = "บุญมา สมใจ";
+  const digitsColumns = PROMPTPAY_COLUMNS.filter((c) => c.holds === "digits").map((c) => c.column as DigitsColumn);
+  const textColumns = PROMPTPAY_COLUMNS.filter((c) => c.holds === "text").map((c) => c.column as BankAccountNameColumn);
+
+  it("seals and opens a value in every column, under that column's own name", () => {
+    expect(digitsColumns).toHaveLength(6);
+    expect(textColumns).toHaveLength(2);
+    for (const column of digitsColumns) {
+      const sealed = encryptPromptPayId(key, column, NUMBER);
+      expect(sealed).not.toContain(NUMBER);
+      expect(decryptPromptPayId(key, column, sealed)).toBe(NUMBER);
+    }
+    for (const column of textColumns) {
+      const sealed = encryptText(key, column, NAME);
+      expect(sealed).toMatch(/^v1:[A-Za-z0-9_-]+:[A-Za-z0-9_-]+$/);
+      expect(sealed).not.toContain(NAME);
+      expect(decryptText(key, column, sealed)).toBe(NAME);
+    }
+  });
+
+  it("a value moved to any other column no longer opens: waiting to in use, number to name, PromptPay to bank", () => {
+    for (const from of digitsColumns) {
+      const sealed = encryptPromptPayId(key, from, NUMBER);
+      for (const to of digitsColumns.filter((c) => c !== from)) expect(() => decryptPromptPayId(key, to, sealed)).toThrow(/decrypted/);
+      for (const to of textColumns) expect(() => decryptText(key, to, sealed)).toThrow(/decrypted/);
+    }
+    for (const from of textColumns) {
+      const sealed = encryptText(key, from, NAME);
+      for (const to of textColumns.filter((c) => c !== from)) expect(() => decryptText(key, to, sealed)).toThrow(/decrypted/);
+      for (const to of digitsColumns) expect(() => decryptPromptPayId(key, to, sealed)).toThrow(/decrypted/);
+    }
+  });
+
+  it("a name's errors never carry the name or the key, and a tampered name does not open", () => {
+    const column = textColumns[0]!;
+    const sealed = encryptText(key, column, NAME);
+    const error = (() => {
+      try {
+        decryptText(randomBytes(32), column, sealed);
+      } catch (e) {
+        return e as Error;
+      }
+    })();
+    expect(error?.name).toBe("PromptPayCipherError");
+    expect(error?.message).not.toContain(NAME);
+    expect(error?.message).not.toContain(key.toString("hex"));
+    const [, iv, data] = sealed.split(":") as [string, string, string];
+    const bytes = Buffer.from(data, "base64url");
+    bytes[0] = bytes[0]! ^ 1;
+    expect(() => decryptText(key, column, `v1:${iv}:${bytes.toString("base64url")}`)).toThrow(/decrypted/);
+    expect(() => decryptText(undefined, column, sealed)).toThrow(/PROMPTPAY_KEY is not set/);
+  });
+
+  it("the longest name, 100 Thai characters, fits SEALED_TEXT_MAX_LENGTH exactly; a longer text is refused", () => {
+    const column = textColumns[0]!;
+    const longest = "ก".repeat(100);
+    expect(Buffer.byteLength(longest, "utf8")).toBe(SEALED_TEXT_MAX_BYTES);
+    expect(encryptText(key, column, longest)).toHaveLength(SEALED_TEXT_MAX_LENGTH);
+    expect(() => encryptText(key, column, `${longest}a`)).toThrow();
+  });
+
+  it("encrypts only plain text: nothing empty, nothing already encrypted", () => {
+    const column = textColumns[0]!;
+    expect(() => encryptText(key, column, "")).toThrow();
+    expect(() => encryptText(key, column, encryptText(key, column, NAME))).toThrow();
+    expect(() => encryptText(randomBytes(16), column, NAME)).toThrow(/32 bytes/);
+  });
+
+  it("a name not in the encrypted form reads as is here (the app's cipher refuses it in Production)", () => {
+    expect(decryptText(undefined, textColumns[0]!, NAME)).toBe(NAME);
+  });
+});
+
 describe("convertPlainPromptPayIds: scripts/encrypt-promptpay-ids.mjs (SUC-53)", () => {
   // The page queries as node-appwrite's Query builds them (the script passes Query itself).
   const query = {
@@ -113,7 +196,8 @@ describe("convertPlainPromptPayIds: scripts/encrypt-promptpay-ids.mjs (SUC-53)",
 
   it("by default only counts: nothing is written", async () => {
     const before = JSON.stringify([pool(), account()]);
-    expect(await run(false)).toEqual([
+    // The three older columns come first; the ADR 0008 columns after them (their own test below).
+    expect((await run(false)).slice(0, 3)).toEqual([
       { column: POOL, rows: 121, empty: 0, plain: 120, encrypted: 1, unreadable: 0, converted: 0, changedMeanwhile: 0 },
       { column: PENDING, rows: 121, empty: 121, plain: 0, encrypted: 0, unreadable: 0, converted: 0, changedMeanwhile: 0 },
       { column: ACCOUNT, rows: 2, empty: 1, plain: 1, encrypted: 0, unreadable: 0, converted: 0, changedMeanwhile: 0 },
@@ -134,7 +218,7 @@ describe("convertPlainPromptPayIds: scripts/encrypt-promptpay-ids.mjs (SUC-53)",
     expect(decryptPromptPayId(key, ACCOUNT, account()[0]!.promptPayId as string)).toBe("0811111111");
     expect(decryptPromptPayId(key, POOL, pool()[120]!.promptPayId as string)).toBe("0898765432");
     expect(account()[1]!.promptPayId).toBeNull();
-    expect(await run(true)).toEqual([
+    expect((await run(true)).slice(0, 3)).toEqual([
       expect.objectContaining({ plain: 0, encrypted: 121, converted: 0 }),
       expect.objectContaining({ plain: 0, encrypted: 0, converted: 0 }),
       expect.objectContaining({ plain: 0, encrypted: 1, converted: 0 }),
@@ -166,6 +250,21 @@ describe("convertPlainPromptPayIds: scripts/encrypt-promptpay-ids.mjs (SUC-53)",
     const sealed = pool()[0]!.pendingPromptPayId as string;
     expect(decryptPromptPayId(key, PENDING, sealed)).toBe("0833333333");
     expect(() => decryptPromptPayId(key, POOL, sealed)).toThrow(/decrypted/);
+  });
+
+  it("covers the bank account columns too (ADR 0008): a plain number or name from Preview is encrypted under its own column", async () => {
+    account()[1]!.bankAccountNumber = "1234567890";
+    account()[1]!.bankAccountName = "บุญมา สมใจ";
+    const counts = await run(true);
+    expect(counts.map((c) => c.column)).toEqual(PROMPTPAY_COLUMNS.map((c) => c.column));
+    const of = (column: string) => counts.find((c) => c.column === column)!;
+    expect(of("account_promptpay.bankAccountNumber")).toMatchObject({ rows: 2, empty: 1, plain: 1, converted: 1 });
+    expect(of("account_promptpay.bankAccountName")).toMatchObject({ rows: 2, empty: 1, plain: 1, converted: 1 });
+    expect(decryptPromptPayId(key, "account_promptpay.bankAccountNumber", account()[1]!.bankAccountNumber as string)).toBe("1234567890");
+    expect(decryptText(key, "account_promptpay.bankAccountName", account()[1]!.bankAccountName as string)).toBe("บุญมา สมใจ");
+    expect(String(account()[1]!.bankAccountName)).toMatch(/^v1:/);
+    const again = await run(true);
+    expect(again.find((c) => c.column === "account_promptpay.bankAccountName")).toMatchObject({ plain: 0, encrypted: 1, unreadable: 0, converted: 0 });
   });
 
   it("refuses to write without a key", async () => {

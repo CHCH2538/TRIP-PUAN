@@ -33,4 +33,17 @@ export const botReceivingAccount = {
     body: "It's now the one ending {last4}.",
     next: "If this wasn't you, open the app and change it back.",
   },
+  ownAccount: {
+    promptPay: "PromptPay ending {last4}",
+    bank: "{bank} ending {last4}",
+    waiting: {
+      title: "You asked to change your Personal account",
+      body: "Your new account, {account}, starts {when}. Until then, people paying you don't see it.",
+      next: "If this wasn't you, open the app and cancel before {when}.",
+    },
+    changed: {
+      title: "Your Personal account was changed",
+      body: "It's now {account}.",
+    },
+  },
 } as const satisfies Strings["botReceivingAccount"];

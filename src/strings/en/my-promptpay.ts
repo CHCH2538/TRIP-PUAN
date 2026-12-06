@@ -60,6 +60,7 @@ export const myPromptPay = {
     saved: "PromptPay saved",
     changed: "PromptPay changed",
     removed: "PromptPay removed",
+    waiting: "Your new account starts in {hours} {hours|hour|hours}.",
   },
 
   invalid: "Use a 10-digit mobile number or 13-digit national ID number linked to PromptPay",

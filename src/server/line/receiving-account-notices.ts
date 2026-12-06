@@ -3,7 +3,8 @@ import type { TablesDB } from "node-appwrite";
 import { formatDayTime } from "@/domain/dates";
 import { tablesDb } from "@/server/data/db";
 import { readAppOriginEnv, readLineBotEnv } from "@/server/env";
-import { getMyPromptPayFor } from "@/server/data/account-promptpay";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
+import { getMyPersonalAccountFor } from "@/server/data/account-promptpay";
 import { lineUserLocale } from "@/server/data/locale-pref";
 import { receivingAccountNoticeFacts, type ReceivingAccountNoticeFacts } from "@/server/data/pool-wallets";
 import { format } from "@/strings";
@@ -26,10 +27,12 @@ import { botLocale, botStrings, inLanguage } from "./reply-language";
  *   they are the same person), and ONE message to the linked group with no digits at all and no name:
  *   the group reads "คนถือเงิน" (SUC-77).
  * - A new Money holder accepting: the same, with no wait.
- * - Someone changing their own PromptPay (not the first save): 1:1 to them only.
+ * - Someone replacing their own Personal account (not the first save): 1:1 to them only (ADR 0008 §6),
+ *   saying it changed, or that the new one waits.
  *
- * What never goes in one: more than the last 4 digits of any account (none in the group), the account
- * owner's name, a QR, an amount, a payment prompt, or any code or link that acts without signing in.
+ * What never goes in one: more than the last 4 digits of any account and, for a bank account, the bank's
+ * short name (none of it in the group), the account's name or its owner's, a QR, an amount, a payment
+ * prompt, or any code or link that acts without signing in.
  * The one button only opens the app. 1:1 messages are in the person's own language; the group's in Thai.
  */
 
@@ -131,21 +134,39 @@ export async function noticeMoneyHolderAccepted(deps: NoticeDeps, tripId: string
   return sent;
 }
 
-/** After setMyPromptPay changed (not first saved) someone's own PromptPay: to them only (security 12172). */
-export async function noticeOwnPromptPayChanged(deps: NoticeDeps, lineUserId: string): Promise<NoticeSent[]> {
-  const mine = await getMyPromptPayFor({ actor: { userId: lineUserId, name: "" }, db: deps.db });
-  if (!mine) return [];
+/**
+ * After setMyPersonalAccount replaced (not first saved) someone's own Receiving method: to them only
+ * (security 12172, ADR 0008 §6). The wait's notice when the new one waits, the change's otherwise. An
+ * account is named by its last 4 digits, and a bank account by the bank's short name too: never more.
+ */
+export async function noticeOwnAccountChanged(deps: NoticeDeps, lineUserId: string): Promise<NoticeSent[]> {
+  const mine = await getMyPersonalAccountFor({ actor: { userId: lineUserId, name: "" }, db: deps.db });
+  const waiting = mine?.waiting ?? null;
+  const inUse = mine?.method ?? null;
+  if (!waiting && !inUse) return [];
   return [
     await toPerson(deps, "me", lineUserId, () => {
       const t = botStrings();
-      const n = t.botReceivingAccount.ownPromptPay;
+      const n = t.botReceivingAccount;
+      const named = (method: MaskedReceivingMethod) =>
+        method.kind === "bank"
+          ? format(n.ownAccount.bank, { bank: t.banks[method.account.bankCode], last4: method.account.last4 })
+          : format(n.ownAccount.promptPay, { last4: method.last4 });
+      const when = () => formatDayTime(waiting!.effectiveAt, botLocale());
+      const lines = waiting
+        ? {
+            title: n.ownAccount.waiting.title,
+            body: format(n.ownAccount.waiting.body, { account: named(waiting.method), when: when() }),
+            next: format(n.ownAccount.waiting.next, { when: when() }),
+          }
+        : inUse!.kind === "bank"
+          ? { title: n.ownAccount.changed.title, body: format(n.ownAccount.changed.body, { account: named(inUse!) }), next: n.ownPromptPay.next }
+          : { title: n.ownPromptPay.title, body: format(n.ownPromptPay.body, { last4: inUse!.last4 }), next: n.ownPromptPay.next };
       return receivingAccountNoticeCard({
         kicker: t.app.name,
         themeKey: "",
-        title: n.title,
-        body: format(n.body, { last4: mine.last4 }),
-        next: n.next,
-        button: { label: t.botReceivingAccount.open, uri: deps.links.myPromptPay() },
+        ...lines,
+        button: { label: n.open, uri: deps.links.myPromptPay() },
       });
     }),
   ];
@@ -173,4 +194,4 @@ async function quietly(what: string, send: (deps: NoticeDeps) => Promise<unknown
 
 export const afterReceivingAccountChange = (tripId: string) => quietly("change", (deps) => noticeReceivingAccountChange(deps, tripId));
 export const afterMoneyHolderAccepted = (tripId: string) => quietly("holder", (deps) => noticeMoneyHolderAccepted(deps, tripId));
-export const afterOwnPromptPayChanged = (lineUserId: string) => quietly("own", (deps) => noticeOwnPromptPayChanged(deps, lineUserId));
+export const afterOwnAccountChanged = (lineUserId: string) => quietly("own", (deps) => noticeOwnAccountChanged(deps, lineUserId));

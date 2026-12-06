@@ -25,8 +25,13 @@ export function screenHrefOf(fromTrip: string | undefined, options: { reauth?: b
   return search ? `/account/promptpay?${search}` : "/account/promptpay";
 }
 
-/** After a save or remove: back to the Members screen with the toast, else this screen with it. */
-export function doneHrefOf(fromTrip: string | undefined, toast: MyPromptPayToast): string {
+/**
+ * After a save or remove: back to the Members screen with the toast, else this screen with it.
+ * `waiting` (ADR 0008: a replace that waits) always comes back to this screen, where the person sees
+ * that it waits and can cancel it.
+ */
+export function doneHrefOf(fromTrip: string | undefined, toast: MyPromptPayToast | "waiting"): string {
+  if (toast === "waiting") return `${screenHrefOf(fromTrip)}${fromTrip ? "&" : "?"}promptPay=waiting`;
   return fromTrip ? `/trips/${fromTrip}/members?promptPay=${toast}` : `/account/promptpay?promptPay=${toast}`;
 }
 

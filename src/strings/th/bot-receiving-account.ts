@@ -1,5 +1,7 @@
 // SUC-62: the bot's notices when a Trip's receiving account changes, when a new Money holder accepts,
 // and when someone changes their own PromptPay. Copy: designer-lead, Jira SUC-62 comment 12208 §5.
+// SUC-87 (ADR 0008): `ownAccount`, when someone replaces their own Personal account with a bank account
+// or while the new one waits. A bank account is named by the bank's short name and its last 4 digits.
 // Builders: src/server/line/receiving-account-notices.ts. Rules (security 12188): at most the last 4
 // digits of an account, never in a group; never an account owner's name, a QR, an amount or a payment
 // prompt; the button only opens the app (no cancel link, no code).
@@ -36,5 +38,22 @@ export const botReceivingAccount = {
     title: "เปลี่ยนพร้อมเพย์ของคุณแล้ว",
     body: "ตอนนี้ใช้พร้อมเพย์ลงท้าย {last4}",
     next: "ถ้าไม่ได้เปลี่ยนเอง เปิดแอปแล้วเปลี่ยนกลับ",
+  },
+  /** SUC-87: someone replaced their own Personal account (not the first save): to them only. */
+  ownAccount: {
+    /** How a notice names an account: never more than this. */
+    promptPay: "พร้อมเพย์ลงท้าย {last4}",
+    bank: "{bank} ลงท้าย {last4}",
+    /** The new one waits, because someone still has to pay them. */
+    waiting: {
+      title: "คุณขอเปลี่ยนบัญชีส่วนตัว",
+      body: "บัญชีใหม่ {account} จะเริ่มใช้ {when} ระหว่างนี้คนที่โอนให้คุณยังไม่เห็นบัญชีใหม่",
+      next: "ถ้าไม่ใช่คุณ เปิดแอปแล้วกดยกเลิกก่อน {when}",
+    },
+    /** In use at once, and it is a bank account (a PromptPay ID keeps `ownPromptPay`). */
+    changed: {
+      title: "เปลี่ยนบัญชีส่วนตัวของคุณแล้ว",
+      body: "ตอนนี้ใช้{account}",
+    },
   },
 } as const;

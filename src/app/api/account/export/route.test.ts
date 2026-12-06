@@ -32,7 +32,7 @@ describe("GET my data (SUC-54, SUC-81)", () => {
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(response.headers.get("Content-Type")).toBe("application/json; charset=utf-8");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
-    expect((await response.json()).profile).toEqual({ lineUserId: ME.userId, name: "กาย", promptPayId: null });
+    expect((await response.json()).profile).toEqual({ lineUserId: ME.userId, name: "กาย", promptPayId: null, bankAccount: null, waitingAccount: null });
   });
 
   it("too many in a minute: a bare 429 that says when to retry, never cached, with no data in it", async () => {

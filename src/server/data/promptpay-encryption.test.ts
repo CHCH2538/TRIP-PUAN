@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readPromptPayQr } from "@/domain/promptpay-qr-read";
 import { as, fake, GUY, guy, memberIdOf, PRAE, resetSlipTrip, setup, TON } from "@/test/slip-trip";
-import { getMyPromptPayFor, setMyPromptPay } from "./account-promptpay";
+import { getMyPersonalAccountFor, getMyPromptPayFor, setMyPersonalAccount } from "./account-promptpay";
+import { sealBankAccountName, sealBankAccountNumber } from "../crypto/promptpay-cipher";
 import { PromptPayCipherError } from "../crypto/promptpay-envelope";
 import { InvalidInputError } from "./mutation";
 import { getPayFor } from "./payments";
@@ -77,16 +78,68 @@ describe("PromptPay IDs encrypted at rest (SUC-53)", () => {
   });
 
   it("a person's own PromptPay is stored encrypted, read back masked, and the same number again is `same`", async () => {
-    await setMyPromptPay.execute(guyFresh(), { promptPayId: "0898765432" });
+    await setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0898765432" });
     const row = fake.tables("account_promptpay")[0]!;
     expect(row.promptPayId).toMatch(SEALED);
     expect(await getMyPromptPayFor(guyFresh())).toMatchObject({ kind: "phone", masked: "xxx-xxx-5432", last4: "5432" });
-    expect(await codesOf(setMyPromptPay.execute(guyFresh(), { promptPayId: "0898765432" }))).toEqual(["same"]);
+    expect(await codesOf(setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0898765432" }))).toEqual(["same"]);
     // An older plain row compares the same way.
     row.promptPayId = "0898765432";
-    expect(await codesOf(setMyPromptPay.execute(guyFresh(), { promptPayId: "0898765432" }))).toEqual(["same"]);
-    expect(await setMyPromptPay.execute(guyFresh(), { promptPayId: "0811111111" })).toBe("changed");
-    expect(row.promptPayId).toMatch(SEALED);
+    expect(await codesOf(setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0898765432" }))).toEqual(["same"]);
+    // A replace waits (ADR 0008 §6): the new number is kept encrypted, under its own column.
+    expect(await setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0811111111" })).toBe("waiting");
+    expect(fake.tables("account_promptpay")[0]!.pendingPromptPayId).toMatch(SEALED);
+    expect(JSON.stringify(fake.tables("account_promptpay"))).not.toContain("0811111111");
+  });
+
+  describe("a Personal account's bank account (ADR 0008 §2, §10.1)", () => {
+    // Obviously fake values only: the repo is public.
+    const BANK = { receivingMethod: "bank", bankCode: "004", bankAccountNumber: "1234567890", bankAccountName: "บุญมา สมใจ" } as const;
+    const account = () => fake.tables("account_promptpay")[0]!;
+
+    it("stores the number and the name encrypted, the bank code plain; reads back masked; the same account again is `same`", async () => {
+      await setMyPersonalAccount.execute(guyFresh(), BANK);
+      expect(account()).toMatchObject({ receivingMethod: "bank", bankCode: "004", promptPayId: null });
+      expect(account().bankAccountNumber).toMatch(SEALED);
+      expect(account().bankAccountName).toMatch(SEALED);
+      expect(JSON.stringify(fake.tables("account_promptpay"))).not.toMatch(/1234567890|บุญมา|สมใจ/);
+      expect(await getMyPersonalAccountFor(guyFresh())).toEqual({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } }, waiting: null });
+      expect(await codesOf(setMyPersonalAccount.execute(guyFresh(), BANK))).toEqual(["same"]);
+    });
+
+    it("a value moved to another column is refused: the number as the name, a waiting value as the one in use", async () => {
+      await setMyPersonalAccount.execute(guyFresh(), BANK);
+      const { bankAccountNumber, bankAccountName } = account();
+      Object.assign(account(), { bankAccountNumber: bankAccountName, bankAccountName: bankAccountNumber });
+      await expect(getMyPersonalAccountFor(guyFresh())).rejects.toThrow(/decrypted/);
+      Object.assign(account(), {
+        bankAccountNumber: sealBankAccountNumber("account_promptpay.pendingBankAccountNumber", "1234567890"),
+        bankAccountName: sealBankAccountName("account_promptpay.pendingBankAccountName", "บุญมา สมใจ"),
+      });
+      await expect(getMyPersonalAccountFor(guyFresh())).rejects.toThrow(/decrypted/);
+    });
+
+    it("in Production, a plain value in a bank column is refused whatever PROMPTPAY_STRICT says", async () => {
+      await setMyPersonalAccount.execute(guyFresh(), BANK);
+      vi.stubEnv("VERCEL_ENV", "production");
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      expect(await getMyPersonalAccountFor(guyFresh())).toMatchObject({ method: { kind: "bank" } });
+      account().bankAccountNumber = "1234567890";
+      await expect(getMyPersonalAccountFor(guyFresh())).rejects.toBeInstanceOf(PromptPayCipherError);
+      account().bankAccountNumber = sealBankAccountNumber("account_promptpay.bankAccountNumber", "1234567890");
+      account().bankAccountName = "บุญมา สมใจ";
+      await expect(getMyPersonalAccountFor(guyFresh())).rejects.toBeInstanceOf(PromptPayCipherError);
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/1234567890|7890|บุญมา|สมใจ/);
+    });
+
+    it("in Production with no PROMPTPAY_KEY, saving one is refused with a message and nothing is written", async () => {
+      vi.stubEnv("PROMPTPAY_KEY", "");
+      vi.stubEnv("VERCEL_ENV", "production");
+      const error = await setMyPersonalAccount.execute(guyFresh(), BANK).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(InvalidInputError);
+      expect((error as InvalidInputError).issues).toEqual([{ path: "bankAccountNumber", code: "unavailable" }]);
+      expect(fake.tables("account_promptpay")).toEqual([]);
+    });
   });
 
   describe("in Production with no PROMPTPAY_KEY: refused with a message, nothing written", () => {
@@ -105,7 +158,7 @@ describe("PromptPay IDs encrypted at rest (SUC-53)", () => {
       vi.stubEnv("PROMPTPAY_KEY", "");
       vi.spyOn(console, "warn").mockImplementation(() => undefined);
       const ids = await setup();
-      await setMyPromptPay.execute(guyFresh(), { promptPayId: "0811111111" });
+      await setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0811111111" });
       vi.stubEnv("VERCEL_ENV", "production");
       return ids;
     }
@@ -142,8 +195,8 @@ describe("PromptPay IDs encrypted at rest (SUC-53)", () => {
     it("setting or changing your own PromptPay", async () => {
       await before();
       const was = snapshot();
-      expect(await issuesOf(setMyPromptPay.execute(guyFresh(), { promptPayId: "0822222222" }))).toEqual(UNAVAILABLE);
-      expect(await issuesOf(setMyPromptPay.execute(praeFresh(), { promptPayId: "0822222222" }))).toEqual(UNAVAILABLE);
+      expect(await issuesOf(setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0822222222" }))).toEqual(UNAVAILABLE);
+      expect(await issuesOf(setMyPersonalAccount.execute(praeFresh(), { promptPayId: "0822222222" }))).toEqual(UNAVAILABLE);
       expect(snapshot()).toBe(was);
     });
 
@@ -157,7 +210,7 @@ describe("PromptPay IDs encrypted at rest (SUC-53)", () => {
 
   it("with PROMPTPAY_STRICT on (SUC-60): encrypted rows read, pay and compare; a plain row left behind is refused, never paid", async () => {
     const { tripId, collectionId } = await setup();
-    await setMyPromptPay.execute(guyFresh(), { promptPayId: "0811111111" });
+    await setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0811111111" });
     vi.stubEnv("PROMPTPAY_STRICT", "on");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const view = await getPayFor(guy(), tripId, collectionId, "2027-01-05");
@@ -176,7 +229,7 @@ describe("PromptPay IDs encrypted at rest (SUC-53)", () => {
 
   it("a value copied from the other column is refused, never paid", async () => {
     const { tripId, collectionId } = await setup();
-    await setMyPromptPay.execute(guyFresh(), { promptPayId: "0811111111" });
+    await setMyPersonalAccount.execute(guyFresh(), { promptPayId: "0811111111" });
     wallet().promptPayId = fake.tables("account_promptpay")[0]!.promptPayId;
     await expect(getPayFor(guy(), tripId, collectionId, "2027-01-05")).rejects.toThrow(/decrypted/);
   });

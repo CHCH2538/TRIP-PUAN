@@ -15,7 +15,7 @@ import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext
 import { hasConfirmedPayment } from "./payments";
 import { inTransaction, listExpenseRows } from "./pool-expenses";
 import { maskedAccountOf, receivingAccountFields, receivingAccountOf, sealedReceivingAccount, tripPromptPayIdOf } from "./receiving-account";
-import { RECEIVING_ACCOUNT_DELAY_MS, receivingAccountDelay } from "./receiving-account-delay";
+import { TRIP_ACCOUNT_DELAY_MS, receivingAccountDelay } from "./receiving-account-delay";
 import { DATABASE_ID, TABLES } from "./schema";
 import { acceptsChanges, creatorOfOpenTrip, getTripRecord, rowId, type TripRecord } from "./trips";
 
@@ -549,7 +549,7 @@ export async function getWaitingReceivingAccountFor(ctx: Ctx, tripId: string): P
     oldLast4: old.value.slice(-4),
     effectiveAt: new Date(waiting.effectiveAt).toISOString(),
     // A waiting account always waited the whole delay from when it was asked (receiving-account-delay.ts).
-    requestedAt: new Date(Date.parse(waiting.effectiveAt) - RECEIVING_ACCOUNT_DELAY_MS).toISOString(),
+    requestedAt: new Date(Date.parse(waiting.effectiveAt) - TRIP_ACCOUNT_DELAY_MS).toISOString(),
     requestedByName: requester ? shownName(requester.name) : "",
     holderName: holder ? shownName(holder.name) : "",
     creatorName: creator ? shownName(creator.name) : "",

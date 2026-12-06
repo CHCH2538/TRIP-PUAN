@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatThaiDate } from "@/domain/thai-date";
-import { removeMyPromptPay, setMyPromptPay } from "@/server/data/account-promptpay";
+import { removeMyPersonalAccount, setMyPersonalAccount } from "@/server/data/account-promptpay";
 import type { MutationContext } from "@/server/data/mutation";
 import { getSettlementFor, startSettlement, type SettlementView } from "@/server/data/settlement";
 import { createTrip } from "@/server/data/trips";
@@ -54,7 +54,7 @@ async function guyOpensHisTransfer(then: () => Promise<unknown>) {
   fake.tables("members").push({ $id: "m-guy", tripId, userId: GUY.userId, name: GUY.name, leftAt: null });
   fake.tables("side_expenses").push({ $id: "se-1", $createdAt: "2027-04-05T03:00:00.000Z", tripId, title: "ค่านวด", amountSatang: 50_000, spentOn: "2027-04-05", categoryId: "other", note: null, paidByMemberId: "m-prae" });
   fake.tables("side_expense_shares").push({ $id: "se-1-s", tripId, sideExpenseId: "se-1", memberId: "m-guy", amountSatang: 50_000 });
-  await setMyPromptPay.execute(as(PRAE), { promptPayId: "0898765432" });
+  await setMyPersonalAccount.execute(as(PRAE), { promptPayId: "0898765432" });
 
   vi.setSystemTime(new Date("2027-04-08T03:00:00Z"));
   await then();
@@ -80,16 +80,16 @@ afterEach(() => {
 describe("the Settlement page: the payee's PromptPay changed lately (SUC-38, SUC-48)", () => {
   it("tells the payer when the payee removed their number and added another", async () => {
     await guyOpensHisTransfer(async () => {
-      await removeMyPromptPay.execute(as(PRAE), {});
-      await setMyPromptPay.execute(as(PRAE), { promptPayId: "1101700230708" });
+      await removeMyPersonalAccount.execute(as(PRAE), {});
+      await setMyPersonalAccount.execute(as(PRAE), { promptPayId: "1101700230708" });
     });
     expect(screen.getByText(notice("2027-04-08"))).toBeTruthy();
   });
 
   it("tells the payer when the payee removed their number and added the same one again", async () => {
     await guyOpensHisTransfer(async () => {
-      await removeMyPromptPay.execute(as(PRAE), {});
-      await setMyPromptPay.execute(as(PRAE), { promptPayId: "0898765432" });
+      await removeMyPersonalAccount.execute(as(PRAE), {});
+      await setMyPersonalAccount.execute(as(PRAE), { promptPayId: "0898765432" });
     });
     expect(screen.getByText(notice("2027-04-08"))).toBeTruthy();
   });
