@@ -340,7 +340,7 @@ describe("through an AI app (SUC-89)", () => {
     const table = SCHEMA.find((t) => t.id === TABLES.changeHistory)!;
     const action = table.columns.find((c) => c.key === "action")!;
     // After every older action (additive only: 45 before).
-    expect(action.type === "enum" && action.elements.slice(45)).toEqual(["itinerary_item_deleted"]);
+    expect(action.type === "enum" && action.elements.slice(45)).toEqual(["itinerary_item_deleted", "itinerary_item_edited"]);
     // The longest item the app takes: 80 characters of title, 300 of note, 2,000 of link.
     const { tripId } = await newTrip();
     const longest = { ...whole, title: "ก".repeat(80), note: "ข".repeat(300), mapUrl: `https://maps.example/${"a".repeat(2000 - 21)}` };
@@ -392,6 +392,85 @@ describe("through an AI app (SUC-89)", () => {
     await deleteItineraryItem.execute(tonThroughAi(), { tripId, itemId });
     await expect(deleteItineraryItem.execute(tonThroughAi(), { tripId, itemId })).rejects.toBeInstanceOf(ForbiddenError);
     expect(history()).toHaveLength(1);
+  });
+
+  const edits = () => fake.tables("change_history").filter((r) => r.action === "itinerary_item_edited");
+  /** A database whose Change history can't be written. */
+  const historyDown = () =>
+    new Proxy(fake.db, {
+      get(target, key) {
+        if (key === "createRow") {
+          return async (params: { tableId: string }) => {
+            if (params.tableId === "change_history") throw new Error("history is down");
+            return (target.createRow as (params: unknown) => Promise<unknown>)(params);
+          };
+        }
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+  it("an edit writes one Change history row: the app's host, who edited, the title the item had, and each changed field before and after", async () => {
+    const { tripId } = await newTrip();
+    const itemId = await add(tripId, whole);
+    await saveItineraryItem.execute(tonThroughAi("chatgpt.com"), item(tripId, { itemId, date: "2027-04-05", time: "", title: "ราเมน", note: "ร้านหน้าโรงแรม" }));
+    expect(rows()[0]).toMatchObject({ date: "2027-04-05", time: null, title: "ราเมน", note: "ร้านหน้าโรงแรม" });
+    expect(edits()).toHaveLength(1);
+    expect(edits()[0]).toMatchObject({ tripId, memberId: memberIdOf("ต้น"), memberName: "ต้น", targetId: itemId, viaHost: "chatgpt.com" });
+    expect(JSON.parse(edits()[0]!.fields as string)).toEqual([
+      { field: "itemTitle", before: "ซูชิ" },
+      { field: "date", before: "2027-04-04", after: "2027-04-05" },
+      { field: "time", before: "19:00", after: null },
+      { field: "title", before: "ซูชิ", after: "ราเมน" },
+      { field: "note", before: "จองไว้ 6 คน", after: "ร้านหน้าโรงแรม" },
+    ]);
+  });
+
+  it("only what changed is in the row, never the map link; an edit that changes nothing writes no row", async () => {
+    const { tripId } = await newTrip();
+    const itemId = await add(tripId, whole);
+    const same = { itemId, date: whole.date, time: whole.time, title: whole.title, note: whole.note };
+    await saveItineraryItem.execute(tonThroughAi(), item(tripId, same));
+    expect(edits()).toEqual([]);
+    // A note from nothing: the row says so with an empty before.
+    const bare = await add(tripId);
+    await saveItineraryItem.execute(tonThroughAi(), item(tripId, { itemId: bare, note: "จองแล้ว", mapUrl: "https://evil.example/login" }));
+    expect(JSON.parse(edits()[0]!.fields as string)).toEqual([
+      { field: "itemTitle", before: "ซูชิ" },
+      { field: "note", before: null, after: "จองแล้ว" },
+    ]);
+    expect(JSON.stringify(edits())).not.toMatch(/mapUrl|https?:/);
+  });
+
+  it("the edit and its Change history row are written together: when the row can't be written, the item keeps its text", async () => {
+    const { tripId } = await newTrip();
+    const itemId = await add(tripId, whole);
+    const before = JSON.stringify(rows());
+    await expect(saveItineraryItem.execute(tonThroughAi("claude.ai", historyDown()), item(tripId, { itemId, title: "ราเมน" }))).rejects.toThrow("history is down");
+    expect(JSON.stringify(rows())).toBe(before);
+    expect(edits()).toEqual([]);
+    expect(fake.openTransactions()).toBe(0);
+  });
+
+  it("an edit whose row can't keep every field is refused, and nothing changes", async () => {
+    const { tripId } = await newTrip();
+    const itemId = await add(tripId, whole);
+    // No form or tool stores a note this long; a row that holds one must still not be overwritten unrecorded.
+    rows()[0]!.note = '"'.repeat(2500);
+    const before = JSON.stringify(rows());
+    expect(await issuesOf(saveItineraryItem.execute(tonThroughAi(), item(tripId, { itemId, title: "ราเมน", note: "สั้น" })))).toEqual([{ path: "item", code: "too_long_for_history" }]);
+    expect(JSON.stringify(rows())).toBe(before);
+    expect(edits()).toEqual([]);
+  });
+
+  it("an add records nothing, and neither does an edit in the app or a refused edit", async () => {
+    const { tripId } = await newTrip();
+    const { itemId } = await saveItineraryItem.execute(tonThroughAi(), item(tripId, { title: "ราเมน" }));
+    await saveItineraryItem.execute(ton(), item(tripId, { itemId, title: "ราเมนร้านใหม่" }));
+    const praeThroughAi = { ...prae(), db: throughAiApp(fake.db, { host: "claude.ai", grantId: "grant-2" }) };
+    await expect(saveItineraryItem.execute(praeThroughAi, item(tripId, { itemId, title: "แก้" }))).rejects.toBeInstanceOf(ForbiddenError);
+    expect(fake.tables("change_history").filter((r) => String(r.action).startsWith("itinerary_"))).toEqual([]);
+    expect(rows()[0]).toMatchObject({ title: "ราเมนร้านใหม่" });
   });
 
   it("the map link is never set or changed: an add gets none, and an edit keeps the one a Member typed in the app", async () => {

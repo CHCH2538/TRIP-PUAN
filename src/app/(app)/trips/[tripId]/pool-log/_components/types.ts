@@ -177,7 +177,7 @@ export type ChangeSubject =
   | { kind: "settlementReceivedOnBehalf"; recordId: string; member: PoolLogMemberRef; payer: PoolLogMemberRef; satang: Satang; sole: boolean }
   /** SUC-79: the Trip's name, destination or dates changed (edit). The title says old and new; no fields. */
   | { kind: "tripDetails"; recordId: string; change: TripDetailsChange }
-  /** SUC-89: an Itinerary item deleted through an AI app (delete), by the title it had; its fields keep the rest. */
+  /** SUC-89: an Itinerary item deleted (delete) or edited (edit) through an AI app, by the title it had before; its fields keep the rest. */
   | { kind: "itineraryItem"; recordId: string; title: string };
 
 type TripDates = { startDate: string; endDate: string };

@@ -458,7 +458,10 @@ export type ChangeSubject =
   | { kind: "settlementReceivedOnBehalf"; recordId: string; member: PoolLogMemberRef; payer: PoolLogMemberRef; satang: Satang; sole: boolean }
   /** SUC-79: the Trip's name, destination or dates changed (edit). recordId: the Trip. The title says it all. */
   | { kind: "tripDetails"; recordId: string; change: TripDetailsChange }
-  /** SUC-89: an Itinerary item deleted through an AI app (delete), by the title it had. Its fields keep the rest. */
+  /**
+   * SUC-89: an Itinerary item deleted (delete) or edited (edit) through an AI app, by the title it had
+   * before. A delete's fields keep the rest; an edit's keep each field it replaced, before and after.
+   */
   | { kind: "itineraryItem"; recordId: string; title: string };
 
 type TripDates = { startDate: string; endDate: string };
@@ -473,7 +476,7 @@ export type ChangeField =
   | { field: "memberAmount"; member: PoolLogMemberRef; before?: Satang; after?: Satang }
   | { field: "receivedDate" | "dueDate" | "spentOn" | "itemDate"; before?: string; after?: string }
   | { field: "method"; before?: "transfer" | "cash"; after?: "transfer" | "cash" }
-  /** itemTime ("HH:MM") and mapUrl: a deleted Itinerary item's (SUC-89). The link is shown as text. */
+  /** itemTime ("HH:MM") and mapUrl: an Itinerary item's, deleted or edited through an AI app (SUC-89). The link is shown as text. */
   | { field: "name" | "note" | "title" | "itemTime" | "mapUrl"; before?: string; after?: string }
   /** A Pool expense's category, by name now. */
   | { field: "category"; before?: string; after?: string }
@@ -527,8 +530,10 @@ const ACTIONS: Partial<Record<StoredAction, ChangeEntry["action"]>> = {
   trip_renamed: "edit",
   trip_destination_changed: "edit",
   trip_dates_changed: "edit",
-  // SUC-89: an Itinerary item deleted through an AI app, with what it held, so a person can add it back.
+  // SUC-89: an Itinerary item deleted through an AI app, with what it held, so a person can add it back;
+  // and one edited through an AI app, with each field the edit replaced.
   itinerary_item_deleted: "delete",
+  itinerary_item_edited: "edit",
 };
 
 const value = z.union([z.string(), z.number(), z.array(z.string()), z.null()]).optional();
@@ -601,7 +606,8 @@ function toChangeFields(json: string | null, subject: ChangeSubject, refs: Refs,
         return [{ field: f.field, ...sides(f, isText) }];
       case "method":
         return [{ field: "method", ...sides(f, isMethod) }];
-      // SUC-89: a deleted Itinerary item's day, time and map link (its title and note are read above).
+      // SUC-89: an Itinerary item's day, time and map link (its title and note are read above; `itemTitle`
+      // names an edit row and is no line of its own).
       case "date":
         return [{ field: "itemDate", ...sides(f, isText) }];
       case "time":
@@ -740,10 +746,10 @@ export async function getChangeHistoryFor(
         satang: amount.after,
         sole: fields.some((f) => f.field === "soleConfirmer"),
       };
-    } else if (row.action === "itinerary_item_deleted") {
-      // The item is gone: it is named by the title its delete row keeps.
-      const title = parseFields(row.fields).find((f) => f.field === "title")?.before;
-      if (!isText(title)) return [];
+    } else if (isItineraryChange(row)) {
+      // Named by the title the item had, which the row itself keeps: the item may be gone or renamed since.
+      const title = parseFields(row.fields).find((f) => f.field === (row.action === "itinerary_item_edited" ? "itemTitle" : "title"))?.before;
+      if (typeof title !== "string") return [];
       subject = { kind: "itineraryItem", recordId: row.targetId, title };
     } else if (row.action.startsWith("collection_")) {
       const collection = collections.get(row.targetId);

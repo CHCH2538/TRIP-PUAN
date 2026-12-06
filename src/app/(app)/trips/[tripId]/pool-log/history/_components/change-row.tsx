@@ -80,7 +80,7 @@ export function changeTitle(change: ChangeEntry, t: Strings, v: AllStrings["void
       return format(t.history.tripDetails[changed.detail], { actor, old: changed.before, new: changed.after });
     }
     case "itineraryItem":
-      return format(t.history.itineraryItem.delete, { actor, title: subject.title });
+      return format(action === "edit" ? t.history.itineraryItem.edit : t.history.itineraryItem.delete, { actor, title: subject.title });
   }
 }
 

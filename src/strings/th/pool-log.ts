@@ -77,7 +77,7 @@ export const poolLog = {
 
   history: {
     title: "ประวัติการแก้ไข",
-    note: "ทุกการเพิ่ม แก้ไข และลบในทริปนี้ ทั้งรายการเงิน สมาชิก ลิงก์เชิญ และรายละเอียดทริป รวมถึงรายการในกำหนดการที่ลบผ่านแอป AI ประวัตินี้แก้ไขหรือลบไม่ได้",
+    note: "ทุกการเพิ่ม แก้ไข และลบในทริปนี้ ทั้งรายการเงิน สมาชิก ลิงก์เชิญ และรายละเอียดทริป รวมถึงรายการในกำหนดการที่แก้หรือลบผ่านแอป AI ประวัตินี้แก้ไขหรือลบไม่ได้",
     only: "เฉพาะ: {subject}",
     showAll: "ดูทั้งหมด",
     empty: {
@@ -136,8 +136,10 @@ export const poolLog = {
       dates: "{actor} เปลี่ยนวันที่ทริปจาก {old} เป็น {new}",
       subject: "รายละเอียดทริป",
     },
-    // SUC-89: an Itinerary item deleted through an AI app. The fields under it keep what it held.
+    // SUC-89: an Itinerary item deleted or edited through an AI app. {title}: the title it had before.
+    // The fields under a delete keep what it held; under an edit, each changed field before and after.
     itineraryItem: {
+      edit: "{actor} แก้ไข “{title}” ในกำหนดการ",
       delete: "{actor} ลบ “{title}” ออกจากกำหนดการ",
       subject: "กำหนดการ “{title}”",
     },

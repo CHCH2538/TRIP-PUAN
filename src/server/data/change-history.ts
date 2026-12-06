@@ -101,7 +101,14 @@ export type ChangeAction =
    * Fields: `date`, `time`, `title`, `note` and `mapUrl` before, each when it was filled in. A delete
    * in the app writes no row.
    */
-  | "itinerary_item_deleted";
+  | "itinerary_item_deleted"
+  /**
+   * SUC-89: the Trip creator edited an Itinerary item through an AI app (targetId: the item). Fields:
+   * `itemTitle` before (the title it had, which names the row), then `date`, `time`, `title` and
+   * `note`, each before and after, only when it changed. Never `mapUrl`: an AI app can't change it.
+   * An edit in the app writes no row, and neither does an add.
+   */
+  | "itinerary_item_edited";
 
 /**
  * One field's change. Money is integer satang, dates YYYY-MM-DD; memberId when it is one Member's value.

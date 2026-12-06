@@ -383,7 +383,12 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
     defineTool({
       ...write("itinerary", false, false),
       title: "Add an Itinerary item",
-      description: describeWrite("For the Trip creator: adds a planned item on a day of the Trip, last in that day's saved order. The same call again adds a second item.", MAP_LINK_NOTE),
+      // Not describeWrite: an add is the one write here that leaves no Change history row (SUC-89).
+      description: describe(
+        "For the Trip creator: adds a planned item on a day of the Trip, last in that day's saved order. The same call again adds a second item.",
+        MAP_LINK_NOTE,
+        "Changes the Trip for every Member, as the signed-in person, under the same rules as the app. An add leaves no Change history row: the item is there to see, and the Trip creator can delete it.",
+      ),
       args: z.object(itemArgs).strict(),
       handler: (ctx, { tripId, date, time, title, note }) => saveItineraryItem.execute(ctx, { tripId, date, time: time ?? "", title, note: note ?? "" }),
     }),
@@ -394,7 +399,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       ...write("itinerary", true, true),
       title: "Change an Itinerary item",
       description: describeWrite(
-        "For the Trip creator. Send every field as it should be after the change (get_itinerary shows them now): time or note null clears it. The text it replaces is kept nowhere. Moved to another day, the item goes last on that day.",
+        "For the Trip creator. Send every field as it should be after the change (get_itinerary shows them now): time or note null clears it. The Change history in the app keeps each field it replaced; no tool reads it or puts it back. Moved to another day, the item goes last on that day.",
         MAP_LINK_NOTE,
         "The item keeps the link it has.",
       ),

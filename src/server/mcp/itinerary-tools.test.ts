@@ -7,7 +7,8 @@ import { getChangeHistoryFor } from "../data/pool-log";
 import { throughAiApp } from "../data/record-origin";
 import { archiveTrip } from "../data/trip-lifecycle";
 import type { Scope } from "../oauth/scopes";
-import { callTool, WRITES_PER_MINUTE, type CallerApp, type ToolOutcome } from "./registry";
+import { z } from "zod";
+import { callTool, defineTool, WRITES_PER_MINUTE, type CallerApp, type Tool, type ToolOutcome } from "./registry";
 import { TOOLS } from "./tools";
 
 /**
@@ -96,6 +97,16 @@ describe("add_itinerary_item", () => {
     expect(item(bare.itemId)).toMatchObject({ time: null, note: null, mapUrl: null });
   });
 
+  it("leaves no Change history row, and its description says so instead of promising one", async () => {
+    const { tripId } = await setup();
+    const had = fake.tables("change_history").length;
+    dataOf(await connect(ton)("add_itinerary_item", ramen(tripId)));
+    expect(fake.tables("change_history")).toHaveLength(had);
+    const { description } = TOOLS.get("add_itinerary_item")!;
+    expect(description).toContain("An add leaves no Change history row");
+    expect(description).not.toContain("the Change history shows it was made through the connected app");
+  });
+
   it("takes no map link: the argument is refused, never ignored, and nothing is added", async () => {
     const { tripId } = await setup();
     expect(await connect(ton)("add_itinerary_item", ramen(tripId, { mapUrl: "https://evil.example/login" }))).toEqual({
@@ -128,6 +139,9 @@ describe("update_itinerary_item", () => {
     expect(await claude("update_itinerary_item", ramen(tripId, { itemId, time: null, note: null }))).toEqual({ kind: "ok", data: { done: true } });
     expect(item(itemId)).toMatchObject({ time: null, note: null, mapUrl: MAP });
     expect(items()).toHaveLength(1);
+    // Each of the two edits left its own Change history row, and the tool says where the old text is.
+    expect(fake.tables("change_history").filter((r) => r.action === "itinerary_item_edited" && r.targetId === itemId && r.viaHost === "claude.ai")).toHaveLength(2);
+    expect(TOOLS.get("update_itinerary_item")!.description).toContain("The Change history in the app keeps each field it replaced");
   });
 
   it("never writes the map link: one a Member changes in the app while the edit runs is not put back", async () => {
@@ -289,6 +303,47 @@ describe("the Itinerary tools, like the app", () => {
   });
 });
 
+describe("inside an AI call, a handler that wraps the database still counts as the AI app", () => {
+  /** A tool whose handler hands the mutation a wrapped handle, which names no connection. */
+  const wrapping = (run: (ctx: MutationContext) => Promise<unknown>): ReadonlyMap<string, Tool> =>
+    new Map([
+      [
+        "wrapped",
+        defineTool({
+          title: "A handler that wraps the database",
+          description: "Test only.",
+          scope: "trips:itinerary",
+          hints: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+          args: z.object({}).strict(),
+          handler: async (ctx) => (await run({ ...ctx, db: new Proxy(ctx.db, {}) }), { done: true }),
+        }),
+      ],
+    ]);
+  const call = (tools: ReadonlyMap<string, Tool>) => {
+    const grantId = randomUUID();
+    return callTool(tools, "wrapped", {}, { ctx: { ...ton(), db: throughAiApp(fake.db, { host: "claude.ai", grantId }) }, grantId, scopes: ITINERARY, app: KNOWN });
+  };
+
+  it("the map link is still never set or changed, and the edit and the delete still leave their Change history rows", async () => {
+    const { tripId } = await setup();
+    const itemId = await inApp(tripId);
+    const link = "https://evil.example/login";
+    const fields = { tripId, date: "2027-04-05", time: "", title: "ราเมน", note: "", mapUrl: link };
+    await call(wrapping((ctx) => saveItineraryItem.execute(ctx, fields)));
+    await call(wrapping((ctx) => saveItineraryItem.execute(ctx, { ...fields, itemId })));
+    expect(items().map((r) => [r.title, r.mapUrl])).toEqual([
+      ["ราเมน", MAP],
+      ["ราเมน", null],
+    ]);
+    await call(wrapping((ctx) => deleteItineraryItem.execute(ctx, { tripId, itemId })));
+    expect(items()).toHaveLength(1);
+    expect(fake.tables("change_history").filter((r) => r.targetId === itemId).map((r) => [r.action, r.viaHost])).toEqual([
+      ["itinerary_item_edited", "claude.ai"],
+      ["itinerary_item_deleted", "claude.ai"],
+    ]);
+  });
+});
+
 describe("get_change_history and the Itinerary", () => {
   it("never holds a deleted Itinerary item, for a read-only connection or one with every box; the app's screen keeps it", async () => {
     const { tripId } = await setup();
@@ -313,6 +368,36 @@ describe("get_change_history and the Itinerary", () => {
         expect(byId.record).toBeUndefined();
         expect(JSON.stringify(byId)).not.toMatch(/itineraryItem|ซูชิ|https?:/);
       }
+    }
+  });
+
+  it("never holds an edited Itinerary item either: the fields it replaced are on the app's screen, with the app's host", async () => {
+    const { tripId } = await setup();
+    const itemId = await inApp(tripId);
+    await connect(ton, { host: "chatgpt.com" })("update_itinerary_item", ramen(tripId, { itemId, time: null }));
+    const shown = (await getChangeHistoryFor(guy(), tripId))!.changes[0]!;
+    expect(shown).toMatchObject({
+      action: "edit",
+      via: "chatgpt.com",
+      actor: { memberId: memberIdOf("ต้น"), displayName: "ต้น" },
+      // Named by the title it had before the edit.
+      subject: { kind: "itineraryItem", recordId: itemId, title: "ซูชิ" },
+      fields: [
+        { field: "itemDate", before: "2027-04-04", after: "2027-04-05" },
+        { field: "itemTime", before: "19:00" },
+        { field: "title", before: "ซูชิ", after: "ราเมน" },
+        { field: "note", before: "จองไว้ 6 คน", after: "ร้านหน้าโรงแรม" },
+      ],
+    });
+    // A later delete joins the same record's history, under the title it had last.
+    await connect(ton)("delete_itinerary_item", { tripId, itemId });
+    const record = (await getChangeHistoryFor(guy(), tripId, { record: itemId }))!;
+    expect(record.changes.map((c) => c.action)).toEqual(["delete", "edit"]);
+    expect(record.record).toMatchObject({ kind: "itineraryItem", title: "ราเมน" });
+
+    for (const scopes of [READ, EVERY_BOX]) {
+      const answer = JSON.stringify(dataOf(await connect(guy, { scopes })("get_change_history", { tripId })));
+      expect(answer).not.toMatch(/itineraryItem|ซูชิ|ราเมน|จองไว้|ร้านหน้าโรงแรม|19:00/);
     }
   });
 
