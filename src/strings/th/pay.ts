@@ -1,7 +1,7 @@
 // Pay into the Pool wallet with a PromptPay QR (SUC-11). Look: ui-v1 S09.
 export const pay = {
   title: "จ่ายเข้ากองกลาง",
-  collection: "เก็บเงินรอบที่ {number}",
+  collection: "เก็บเงินรอบที่\u00a0{number}",
   due: "ภายใน {date}",
   early: "ยังไม่ถึงกำหนด จ่ายก่อนได้เลย",
   qrLabel: "QR พร้อมเพย์ {amount} ให้{name}",

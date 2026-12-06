@@ -496,7 +496,7 @@ describe("Trip home page (S06)", () => {
     getTripHomeFor.mockResolvedValueOnce(home());
     render(await TripPage(props({ deleted: "2" })));
     // The toast arrives with the page, so its words go in just after mount (Toast, C-6).
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("ลบเก็บเงินรอบที่ 2 แล้ว"));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("ลบเก็บเงินรอบที่\u00a02 แล้ว"));
     cleanup();
 
     for (const deleted of ["0", "-1", "2.5", "<b>x</b>", "99999"]) {
@@ -832,7 +832,7 @@ describe("Trip home: a Personal account change that waits (SUC-95)", () => {
     await renderHome();
     const link = banner()!;
     expect(link.getAttribute("href")).toBe("/account/promptpay");
-    expect(link.textContent).toContain(format(t.body, { when: "2 ม.ค. 08:15 น." }));
+    expect(link.textContent).toContain(format(t.body, { when: "2 ม.ค. 08:15\u00a0น." }));
     expect(link.textContent!.endsWith(t.action)).toBe(true);
   });
 

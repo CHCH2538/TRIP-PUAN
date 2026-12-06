@@ -121,11 +121,11 @@ describe("a receiving-account change that waits 12 hours", () => {
     ]);
     expect(pushed.map((p) => p.to)).toEqual([PRAE, TON, GROUP]);
     expect(read(PRAE)).toContain("คุณขอเปลี่ยนบัญชีรับเงินของทริป “ญี่ปุ่น”");
-    expect(read(PRAE)).toContain("บัญชีใหม่ลงท้าย 5432 จะเริ่มใช้ 7 ธ.ค. 02:30 น. ระหว่างนี้ยังใช้บัญชีเดิมลงท้าย 5678");
-    expect(read(PRAE)).toContain("ถ้าไม่ใช่คุณ เปิดแอปแล้วกดยกเลิกก่อน 7 ธ.ค. 02:30 น.");
+    expect(read(PRAE)).toContain("บัญชีใหม่ลงท้าย 5432 จะเริ่มใช้ 7 ธ.ค. 02:30\u00a0น. ระหว่างนี้ยังใช้บัญชีเดิมลงท้าย 5678");
+    expect(read(PRAE)).toContain("ถ้าไม่ใช่คุณ เปิดแอปแล้วกดยกเลิกก่อน 7 ธ.ค. 02:30\u00a0น.");
     expect(read(TON)).toContain("แพรขอเปลี่ยนบัญชีรับเงินของทริป “ญี่ปุ่น”");
     expect(read(TON)).toContain("ถ้าไม่ได้ขอเปลี่ยน เปิดแอปแล้วกดยกเลิกก่อน");
-    expect(read(GROUP)).toContain("คนถือเงินขอเปลี่ยนบัญชีรับเงินของทริป เริ่มใช้ 7 ธ.ค. 02:30 น. ก่อนโอนให้ดูบัญชีในแอปทุกครั้ง");
+    expect(read(GROUP)).toContain("คนถือเงินขอเปลี่ยนบัญชีรับเงินของทริป เริ่มใช้ 7 ธ.ค. 02:30\u00a0น. ก่อนโอนให้ดูบัญชีในแอปทุกครั้ง");
     expect(read(GUY)).toBe("");
     expectContentRules();
   });

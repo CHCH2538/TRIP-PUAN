@@ -160,7 +160,7 @@ describe("BalanceBreakdown", () => {
 
   it("a payment is + with จ่ายเข้า; a share is − with ส่วนที่ต้องหาร and the split", () => {
     renderBreakdown();
-    const paid = screen.getByRole("link", { name: /จ่ายรอบที่ 1/ });
+    const paid = screen.getByRole("link", { name: /จ่ายรอบที่\u00a01/ });
     expect(paid.textContent).toContain("+฿10,000");
     expect(paid.textContent).toContain("จ่ายเข้า");
     expect(paid.textContent).toContain("เข้ากองกลาง");
@@ -219,7 +219,7 @@ describe("BalanceBreakdown", () => {
       items: [payment(3, "2027-02-01T03:00:00Z", 200_000, "ค่าตั๋วรถไฟ")],
     });
     expect(
-      screen.getByRole("link", { name: /จ่ายรอบที่ 3/ }).textContent,
+      screen.getByRole("link", { name: /จ่ายรอบที่\u00a03/ }).textContent,
     ).toContain("ค่าตั๋วรถไฟ");
   });
 

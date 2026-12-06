@@ -225,12 +225,12 @@ describe("slipReply: which Collection (group)", () => {
   it("asks with one postback quick reply per Collection, labelled without amounts", () => {
     const m = slipReply(examples.pickGroup!);
     const q = quick(m);
-    expect(q.map((a) => a.label)).toEqual(["รอบที่ 1", "รอบที่ 2"]);
+    expect(q.map((a) => a.label)).toEqual(["รอบที่\u00a01", "รอบที่\u00a02"]);
     for (const [i, a] of q.entries()) {
       expect(a.type).toBe("postback");
       expect(parseSlipPostback(a.data as string)).toEqual({ a: "slip_collection", slipId: "slip1", collectionId: `col${i + 1}` });
     }
-    expect(m.altText).toBe("ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน: รอบที่ 1, รอบที่ 2");
+    expect(m.altText).toBe("ได้รับสลิปแล้ว เลือกว่าจ่ายรอบไหน: รอบที่\u00a01, รอบที่\u00a02");
   });
 
   it("posts nothing into the group on a tap: no displayText or inputOption on any group postback", () => {
@@ -244,7 +244,7 @@ describe("slipReply: which Collection (group)", () => {
   });
 
   it("keeps displayText on the 1:1 postbacks", () => {
-    for (const a of quick(slipReply(examples.pickDm!))) expect(a.displayText).toBe(`สลิปนี้จ่ายรอบที่ ${a.label === "รอบที่ 1 · ฿10,000" ? 1 : 2}`);
+    for (const a of quick(slipReply(examples.pickDm!))) expect(a.displayText).toBe(`สลิปนี้จ่ายรอบที่\u00a0${a.label === "รอบที่\u00a01 · ฿10,000" ? 1 : 2}`);
   });
 
   it("uses a custom name cut to 20 characters, and adds the due date when two labels clash", () => {
@@ -287,7 +287,7 @@ describe("slipReply: which Collection (1:1)", () => {
   it("has one row and one quick reply per Collection, each a postback with the parseable data", () => {
     const m = slipReply(examples.pickDm!);
     const q = quick(m);
-    expect(q.map((a) => a.label)).toEqual(["รอบที่ 1 · ฿10,000", "รอบที่ 2 · ฿5,000"]);
+    expect(q.map((a) => a.label)).toEqual(["รอบที่\u00a01 · ฿10,000", "รอบที่\u00a02 · ฿5,000"]);
     for (const [i, a] of q.entries()) {
       expect(a.type).toBe("postback");
       expect(parseSlipPostback(a.data as string)).toEqual({ a: "slip_collection", slipId: "slip1", collectionId: `col${i + 1}` });
@@ -298,7 +298,7 @@ describe("slipReply: which Collection (1:1)", () => {
 
   it("drops the amount from a quick reply label that would pass 20 characters", () => {
     const q = quick(slipReply({ ...examples.pickDm!, choices: [choice(12, 123_456_789)] } as SlipReplyInput));
-    expect(q[0]!.label).toBe("รอบที่ 12");
+    expect(q[0]!.label).toBe("รอบที่\u00a012");
   });
 
   it("names the Trip on each row only when the choices span Trips", () => {

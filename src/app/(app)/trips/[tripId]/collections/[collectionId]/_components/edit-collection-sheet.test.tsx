@@ -51,7 +51,7 @@ const submit = () =>
 describe("EditCollectionSheet", () => {
   it("names the Collection and starts from its name and due date", () => {
     renderSheet(vi.fn(ok), "ค่าที่พัก");
-    expect(screen.getByRole("heading", { name: "แก้ไขเก็บเงินรอบที่ 2" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "แก้ไขเก็บเงินรอบที่\u00a02" })).toBeTruthy();
     expect(nameInput().value).toBe("ค่าที่พัก");
     expect(dueInput().value).toBe("2027-03-01");
     expect(dueInput().min).toBe("2027-01-16");

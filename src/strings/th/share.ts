@@ -17,7 +17,7 @@ export const share = {
 
   /** C2 Collection started. */
   collectionStarted: {
-    title: "เริ่มเก็บเงินรอบที่ {number}",
+    title: "เริ่มเก็บเงินรอบที่\u00a0{number}",
     alt: "{trip}: {title} · {count} คน · ภายใน {date}",
     due: "ภายใน",
     from: "เก็บจาก",

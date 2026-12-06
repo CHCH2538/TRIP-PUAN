@@ -78,6 +78,16 @@ describe("Flex cards keep glossary terms whole across a line wrap (SUC-99)", () 
     expect(sent.contents.footer).toEqual(card.contents.footer);
   });
 
+  it("SUC-99: leaves a no-break space alone, in card text and in everything else", () => {
+    const sent = keepCardTermsTogether({
+      type: "flex",
+      altText: "รอบที่\u00a02",
+      contents: { type: "bubble", body: { type: "box", layout: "vertical", contents: [{ type: "text", text: "14:32\u00a0น." }] } },
+    } as never) as unknown as { altText: string; contents: { body: { contents: { text: string }[] } } };
+    expect(sent.altText).toBe("รอบที่\u00a02");
+    expect(sent.contents.body.contents[0]!.text).toBe("14:32\u00a0น.");
+  });
+
   it("does not change the card it was given, nor a plain text message", () => {
     const before = JSON.stringify(card);
     keepCardTermsTogether(card);

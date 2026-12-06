@@ -102,11 +102,11 @@ const poolBase = {
   links: { log: LIFF("/t/trip1/log") },
 };
 const logRows = [
-  { direction: "in" as const, title: "นุ่น จ่ายรอบที่ 1", date: "2027-01-09", satang: baht(10_123) },
-  { direction: "in" as const, title: "มิ้นท์ จ่ายรอบที่ 1", date: "2027-01-08", satang: baht(10_000) },
-  { direction: "in" as const, title: "บอม จ่ายรอบที่ 1", date: "2027-01-07", satang: baht(10_000) },
-  { direction: "in" as const, title: "ต้น จ่ายรอบที่ 1", date: "2027-01-06", satang: baht(10_000) },
-  { direction: "in" as const, title: "แพร จ่ายรอบที่ 1", date: "2027-01-05", satang: baht(10_000) },
+  { direction: "in" as const, title: "นุ่น จ่ายรอบที่\u00a01", date: "2027-01-09", satang: baht(10_123) },
+  { direction: "in" as const, title: "มิ้นท์ จ่ายรอบที่\u00a01", date: "2027-01-08", satang: baht(10_000) },
+  { direction: "in" as const, title: "บอม จ่ายรอบที่\u00a01", date: "2027-01-07", satang: baht(10_000) },
+  { direction: "in" as const, title: "ต้น จ่ายรอบที่\u00a01", date: "2027-01-06", satang: baht(10_000) },
+  { direction: "in" as const, title: "แพร จ่ายรอบที่\u00a01", date: "2027-01-05", satang: baht(10_000) },
   { direction: "in" as const, title: "ไม่ควรเห็นแถวที่หก", date: "2027-01-04", satang: baht(1) },
 ];
 /** A Payment row as a group sees it (SUC-77): the Collection's number and how many Members paid that day. */
@@ -249,7 +249,7 @@ describe("statusReply", () => {
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(text).toContain("จ่ายแล้ว 3 จาก 6 คน");
-    expect(text).toContain("ล่าสุด: แพรยืนยันของบอม 14:32 น.");
+    expect(text).toContain("ล่าสุด: แพรยืนยันของบอม 14:32\u00a0น.");
   });
 
   /** The names line right after a group's pill. */
@@ -438,7 +438,7 @@ describe("poolCard", () => {
 
   it("1:1 keeps names and amounts (SUC-77 build rule 5)", () => {
     const pool = visibleText(poolCard(poolUser));
-    expect(pool).toContain("นุ่น จ่ายรอบที่ 1");
+    expect(pool).toContain("นุ่น จ่ายรอบที่\u00a01");
     expect(pool).toContain("จาก ฿60,000");
     const status = visibleText(statusReply(statusUser));
     expect(status).toContain("คนละ ฿10,000");

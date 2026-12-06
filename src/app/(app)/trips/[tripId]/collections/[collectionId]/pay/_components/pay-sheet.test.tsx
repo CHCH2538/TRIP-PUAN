@@ -100,7 +100,7 @@ describe("PaySheet", () => {
     expect(within(sheet).getByText(`ค่ามัดจำที่พัก · ภายใน ${formatThaiDate("2027-01-15")}`)).toBeTruthy();
     expect(sheet.textContent).not.toContain("เก็บเงินรอบที่");
     cleanup();
-    expect(renderSheet({ collectionName: "  " }).textContent).toContain("เก็บเงินรอบที่ 1 · ภายใน");
+    expect(renderSheet({ collectionName: "  " }).textContent).toContain("เก็บเงินรอบที่\u00a01 · ภายใน");
   });
 
   it("offers a long press on the QR image as a way to save it", () => {

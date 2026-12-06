@@ -28,13 +28,13 @@ describe("collectionStartedCard (C2)", () => {
   it("is a Flex message with altText that says which Trip, how many Members and when", () => {
     const card = collectionStartedCard(c2);
     expect(card.type).toBe("flex");
-    expect(card.altText).toBe("โตเกียว 5 วัน: เริ่มเก็บเงินรอบที่ 1 · 6 คน · ภายใน 15 ม.ค.");
+    expect(card.altText).toBe("โตเกียว 5 วัน: เริ่มเก็บเงินรอบที่\u00a01 · 6 คน · ภายใน 15 ม.ค.");
   });
 
   it("shows the news, the due date and how many Members it collects from", () => {
     const text = readable(collectionStartedCard(c2).contents);
     expect(text).toContain("ทริปป่วน · โตเกียว 5 วัน");
-    expect(text).toContain("เริ่มเก็บเงินรอบที่ 1");
+    expect(text).toContain("เริ่มเก็บเงินรอบที่\u00a01");
     expect(text).toContain("15 ม.ค.");
     expect(text).toContain("เก็บจาก");
     expect(text).toContain("6 คน");
@@ -70,7 +70,7 @@ describe("collectionStartedCard (C2)", () => {
   it("with one Member owing, shows the default name only, never the typed one, in the card and its alt text (SUC-64 rule)", () => {
     const card = collectionStartedCard({ ...c2, collectionName: "ค่าห้องเดี่ยวของกาย", memberCount: 1 });
     expect(JSON.stringify(card)).not.toContain("ค่าห้องเดี่ยว");
-    expect(card.altText).toBe("โตเกียว 5 วัน: เริ่มเก็บเงินรอบที่ 1 · 1 คน · ภายใน 15 ม.ค.");
+    expect(card.altText).toBe("โตเกียว 5 วัน: เริ่มเก็บเงินรอบที่\u00a01 · 1 คน · ภายใน 15 ม.ค.");
     // Two owe: the typed name may show.
     expect(readable(collectionStartedCard({ ...c2, collectionName: "ค่าห้องเดี่ยวของกาย", memberCount: 2 }).contents)).toContain("ค่าห้องเดี่ยวของกาย");
   });
