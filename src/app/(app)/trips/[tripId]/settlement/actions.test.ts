@@ -242,9 +242,9 @@ describe("revealPoolAccountAction (SUC-86: the show / copy action for a bank Tri
     const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
     const callersOf = (name: string) => files.filter((f) => readFileSync(join(src, f), "utf8").includes(`${name}(`)).sort();
     expect(callersOf("revealTripAccountInSettlement")).toEqual(["app/(app)/trips/[tripId]/settlement/actions.ts", "server/data/settlement.ts"]);
-    expect(callersOf("revealTripAccountForCollection")).toEqual(["app/(app)/trips/[tripId]/collections/[collectionId]/pay/actions.ts", "server/data/payments.ts"]);
+    expect(callersOf("revealTripAccountForCollection")).toEqual(["app/(app)/trips/[tripId]/collections/actions.ts", "server/data/payments.ts"]);
     // And the limit every show / copy action shares has one body: nothing else counts on that counter.
-    expect(callersOf("revealAccount")).toEqual(["app/(app)/trips/[tripId]/collections/[collectionId]/pay/actions.ts", "app/(app)/trips/[tripId]/settlement/actions.ts"]);
+    expect(callersOf("revealAccount")).toEqual(["app/(app)/trips/[tripId]/collections/actions.ts", "app/(app)/trips/[tripId]/settlement/actions.ts"]);
     expect(files.filter((f) => readFileSync(join(src, f), "utf8").includes('"account-reveal"'))).toEqual(["server/account-reveal.ts"]);
   });
 });

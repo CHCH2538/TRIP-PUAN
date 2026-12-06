@@ -28,7 +28,7 @@ const waitingFor = vi.fn(async (): Promise<object | null> => null);
 const qrSvg = vi.fn((payload: string) => `<svg xmlns="http://www.w3.org/2000/svg" data-payload-length="${payload.length}"/>`);
 vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => qrSvg(payload) }));
 const revealTripAccountAction = vi.fn(async (tripId: string, collectionId: string) => ({ ok: false as const, error: "forbidden" as const, tripId, collectionId }));
-vi.mock("./actions", () => ({ revealTripAccountAction: (tripId: string, collectionId: string) => revealTripAccountAction(tripId, collectionId) }));
+vi.mock("../../actions", () => ({ revealTripAccountAction: (tripId: string, collectionId: string) => revealTripAccountAction(tripId, collectionId) }));
 
 const { default: PayPage } = await import("./page");
 

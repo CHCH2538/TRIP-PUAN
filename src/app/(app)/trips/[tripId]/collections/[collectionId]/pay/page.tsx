@@ -8,7 +8,7 @@ import { formatDayTime } from "@/domain/dates";
 import { getAccountChangedNotice, getWaitingReceivingAccountFor } from "@/server/data/pool-wallets";
 import { qrSvg } from "@/server/qr-svg";
 import { format } from "@/strings";
-import { revealTripAccountAction } from "./actions";
+import { revealTripAccountAction } from "../../actions";
 import { PayBankSheet } from "./_components/pay-bank-sheet";
 import { PaySheet } from "./_components/pay-sheet";
 import { getLocale, getRequestStrings } from "@/server/locale";

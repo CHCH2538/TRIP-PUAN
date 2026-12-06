@@ -346,7 +346,7 @@ describe("REMOVED_PROMPTPAY_ID: a Closed Trip's receiving account once its Money
     expect(await getPayFor(guy(), tripId, collectionId)).toEqual(expect.objectContaining({ state: "owes", payload: expect.any(String) }));
     fake.tables("pool_wallets")[0]!.promptPayId = REMOVED_PROMPTPAY_ID;
     // SUC-86: an account that isn't there is its own state, with no QR and no number in it.
-    expect(await getPayFor(guy(), tripId, collectionId)).toEqual({ state: "no_account" });
+    expect(await getPayFor(guy(), tripId, collectionId)).toEqual({ state: "no_account", isCreator: false, creatorName: expect.any(String) });
     trip().closedAt = "2027-05-01T00:00:00.000Z";
     expect(await getPayFor(guy(), tripId, collectionId)).toEqual({ state: "trip_ended" });
   });

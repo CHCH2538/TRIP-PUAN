@@ -6,6 +6,11 @@ const checkLimit = vi.fn();
 vi.mock("@/server/limits", () => ({ ACCOUNT_REVEALS_PER_MINUTE: 10, checkLimit: (...args: unknown[]) => checkLimit(...args) }));
 const revealTripAccountForCollection = vi.fn();
 vi.mock("@/server/data/payments", () => ({ revealTripAccountForCollection: (...args: unknown[]) => revealTripAccountForCollection(...args) }));
+// The Collection's other actions share the file; none of them runs here.
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("@/server/data/collections", () => ({}));
+vi.mock("@/server/line/celebrations", () => ({}));
 
 const { revealTripAccountAction } = await import("./actions");
 
