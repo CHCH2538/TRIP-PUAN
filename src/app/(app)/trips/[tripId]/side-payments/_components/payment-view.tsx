@@ -79,7 +79,7 @@ function Hidden({ data }: { data: PaymentData }) {
   );
 }
 
-function Items({ data, line }: { data: PaymentData; line: string }) {
+function Items({ data, line }: { data: PaymentData; line: string | null }) {
   const t = useStrings().sidePayments.pay;
   return (
     <section className="mt-space-5 border-t-2 border-ink pt-3">
@@ -88,11 +88,11 @@ function Items({ data, line }: { data: PaymentData; line: string }) {
         {data.items.map((item) => (
           <li key={item.sideExpenseId} className="flex min-h-11 items-center justify-between gap-3 border-b border-line py-1">
             <span className="min-w-0 truncate text-body">{item.title}</span>
-            <span className="shrink-0 font-mono text-body font-semibold">{formatBaht(item.satang)}</span>
+            <Amount satang={item.satang} size="inline" className="shrink-0 text-body font-semibold" />
           </li>
         ))}
       </ul>
-      <p className="m-0 mt-2 text-small text-ink-muted text-pretty">{line}</p>
+      {line ? <p className="m-0 mt-2 text-small text-ink-muted text-pretty">{line}</p> : null}
     </section>
   );
 }
@@ -154,9 +154,16 @@ export function PaymentView(props: {
       <Pill variant="unpaid">{t.pay.notSent}</Pill>
     ) : null;
 
+  // By role (designer): the sender pays, the receiver is paid by the sender, and a Member confirming for a Name-only receiver sees who sends to whom.
+  const headline = isSender
+    ? format(t.pay.to, { name: data.receiverName })
+    : data.role === "receiver"
+      ? format(strings.settlement.receive.from, { name: data.senderName })
+      : format(strings.settlement.list.from, { from: data.senderName, to: data.receiverName });
+
   const head = (
     <div className="grid justify-items-center pt-1 text-center">
-      <p className="m-0 text-[16px] leading-[1.4] font-bold">{format(t.pay.to, { name: data.receiverName })}</p>
+      <p className="m-0 text-[16px] leading-[1.4] font-bold">{headline}</p>
       <Amount satang={data.amountSatang} size="lg" className="mt-1" />
       {pill ? <div className="mt-2">{pill}</div> : null}
       {data.status === "confirmed" && data.confirmedSole && data.confirmedWhen ? (
@@ -243,7 +250,7 @@ export function PaymentView(props: {
     body = (
       <>
         {head}
-        <Items data={data} line={data.status === "sent" ? format(t.pay.itemsLineWaiting, { n }) : t.pay.itemsLine} />
+        <Items data={data} line={data.status === "sent" ? format(t.pay.itemsLineWaiting, { n }) : null} />
         {open && data.status === "to_pay" && actions.cancel ? (
           <form action={cancel} className="mt-4">
             {hidden}
