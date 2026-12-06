@@ -298,6 +298,8 @@ describe("SaveQrButton", () => {
   // Security's LOW 1 on #284: a card on the Trip home is given no QR. It asks for the picture on the tap.
   describe("with the QR fetched on the tap (a card on the Trip home)", () => {
     const loader = (answer: Awaited<ReturnType<LoadQrAction>>) => vi.fn<LoadQrAction>(async () => answer);
+    // No QR shows where the picture is fetched, so the line names the link that shows it.
+    const ON_CARD = "บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน";
     const tap = () =>
       act(async () => {
         fireEvent.click(screen.getByRole("button", { name: getStrings().pay.saveQr }));
@@ -323,7 +325,7 @@ describe("SaveQrButton", () => {
       render(<SaveQrButton svg={loader({ ok: false, error: "forbidden" })} fileName="qr.png" />);
       await tap();
       expect(saveQrImage).not.toHaveBeenCalled();
-      expect(await screen.findByText(getStrings().pay.saveFailed)).toBeTruthy();
+      expect(await screen.findByText(ON_CARD)).toBeTruthy();
       expect(refresh).toHaveBeenCalledTimes(1);
     });
 
@@ -335,6 +337,13 @@ describe("SaveQrButton", () => {
       expect(refresh).not.toHaveBeenCalled();
     });
 
+    it("the picture is fetched but can't be saved: the same line", async () => {
+      saveQrImage.mockRejectedValueOnce(new Error("qr_no_canvas"));
+      render(<SaveQrButton svg={loader({ ok: true, data: { svg: SVG } })} fileName="qr.png" />);
+      await tap();
+      expect(await screen.findByText(ON_CARD)).toBeTruthy();
+    });
+
     it("the action failing outright says the picture could not be saved", async () => {
       const load = vi.fn<LoadQrAction>(async () => {
         throw new Error("offline");
@@ -342,7 +351,7 @@ describe("SaveQrButton", () => {
       render(<SaveQrButton svg={load} fileName="qr.png" />);
       await tap();
       expect(saveQrImage).not.toHaveBeenCalled();
-      expect(await screen.findByText(getStrings().pay.saveFailed)).toBeTruthy();
+      expect(await screen.findByText(ON_CARD)).toBeTruthy();
     });
   });
 });

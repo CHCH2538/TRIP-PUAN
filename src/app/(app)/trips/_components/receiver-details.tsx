@@ -64,6 +64,8 @@ export function SaveQrButton({ svg, fileName, toast = "tabBar", className }: { s
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const hide = useCallback(() => setNotice(null), []);
+  // Where the picture is fetched, the page shows no QR to screenshot: that line names the QR's link.
+  const failed = typeof svg === "string" ? t.saveFailed : t.saveFailedOnCard;
   const save = async () => {
     setSaving(true);
     setNotice(null);
@@ -74,7 +76,7 @@ export function SaveQrButton({ svg, fileName, toast = "tabBar", className }: { s
       } else {
         const answer = await svg();
         if (!answer.ok) {
-          setNotice({ ok: false, message: answer.error === "rate_limited" ? strings.limits.tryLater : t.saveFailed });
+          setNotice({ ok: false, message: answer.error === "rate_limited" ? strings.limits.tryLater : failed });
           // The transfer this card shows may be gone: read the page again.
           if (answer.error === "forbidden") router.refresh();
           return;
@@ -84,7 +86,7 @@ export function SaveQrButton({ svg, fileName, toast = "tabBar", className }: { s
       const result = await saveQrImage(picture, fileName);
       if (result !== "cancelled") setNotice({ ok: true, message: t.saved });
     } catch {
-      setNotice({ ok: false, message: t.saveFailed });
+      setNotice({ ok: false, message: failed });
     } finally {
       setSaving(false);
     }
