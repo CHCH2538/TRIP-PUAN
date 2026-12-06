@@ -165,6 +165,28 @@ describe("TripHome", () => {
     expect(within(nav).getByRole("link", { name: "กองกลาง" }).getAttribute("href")).toBe("/trips/t1/pool-log");
   });
 
+  it("SUC-85: the Side payment row sits under the Balance before and during the Trip; the confirm section shows while the Trip is open", () => {
+    for (const phaseInfo of [{ phase: "pre-trip" as const, startsOn: "2027-04-03", daysToGo: 10 }, { phase: "trip" as const, day: 2, days: 5 }]) {
+      const { unmount, container } = render(
+        <TripHome {...homeProps({ phaseInfo, balance: { satang: -5_000, hasShares: true }, sidePaymentsOweSlot: <p>owe-row</p>, sidePaymentsAwaitingSlot: <p>awaiting</p> })} />,
+      );
+      const text = container.textContent ?? "";
+      expect(text).toContain("owe-row");
+      expect(text.indexOf("ยอดของฉัน")).toBeLessThan(text.indexOf("owe-row"));
+      expect(text).toContain("awaiting");
+      unmount();
+    }
+  });
+
+  it("SUC-85: neither Side payment slot shows once the Settling phase or Closed starts", () => {
+    for (const phaseInfo of [{ phase: "settling" as const }, { phase: "closed" as const, closedOn: "2027-04-12" }]) {
+      const { unmount, container } = render(<TripHome {...homeProps({ phaseInfo, sidePaymentsOweSlot: <p>owe-row</p>, sidePaymentsAwaitingSlot: <p>awaiting</p> })} />);
+      expect(container.textContent).not.toContain("owe-row");
+      if (phaseInfo.phase === "closed") expect(container.textContent).not.toContain("awaiting");
+      unmount();
+    }
+  });
+
   it("a Money holder request is one sun Banner under the hero that links to the request", () => {
     renderHome({
       moneyHolderRequest: { requestedBy: "ต้น", href: "/trips/t1/members#holder-request" },
