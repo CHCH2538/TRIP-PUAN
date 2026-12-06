@@ -12,7 +12,7 @@ export const advances = {
   /** `closed`: the Trip was Closed while the sheet was open. */
   closed: "ทริปนี้ปิดแล้ว เพิ่ม แก้ไข หรือลบรายการเงินไม่ได้",
   /** `forbidden`: approved meanwhile (the payer can't change it now), or the viewer lost the role. */
-  forbidden: "ทำรายการนี้ไม่ได้แล้ว สำรองจ่ายที่อนุมัติแล้ว แก้ได้เฉพาะคนสร้างทริปหรือคนถือเงิน",
+  forbidden: "ทำรายการนี้ไม่ได้แล้ว อนุมัติสำรองจ่าย หรือแก้สำรองจ่ายที่อนุมัติแล้ว ได้เฉพาะคนที่ถือเงินของทริปตอนนี้",
 
   /**
    * `invalid` / `version` / `changed`: someone edited it, decided it or recorded a pay-back after this

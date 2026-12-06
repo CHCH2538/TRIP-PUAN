@@ -299,7 +299,7 @@ describe("AdvanceForm", () => {
     await act(async () => {
       fireEvent.submit(document.querySelector("form")!);
     });
-    expect(screen.getByRole("alert").textContent).toContain("สำรองจ่ายที่อนุมัติแล้ว แก้ได้เฉพาะคนสร้างทริปหรือคนถือเงิน");
+    expect(screen.getByRole("alert").textContent).toContain("ได้เฉพาะคนที่ถือเงินของทริปตอนนี้");
   });
 });
 

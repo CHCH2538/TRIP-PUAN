@@ -14,7 +14,7 @@ export const advances = {
   /** `closed`: the Trip was Closed while the sheet was open. */
   closed: "This Trip is Closed. Money records can't be added, edited or deleted.",
   /** `forbidden`: approved meanwhile (the payer can't change it now), or the viewer lost the role. */
-  forbidden: "You can't do this anymore. Only the Trip creator or Money holder can change an approved Advance.",
+  forbidden: "You can't do this anymore. Only the person holding the Trip's money now can approve an Advance or change an approved one.",
 
   /**
    * `invalid` / `version` / `changed`: someone edited it, decided it or recorded a pay-back after this
