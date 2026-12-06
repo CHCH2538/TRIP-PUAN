@@ -102,6 +102,47 @@ describe("sendPush", () => {
   });
 });
 
+// SUC-84, ADR 0009 section 7 and test 39: the Pool digest is the first push type to stop, at 200 of the 300.
+describe("the Pool digest's cap at 200 (SUC-84)", () => {
+  const digest = (tripId: string) => sendPush({ db: fake.db, line: line() }, { tripId, type: "pool-digest", messages: MESSAGES });
+  const reminder = (tripId: string) => sendPush({ db: fake.db, line: line() }, { tripId, type: "reminder", messages: MESSAGES });
+
+  it("is refused once the month has used 200, while a reminder is still sent", async () => {
+    const tripId = await linkedTrip(1);
+    logged("2027-02", 200);
+    expect(await digest(tripId)).toEqual({ sent: false, reason: "quota" });
+    expect(calls).toHaveLength(0);
+    // The refused digest took its log entry back.
+    expect(fake.tables("push_log")).toHaveLength(1);
+    expect(await reminder(tripId)).toEqual({ sent: true });
+  });
+
+  it("with 198 used, a digest to a group of 5 is refused; with 195 used, it is sent and the month stands at 200", async () => {
+    const tripId = await linkedTrip(5);
+    logged("2027-02", 198);
+    expect(await digest(tripId)).toEqual({ sent: false, reason: "quota" });
+    expect(calls).toHaveLength(0);
+
+    fake.tables("push_log")[0]!.recipientCount = 195;
+    expect(await digest(tripId)).toEqual({ sent: true });
+    expect(fake.tables("push_log").reduce((sum, row) => sum + (row.recipientCount as number), 0)).toBe(200);
+    expect(fake.tables("push_log").at(-1)).toEqual(expect.objectContaining({ recipientCount: 5, messageType: "pool-digest" }));
+  });
+
+  it("counts once per Member of the group", async () => {
+    const tripId = await linkedTrip(3);
+    await digest(tripId);
+    expect(fake.tables("push_log")).toEqual([expect.objectContaining({ recipientCount: 3, messageType: "pool-digest" })]);
+  });
+
+  it("other push types still go to 300", async () => {
+    const tripId = await linkedTrip(5);
+    logged("2027-02", 291);
+    expect(await reminder(tripId)).toEqual({ sent: true });
+    expect(await reminder(tripId)).toEqual({ sent: false, reason: "quota" });
+  });
+});
+
 describe("sendDirectPush (SUC-62: 1:1 notices)", () => {
   it("pushes to one person, counted as one recipient", async () => {
     const result = await sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type: "receiving-account", messages: MESSAGES });

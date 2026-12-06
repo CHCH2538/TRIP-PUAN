@@ -18,6 +18,14 @@ import type { LineClient, LineMessage } from "./client";
 export const MONTHLY_PUSH_QUOTA = 300;
 
 /**
+ * SUC-84 (ADR 0009 section 7, PM Jira 12352 point 18): the Pool digest is refused once the month has
+ * used this many, or would pass it, so the last 100 stay for reminders and receiving-account notices.
+ * It is the first push type to stop; every other type goes on to MONTHLY_PUSH_QUOTA.
+ */
+export const POOL_DIGEST_MONTHLY_CAP = 200;
+const PUSH_TYPE_CAP: Partial<Record<PushType, number>> = { "pool-digest": POOL_DIGEST_MONTHLY_CAP };
+
+/**
  * Owner decisions: reminders are on (4 Dec 2026), celebrations are on (5 Dec 2026); Slip confirmed (C4)
  * and Slip rejected (C8) are off.
  */
@@ -27,6 +35,7 @@ const PUSH_TYPE_ON: Record<PushType, boolean> = {
   "receiving-account": true,
   "slip-confirmed": false,
   "slip-rejected": false,
+  "pool-digest": true,
 };
 
 export type PushResult = { sent: true } | { sent: false; reason: "type-off" | "no-group" | "quota" | "failed" };
@@ -76,7 +85,7 @@ async function pushCounted(deps: { db: TablesDB; line: LineClient }, to: string,
   const { db } = deps;
   const month = bangkokToday().slice(0, 7);
   const logId = await logPush(db, { month, recipientCount, messageType: type });
-  if ((await pushRecipientsInMonth(db, month)) > MONTHLY_PUSH_QUOTA) {
+  if ((await pushRecipientsInMonth(db, month)) > (PUSH_TYPE_CAP[type] ?? MONTHLY_PUSH_QUOTA)) {
     await unlogPush(db, logId);
     console.warn(`LINE push refused: monthly quota reached (${type})`);
     return { sent: false, reason: "quota" };

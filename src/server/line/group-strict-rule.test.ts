@@ -21,6 +21,7 @@ import { checkLimit, SLIP_IMAGES_PER_TRIP_PER_DAY } from "../limits";
 import { celebrateConfirmation, celebrationCardFor } from "./celebrations";
 import type { LineClient } from "./client";
 import { appLinks } from "./links";
+import { sendPoolDigests } from "./pool-digest";
 import { noticeMoneyHolderAccepted, noticeReceivingAccountChange } from "./receiving-account-notices";
 import { sendCollectionReminders } from "./reminders";
 import { handleLineEvents, type BotDeps } from "./webhook";
@@ -353,6 +354,18 @@ describe("the strict rule: no Member name and no ฿ figure in anything a LINE g
     expect(words()).toContain("ครบแล้ว");
     expect(words()).toContain("เงินกองกลางครบแล้ว");
     expectStrictRule(7);
+  });
+
+  // SUC-84, ADR 0009 test 31: the daily Pool digest joins the sweep, on a Trip with real names and amounts.
+  it("the daily Pool digest: counts only, with real Member names, titles and amounts all around it", async () => {
+    const { tripId, collectionId } = await linkedTrip();
+    await pay(tripId, collectionId, "กาย");
+    await recordPoolExpense.execute(prae(), { tripId, note: "", chargedTo: "all", spentOn: "2026-12-03", title: "ราเมน", amount: "300", categoryId: "food" });
+    await recordPoolExpense.execute(prae(), { tripId, note: "", chargedTo: "all", spentOn: "2026-12-03", title: "แท็กซี่", amount: "450", categoryId: "transport" });
+    expect(await sendPoolDigests({ db: fake.db, line, links }, new Date("2026-12-03T13:05:00.000Z"))).toEqual({ sent: 1, skipped: 0 });
+    expect(words()).toContain("เงินออกจากกองกลาง");
+    expect(words()).toContain("2 รายการ");
+    expectStrictRule(1);
   });
 
   it("the notices when the receiving account changes at once and when a new Money holder accepts, and a Slip sent while they are asked", async () => {

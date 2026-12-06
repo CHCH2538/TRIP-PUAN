@@ -1,0 +1,87 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`poolDigestCard > matches the agreed card 1`] = `
+{
+  "altText": "24 ชั่วโมงที่ผ่านมา มีเงินออกจากกองกลาง 3 รายการ · ดูในแอป",
+  "contents": {
+    "body": {
+      "contents": [
+        {
+          "color": "#0A0F2C",
+          "size": "24px",
+          "text": "3 รายการ",
+          "type": "text",
+          "weight": "bold",
+          "wrap": true,
+        },
+        {
+          "color": "#4A4F66",
+          "margin": "2px",
+          "size": "13px",
+          "text": "ใน 24 ชั่วโมงที่ผ่านมา",
+          "type": "text",
+          "wrap": true,
+        },
+        {
+          "color": "#4A4F66",
+          "margin": "10px",
+          "size": "13px",
+          "text": "ดูจำนวนเงินและใบเสร็จในแอป",
+          "type": "text",
+          "wrap": true,
+        },
+      ],
+      "layout": "vertical",
+      "paddingAll": "16px",
+      "paddingBottom": "8px",
+      "type": "box",
+    },
+    "footer": {
+      "contents": [
+        {
+          "action": {
+            "label": "ดูในแอป",
+            "type": "uri",
+            "uri": "https://liff.line.me/1234567890-AbCdEfGh/trips/t1/pool-log?window=2027-01-15",
+          },
+          "color": "#0A0F2C",
+          "height": "md",
+          "style": "primary",
+          "type": "button",
+        },
+      ],
+      "layout": "vertical",
+      "paddingAll": "16px",
+      "paddingTop": "4px",
+      "type": "box",
+    },
+    "header": {
+      "backgroundColor": "#FF5A3C",
+      "contents": [
+        {
+          "color": "#0A0F2C",
+          "size": "13px",
+          "text": "ทริปป่วน · โตเกียว 5 วัน",
+          "type": "text",
+          "wrap": false,
+        },
+        {
+          "color": "#0A0F2C",
+          "margin": "2px",
+          "size": "17px",
+          "text": "เงินออกจากกองกลาง",
+          "type": "text",
+          "weight": "bold",
+          "wrap": true,
+        },
+      ],
+      "layout": "vertical",
+      "paddingAll": "16px",
+      "type": "box",
+    },
+    "size": "kilo",
+    "type": "bubble",
+  },
+  "type": "flex",
+}
+`;

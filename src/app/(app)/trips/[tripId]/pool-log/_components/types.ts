@@ -146,6 +146,8 @@ export type PoolLogFilters = {
   collection?: string;
   /** "YYYY-MM-DD", one Bangkok day. */
   date?: string;
+  /** SUC-84: "YYYY-MM-DD", the digest window ending 20:00 Bangkok that day, starting 20:00 the day before. */
+  window?: string;
   /** Money in or money out only. */
   dir?: PoolLogDirection;
   /** A categoryId: Pool expenses in that category (so money out only). */
