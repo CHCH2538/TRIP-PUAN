@@ -19,14 +19,11 @@ describe("checkStep", () => {
 
   it("details: name, destination and both dates are required, and the trip can't end before it starts", () => {
     const empty = { ...draft, details: { name: "  ", destination: "", startDate: "", endDate: "" } };
-    expect(checkStep("details", empty)).toEqual({
-      name: "required",
-      destination: "required",
-      startDate: "required",
-      endDate: "required",
-    });
+    // The dates are one field (SUC-88): one error, whichever of the two is missing.
+    expect(checkStep("details", empty)).toEqual({ name: "required", destination: "required", dates: "required" });
+    expect(checkStep("details", { ...draft, details: { ...draft.details, endDate: "" } })).toEqual({ dates: "required" });
     const backwards = { ...draft, details: { ...draft.details, endDate: "2027-04-02" } };
-    expect(checkStep("details", backwards)).toEqual({ endDate: "beforeStart" });
+    expect(checkStep("details", backwards)).toEqual({ dates: "beforeStart" });
     const sameDay = { ...draft, details: { ...draft.details, endDate: "2027-04-03" } };
     expect(checkStep("details", sameDay)).toEqual({});
   });
@@ -85,7 +82,7 @@ describe("errorsFromIssues", () => {
         { path: "details.endDate", code: "custom" },
         { path: "details.name", code: "too_big" },
       ]),
-    ).toEqual({ step: "details", errors: { promptPayId: "invalid", endDate: "beforeStart", name: "required" }, tripRefusal: null });
+    ).toEqual({ step: "details", errors: { promptPayId: "invalid", dates: "beforeStart", name: "required" }, tripRefusal: null });
     expect(errorsFromIssues([{ path: "look.code", code: "custom" }])).toEqual({
       step: "look",
       errors: { code: "invalid" },
@@ -120,5 +117,57 @@ describe("errorsFromIssues", () => {
     });
     // A create that lost a race (`busy`) is no refusal: the form shows its generic "try again".
     expect(errorsFromIssues([{ path: "trip", code: "busy" }])).toEqual({ step: "money", errors: {}, tripRefusal: null });
+  });
+});
+
+// ---------------------------------------------------------------- SUC-93: Trip input limits
+
+describe("the Trip input limits on the details step (SUC-93): the form mirrors the server's checks", () => {
+  const TODAY = "2026-12-06";
+  const withDetails = (patch: Partial<CreateTripDraft["details"]>) => ({ ...draft, details: { ...draft.details, ...patch } });
+  const t = { th: getStrings("th").createTrip.errors, en: getStrings("en").createTrip.errors };
+
+  it("checkStep: dates too far from today, and a range over 366 days", () => {
+    expect(checkStep("details", draft, TODAY)).toEqual({});
+    expect(checkStep("details", withDetails({ startDate: "2024-12-30", endDate: "2025-01-03" }), TODAY)).toEqual({ dates: "tooFar" });
+    expect(checkStep("details", withDetails({ startDate: "2029-12-30", endDate: "2030-01-02" }), TODAY)).toEqual({ dates: "tooFar" });
+    expect(checkStep("details", withDetails({ startDate: "2027-01-01", endDate: "2028-01-01" }), TODAY)).toEqual({});
+    expect(checkStep("details", withDetails({ startDate: "2027-01-01", endDate: "2028-01-02" }), TODAY)).toEqual({ dates: "tooLong" });
+    // Both at once: the same one the server reports first.
+    expect(checkStep("details", withDetails({ startDate: "2024-06-01", endDate: "2026-06-01" }), TODAY)).toEqual({ dates: "tooFar" });
+  });
+
+  it("checkStep: a character that can't be used, in the name or the destination", () => {
+    expect(checkStep("details", withDetails({ name: "ญี่ปุ่น\u202Eหน้าหนาว" }), TODAY)).toEqual({ name: "badCharacter" });
+    expect(checkStep("details", withDetails({ destination: "Tok\u00ADyo" }), TODAY)).toEqual({ destination: "badCharacter" });
+    expect(checkStep("details", withDetails({ name: "ทริป\uFEFFทะเล", destination: "Tok\u200Eyo" }), TODAY)).toEqual({ name: "badCharacter", destination: "badCharacter" });
+    // A ZWJ emoji and tone marks are fine.
+    expect(checkStep("details", withDetails({ name: "ก๊วนเพื่อนซี้ \uD83D\uDC68\u200D\uD83D\uDC69" }), TODAY)).toEqual({});
+  });
+
+  it("errorsFromIssues: the server's codes land on the right field, on the details step", () => {
+    expect(errorsFromIssues([{ path: "details.name", code: "bad_character" }])).toMatchObject({ step: "details", errors: { name: "badCharacter" } });
+    expect(errorsFromIssues([{ path: "details.destination", code: "bad_character" }])).toMatchObject({ step: "details", errors: { destination: "badCharacter" } });
+    expect(errorsFromIssues([{ path: "details.startDate", code: "too_far" }])).toMatchObject({ step: "details", errors: { dates: "tooFar" } });
+    expect(errorsFromIssues([{ path: "details.endDate", code: "too_far" }])).toMatchObject({ step: "details", errors: { dates: "tooFar" } });
+    expect(errorsFromIssues([{ path: "details.endDate", code: "too_long" }])).toMatchObject({ step: "details", errors: { dates: "tooLong" } });
+    // The codes from before the limits keep their meaning.
+    expect(errorsFromIssues([{ path: "details.name", code: "too_small" }]).errors).toEqual({ name: "required" });
+    expect(errorsFromIssues([{ path: "details.startDate", code: "custom" }]).errors).toEqual({ dates: "required" });
+    expect(errorsFromIssues([{ path: "details.endDate", code: "custom" }]).errors).toEqual({ dates: "beforeStart" });
+  });
+
+  it("the words under the field are the designer's (Jira 12335), in Thai and English", () => {
+    expect(fieldErrorText(t.th, { dates: "tooLong" }, "dates")).toBe("ทริปยาวได้ไม่เกิน 366 วัน เลือกวันกลับให้ใกล้ขึ้น");
+    expect(fieldErrorText(t.en, { dates: "tooLong" }, "dates")).toBe("A trip can be up to 366 days. Pick an earlier end date.");
+    expect(fieldErrorText(t.th, { dates: "tooFar" }, "dates")).toBe("วันที่ไกลจากวันนี้เกินไป เลือกวันที่ใกล้กว่านี้");
+    expect(fieldErrorText(t.en, { dates: "tooFar" }, "dates")).toBe("These dates are too far from today. Pick dates closer to now.");
+    for (const field of ["name", "destination"] as const) {
+      expect(fieldErrorText(t.th, { [field]: "badCharacter" as const }, field)).toBe("มีอักขระที่ใช้ไม่ได้ ซึ่งมักมากับข้อความที่วางมา ลบแล้วพิมพ์ใหม่");
+      expect(fieldErrorText(t.en, { [field]: "badCharacter" as const }, field)).toBe("This has a character that can't be used, often from pasted text. Delete it and type it again.");
+    }
+    // The older messages are as they were.
+    expect(fieldErrorText(t.th, { name: "required" }, "name")).toBe(t.th.name);
+    expect(fieldErrorText(t.th, { dates: "beforeStart" }, "dates")).toBe(t.th.beforeStart);
   });
 });

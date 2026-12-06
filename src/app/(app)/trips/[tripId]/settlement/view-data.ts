@@ -1,5 +1,4 @@
 import "server-only";
-import type { Satang } from "@/domain/money";
 import { settlementClosedCard, settlementProgressCard, settlementStartedCard, type FlexShareMessage } from "@/domain/share-cards";
 import type { TripColors } from "@/domain/trip-theme";
 import type { SettlementTransferView } from "@/server/data/settlement";
@@ -23,6 +22,8 @@ export function uiTransferOf(tripId: string, t: SettlementTransferView): Settlem
     status: t.status,
     ...(t.sentAt && { sentAt: t.sentAt }),
     ...(t.receivedAt && { receivedAt: t.receivedAt }),
+    ...(t.onBehalf && { onBehalf: t.onBehalf }),
+    ...(t.receivedOnBehalf && { receivedOnBehalf: t.receivedOnBehalf }),
     receiverHasPromptPay: t.receiverHasPromptPay,
     href: transferHref(tripId, t.transferId),
   };
@@ -39,7 +40,7 @@ export const shareHrefOf = (card: FlexShareMessage, url: string): string => `htt
 
 /**
  * What a Member shares to the group from the Trip home (SUC-42 C6, C7), from the transfers the page
- * already read: only their statuses, so no amount, Balance or name can reach a card.
+ * already read: only their statuses, so no amount, total, Balance or name can reach a card (SUC-77).
  *   - nothing to transfer: C7b (everyone is already square; the rule is in settlementStartedCard)
  *   - Settling, nothing received yet: C6; otherwise C7a
  *   - Closed: C7b once every transfer is received; with some still open it never says "all settled", so C7a
@@ -48,24 +49,20 @@ export function settlementShareFor(input: {
   phase: "settling" | "closed";
   tripName: string;
   colors: TripColors;
-  /** The Trip's total spent: one figure for the whole group. */
-  totalSpentSatang: Satang;
-  /** The Trip's Members (the home's memberCount); the cards leave the total out below 3 (M6). */
-  memberCount: number;
   statuses: readonly SettlementStatus[];
   /** C6 and C7a open the Settlement; C7b opens the Trip home. */
   urls: { settlement: string; trip: string };
 }): { messages: FlexShareMessage[]; fallbackUrl: string } {
-  const { tripName, colors, totalSpentSatang, memberCount, urls } = input;
+  const { tripName, colors, urls } = input;
   const totalCount = input.statuses.length;
   const doneCount = input.statuses.filter((s) => s === "received").length;
   let card: FlexShareMessage;
   let url = urls.settlement;
   if (totalCount === 0 || (input.phase === "closed" && doneCount === totalCount)) {
     url = urls.trip;
-    card = settlementClosedCard({ tripName, colors, totalSpentSatang, memberCount, url });
+    card = settlementClosedCard({ tripName, colors, url });
   } else if (input.phase === "settling" && doneCount === 0) {
-    card = settlementStartedCard({ tripName, colors, totalSpentSatang, memberCount, transferCount: totalCount, url });
+    card = settlementStartedCard({ tripName, colors, transferCount: totalCount, url });
   } else {
     card = settlementProgressCard({ tripName, colors, doneCount, totalCount, url });
   }

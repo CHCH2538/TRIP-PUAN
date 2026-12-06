@@ -7,9 +7,11 @@ export { Banner, type BannerProps } from "./banner";
 export { Button, type ButtonProps } from "./button";
 export { buttonVariants, type ButtonVariants } from "./button-variants";
 export { Celebration, type CelebrationProps } from "./celebration";
+export { ChangedNotice, type ChangedNoticeProps } from "./changed-notice";
 export { ChatCard, ChatKV, type ChatCardProps } from "./chat-card";
 export { CheckChoices, RadioChoices, type ChoiceOption } from "./choice";
 export { Cover, type CoverProps } from "./cover";
+export { DateRangeField, type DateRangeFieldProps } from "./date-range-field";
 export { DueBlock, type DueBlockProps } from "./due-block";
 export { liftOnPress } from "./lift";
 export {

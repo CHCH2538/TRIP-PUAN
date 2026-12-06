@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, TriangleAlert } from "lucide-react";
-import { Amount, AmountField, Avatar, Banner, Button, Field, Icon, RadioChoices, Sheet, TextAreaField } from "@/components/tp";
+import { Amount, AmountField, Avatar, Banner, Button, ChangedNotice, Field, Icon, RadioChoices, Sheet, TextAreaField } from "@/components/tp";
 import { bahtParts, formatBaht, parseBaht, type Satang } from "@/domain/money";
 import { thaiDateLabel } from "@/domain/thai-date";
 import type { ActionResult } from "@/lib/action-result";
@@ -12,7 +12,7 @@ import { format } from "@/strings/format";
 import { getStrings } from "@/strings/thai";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
-import { AdvanceChanged } from "./advance-changed";
+import { useStrings } from "@/strings/client";
 import { advanceBlock } from "./advance-format";
 import type { Advance, AdvanceFormAction } from "./types";
 
@@ -49,6 +49,8 @@ const NOTE_MAX = 200;
  */
 export function PayBackAdvanceSheet({ tripId, advance, owedSatang, today, action, closeHref, openerId, slipSlot }: PayBackAdvanceSheetProps) {
   const t = getStrings().advances;
+  // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
+  const changed = useStrings().advances.changed;
   const p = t.payBack;
   const router = useRouter();
   useReturnFocus(openerId);
@@ -115,7 +117,7 @@ export function PayBackAdvanceSheet({ tripId, advance, owedSatang, today, action
 
         {blocked ? (
           blocked === "changed" ? (
-            <AdvanceChanged closeHref={closeHref} />
+            <ChangedNotice {...changed} closeHref={closeHref} />
           ) : (
             <Banner live="alert" title={blocked === "closed" ? t.closed : t.forbidden} className="mt-2" />
           )

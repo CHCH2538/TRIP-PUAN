@@ -1,8 +1,9 @@
 "use client";
 
-import { useSyncExternalStore, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
-import { TriangleAlert } from "lucide-react";
+import { unstable_isUnrecognizedActionError } from "next/navigation";
+import { RotateCw, TriangleAlert } from "lucide-react";
 import { Button, OfflineState, ResultState, buttonVariants } from "@/components/tp";
 import { useStrings } from "@/strings/client";
 
@@ -27,6 +28,8 @@ function useOnline() {
 export type ErrorScreenProps = {
   /** Next's retry(): fetches the segment again and re-renders it. */
   retry: () => void;
+  /** What the boundary caught. A Server Action the server no longer has gets its own notice. */
+  error?: unknown;
 };
 
 /**
@@ -35,14 +38,43 @@ export type ErrorScreenProps = {
  * - Online: the server failed, so the copy doesn't blame the connection. Retry first, then a quiet way
  *   back to ทริปของฉัน in case this page keeps failing. Leaving the page clears the error.
  * Retry stays busy until the segment has been fetched again.
+ * - A new version went live while the page was open (SUC-78): the page's Server Actions are gone, and
+ *   retry() would keep the old JavaScript and fail again. The screen says so in the sun tone (nothing is
+ *   broken, the app is just newer), and its one button loads the page in full, which brings the new
+ *   version. No link to ทริปของฉัน here: it would keep the old JavaScript too.
  */
-export function ErrorScreen({ retry }: ErrorScreenProps) {
+export function ErrorScreen({ retry, error }: ErrorScreenProps) {
   const strings = useStrings();
   const t = strings.errors;
   const offline = strings.tp.offline;
   const online = useOnline();
   const [retrying, startTransition] = useTransition();
   const onRetry = () => startTransition(() => retry());
+  // Stays busy until the browser has loaded the page again.
+  const [reloading, setReloading] = useState(false);
+
+  if (unstable_isUnrecognizedActionError(error)) {
+    const reload = () => {
+      setReloading(true);
+      window.location.reload();
+    };
+    return (
+      <main className="flex flex-1 flex-col pb-8">
+        <ResultState
+          icon={RotateCw}
+          title={t.updated.title}
+          body={t.updated.body}
+          as="h1"
+          className="flex-1"
+          action={
+            <Button block busy={reloading} busyLabel={t.updated.reloading} onClick={reload}>
+              {t.updated.action}
+            </Button>
+          }
+        />
+      </main>
+    );
+  }
 
   return (
     <main className="flex flex-1 flex-col pb-8">

@@ -12,9 +12,10 @@ vi.mock("@/server/data/settlement", () => ({
   startSettlement: { name: "startSettlement" },
   markTransferSent: { name: "markTransferSent" },
   markTransferReceived: { name: "markTransferReceived" },
+  undoTransferSent: { name: "undoTransferSent" },
 }));
 
-const { markTransferSentAction, receiveTransferAction, startSettlementAction } = await import("./actions");
+const { markTransferSentAction, receiveTransferAction, startSettlementAction, undoTransferSentAction } = await import("./actions");
 
 const T = "0123456789abcdef01234567";
 const V = "0123456789abcdef";
@@ -59,6 +60,7 @@ describe("receiveTransferAction", () => {
 describe.each([
   ["markTransferSentAction", markTransferSentAction, "markTransferSent"],
   ["receiveTransferAction", receiveTransferAction, "markTransferReceived"],
+  ["undoTransferSentAction", undoTransferSentAction, "undoTransferSent"],
 ] as const)("%s", (_name, action, mutation) => {
   it("sends only the bound Trip and the form's transferId and version: never an amount or a Member", async () => {
     runAction.mockResolvedValue({ ok: true, data: { transferId: T } });
@@ -95,5 +97,21 @@ describe.each([
     runAction.mockResolvedValue({ ok: false, error: "invalid", issues: [{ path: "transferId", code: "invalid_format" }] });
     await action("trip1", null, form({}));
     expect(runAction).toHaveBeenCalledWith({ name: mutation }, { tripId: "trip1", transferId: "", version: "" });
+  });
+});
+
+describe("undoTransferSentAction (SUC-82)", () => {
+  it("opens the transfer's sheet again for the toast, once the heads-up is taken back", async () => {
+    runAction.mockResolvedValue({ ok: true, data: { transferId: T } });
+    await expect(undoTransferSentAction("trip1", null, sheetForm)).rejects.toThrow("NEXT_REDIRECT");
+    expect(revalidatePath).toHaveBeenCalledWith("/trips/[tripId]", "layout");
+    expect(redirect).toHaveBeenCalledWith(`/trips/trip1/settlement?transfer=${T}&undone=1`);
+  });
+
+  it("answers `received` when the transfer was confirmed first, and renders nothing again", async () => {
+    runAction.mockResolvedValue({ ok: false, error: "invalid", issues: [{ path: "transfer", code: "received" }] });
+    expect(await undoTransferSentAction("trip1", null, sheetForm)).toEqual({ ok: false, error: "received" });
+    expect(revalidatePath).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
   });
 });

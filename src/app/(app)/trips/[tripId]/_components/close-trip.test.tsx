@@ -106,9 +106,9 @@ describe("CloseTripSheet", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "ปิดทริป" }));
     });
-    expect(screen.getByText("รายการโอนเพิ่งเปลี่ยน")).toBeTruthy();
+    expect(screen.getByText("รายการโอนเปลี่ยนก่อนคุณปิดทริป")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "ปิดทริป" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "ดูรายการล่าสุด" }));
+    fireEvent.click(screen.getByRole("button", { name: "โหลดรายการโอนล่าสุด" }));
     expect(replace).toHaveBeenCalledWith("#s", { scroll: false });
   });
 

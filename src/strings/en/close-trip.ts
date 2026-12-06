@@ -53,9 +53,9 @@ export const closeTrip = {
 
   // Errors from the sheet.
   changed: {
-    title: "Transfers just changed",
-    body: "Someone confirmed or edited a money record just now. The Trip isn't Closed yet. Check the latest transfers first.",
-    action: "See latest transfers",
+    title: "The transfers changed before you closed the Trip",
+    body: "Someone confirmed or edited a money record meanwhile. The Trip isn't Closed. Load the latest transfers, check them, then close it again.",
+    action: "Load latest transfers",
   },
   forbidden: "Only the Trip creator can close the Trip.",
   failed: "Couldn't close the Trip. Try again.",

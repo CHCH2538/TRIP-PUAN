@@ -6,6 +6,8 @@ import { getStrings } from "@/strings";
 
 const addNameOnlyMemberAction = vi.fn(async (): Promise<ActionResult> => ({ ok: false, error: "failed" }));
 vi.mock("../actions", () => ({ addNameOnlyMemberAction: () => addNameOnlyMemberAction() }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh }) }));
 const { AddMemberSheet } = await import("./add-member-sheet");
 
 const t = getStrings().members;
@@ -43,6 +45,17 @@ describe("AddMemberSheet", () => {
     await openAndSubmit("จูน");
     expect(screen.getByRole("alert").textContent).toContain(t.errors.failed);
     expect(screen.getByLabelText(t.add.name).getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("not allowed any more: says nothing was saved, and the button loads the latest in place (SUC-76)", async () => {
+    addNameOnlyMemberAction.mockResolvedValueOnce({ ok: false, error: "forbidden" });
+    render(<AddMemberSheet tripId="t1" />);
+    await openAndSubmit("จูน");
+    expect(screen.getByRole("alert").textContent).toBe(t.errors.forbidden.title + t.errors.forbidden.body);
+    const reload = screen.getByRole("button", { name: t.errors.forbidden.action });
+    expect(document.activeElement).toBe(reload);
+    fireEvent.click(reload);
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("shows a wrong name under the field, and clears it when the sheet is closed", async () => {

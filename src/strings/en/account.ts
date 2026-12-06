@@ -31,6 +31,16 @@ export const account = {
     title: "My data",
     lead: "One JSON file with your profile, the Trips you're in and the records you made.",
     download: "Download my data",
+    /** SUC-94, inside LINE only, above the button from the start: what the file holds, before the share sheet opens. */
+    shareWarning: "This file has your LINE user ID and PromptPay ID. Save it to your phone. Don't send it to a chat.",
+    // SUC-81, inside LINE only: its browser saves no file, so the file goes to the phone's share sheet.
+    preparing: "Getting your file ready…",
+    /** The share sheet didn't open by itself (or was closed): the file is kept for the next press. */
+    ready: "Your file is ready. Tap Download again to save it.",
+    failed: "Couldn't download. Try again.",
+    /** This phone can't hand a file to the share sheet from LINE: why, and what to do. */
+    lineCantSave: "LINE can't save this file. Open this page in your phone's browser, sign in, then tap Download again.",
+    openInBrowser: "Open in browser",
   },
 
   /** The quiet way in, at the foot of the page. The danger style waits for the confirm. */
@@ -93,7 +103,9 @@ export const account = {
     cancel: "Cancel",
     failed: "Couldn't delete your account. Try again.",
     /** The server found a blocking Trip after the sheet opened. */
-    blockedLate: "A Trip still needs you. Close this and open it again to see what to do first.",
+    blockedLate: "While this was open, a Trip started to need you. Your account wasn't deleted. Load the latest to see what to do first.",
+    /** The button under it: loads the sheet's list of blocking Trips. */
+    blockedLateAction: "Load the latest",
   },
 
   /** After the delete: signed out, the whole screen. */

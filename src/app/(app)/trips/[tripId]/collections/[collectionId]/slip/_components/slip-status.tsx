@@ -52,7 +52,7 @@ export function SlipStatus({ slip, newSlipHref, localPreviewSrc, ...context }: S
           <Pill variant="wait">{t.waitingPill}</Pill>
         </div>
         {slip.isUnchecked ? (
-          <p className="m-0 mt-4 flex items-start gap-2.5 border-2 border-ink bg-surface-raised px-3.5 py-3 text-[14px] leading-normal font-medium">
+          <p className="m-0 mt-4 flex items-start gap-2.5 border-l-4 border-ink bg-surface-raised px-3.5 py-3 text-[14px] leading-normal font-medium">
             <Icon icon={ScanLine} className="mt-0.5" />
             {format(t.unchecked, { name: holder })}
           </p>

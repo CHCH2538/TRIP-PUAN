@@ -1,6 +1,6 @@
 // The bot's money replies (SUC-18), from docs/design/bot-replies-v1.html: A pool card ("กองกลาง"),
 // B status ("ใครจ่ายแล้ว" / "สถานะ"), C Balance ("ยอดของฉัน"). Builders: src/server/line/cards/money.ts.
-// Group rule (dev-lead, 5 Dec 2026): a group reply never shows a Balance or what one Member owes or paid.
+// Group rule (SUC-77, src/domain/group-disclosure.ts): a group reply carries no Member name and no ฿ figure.
 // The keywords that trigger these live in bot.ts (dev's file).
 export const botMoney = {
   kicker: "ทริปป่วน · {name}",
@@ -41,24 +41,25 @@ export const botMoney = {
     altShortfall: "เงินกองกลางขาด {amount} (คนถือเงินออกไปก่อน)",
     altCollect: "{label} {count} ({collected} จาก {target})",
     altSpent: "ใช้ไป {amount}",
-    /**
-     * Group, before confirmed Payments from 2 different Members make up the Pool: the count instead of
-     * any amount (one payer's total would be their own payment).
-     */
-    payersNone: "ยังไม่มีใครจ่าย",
-    payersCount: "จ่ายแล้ว {count} คน",
-    /** Group, under the open Collection, in place of the amounts (SUC-51). */
-    amountInApp: "ดูจำนวนเงินในแอป",
-    altHeadCount: "กองกลางทริป “{name}” {count}",
-    /**
-     * SUC-67, group Pool log rows. A Payment on a Collection one Member owes: no name, and the round
-     * number instead of the Collection's name, since a typed name could name them. Worded like poolLog.row.payment.
-     */
-    paidByOne: "สมาชิก 1 คน จ่ายรอบที่\u00a0{number}",
+    // The group card (SUC-77, designer 12277): no Member name and no ฿ figure, so these carry counts only.
+    /** Under the title: the open Collection due first, "ค่าที่พัก · ภายใน 15 ม.ค.". */
+    heroLabel: "{collection} · {due}",
+    /** Under the title once no Collection is open: "เก็บเงินทุกรอบ · ครบแล้ว". */
+    heroDone: "{label} · {done}",
+    /** Another open Collection, as a row: "รอบที่ 2 · จ่ายแล้ว 1 จาก 6 คน". */
+    otherOpen: "{collection} · {count}",
+    /** Pool log rows. Payments of one Collection on one day, by the round number, never who. */
+    paidRow: "จ่ายรอบที่\u00a0{number} · {count} คน",
+    /** A Pool expense in a group: the word alone, never its typed title, category or amount. */
+    expenseRow: "รายจ่าย",
     /** An Advance paid back from the Pool wallet: never who got it. */
     payBack: "คืนเงินสำรองจ่าย",
-    /** Group, during a Shortfall, under the category names in place of every spending figure. */
-    spentInApp: "ดูยอดใช้จ่ายในแอป",
+    /** A Shortfall in words, never by how much. */
+    shortTitle: "เงินกองกลางไม่พอ",
+    shortBody: "คนถือเงินออกเงินตัวเองไปก่อน คิดรวมตอนเคลียร์เงิน ดูยอดในแอป",
+    altGroupHead: "กองกลางทริป “{name}”",
+    altExpenses: "รายจ่าย {count} รายการ",
+    altShort: "เงินกองกลางไม่พอ คนถือเงินออกไปก่อน ดูยอดในแอป",
   },
 
   // B: status, who has paid each open Collection.
@@ -92,11 +93,9 @@ export const botMoney = {
     altApprovals: "{count} รายการรออนุมัติ",
     altNone: "ตอนนี้ไม่มีรอบเก็บเงินที่เปิดอยู่",
     altLast: "รอบล่าสุด {label} {count}",
-    /**
-     * Group, an open Collection only one Member owes (SUC-55 H1, SUC-63): its paid count only, as on the
-     * group Pool card. No names and no amount; who paid is in the app.
-     */
+    /** Group (SUC-77): each open Collection by its paid count. The button to who paid, and the Slips waiting. */
     namesInApp: "ดูว่าใครจ่ายแล้วในแอป",
+    waitingSlips: "รอคนถือเงินตรวจ {count} สลิป",
     altCount: "ใครจ่ายแล้ว · {label} ({due}): {count}",
   },
 

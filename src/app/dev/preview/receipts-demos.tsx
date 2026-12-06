@@ -293,12 +293,14 @@ export function ReceiptsDemos() {
         </div>
       </State>
 
-      <State label="Pool log rows: ขาดใบเสร็จ after the title (wraps under a long one); waived and attached rows carry no mark">
+      <State label="Pool log rows: ขาดใบเสร็จ follows the title as inline text (goes to the next line whole when it doesn't fit; SUC-83); waived and attached rows carry no mark">
         <Screen>
           <List>
             {[
               { title: "ข้าวเย็นวันแรก", sub: "อาหาร · หาร 6 คน", satang: 77_500, missing: true },
               { title: "ค่าเช่ารถตู้พร้อมคนขับ ไป-กลับ สองวันเต็ม รวมค่าน้ำมันและทางด่วน", sub: "เดินทาง · หาร 6 คน", satang: 640_000, missing: true },
+              { title: "Water", sub: "เครื่องดื่ม · หาร 6 คน", satang: 12_000, missing: true },
+              { title: "Supercalifragilisticexpialidocious-souvenirs", sub: "ของฝาก · หาร 2 คน", satang: 45_000, missing: true },
               { title: "ค่าเข้าชม", sub: "กิจกรรม · หาร 4 คน", satang: 120_000, missing: false },
               { title: "น้ำแข็งไส", sub: "เครื่องดื่ม · หาร 3 คน", satang: 10_000, missing: false },
             ].map((row) => (

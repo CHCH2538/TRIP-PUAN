@@ -23,9 +23,9 @@ export const advances = {
    * screen was opened. Nothing was saved; the person sees the latest before trying again.
    */
   changed: {
-    title: "This item just changed",
-    body: "Someone edited it or paid it back after you opened this page. Nothing was saved. Check the latest, then try again.",
-    action: "See the latest",
+    title: "Someone changed this Advance before you",
+    body: "Someone edited, decided or paid back this Advance after you opened it. What you just did wasn't saved. Load the latest, check it, then do it again.",
+    action: "Load the latest",
   },
 
   /** One word per state, always beside its icon: never colour alone. */

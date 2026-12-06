@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Anuphan, Unbounded } from "next/font/google";
 import { connection } from "next/server";
 import { getLocale, stringsFor } from "@/server/locale";
+import { TouchActive } from "@/components/tp/touch-active";
 import { StringsProvider } from "@/strings/client";
 import "./globals.css";
 
@@ -39,6 +40,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang={locale} className={`${text.variable} ${display.variable}`}>
       <body className="min-h-dvh font-sans antialiased">
+        <TouchActive />
         <StringsProvider locale={locale} strings={locale === "th" ? undefined : stringsFor(locale)}>
           <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
             {children}

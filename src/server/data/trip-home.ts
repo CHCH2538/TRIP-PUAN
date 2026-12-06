@@ -7,7 +7,7 @@ import { spendingTotals, type SpendingTotals } from "@/domain/spending";
 import { bangkokToday, tripPhaseInfo, type TripPhaseInfo } from "@/domain/trip-phase";
 import type { BalanceFigures } from "@/server/line/cards/money";
 import { balancesOf, listBalanceRows } from "./balance";
-import { actorMemberRow, isLeftMember, listAmountRows, listCollectionRows, listMemberRows, poolWalletRoles, standingOf } from "./collections";
+import { actorMemberRow, isLeftMember, listAmountRowsOfTrip, listCollectionRows, listMemberRows, poolWalletRoles, standingOf } from "./collections";
 import type { MutationContext } from "./mutation";
 import { listRepaymentRows, repaidSatangOf } from "./advance-repayments";
 import { isAdvanceRow, listAllExpenseRows, listCategories, listShareRowsOfTrip } from "./pool-expenses";
@@ -113,10 +113,11 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
   const { db } = ctx;
   const me = await actorMemberRow(ctx, tripId);
   if (!me) return null;
-  const [trip, members, collectionRows, { holderId }, payments, edited, allExpenses, shares, categories, repayments, balanceRows] = await Promise.all([
+  const [trip, members, collectionRows, amounts, { holderId }, payments, edited, allExpenses, shares, categories, repayments, balanceRows] = await Promise.all([
     getTripRecord(db, tripId),
     listMemberRows(db, tripId),
     listCollectionRows(db, tripId),
+    listAmountRowsOfTrip(db, tripId),
     poolWalletRoles(db, tripId),
     listPaymentRowsOfTrip(db, tripId),
     editedRecordIds(db, tripId),
@@ -129,14 +130,13 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
   if (!trip) return null;
   // SUC-22: Advances are not money out of the Pool wallet; their early repayments are.
   const expenses = allExpenses.filter((e) => !isAdvanceRow(e));
-  const amounts = await Promise.all(collectionRows.map((c) => listAmountRows(db, c.$id)));
   const refs = refsOf(members, collectionRows, me.$id);
   const nameOf = (memberId: string | null) => (memberId ? refs.members.get(memberId)?.displayName : undefined);
 
   /** The sum of every Collection's total. */
   let targetSatang = 0;
-  const collections = collectionRows.map((collection, i): HomeCollectionView => {
-    const own = new Map(amounts[i]!.map((a) => [a.memberId, a.amountSatang]));
+  const collections = collectionRows.map((collection): HomeCollectionView => {
+    const own = new Map(amounts.filter((a) => a.collectionId === collection.$id).map((a) => [a.memberId, a.amountSatang]));
     const standings = members.map((member) => {
       const mine = payments.filter((p) => p.collectionId === collection.$id && p.memberId === member.$id);
       const owedSatang = own.get(member.$id) ?? collection.amountSatang;

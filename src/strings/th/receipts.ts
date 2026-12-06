@@ -36,7 +36,9 @@ export const receipts = {
     alt: "รูปใบเสร็จของ {title}",
     close: "ปิดรูปใบเสร็จ",
     failed: "โหลดรูปไม่ได้",
-    failedBody: "ปิดแล้วเปิดใหม่อีกครั้ง",
+    failedBody: "อาจเป็นเพราะสัญญาณเน็ต รูปใบเสร็จยังเก็บไว้ครบ ไม่ได้หายไป",
+    /** The button under it: loads the same photo again, in place. */
+    failedAction: "โหลดรูปอีกครั้ง",
   },
 
   /** No Receipt and no waiver on a Pool expense: incomplete, said in words. */

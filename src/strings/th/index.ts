@@ -23,6 +23,7 @@ import { leftMember } from "./left-member";
 import { limits } from "./limits";
 import { itinerary } from "./itinerary";
 import { lineGroup } from "./line-group";
+import { linkPreview } from "./link-preview";
 import { members } from "./members";
 import { myPromptPay } from "./my-promptpay";
 import { account } from "./account";
@@ -87,6 +88,7 @@ export const th = {
   botCelebration,
   lineGroup,
   share,
+  linkPreview,
   claudeConnection,
   errors,
   limits,

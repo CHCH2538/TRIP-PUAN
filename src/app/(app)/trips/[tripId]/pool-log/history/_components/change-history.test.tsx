@@ -86,6 +86,22 @@ const expenseDeleted: ChangeEntry = {
   fields: [{ field: "amount", before: 594_000 }],
 };
 
+const tripDetails = (changeId: string, change: Extract<ChangeEntry["subject"], { kind: "tripDetails" }>["change"], actor: ChangeEntry["actor"] = TON): ChangeEntry => ({
+  changeId,
+  at: "2027-01-08T05:00:00Z",
+  actor,
+  action: "edit",
+  subject: { kind: "tripDetails", recordId: "t1", change },
+  fields: [],
+});
+const renamed = tripDetails("d1", { detail: "name", before: "ญี่ปุ่น", after: "เที่ยวโตเกียว" }, PRAE);
+const destinationChanged = tripDetails("d2", { detail: "destination", before: "Tokyo", after: "โอซาก้า" });
+const datesChanged = tripDetails("d3", {
+  detail: "dates",
+  before: { startDate: "2027-04-03", endDate: "2027-04-07" },
+  after: { startDate: "2027-04-02", endDate: "2027-04-02" },
+});
+
 const items = () => screen.getAllByRole("listitem").filter((li) => li.querySelector("p"));
 
 describe("ChangeHistory", () => {
@@ -94,6 +110,10 @@ describe("ChangeHistory", () => {
     expect(screen.getByText("ทุกการเพิ่ม แก้ไข และลบในทริปนี้ ทั้งรายการเงิน สมาชิก และลิงก์เชิญ ประวัตินี้แก้ไขหรือลบไม่ได้")).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["15 ม.ค.", "10 ม.ค.", "9 ม.ค."]);
     expect(screen.queryByRole("button")).toBeNull();
+    // A note carries a left rule, not a boxed outline that reads like a field or a card (SUC-74).
+    const note = screen.getByText(/ประวัตินี้แก้ไขหรือลบไม่ได้/).closest("p")!;
+    expect(note.className).toContain("border-l-4");
+    expect(note.className).not.toMatch(/border-2|border-dashed/);
   });
 
   it("names who did what to whose record, with the time", () => {
@@ -167,6 +187,40 @@ describe("ChangeHistory", () => {
     expect(screen.getByText("จำนวนเงิน ที่ยกเลิก ฿5,000").classList.contains("sr-only")).toBe(true);
     expect(items()[0]!.querySelectorAll("del")).toHaveLength(1);
     expect(screen.getByText("“กดบันทึกซ้ำ”")).toBeTruthy();
+  });
+
+  it("the Trip's details (SUC-79): who changed the name, destination or dates, from what to what, in the title alone", () => {
+    render(<ChangeHistory changes={[renamed, destinationChanged, datesChanged]} />);
+    expect(items().map((li) => li.querySelector("p")?.textContent)).toEqual([
+      "แพร เปลี่ยนชื่อทริปจาก “ญี่ปุ่น” เป็น “เที่ยวโตเกียว”",
+      "ต้น (ฉัน) เปลี่ยนที่หมายจาก Tokyo เป็น โอซาก้า",
+      "ต้น (ฉัน) เปลี่ยนวันที่ทริปจาก 3–7 เม.ย. เป็น 2 เม.ย.",
+    ]);
+    // No field lines and no "deleted" pill: the title says it all.
+    expect(document.querySelectorAll("del, ins")).toHaveLength(0);
+    expect(screen.queryByText("ลบแล้ว")).toBeNull();
+  });
+
+  it("shows years on both sides once a date change touches another year", () => {
+    const moved = tripDetails("d4", {
+      detail: "dates",
+      before: { startDate: "2026-12-28", endDate: "2026-12-30" },
+      after: { startDate: "2027-12-28", endDate: "2027-12-28" },
+    });
+    render(<ChangeHistory changes={[moved]} />);
+    expect(items()[0]?.querySelector("p")?.textContent).toBe("ต้น (ฉัน) เปลี่ยนวันที่ทริปจาก 28 ธ.ค. 2569 – 30 ธ.ค. 2569 เป็น 28 ธ.ค. 2570");
+    cleanup();
+
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <ChangeHistory changes={[renamed, datesChanged]} recordFilter={{ subject: renamed.subject, clearHref: "/trips/t1/pool-log/history" }} />
+      </StringsProvider>,
+    );
+    expect(items().map((li) => li.querySelector("p")?.textContent)).toEqual([
+      "แพร renamed the trip from “ญี่ปุ่น” to “เที่ยวโตเกียว”",
+      "ต้น (you) changed the trip dates from 3–7 Apr to 2 Apr",
+    ]);
+    expect(screen.getByText("Only: Trip details")).toBeTruthy();
   });
 
   it("one record's history names it and links back to everything", () => {
@@ -312,5 +366,40 @@ describe("ChangeHistory: Members, Invite links, rejected Slips and sent marks (S
     );
     expect(titles()).toEqual(["กาย joined with the Invite link", "ต้น (you) joined with the Invite link"]);
     expect(screen.getByText("Only: กาย")).toBeTruthy();
+  });
+});
+
+describe("ChangeHistory: confirming for a Name-only Member, and \"sent\" taken back (SUC-82)", () => {
+  const NONG = { memberId: "m9", displayName: "น้อง" };
+  const base = { at: "2027-04-08T03:00:00Z", fields: [] as ChangeEntry["fields"], action: "create" as const };
+  const onBehalf = { kind: "settlementReceivedOnBehalf", recordId: "st1-0", member: NONG, payer: PRAE, satang: 50_000 } as const;
+  const rows: ChangeEntry[] = [
+    { ...base, changeId: "b1", actor: TON, subject: { ...onBehalf, sole: false } },
+    { ...base, changeId: "b2", actor: PRAE, subject: { ...onBehalf, sole: true } },
+    { ...base, changeId: "b3", actor: PRAE, action: "edit", subject: { kind: "settlementTransfer", recordId: "st1-0", member: NONG } },
+  ];
+  const titles = () => items().map((li) => li.querySelector("p")?.textContent);
+
+  it("says who confirmed for whom, from whom and how much; a solo close; and an undo, with no pill", () => {
+    render(<ChangeHistory changes={rows} />);
+    expect(titles()).toEqual([
+      "ต้น (ฉัน)ยืนยันแทนน้องว่าได้รับเงินจากแพร ฿500",
+      "แพรโอนให้น้องแล้ว เคลียร์เอง เพราะไม่มีใครยืนยันแทนได้",
+      "แพรยกเลิก “โอนแล้ว” ที่แจ้งน้อง",
+    ]);
+    expect(screen.queryByText("ลบแล้ว")).toBeNull();
+  });
+
+  it("in English", () => {
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <ChangeHistory changes={rows} />
+      </StringsProvider>,
+    );
+    expect(titles()).toEqual([
+      "ต้น (you) confirmed for น้อง that แพร's ฿500 arrived",
+      "แพร paid น้อง and cleared it, as nobody else could confirm",
+      "แพร undid “Sent” to น้อง",
+    ]);
   });
 });

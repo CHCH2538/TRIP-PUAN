@@ -8,7 +8,8 @@ import { DeleteAccountSheet, type DeleteAccountSheetProps } from "./delete-accou
 import { locales } from "@/strings";
 import { matchesDeletePhrase } from "./delete-phrase";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh }) }));
 
 beforeAll(() => {
   window.matchMedia ??= ((query: string) => ({
@@ -171,15 +172,19 @@ describe("DeleteAccountSheet: confirm", () => {
     expect((action.mock.calls[0]?.[1] as FormData).get("confirm")).toBe("ลบบัญชี");
   });
 
-  it("drops the form and says to reopen when a blocking Trip turns up late", async () => {
+  it("drops the form when a blocking Trip turns up late, and a button loads the list in place (SUC-76)", async () => {
     render(<DeleteAccountSheet {...base} action={async () => ({ ok: false, error: "forbidden" })} />);
     type("ลบบัญชี");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "ลบบัญชีถาวร" }));
     });
-    expect(screen.getByRole("alert").textContent).toContain("ปิดหน้านี้แล้วเปิดใหม่");
+    expect(screen.getByRole("alert").textContent).toContain("บัญชีของคุณยังไม่ถูกลบ");
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: "ลบบัญชีถาวร" })).toBeNull();
+    const reload = screen.getByRole("button", { name: "โหลดข้อมูลล่าสุด" });
+    expect(document.activeElement).toBe(reload);
+    fireEvent.click(reload);
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("says the delete failed and keeps the confirm", async () => {
