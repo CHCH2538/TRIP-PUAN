@@ -38,6 +38,10 @@ beforeAll(() => {
     disconnect() {}
   };
 });
+// SUC-99: these tests assert the wording on screen, so they read the catalogue as written; the joined text
+// is covered by src/strings/keep-together.test.tsx.
+vi.mock("@/strings/keep-together", async (original) => ({ ...(await original<typeof import("@/strings/keep-together")>()), keepCatalogueTogether: <T,>(catalogue: T) => catalogue }));
+
 afterEach(cleanup);
 
 const inLocale = (locale: Locale, ui: ReactNode) =>
