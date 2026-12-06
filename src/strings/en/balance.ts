@@ -88,6 +88,7 @@ export const balance = {
     sidePaymentSent: "Side payment to {name}",
     sidePaymentReceived: "Side payment from {name}",
     sidePaymentSub: "{count} Side {count|expense|expenses}",
+    sidePaymentWord: "Side payment",
   },
 
   empty: {

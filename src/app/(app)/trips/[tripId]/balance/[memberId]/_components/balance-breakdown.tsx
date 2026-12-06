@@ -257,6 +257,7 @@ function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
     case "sidePaymentReceived":
       title = item.kind === "sidePaymentSent" ? format(t.row.sidePaymentSent, { name: item.otherName }) : format(t.row.sidePaymentReceived, { name: item.otherName });
       sub = format(t.row.sidePaymentSub, { count: item.itemCount });
+      word = t.row.sidePaymentWord;
       break;
     default: {
       // A new kind must be drawn here before it compiles.
