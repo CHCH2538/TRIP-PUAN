@@ -101,6 +101,7 @@ All wait rules live in `receiving-account-delay.ts`. Nothing else decides a wait
 
 - **A replace** is any set when a value is already on file, including a removed one, and any switch of Receiving method. So remove-then-set can't skip a wait.
 - **A first set** is a set by a person with no Personal account row at all. Nobody was being sent to an older account, so there is nothing to redirect.
+- **The hour always starts from the newest replace.** A replace made while another waits takes its place and the hour starts again. After a cancel, or after a remove (which also clears a waiting value), the next set waits the full hour, however long ago the cancel or remove was.
 - **The Personal account wait reads no Trip data.** It depends only on whether the person has a row. No Settlement, Side expense, Trip date or Trip phase can turn it on or off, so nothing the person (or someone signed in as them) can record or delete changes it.
 - **During a wait** payers keep the old account everywhere: the masked line, the QR and the copy action. The new value is sealed in its own waiting column and is never opened as the account in use.
 - **Notice and cancel:**

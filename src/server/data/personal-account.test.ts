@@ -422,6 +422,35 @@ describe("§10.4: the Personal account's wait (ADR 0008 §6)", () => {
     });
   });
 
+  it("after a cancel, the next set waits the full hour, however long ago the cancel was", async () => {
+    const { tripId, praeId } = await owed();
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PHONE });
+    await setMyPersonalAccount.execute(prae(), BANK);
+    later(50 * 60_000);
+    await cancelMyPersonalAccountChange.execute(prae(), {});
+    // Ten days on: no time already waited, and no time since the cancel, counts toward the hour.
+    later(240 * HOUR);
+    expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("waiting");
+    expect(stored()[0]).toMatchObject({ pendingEffectiveAt: new Date(Date.now() + PERSONAL_ACCOUNT_DELAY_MS).toISOString() });
+    later(HOUR - 1);
+    expect(await qrIdOf(guy(), tripId, praeId)).toBe(PHONE);
+    later(1);
+    expect(await payeeReceivingMethodOf(guy(), tripId, praeId)).toMatchObject({ method: { kind: "bank" } });
+  });
+
+  it("after a remove, the next set waits the full hour, however long ago the remove was", async () => {
+    const { tripId, praeId } = await owed();
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PHONE });
+    await removeMyPersonalAccount.execute(prae(), {});
+    later(240 * HOUR);
+    expect(await setMyPersonalAccount.execute(prae(), BANK)).toBe("waiting");
+    expect(stored()[0]).toMatchObject({ pendingEffectiveAt: new Date(Date.now() + PERSONAL_ACCOUNT_DELAY_MS).toISOString() });
+    later(HOUR - 1);
+    expect(await payeeReceivingMethodOf(guy(), tripId, praeId)).toBeNull();
+    later(1);
+    expect(await payeeReceivingMethodOf(guy(), tripId, praeId)).toMatchObject({ method: { kind: "bank" } });
+  });
+
   it("removing during the wait removes the waiting account too: nothing takes effect later", async () => {
     const { tripId, praeId } = await owed();
     await setMyPersonalAccount.execute(prae(), { promptPayId: PHONE });
