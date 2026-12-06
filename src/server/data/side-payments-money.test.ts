@@ -110,6 +110,17 @@ describe("the receiver's details (ADR 0010 section 3)", () => {
     expect(await revealPayeeAccount(guy(), tripId, ids.prae, "2027-01-01")).toBeNull();
   });
 
+  it("test 16: a Member who left while a Side payment is still to_pay cannot see or reveal the receiver's account", async () => {
+    const { tripId, ids, a } = await guyOwesPrae();
+    await setMyPersonalAccount.execute(prae(), { promptPayId: PRAE_NUMBER });
+    await payOf(guy(), tripId, [a]);
+    expect(await revealPayeeAccount(guy(), tripId, ids.prae, "2027-01-01")).not.toBeNull();
+    tables("members").find((m) => m.$id === ids.guy)!.leftAt = "2027-01-02T00:00:00.000Z";
+    expect(await getPayeePromptPayFor(guy(), tripId, ids.prae, "2027-01-01", 5_000)).toBeNull();
+    expect(await payeeReceivingMethodOf(guy(), tripId, ids.prae, "2027-01-01", 5_000)).toBeNull();
+    expect(await revealPayeeAccount(guy(), tripId, ids.prae, "2027-01-01")).toBeNull();
+  });
+
   it("test 17: the receiver's number and full name are in no stored row, Change history row, balance or settlement payload", async () => {
     const { tripId, ids, a } = await guyOwesPrae();
     await setMyPersonalAccount.execute(prae(), { receivingMethod: "bank", bankCode: "004", bankAccountNumber: "1234567890", bankAccountName: "บุญมา สมใจ" });

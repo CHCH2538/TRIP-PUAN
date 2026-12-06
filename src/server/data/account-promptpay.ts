@@ -9,7 +9,7 @@ import { maskReceivingMethod, sameReceivingMethod, type MaskedReceivingMethod, t
 import { bangkokDay } from "@/domain/thai-date";
 import { bangkokToday, tripPhaseInfo } from "@/domain/trip-phase";
 import { requireFreshSignIn } from "../auth/fresh-sign-in";
-import { actorMemberRow, listMemberRows } from "./collections";
+import { actorMemberRow, isLeftMember, listMemberRows } from "./collections";
 import { forgetReads } from "./dedupe-reads";
 import { defineMutation, InvalidInputError, type MutationContext } from "./mutation";
 import { ACCOUNT_CHANGED_NOTICE_MS } from "./pool-wallets";
@@ -425,7 +425,8 @@ async function payeeRowFor(ctx: Ctx, tripId: string, payeeMemberId: string, toda
   // section 3): a Side payment to this payee that is to_pay or sent, while the Trip takes changes and
   // the Settlement has not started; effectiveStatusOf decides that, so it never needs the Settling phase.
   const owes = trip.archivedAt === null && tripPhaseInfo(trip, today).phase === "settling" ? await owing(db, tripId, me.$id, payee.$id) : null;
-  const sidePayment = acceptsChanges(trip) && (await hasOpenSidePayment(db, tripId, me.$id, payee.$id));
+  // A Left member keeps no way to the receiver's account: they can no longer move the payment either.
+  const sidePayment = acceptsChanges(trip) && !isLeftMember(me) && (await hasOpenSidePayment(db, tripId, me.$id, payee.$id));
   if (!owes && !sidePayment) return null;
 
   const row = await rowNow(db, payee.userId);

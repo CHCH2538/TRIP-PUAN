@@ -87,6 +87,11 @@ export function sideExpenseShare(id: string, at: string, title: string, total: n
   };
 }
 
+/** SUC-85: a confirmed Side payment she sent (raises her Balance) or received (lowers it). No screen to open yet. */
+export function sidePayment(direction: "sent" | "received", id: string, at: string, satang: number, otherName: string, itemCount: number): BalanceItem {
+  return { kind: direction === "sent" ? "sidePaymentSent" : "sidePaymentReceived", itemId: id, at, satang, otherName, itemCount };
+}
+
 /**
  * Days 3 and 4 of the Trip, newest first: three shares; an Advance, a share of another, a pay-back and
  * two Side expenses on 5 April; a Slip sent in chat; then both Collections paid in January.
@@ -97,6 +102,8 @@ export const ITEMS: BalanceItem[] = [
   payback("pb1", "2027-04-05T11:00:00Z", 50_000, "ค่าแท็กซี่ไปสนามบิน"),
   sideExpensePaid("sp1", "2027-04-05T10:30:00Z", "กาแฟ", 30_000, 3),
   sideExpenseShare("ss1", "2027-04-05T10:20:00Z", "ขนมที่สถานี", 9_000, 3, "กาย"),
+  sidePayment("sent", "sy1", "2027-04-05T10:25:00Z", 6_500, "กาย", 2),
+  sidePayment("received", "sy2", "2027-04-05T10:15:00Z", 2_000, "ต้น", 1),
   advanceShare("as1", "2027-04-05T10:10:00Z", "ค่ารถไฟ", 60_000, 6, "ต้น"),
   advance("a1", "2027-04-05T10:00:00Z", "ค่าแท็กซี่ไปสนามบิน", 120_000, 6, "เดินทาง"),
   share("e1", "2027-04-04T05:00:00Z", "ราเมนอิจิรัน", 594_000, 6, "อาหาร"),
@@ -119,11 +126,12 @@ export function breakdownProps(
     sideExpensesPaidSatang: sumOf(["sideExpensePaid"], items),
     repaidSatang: sumOf(["payback"], items),
     sharesSatang: sumOf(["poolExpenseShare", "advanceShare", "sideExpenseShare"], items),
+    sidePaymentsSatang: sumOf(["sidePaymentSent"], items) - sumOf(["sidePaymentReceived"], items),
   };
   return {
     member: { memberId: "m2", displayName: "นุ่น" },
     isViewer: true,
-    balanceSatang: totals.paidInSatang + totals.advancesSatang + totals.sideExpensesPaidSatang - totals.repaidSatang - totals.sharesSatang,
+    balanceSatang: totals.paidInSatang + totals.advancesSatang + totals.sideExpensesPaidSatang - totals.repaidSatang - totals.sharesSatang + totals.sidePaymentsSatang,
     totals,
     items,
     phase: "trip",

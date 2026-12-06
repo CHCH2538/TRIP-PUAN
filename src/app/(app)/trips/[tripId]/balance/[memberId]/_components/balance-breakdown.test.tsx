@@ -69,8 +69,15 @@ describe("BalanceBreakdown", () => {
   it("shows the equation line, with a term for each kind of record that moves the Balance", () => {
     renderBreakdown();
     expect(equation()).toBe(
-      "จ่ายเข้า ฿18,000 + สำรองจ่าย ฿1,200 + จ่ายแยกแทนคนอื่น ฿200 − ส่วนที่ต้องหาร ฿3,780 − คืนก่อนเคลียร์ ฿500 = +฿15,120",
+      "จ่ายเข้า ฿18,000 + สำรองจ่าย ฿1,200 + จ่ายแยกแทนคนอื่น ฿200 − ส่วนที่ต้องหาร ฿3,780 + โอนจ่ายแยก ฿45 − คืนก่อนเคลียร์ ฿500 = +฿15,165",
     );
+  });
+
+  it("draws a confirmed Side payment as a row with no link, sent as money in and received as money out (SUC-85)", () => {
+    renderBreakdown();
+    expect(screen.getByText("โอนให้กาย")).toBeTruthy();
+    expect(screen.getByText("ต้นโอนให้")).toBeTruthy();
+    expect(screen.getByText("โอนให้กาย").closest("a")).toBeNull();
   });
 
   it("leaves out the terms with nothing in them", () => {
@@ -256,6 +263,8 @@ describe("BALANCE_EFFECT and balanceWord", () => {
       payback: "minus",
       sideExpensePaid: "plus",
       sideExpenseShare: "minus",
+      sidePaymentSent: "plus",
+      sidePaymentReceived: "minus",
     });
   });
 

@@ -42,16 +42,17 @@ export type BalanceRows = {
 };
 
 export async function listBalanceRows(db: Ctx["db"], tripId: string): Promise<BalanceRows> {
-  const [payments, shares, approved, sideExpenses, sideShares, allSidePayments, settlement] = await Promise.all([
+  const [payments, shares, approved, sideExpenses, sideShares, allSidePayments] = await Promise.all([
     listPaymentRowsOfTrip(db, tripId),
     listShareRowsOfTrip(db, tripId),
     listApprovedAdvanceRecords(db, tripId),
     listSideExpenseRows(db, tripId),
     listSideExpenseShareRowsOfTrip(db, tripId),
     listSidePaymentRows(db, tripId),
-    getSettlementRow(db, tripId),
   ]);
-  return { payments, shares, approved, sideExpenses, sideShares, sidePayments: countedSidePayments(allSidePayments, settlement !== null) };
+  // The Settlement row only decides what an unconfirmed Side payment counts as, so with none, skip the read (Trip home's read budget).
+  const started = allSidePayments.length > 0 && (await getSettlementRow(db, tripId)) !== null;
+  return { payments, shares, approved, sideExpenses, sideShares, sidePayments: countedSidePayments(allSidePayments, started) };
 }
 
 function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> {
