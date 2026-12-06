@@ -6,7 +6,7 @@ import { recordPayment } from "../data/payments";
 import { recordPoolExpense } from "../data/pool-expenses";
 import { startSettlement } from "../data/settlement";
 import { KNOWN_APP_READS_PER_MINUTE, UNKNOWN_APP_READS_PER_MINUTE, ALL_UNKNOWN_APPS_READS_PER_MINUTE } from "../oauth/client-limits";
-import type { Scope } from "../oauth/config";
+import type { Scope } from "../oauth/scopes";
 import { callTool, toolOpenTo, type Caller, type CallerApp, type ToolOutcome } from "./registry";
 import { TOOLS } from "./tools";
 import { settlementWithoutAccounts, UNVERIFIED_APP_TOOLS } from "./unverified-app";
@@ -16,7 +16,7 @@ import { settlementWithoutAccounts, UNVERIFIED_APP_TOOLS } from "./unverified-ap
 const HOST = "tripbot.example";
 const unverified: CallerApp = { unverified: true, limitKey: HOST };
 const known: CallerApp = { unverified: false, limitKey: "https://claude.ai/oauth/mcp-client-metadata" };
-const BOTH: Scope[] = ["trips:read", "trips:write"];
+const BOTH: Scope[] = ["trips:read", "trips:itinerary", "trips:money", "trips:members"];
 
 /** A fresh grant per call, so only the per-app limit is ever in the way. */
 const run = (ctx: MutationContext, name: string, args: Record<string, unknown>, app: CallerApp, scopes: Scope[] = ["trips:read"]) =>
@@ -58,7 +58,7 @@ describe("the list of tools", () => {
   });
 
   it("the gate needs both: on the list AND a trips:read tool, so a write tool named on it by mistake stays shut", () => {
-    const write = [...TOOLS].find(([, tool]) => tool.scope === "trips:write")![1];
+    const write = [...TOOLS].find(([, tool]) => tool.scope === "trips:money")![1];
     expect(toolOpenTo(unverified, "get_trip", write)).toBe(false);
     expect(toolOpenTo(unverified, "get_trip", TOOLS.get("get_trip")!)).toBe(true);
     expect(toolOpenTo(unverified, "get_change_history", TOOLS.get("get_change_history")!)).toBe(false);

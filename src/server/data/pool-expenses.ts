@@ -24,6 +24,7 @@ import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, isLeftMember, listMembe
 import { bahtAmount, choice, optionalName, requiredText, spentOn } from "./fields";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { canAttachReceiptFor, receiptViewOf, type ReceiptView } from "./receipts";
+import { mayEditRecord, originOf, type RecordOrigin } from "./record-origin";
 import { DATABASE_ID, TABLES } from "./schema";
 import { acceptsChanges, getTripRecord, rowId } from "./trips";
 
@@ -56,7 +57,7 @@ export type ExpenseRow = Models.Row & {
   receiptWaivedByMemberId?: string | null;
   receiptWaivedByName?: string | null;
   receiptWaivedAt?: string | null;
-};
+} & RecordOrigin;
 export type ShareRow = Models.Row & { tripId: string; expenseId: string; memberId: string; amountSatang: number };
 type CategoryRow = Models.Row & { tripId: string; name: string; nameKey: string };
 
@@ -561,7 +562,8 @@ export const recordPoolExpense = defineMutation({
       recordedByMemberId: me.$id,
     };
     await inTransaction(db, async (transactionId) => {
-      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.poolExpenses, rowId: expenseId, data, transactionId });
+      // SUC-89: through an AI app, the row also keeps where it came from (record-origin.ts).
+      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.poolExpenses, rowId: expenseId, data: { ...data, ...originOf(ctx, me.$id) }, transactionId });
       for (const share of shares) {
         await db.createRow({
           databaseId: DATABASE_ID,
@@ -661,12 +663,18 @@ export function poolExpenseVersionOf(expense: ExpenseRow, shares: readonly Pick<
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);
 }
 
-/** S11 edit: the Trip creator or Money holder changes a Pool expense. The split is computed again; only changed fields are recorded. */
+/**
+ * S11 edit: the Trip creator or Money holder changes a Pool expense. The split is computed again; only changed fields are recorded.
+ * Through an AI app (SUC-89): only a Pool expense that same person added through that same app (mayEditRecord).
+ */
 export const updatePoolExpense = defineMutation({
   name: "updatePoolExpense",
   input: updateInput,
-  authorize: async (ctx, input) =>
-    (await creatorOrMoneyHolderOfOpenTrip(ctx, input.tripId)) !== null && (await getExpenseRow(ctx.db, input.tripId, input.expenseId)) !== null,
+  authorize: async (ctx, input) => {
+    const memberId = await creatorOrMoneyHolderOfOpenTrip(ctx, input.tripId);
+    const expense = memberId === null ? null : await getExpenseRow(ctx.db, input.tripId, input.expenseId);
+    return memberId !== null && expense !== null && mayEditRecord(ctx, expense, memberId);
+  },
   run: async (ctx, input) => {
     const { db } = ctx;
     const me = await managerNow(ctx, input.tripId, updatePoolExpense.name);

@@ -20,6 +20,8 @@ export const claudeConnection = {
       trips: "ทริปที่คุณอยู่",
       members: "สมาชิก",
       collections: "รอบเก็บเงิน",
+      /** That a Slip is waiting, never its picture (designer, SUC-89 comment 12324). */
+      slipsToReview: "สลิปที่รอตรวจ",
       balances: "ยอดของแต่ละคน",
       poolLog: "บันทึกกองกลาง",
       changeHistory: "ประวัติการแก้ไข",
@@ -28,24 +30,51 @@ export const claudeConnection = {
     },
     /** What read access never gets, even though the screens show it. */
     hiddenTitle: "ไม่เห็น",
-    hidden: "เลข PromptPay และ e-Wallet แบบ⁠เต็ม และรูปสลิป",
+    hidden: "เลขบัญชีและพร้อมเพย์แบบเต็ม รูปสลิป และลิงก์เชิญ",
 
     /** PDPA minimum (security review): other Members' data leaves the app. */
     privacy: "ข้อมูลทริปที่คุณเห็น รวมถึงชื่อและจำนวนเงินของสมาชิกคนอื่น จะถูกส่งไปให้ {name}",
 
-    /** The write tick box, only when write is asked for. Off until the person ticks it. */
-    writeLabel: "ให้แก้ไขแทนคุณได้ด้วย",
-    writeSub:
-      "เพิ่ม แก้ และลบรอบเก็บเงิน รายจ่ายกองกลาง และจ่ายแยก เพิ่มหรือลบสมาชิก บันทึกว่าใครออกจากทริป เปิดหรือปิดลิงก์เชิญ เริ่มเคลียร์เงิน บอกว่าโอนแล้ว และปฏิเสธสลิป ไม่ติ๊กไว้ {name} จะดูได้อย่างเดียว",
+    /**
+     * The three write boxes of a known app (SUC-89; designer, comment 12303, word for word). Each is
+     * off until the person ticks it, and its text names everything the app can then do (ADR 0007
+     * section 4). `{name}` is our own name for the app.
+     */
+    write: {
+      title: "ให้ทำแทนคุณได้ด้วย",
+      /** Beside the title: none of the boxes is required. */
+      optional: "เลือกได้",
+      none: "ไม่ติ๊กเลย {name} จะดูได้อย่างเดียว",
+      boxes: {
+        itinerary: { label: "เขียนกำหนดการ", sub: "ดู เพิ่ม แก้ และลบรายการในกำหนดการของทริป" },
+        money: {
+          label: "บันทึกเงิน",
+          sub: "เพิ่มรอบเก็บเงิน รายจ่ายกองกลาง จ่ายแยก และสำรองจ่าย รวมถึงรายจ่ายที่คนถือเงินออกเอง ซึ่งนับทันทีโดยไม่ต้องอนุมัติ แก้ได้เฉพาะรายการที่ {name} เพิ่มเอง ลบไม่ได้",
+        },
+        members: {
+          label: "จัดการสมาชิกและลิงก์เชิญ",
+          sub: "เพิ่มหรือลบสมาชิก บันทึกว่าใครออกจากทริปหรือกลับมา สร้างลิงก์เชิญใหม่แทนอันเดิม (อันเดิมใช้ไม่ได้ทันที) และปิดลิงก์เชิญ {name} ไม่เห็นตัวลิงก์ คุณแชร์เองจากในแอป",
+        },
+      },
+      /** Inside the money box, in bold on its own line, then the three actions as a list. */
+      moneyAlso: "ติ๊กข้อนี้ {name} ยังทำ 3 อย่างนี้แทนคุณได้ด้วย",
+      moneyAlsoList: {
+        slips: "ยืนยันหรือตีกลับสลิป",
+        settlement: "เริ่มเคลียร์เงิน",
+        transferSent: "บอกว่าโอนแล้ว",
+      },
+    },
 
     /** What the app can't do even with write, one row each. */
     cannotTitle: "ทำผ่าน {name} ไม่ได้",
     /** First row of the list when write isn't asked for: a read-only connection changes nothing. */
     cannotReadOnly: "เพิ่ม แก้ หรือลบอะไรในทริป",
+    /** First row of the list when a write box is offered: what no box gives (SUC-89). */
+    cannotEvenWithWrite: "ลบรอบเก็บเงินหรือรายจ่าย และแก้รอบเก็บเงินหรือรายจ่ายที่คุณไม่ได้เพิ่มผ่านแอป AI นี้",
     cannot: {
       payments: "บันทึกการจ่าย หรือบอกว่าได้รับเงินแล้ว",
       confirmSlip: "ยืนยันสลิปที่ระบบยังตรวจไม่ได้ว่าใครได้รับเงินและได้เท่าไหร่",
-      money: "เปลี่ยนที่รับเงิน (PromptPay, คนถือเงิน)",
+      money: "เปลี่ยนที่รับเงิน (บัญชีรับเงิน, คนถือเงิน)",
       endTrip: "ลบ ปิด หรือเก็บทริป",
       group: "ผูกกลุ่ม LINE",
       join: "เข้าร่วมทริป",
@@ -112,9 +141,22 @@ export const claudeConnection = {
   settings: {
     title: "แอป AI ที่เชื่อมไว้",
     lead: "แอป AI ที่เชื่อมไว้ดูทริปของคุณได้ ยกเลิกเมื่อไหร่ ใช้ต่อไม่ได้ทันที",
-    /** The scope pill on each row. */
+    /** The access pills on each row: "ดูอย่างเดียว", or "ดู" and one pill per write box ticked (SUC-89). */
     readOnly: "ดูอย่างเดียว",
-    readWrite: "ดูและแก้ไข",
+    read: "ดู",
+    boxes: {
+      itinerary: "เขียนกำหนดการ",
+      money: "บันทึกเงิน",
+      members: "จัดการสมาชิก",
+    },
+    /**
+     * The notice at the top while a connection that ticked the single write box of before SUC-89 is
+     * listed: it reads only now (designer, comment 12303).
+     */
+    lostWrite: {
+      title: "สิทธิ์แก้ไขของแอปที่เชื่อมไว้ถูกปิดแล้ว",
+      body: "ตอนนี้สิทธิ์แก้ไขแยกเป็น 3 ข้อ แอปที่เคยแก้ไขได้จึงดูได้อย่างเดียว อยากให้แก้ได้อีก กดเชื่อมใหม่จากแอปนั้น แล้วติ๊กข้อที่ต้องการ",
+    },
     /** The first pill on an unverified app's row, and when its connection ends (30 days after Allow). */
     unverified: "ยังไม่ได้ตรวจ",
     expires: "หมดอายุ {date}",

@@ -1,6 +1,7 @@
 import "server-only";
 import { oauthDeps } from "../data/oauth-tokens";
-import { issuer, mcpResource, SCOPES } from "./config";
+import { issuer, mcpResource } from "./config";
+import { READ_SCOPE, SCOPES } from "./scopes";
 import { revoke, token, type OAuthDeps } from "./token-endpoint";
 
 /** The HTTP side of the Claude connection (SUC-29): metadata documents and the two POST endpoints. */
@@ -49,12 +50,12 @@ export async function handleRevoke(request: Request, deps: () => OAuthDeps = oau
 const metadata = (body: unknown) =>
   Response.json(body, { headers: { "Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*" } });
 
-/** RFC 9728 protected resource metadata for /api/mcp. Write access is asked for later, by step-up. */
+/** RFC 9728 protected resource metadata for /api/mcp. A write scope is asked for later, by step-up. */
 export const protectedResourceMetadata = () =>
   metadata({
     resource: mcpResource(),
     authorization_servers: [issuer()],
-    scopes_supported: ["trips:read"],
+    scopes_supported: [READ_SCOPE],
     bearer_methods_supported: ["header"],
   });
 

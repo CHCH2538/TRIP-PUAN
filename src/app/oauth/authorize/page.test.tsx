@@ -106,12 +106,25 @@ describe("/oauth/authorize (SUC-29)", () => {
     expect(screen.getByRole("button", { name: t.deny })).toBeTruthy();
   });
 
-  it("shows the write box, unticked, only when write is asked for", async () => {
+  it("shows a write box, unticked, for each write scope the request asks for, and none when it asks for none (SUC-89)", async () => {
     render(await AuthorizePage(props(query())));
     expect(screen.queryByRole("checkbox")).toBeNull();
     cleanup();
+    render(await AuthorizePage(props(query({ scope: "trips:read trips:itinerary trips:money trips:members" }))));
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes.map((box) => box.getAttribute("aria-checked"))).toEqual(["false", "false", "false"]);
+    expect(boxes.map((box) => box.textContent!.startsWith(t.write.boxes[(["itinerary", "money", "members"] as const)[boxes.indexOf(box)]!].label))).toEqual([true, true, true]);
+    cleanup();
+    render(await AuthorizePage(props(query({ scope: "trips:read trips:members" }))));
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(screen.getByRole("checkbox").textContent).toContain(t.write.boxes.members.label);
+  });
+
+  it("the single write scope of before SUC-89 (trips:write) offers no box: the page is the read-only consent", async () => {
     render(await AuthorizePage(props(query({ scope: "trips:read trips:write" }))));
-    expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText(t.cannotReadOnly)).toBeTruthy();
+    expect(screen.getByRole("button", { name: t.allow })).toBeTruthy();
   });
 
   it("warns when the browser goes back to this computer (Claude Code)", async () => {
@@ -203,7 +216,7 @@ describe("/oauth/authorize: the refused page (SUC-90, security condition 4)", ()
 describe("/oauth/authorize: an unverified app (SUC-90)", () => {
   it("with a LINE sign-in in the last 10 minutes: the unverified consent, named by the server-parsed host, tick empty, no write box", async () => {
     actor = freshNow();
-    const { container } = render(await AuthorizePage(props(appQuery({ scope: "trips:read trips:write" }))));
+    const { container } = render(await AuthorizePage(props(appQuery({ scope: "trips:read trips:itinerary trips:money trips:members" }))));
     expect(screen.getByText(u.bannerTitle)).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("tripbot.example");
     // The client ID's path, from the server-parsed client ID, right under the host (ADR 0007 section 4).
@@ -215,6 +228,8 @@ describe("/oauth/authorize: an unverified app (SUC-90)", () => {
     // It asked for write: told no, and no write box.
     expect(screen.getByText(u.askedWrite)).toBeTruthy();
     expect(container.querySelector('input[name="write"]')).toBeNull();
+    expect(container.querySelector('input[name="box"]')).toBeNull();
+    expect(container.textContent).not.toContain(t.write.title);
     expect(container.textContent).toContain(format(u.goesTo, { host: "tripbot.example" }));
     expect(fake.tables("oauth_requests")).toEqual([]);
   });
@@ -266,7 +281,7 @@ describe("/oauth/authorize: an unverified app (SUC-90)", () => {
     const id = await storeAuthorizationRequest.execute({ actor: { userId: ME, name: "แพร" }, db: fake.db }, { params: appQuery() });
     actor = freshNow();
     // The URL also carries another client, another redirect URI and a wider scope: none of it is read.
-    render(await AuthorizePage(props({ ...query({ scope: "trips:read trips:write", redirect_uri: "https://evil.example/cb" }), request: id })));
+    render(await AuthorizePage(props({ ...query({ scope: "trips:read trips:money", redirect_uri: "https://evil.example/cb" }), request: id })));
     expect(requireActor).toHaveBeenCalledWith(`/oauth/authorize?request=${id}`);
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("tripbot.example");
     expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("false");

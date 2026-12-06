@@ -1,26 +1,29 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { at, fake, guy, memberIdOf, mint, prae, resetSlipTrip, send, setup, slipImage, slipRow, stranger, ton } from "@/test/slip-trip";
-import { withChangeSource } from "../data/change-history";
 import type { MutationContext } from "../data/mutation";
 import { recordPayment } from "../data/payments";
-import type { Scope } from "../oauth/config";
+import { throughAiApp } from "../data/record-origin";
+import type { Scope } from "../oauth/scopes";
 import { callTool, type CallerApp, type Tool, type ToolOutcome } from "./registry";
 import { confirmSlipTool, TOOLS, type SlipProof } from "./tools";
 
-/** The write tools (SUC-29 PR 3) against real mutations in the fake DB, through the ctx the MCP route builds. */
+/** The write tools (SUC-29 PR 3, SUC-89) against real mutations in the fake DB, through the ctx the MCP route builds. */
 
-const removed = vi.hoisted(() => [] as string[]);
-vi.mock("../data/receipt-images", () => ({ appwriteReceiptImages: () => ({ remove: async (id: string) => void removed.push(id) }) }));
-
+/** The scope each consent box grants (ADR 0007 section 4), written out here on purpose: the names a stored connection holds. */
+const BOX_SCOPE = { itinerary: "trips:itinerary", money: "trips:money", members: "trips:members" } as const;
+type Box = keyof typeof BOX_SCOPE;
+const BOTH: Scope[] = ["trips:read", "trips:itinerary", "trips:money", "trips:members"];
 /** The app behind the calls here: a known one, as /api/mcp names it from the stored grant. */
 const CLAUDE: CallerApp = { unverified: false, limitKey: "https://claude.ai/oauth/mcp-client-metadata" };
 
-const BOTH: Scope[] = ["trips:read", "trips:write"];
-
-/** As /api/mcp calls it: the Change history marked, a fresh grant per call so the write limit stays out of the way. */
-const run = (ctx: MutationContext, name: string, args: Record<string, unknown>, scopes: Scope[] = BOTH, tools: ReadonlyMap<string, Tool> = TOOLS) =>
-  callTool(tools, name, args, { ctx: { ...ctx, db: withChangeSource(ctx.db, "claude.ai") }, grantId: randomUUID(), scopes, app: CLAUDE });
+/** As /api/mcp calls it: the database as a connection to claude.ai gets it, a fresh grant per call so the write limit stays out of the way. */
+const run = (ctx: MutationContext, name: string, args: Record<string, unknown>, scopes: Scope[] = BOTH, tools: ReadonlyMap<string, Tool> = TOOLS) => {
+  const grantId = randomUUID();
+  return callTool(tools, name, args, { ctx: { ...ctx, db: throughAiApp(ctx.db, { host: "claude.ai", grantId }) }, grantId, scopes, app: CLAUDE });
+};
+/** Every add of a money record takes a key (money-rule.test.ts): a new one here, for a new record. */
+const newKey = () => ({ idempotencyKey: randomUUID() });
 
 const dataOf = (outcome: ToolOutcome) => {
   if (outcome.kind !== "ok") throw new Error(`expected ok, got ${JSON.stringify(outcome)}`);
@@ -28,30 +31,47 @@ const dataOf = (outcome: ToolOutcome) => {
 };
 const row = (table: string, id: string) => fake.tables(table).find((r) => r.$id === id);
 
-const WRITE_TOOLS = {
-  add_member: { destructiveHint: false, idempotentHint: false },
-  remove_member: { destructiveHint: true, idempotentHint: true },
-  mark_member_left: { destructiveHint: true, idempotentHint: true },
-  bring_back_member: { destructiveHint: true, idempotentHint: true },
-  create_invite_link: { destructiveHint: true, idempotentHint: false },
-  turn_off_invite_link: { destructiveHint: true, idempotentHint: true },
-  create_collection: { destructiveHint: false, idempotentHint: false },
-  update_collection: { destructiveHint: true, idempotentHint: false },
-  delete_collection: { destructiveHint: true, idempotentHint: true },
-  confirm_slip: { destructiveHint: true, idempotentHint: true },
-  reject_slip: { destructiveHint: true, idempotentHint: true },
-  record_pool_expense: { destructiveHint: false, idempotentHint: false },
-  update_pool_expense: { destructiveHint: true, idempotentHint: true },
-  delete_pool_expense: { destructiveHint: true, idempotentHint: true },
-  record_side_expense: { destructiveHint: false, idempotentHint: false },
-  update_side_expense: { destructiveHint: true, idempotentHint: true },
-  delete_side_expense: { destructiveHint: true, idempotentHint: true },
-  start_settlement: { destructiveHint: true, idempotentHint: true },
-  mark_transfer_sent: { destructiveHint: false, idempotentHint: true },
+/**
+ * Every write tool, with the consent box it sits under (ADR 0007 section 4; designer, SUC-89 comment
+ * 12303) and its hints. A new write tool must be added here with its box, or the first test fails.
+ */
+const WRITE_TOOLS: Record<string, { box: Box; destructiveHint: boolean; idempotentHint: boolean }> = {
+  add_itinerary_item: { box: "itinerary", destructiveHint: false, idempotentHint: false },
+  update_itinerary_item: { box: "itinerary", destructiveHint: true, idempotentHint: true },
+  delete_itinerary_item: { box: "itinerary", destructiveHint: true, idempotentHint: true },
+  add_member: { box: "members", destructiveHint: false, idempotentHint: false },
+  remove_member: { box: "members", destructiveHint: true, idempotentHint: true },
+  mark_member_left: { box: "members", destructiveHint: true, idempotentHint: true },
+  bring_back_member: { box: "members", destructiveHint: true, idempotentHint: true },
+  create_invite_link: { box: "members", destructiveHint: true, idempotentHint: false },
+  turn_off_invite_link: { box: "members", destructiveHint: true, idempotentHint: true },
+  create_collection: { box: "money", destructiveHint: false, idempotentHint: true },
+  update_collection: { box: "money", destructiveHint: true, idempotentHint: false },
+  confirm_slip: { box: "money", destructiveHint: true, idempotentHint: true },
+  reject_slip: { box: "money", destructiveHint: true, idempotentHint: true },
+  record_pool_expense: { box: "money", destructiveHint: false, idempotentHint: true },
+  update_pool_expense: { box: "money", destructiveHint: true, idempotentHint: true },
+  record_advance: { box: "money", destructiveHint: false, idempotentHint: true },
+  record_side_expense: { box: "money", destructiveHint: false, idempotentHint: true },
+  update_side_expense: { box: "money", destructiveHint: true, idempotentHint: true },
+  start_settlement: { box: "money", destructiveHint: true, idempotentHint: true },
+  mark_transfer_sent: { box: "money", destructiveHint: false, idempotentHint: true },
 };
+
+/**
+ * The reads that sit under a write box instead of the read scope (SUC-89). Only get_itinerary: the
+ * consent page's list of what read access sees does not name the Itinerary. A new one must be added here.
+ */
+const READS_UNDER_A_BOX: Record<string, Box> = { get_itinerary: "itinerary" };
+/** Every tool behind a box: the writes, and those reads. */
+const BOXED: Record<string, Box> = { ...Object.fromEntries(Object.entries(WRITE_TOOLS).map(([name, { box }]) => [name, box])), ...READS_UNDER_A_BOX };
+
+/** Removed in SUC-89 (owner: "Apply the new rule to all"; PM for Collections): an AI app deletes no money record. */
+const REMOVED_DELETES = ["delete_collection", "delete_pool_expense", "delete_side_expense"];
 
 /** Left out on purpose: the PM's decision for PR 3, and the design note's "never exposed through Claude". */
 const EXCLUDED = [
+  ...REMOVED_DELETES,
   "record_payment",
   "mark_transfer_received",
   "create_trip",
@@ -68,23 +88,58 @@ const EXCLUDED = [
   "join_trip",
   "send_slip",
   "attach_receipt",
-  "record_advance",
   "void_payment",
+  // SUC-89: an AI app adds an Advance and nothing else about one; it never moves an Itinerary item; and
+  // the Money holder's own-money cost is not built (it needs SUC-84).
+  "update_advance",
+  "delete_advance",
+  "approve_advance",
+  "reject_advance",
+  "record_advance_repayment",
+  "record_own_money_cost",
+  "move_itinerary_item",
 ];
 
 beforeEach(() => {
   resetSlipTrip();
-  removed.length = 0;
 });
 
 describe("the write tools in the registry", () => {
-  it("are exactly the agreed list, each needing trips:write, with honest hints", () => {
+  it("are exactly the agreed list, each under the one consent box that describes it, with honest hints", () => {
     const writes = [...TOOLS].filter(([, tool]) => !tool.hints.readOnlyHint);
-    expect(Object.fromEntries(writes.map(([name, tool]) => [name, tool.hints]))).toEqual(
-      Object.fromEntries(Object.entries(WRITE_TOOLS).map(([name, hints]) => [name, { readOnlyHint: false, ...hints }])),
+    expect(Object.fromEntries(writes.map(([name, tool]) => [name, { scope: tool.scope, hints: tool.hints }]))).toEqual(
+      Object.fromEntries(Object.entries(WRITE_TOOLS).map(([name, { box, ...hints }]) => [name, { scope: BOX_SCOPE[box], hints: { readOnlyHint: false, ...hints } }])),
     );
-    for (const [, tool] of writes) expect(tool.scope).toBe("trips:write");
-    for (const [, tool] of TOOLS) if (tool.hints.readOnlyHint) expect(tool.scope).toBe("trips:read");
+    // A read tool is on the read scope, except the ones listed as under a box.
+    const reads = [...TOOLS].filter(([, tool]) => tool.hints.readOnlyHint);
+    expect(Object.fromEntries(reads.filter(([, tool]) => tool.scope !== "trips:read").map(([name, tool]) => [name, tool.scope]))).toEqual(
+      Object.fromEntries(Object.entries(READS_UNDER_A_BOX).map(([name, box]) => [name, BOX_SCOPE[box]])),
+    );
+  });
+
+  it("no tool needs the single write scope of before SUC-89, so a connection that holds only it can call no write", () => {
+    expect([...TOOLS].filter(([, tool]) => (tool.scope as string) === "trips:write").map(([name]) => name)).toEqual([]);
+  });
+
+  it("the delete tools are gone: not listed, and an unknown tool to a connection with every box ticked", async () => {
+    const { tripId, collectionId } = await setup();
+    const collections = fake.tables("collections").length;
+    for (const name of REMOVED_DELETES) {
+      expect([name, TOOLS.has(name)]).toEqual([name, false]);
+      expect([name, await run(prae(), name, { tripId, collectionId })]).toEqual([name, { kind: "unknown_tool" }]);
+    }
+    expect(fake.tables("collections")).toHaveLength(collections);
+  });
+
+  it("each write tool needs its own box: the other two boxes ticked are not enough, and nothing is written", async () => {
+    const { tripId, collectionId } = await setup();
+    const snapshot = () => JSON.stringify([...["members", "collections", "change_history", "invites", "pool_expenses", "itinerary_items"].map((t) => fake.tables(t))]);
+    const before = snapshot();
+    for (const [name, box] of Object.entries(BOXED)) {
+      const others = (Object.keys(BOX_SCOPE) as Box[]).filter((b) => b !== box).map((b) => BOX_SCOPE[b]);
+      expect([name, await run(ton(), name, { tripId, collectionId }, ["trips:read", ...others])]).toEqual([name, { kind: "insufficient_scope" }]);
+    }
+    expect(snapshot()).toBe(before);
   });
 
   it("leave out recording payments, receiving transfers, creating Trips and everything that moves where money goes", () => {
@@ -94,7 +149,7 @@ describe("the write tools in the registry", () => {
   it("refuse a read-only grant before anything runs: insufficient_scope, nothing written", async () => {
     const { tripId, collectionId } = await setup();
     const before = JSON.stringify([...["members", "collections", "change_history", "invites", "pool_expenses"].map((t) => fake.tables(t))]);
-    for (const name of Object.keys(WRITE_TOOLS)) {
+    for (const name of Object.keys(BOXED)) {
       expect([name, await run(ton(), name, { tripId, collectionId }, ["trips:read"])]).toEqual([name, { kind: "insufficient_scope" }]);
     }
     expect(JSON.stringify([...["members", "collections", "change_history", "invites", "pool_expenses"].map((t) => fake.tables(t))])).toBe(before);
@@ -151,7 +206,7 @@ describe("the write tools in the registry", () => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       const { tripId } = await setup();
       const history = fake.tables("change_history").length;
-      const outcome = await run(limiterDown(prae(), () => true), "record_pool_expense", {
+      const outcome = await run(limiterDown(prae(), () => true), "record_pool_expense", { ...newKey(),
         tripId,
         title: "ราเมน",
         amountSatang: 10_000,
@@ -168,7 +223,7 @@ describe("the write tools in the registry", () => {
   it("keep the mutation's own permission rule: a plain Member or a stranger is refused", async () => {
     const { tripId } = await setup();
     expect(await run(guy(), "add_member", { tripId, name: "ป๋อง" })).toEqual({ kind: "tool_error", code: "forbidden" });
-    expect(await run(stranger(), "create_collection", { tripId, amountSatang: 100, dueDate: "2027-02-01" })).toEqual({ kind: "tool_error", code: "forbidden" });
+    expect(await run(stranger(), "create_collection", { ...newKey(), tripId, amountSatang: 100, dueDate: "2027-02-01" })).toEqual({ kind: "tool_error", code: "forbidden" });
   });
 });
 
@@ -189,34 +244,54 @@ describe("each write tool reaches its mutation", () => {
     expect(row("members", mintId)!.leftAt).toBeNull();
   });
 
-  it("Invite link: a new one comes back as the link to share; turning it off stops it", async () => {
+  it("Invite link: a new one is made and the old one stops, and the result never carries the link or its token (SUC-89)", async () => {
     const { tripId } = await setup();
-    const { inviteUrl } = dataOf(await run(ton(), "create_invite_link", { tripId }));
+    dataOf(await run(ton(), "create_invite_link", { tripId }));
+    const first = fake.tables("invites")[0]!.token as string;
+    const outcome = await run(ton(), "create_invite_link", { tripId });
     const token = fake.tables("invites")[0]!.token as string;
-    expect(inviteUrl).toBe(`https://trippuan.vercel.app/join/${token}`);
+    expect(token).toMatch(/^[A-Za-z0-9_-]{20,}$/);
+    expect(token).not.toBe(first);
+    // The exact result: that it was made, and where the person finds it. Nothing else.
+    expect(outcome).toEqual({
+      kind: "ok",
+      data: { created: true, shareFrom: "The new Invite link is in the Trip Puan app, on the Trip's invite screen. Share it from there." },
+    });
+    expect(JSON.stringify(outcome)).not.toContain(token);
+    expect(JSON.stringify(outcome)).not.toMatch(/https?:|\/join\//);
     dataOf(await run(ton(), "turn_off_invite_link", { tripId }));
     expect(fake.tables("invites")[0]!.token).toBeNull();
   });
 
-  it("Collections: create with amounts in satang, update, delete", async () => {
+  it("no tool hands out the Invite link: after one is made, no read's result holds its token", async () => {
+    const { tripId, collectionId } = await setup();
+    dataOf(await run(ton(), "create_invite_link", { tripId }));
+    const token = fake.tables("invites")[0]!.token as string;
+    const reads = [...TOOLS].filter(([, tool]) => tool.hints.readOnlyHint).map(([name]) => name);
+    expect(reads.length).toBeGreaterThanOrEqual(12);
+    for (const name of reads) {
+      // The Trip creator, who sees the link on the invite screen: the tools still never return it.
+      const args = name === "list_trips" ? {} : name === "get_collection" ? { tripId, collectionId } : name === "get_pool_expense" ? { tripId, expenseId: "none" } : { tripId };
+      expect([name, JSON.stringify(await run(ton(), name, args)).includes(token)]).toEqual([name, false]);
+    }
+  });
+
+  it("Collections: create with amounts in satang, then update", async () => {
     const { tripId } = await setup();
     const { collectionId } = dataOf(
-      await run(prae(), "create_collection", { tripId, name: "ค่ารถ", amountSatang: 250_050, dueDate: "2027-02-01", memberAmountsSatang: { [memberIdOf("น้อง")]: 0 } }),
+      await run(prae(), "create_collection", { ...newKey(), tripId, name: "ค่ารถ", amountSatang: 250_050, dueDate: "2027-02-01", memberAmountsSatang: { [memberIdOf("น้อง")]: 0 } }),
     ) as { collectionId: string };
     expect(row("collections", collectionId)).toMatchObject({ name: "ค่ารถ", amountSatang: 250_050, dueDate: "2027-02-01" });
     expect(fake.tables("collection_amounts").find((a) => a.collectionId === collectionId)).toMatchObject({ memberId: memberIdOf("น้อง"), amountSatang: 0 });
 
     dataOf(await run(prae(), "update_collection", { tripId, collectionId, name: null, dueDate: "2027-02-10" }));
     expect(row("collections", collectionId)).toMatchObject({ name: null, dueDate: "2027-02-10" });
-
-    dataOf(await run(prae(), "delete_collection", { tripId, collectionId }));
-    expect(row("collections", collectionId)).toBeUndefined();
   });
 
-  it("Pool expenses: record, update, delete (and its Receipt photo goes once the delete is saved)", async () => {
+  it("Pool expenses: record, then update", async () => {
     const { tripId } = await setup();
     const { expenseId } = dataOf(
-      await run(prae(), "record_pool_expense", { tripId, title: "ราเมน", amountSatang: 100_001, spentOn: "2026-12-03", categoryId: "food", chargedTo: "all" }),
+      await run(prae(), "record_pool_expense", { ...newKey(), tripId, title: "ราเมน", amountSatang: 100_001, spentOn: "2026-12-03", categoryId: "food", chargedTo: "all" }),
     ) as { expenseId: string };
     expect(row("pool_expenses", expenseId)).toMatchObject({ title: "ราเมน", amountSatang: 100_001, note: null });
     const shares = fake.tables("pool_expense_shares").filter((s) => s.expenseId === expenseId);
@@ -235,18 +310,13 @@ describe("each write tool reaches its mutation", () => {
         [some[1], 30_000],
       ]),
     );
-
-    row("pool_expenses", expenseId)!.receiptFileId = "receipt-file";
-    expect(dataOf(await run(prae(), "delete_pool_expense", { tripId, expenseId }))).toEqual({ done: true });
-    expect(row("pool_expenses", expenseId)).toBeUndefined();
-    expect(removed).toEqual(["receipt-file"]);
   });
 
-  it("Side expenses: any Member records their own, then updates and deletes it", async () => {
+  it("Side expenses: any Member records their own, then updates it", async () => {
     const { tripId } = await setup();
     const memberIds = [memberIdOf("กาย"), memberIdOf("มิ้นท์")];
     const { sideExpenseId } = dataOf(
-      await run(guy(), "record_side_expense", { tripId, title: "แท็กซี่", amountSatang: 30_000, spentOn: "2026-12-03", categoryId: "transport", chargedTo: "some", memberIds }),
+      await run(guy(), "record_side_expense", { ...newKey(), tripId, title: "แท็กซี่", amountSatang: 30_000, spentOn: "2026-12-03", categoryId: "transport", chargedTo: "some", memberIds }),
     ) as { sideExpenseId: string };
     expect(row("side_expenses", sideExpenseId)).toMatchObject({ title: "แท็กซี่", amountSatang: 30_000, paidByMemberId: memberIds[0] });
 
@@ -254,14 +324,11 @@ describe("each write tool reaches its mutation", () => {
     expect(await run(mint(), "update_side_expense", update)).toEqual({ kind: "tool_error", code: "forbidden" });
     dataOf(await run(guy(), "update_side_expense", update));
     expect(row("side_expenses", sideExpenseId)).toMatchObject({ amountSatang: 40_000 });
-
-    dataOf(await run(guy(), "delete_side_expense", { tripId, sideExpenseId }));
-    expect(row("side_expenses", sideExpenseId)).toBeUndefined();
   });
 
   it("Settlement: start it, then a payer marks their transfer sent", async () => {
     const { tripId } = await setup();
-    await run(prae(), "record_pool_expense", { tripId, title: "ที่พัก", amountSatang: 1_000_000, spentOn: "2026-12-03", categoryId: "stay", chargedTo: "all" });
+    await run(prae(), "record_pool_expense", { ...newKey(), tripId, title: "ที่พัก", amountSatang: 1_000_000, spentOn: "2026-12-03", categoryId: "stay", chargedTo: "all" });
     at("2027-04-10T03:00:00.000Z");
     expect(dataOf(await run(ton(), "start_settlement", { tripId }))).toEqual({ alreadyStarted: false });
     expect(row("settlements", tripId)).toBeDefined();
@@ -337,24 +404,21 @@ describe("Change history marked with the connected app's host (security 19, SUC-
     const mintId = memberIdOf("มิ้นท์");
     const ok = async (ctx: MutationContext, name: string, args: Record<string, unknown>) => dataOf(await run(ctx, name, args));
 
-    const { collectionId: c2 } = (await ok(prae(), "create_collection", { tripId, amountSatang: 50_000, dueDate: "2027-02-01" })) as { collectionId: string };
+    const { collectionId: c2 } = (await ok(prae(), "create_collection", { ...newKey(), tripId, amountSatang: 50_000, dueDate: "2027-02-01" })) as { collectionId: string };
     await ok(prae(), "update_collection", { tripId, collectionId: c2, name: "ค่ารถ", dueDate: "2027-02-02" });
-    await ok(prae(), "delete_collection", { tripId, collectionId: c2 });
     const expense = { title: "ราเมน", amountSatang: 10_000, spentOn: "2026-12-03", categoryId: "food", chargedTo: "all" };
-    const { expenseId } = (await ok(prae(), "record_pool_expense", { tripId, ...expense })) as { expenseId: string };
+    const { expenseId } = (await ok(prae(), "record_pool_expense", { ...newKey(), tripId, ...expense })) as { expenseId: string };
     const { version } = await ok(prae(), "get_pool_expense", { tripId, expenseId });
     await ok(prae(), "update_pool_expense", { tripId, expenseId, version, ...expense, amountSatang: 20_000, note: null });
-    await ok(prae(), "delete_pool_expense", { tripId, expenseId });
-    const { sideExpenseId } = (await ok(guy(), "record_side_expense", { tripId, ...expense })) as { sideExpenseId: string };
+    const { sideExpenseId } = (await ok(guy(), "record_side_expense", { ...newKey(), tripId, ...expense })) as { sideExpenseId: string };
     await ok(guy(), "update_side_expense", { tripId, sideExpenseId, ...expense, amountSatang: 20_000, note: null });
-    await ok(guy(), "delete_side_expense", { tripId, sideExpenseId });
     await ok(ton(), "mark_member_left", { tripId, memberId: mintId });
     await ok(ton(), "bring_back_member", { tripId, memberId: mintId });
     at("2027-04-10T03:00:00.000Z");
     await ok(ton(), "start_settlement", { tripId });
 
     const viaApp = fake.tables("change_history").slice(afterApp);
-    expect(viaApp.length).toBeGreaterThanOrEqual(12);
+    expect(viaApp.length).toBeGreaterThanOrEqual(9);
     expect(viaApp.filter((r) => r.viaHost !== "claude.ai").map((r) => r.action)).toEqual([]);
     expect(fake.tables("change_history").slice(0, afterApp).filter((r) => "viaHost" in r || "via" in r)).toEqual([]);
   });
@@ -379,7 +443,7 @@ describe("SUC-61's six history actions, written through Claude (security conditi
 
   it("mark_transfer_sent writes exactly one settlement_transfer_sent row with the app's host", async () => {
     const { tripId } = await setup();
-    await run(prae(), "record_pool_expense", { tripId, title: "ที่พัก", amountSatang: 1_000_000, spentOn: "2026-12-03", categoryId: "stay", chargedTo: "all" });
+    await run(prae(), "record_pool_expense", { ...newKey(), tripId, title: "ที่พัก", amountSatang: 1_000_000, spentOn: "2026-12-03", categoryId: "stay", chargedTo: "all" });
     at("2027-04-10T03:00:00.000Z");
     dataOf(await run(ton(), "start_settlement", { tripId }));
     const view = dataOf(await callTool(TOOLS, "get_settlement", { tripId }, { ctx: guy(), grantId: randomUUID(), scopes: BOTH, app: CLAUDE }));

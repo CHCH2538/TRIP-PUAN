@@ -6,10 +6,6 @@ import { readAppOriginEnv } from "../env";
  * Both URLs come from APP_ORIGIN (fixed config), never from request headers, which the caller controls.
  */
 
-/** trips:read lets Claude look; trips:write (a separate tick box, off by default) lets it change. */
-export const SCOPES = ["trips:read", "trips:write"] as const;
-export type Scope = (typeof SCOPES)[number];
-
 export const CODE_TTL_MS = 60_000;
 export const ACCESS_TTL_MS = 60 * 60_000;
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60_000;

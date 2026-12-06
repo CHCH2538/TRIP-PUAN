@@ -10,6 +10,7 @@ import { bahtAmount, dueDate, memberBahtAmount, optionalName } from "./fields";
 import { shownName } from "./member-name";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { hasTripAccount } from "./receiving-account";
+import { mayEditRecord, originOf, type RecordOrigin } from "./record-origin";
 import { DATABASE_ID, MAX_COLLECTION_NUMBER, TABLES } from "./schema";
 import { acceptsChanges, getTripRecord, rowId, type TripRecord } from "./trips";
 
@@ -27,7 +28,7 @@ type MemberRow = Models.Row & {
   /** SUC-26: set while the Member is a Left member. Absent on rows written before the column existed. */
   leftAt?: string | null;
 };
-type CollectionRow = Models.Row & { tripId: string; number: number; name: string | null; dueDate: string; amountSatang: number };
+type CollectionRow = Models.Row & { tripId: string; number: number; name: string | null; dueDate: string; amountSatang: number } & RecordOrigin;
 type AmountRow = Models.Row & { tripId: string; collectionId: string; memberId: string; amountSatang: number };
 type PaymentRow = Models.Row & {
   tripId: string;
@@ -409,6 +410,8 @@ export const createCollection = defineMutation({
           name: input.name,
           dueDate: input.dueDate,
           amountSatang: input.amount,
+          // SUC-89: through an AI app, the row also keeps where it came from (record-origin.ts).
+          ...(me && originOf(ctx, me.$id)),
         },
         transactionId,
       });
@@ -451,13 +454,18 @@ export const createCollection = defineMutation({
   },
 });
 
-/** The Trip creator or Money holder renames a Collection or moves its due date. */
+/**
+ * The Trip creator or Money holder renames a Collection or moves its due date.
+ * Through an AI app (SUC-89): only a Collection that same person added through that same app (mayEditRecord).
+ */
 export const updateCollection = defineMutation({
   name: "updateCollection",
   input: z.object({ tripId: rowId, collectionId: rowId, name: collectionFields.name, dueDate }),
-  authorize: async (ctx, input) =>
-    (await creatorOrMoneyHolderOfOpenTrip(ctx, input.tripId)) !== null &&
-    (await getCollectionRow(ctx.db, input.tripId, input.collectionId)) !== null,
+  authorize: async (ctx, input) => {
+    const memberId = await creatorOrMoneyHolderOfOpenTrip(ctx, input.tripId);
+    const collection = memberId === null ? null : await getCollectionRow(ctx.db, input.tripId, input.collectionId);
+    return memberId !== null && collection !== null && mayEditRecord(ctx, collection, memberId);
+  },
   run: async (ctx, input) => {
     const [me, before] = await Promise.all([actorMemberRow(ctx, input.tripId), getCollectionRow(ctx.db, input.tripId, input.collectionId)]);
     const fields = (["name", "dueDate"] as const)
