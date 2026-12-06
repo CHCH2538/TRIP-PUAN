@@ -2,7 +2,9 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { BalanceBreakdown } from "./balance-breakdown";
-import { advance, breakdownProps, ITEMS, payment, share } from "./balance-fixtures";
+import { advance, breakdownProps, ITEMS, payback, payment, share, takeBack } from "./balance-fixtures";
+import { StringsProvider } from "@/strings/client";
+import { getStrings } from "@/strings";
 import { balanceWord } from "./balance-word";
 import { BALANCE_EFFECT, type BalanceBreakdownProps, type BalanceItem } from "./types";
 
@@ -75,9 +77,9 @@ describe("BalanceBreakdown", () => {
 
   it("draws a confirmed Side payment as a row with no link, sent as money in and received as money out (SUC-85)", () => {
     renderBreakdown();
-    expect(screen.getByText("โอนให้กาย")).toBeTruthy();
-    expect(screen.getByText("ต้นโอนให้")).toBeTruthy();
-    expect(screen.getByText("โอนให้กาย").closest("a")).toBeNull();
+    expect(screen.getByText("โอนจ่ายแยกให้กาย")).toBeTruthy();
+    expect(screen.getByText("ต้นโอนจ่ายแยกให้คุณ")).toBeTruthy();
+    expect(screen.getByText("โอนจ่ายแยกให้กาย").closest("a")).toBeNull();
   });
 
   it("leaves out the terms with nothing in them", () => {
@@ -89,6 +91,14 @@ describe("BalanceBreakdown", () => {
     renderBreakdown({ items: [advance("a1", "2027-04-05T10:00:00Z", "ค่าแท็กซี่", 120_000, 1, "เดินทาง")] });
     expect(screen.getByText("ได้คืน")).toBeTruthy();
     expect(screen.queryByText("จ่ายเข้าแล้ว")).toBeNull();
+  });
+
+  it("a take-back is one row of its own, taking from the Balance and opening the Pool log (SUC-84)", () => {
+    renderBreakdown({ items: [takeBack("tb1", "2027-04-05T12:00:00Z", 25_000)] });
+    const row = screen.getByText("เอาเงินคืนจากกองกลาง").closest("a")!;
+    expect(row.getAttribute("href")).toBe("/trips/t1/pool-log");
+    expect(row.textContent).toContain("คืนก่อนเคลียร์");
+    expect(row.textContent).toContain("฿250");
   });
 
   it("an own-money cost counts like an approved Advance, in its own words (SUC-84)", () => {
@@ -261,6 +271,7 @@ describe("BALANCE_EFFECT and balanceWord", () => {
       advance: "plus",
       advanceShare: "minus",
       payback: "minus",
+      takeBack: "minus",
       sideExpensePaid: "plus",
       sideExpenseShare: "minus",
       sidePaymentSent: "plus",
@@ -269,7 +280,7 @@ describe("BALANCE_EFFECT and balanceWord", () => {
   });
 
   it("the fixtures' items cover every kind", () => {
-    const kinds = new Set(ITEMS.map((i) => i.kind));
+    const kinds = new Set([...ITEMS, takeBack("tb1", "2027-04-05T12:00:00Z", 25_000)].map((i) => i.kind));
     expect([...kinds].sort()).toEqual(Object.keys(BALANCE_EFFECT).sort());
     expect(share("x", "2027-04-04T00:00:00Z", "x", 100, 3, "อื่นๆ").satang).toBe(
       34,
@@ -282,5 +293,45 @@ describe("BALANCE_EFFECT and balanceWord", () => {
     [0, "even"],
   ] as const)("%i is %s", (satang, word) => {
     expect(balanceWord(satang)).toBe(word);
+  });
+});
+
+// SUC-97: a row whose Advance or own-money cost was deleted at the same moment still reads as a row.
+describe("BalanceBreakdown, rows whose record was deleted (SUC-97)", () => {
+  const renderIn = (locale: "th" | "en", items: BalanceItem[]) =>
+    render(
+      <StringsProvider locale={locale} strings={getStrings(locale)}>
+        <BalanceBreakdown {...breakdownProps({ items })} />
+      </StringsProvider>,
+    );
+  const gonePayback = payback("pb1", "2027-04-05T11:00:00Z", 30_000, "");
+  const goneTakeBack = { ...takeBack("tb1", "2027-04-05T12:00:00Z", 20_000), costGone: true } as BalanceItem;
+
+  it.each([
+    ["th", "สำรองจ่ายที่ลบไปแล้ว"],
+    ["en", "Deleted Advance"],
+  ] as const)("a pay-back whose Advance is gone shows %s fallback title in the sub line, in muted ink", (locale, words) => {
+    renderIn(locale, [gonePayback]);
+    const sub = screen.getByText(words);
+    expect(sub.closest("a")!.textContent).toContain("฿300");
+    expect(sub.className).toContain("text-ink-muted");
+  });
+
+  it.each([
+    ["th", "รายจ่ายเงินตัวเองที่ลบไปแล้ว", "ค่าที่จ่ายเงินตัวเองไปก่อน"],
+    ["en", "Deleted own-money cost", "For costs paid with own money"],
+  ] as const)("a take-back whose own-money cost is gone shows %s fallback title instead of the usual sub line", (locale, words, usual) => {
+    renderIn(locale, [goneTakeBack]);
+    const sub = screen.getByText(words);
+    expect(sub.closest("a")!.textContent).toContain("฿200");
+    expect(sub.className).toContain("text-ink-muted");
+    expect(screen.queryByText(usual)).toBeNull();
+  });
+
+  it("a pay-back with its Advance, and a take-back with its costs, keep their usual sub lines", () => {
+    renderIn("th", [payback("pb2", "2027-04-05T11:00:00Z", 30_000, "ค่าแท็กซี่"), takeBack("tb2", "2027-04-05T12:00:00Z", 20_000)]);
+    expect(screen.getByText("ค่าแท็กซี่")).toBeTruthy();
+    expect(screen.getByText("ค่าที่จ่ายเงินตัวเองไปก่อน")).toBeTruthy();
+    expect(screen.queryByText("สำรองจ่ายที่ลบไปแล้ว")).toBeNull();
   });
 });

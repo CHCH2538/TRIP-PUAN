@@ -587,6 +587,24 @@ describe("recalculatedOn: the Bangkok day of the latest money-record change afte
     expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-16");
   });
 
+  // SUC-84, ADR 0009 test 25: `pool_take_back` is in the same list. takeBackFromPool refuses once the
+  // Settlement has started, so only a take-back saved in the same instant as the start lands here.
+  it("counts a take-back that raced the start: it moves the payer's Balance and the Pool wallet", async () => {
+    const { tripId } = await started();
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBeNull();
+    fake.tables("change_history").push({
+      $id: "take-back-race",
+      $createdAt: "2027-01-15T03:00:00.000Z",
+      tripId,
+      memberId: memberIdOf("แพร"),
+      action: "pool_take_back",
+      targetId: "take-back-race",
+      fields: "[]",
+      reason: null,
+    });
+    expect((await viewOf(guy(), tripId)).recalculatedOn).toBe("2027-01-15");
+  });
+
   it("counts a payment voided after the start: one that raced it moves a Balance (SUC-56 M5)", async () => {
     const { tripId } = await started();
     // voidPayment refuses once the Settlement has started, so only a void that raced the start lands here.

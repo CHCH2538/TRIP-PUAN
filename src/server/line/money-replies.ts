@@ -258,6 +258,8 @@ function groupLogRows(entries: readonly PoolLogEntry[]): PoolLogRowGroup[] {
     const date = bangkokDay(e.at);
     if (e.kind === "poolExpense") rows.push({ kind: "expense", date });
     else if (e.kind === "advanceRepayment") rows.push({ kind: "payBack", date });
+    // A take-back is the Money holder's own money coming back: not on the group's card (SUC-84).
+    else if (e.kind === "takeBack") continue;
     else if (!e.isVoided) {
       const key = `${e.collection.collectionNumber} ${date}`;
       const seen = payers.get(key);

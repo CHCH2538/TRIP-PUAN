@@ -91,6 +91,8 @@ export function changeTitle(change: ChangeEntry, t: Strings, v: AllStrings["void
       const template = subject.payer ? o[`${action}For`] : o[action];
       return format(template, { actor, title: subject.title, payer: subject.payer ? memberName(subject.payer, t) : "" });
     }
+    case "takeBack":
+      return format(t.history.takeBack.create, { actor, amount: formatBaht(subject.satang) });
     case "member":
       return format(t.history.member[action === "delete" ? "delete" : "create"], { actor, member: memberName(subject.member, t) });
     case "memberJoined":
@@ -139,6 +141,8 @@ export function subjectLabel(subject: ChangeSubject, t: Strings): string {
       return memberName(subject.member, t);
     case "ownMoneyCost":
       return format(t.history.ownMoneyCost.subject, { title: subject.title });
+    case "takeBack":
+      return format(t.history.takeBack.subject, { amount: formatBaht(subject.satang) });
     case "holderRequest":
       return t.history.holderRequest.subject;
     case "inviteLink":
