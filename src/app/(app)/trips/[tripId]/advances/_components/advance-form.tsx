@@ -55,6 +55,8 @@ export type AdvanceFormProps = {
    */
   action: AdvanceFormAction;
   closeHref: string;
+  /** SUC-104: as S11's `openerId`. */
+  openerId?: string;
   /** Trip creator and Money holder only: the S11 sheet, so the "who paid" switch shows first. */
   poolExpenseHref?: string;
   /** SUC-21: the Receipt photo control. */

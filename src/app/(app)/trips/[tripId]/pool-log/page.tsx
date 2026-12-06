@@ -21,6 +21,7 @@ import { poolTabFigures } from "../_components/pool-figures";
 import { ShortfallBanner } from "../_components/shortfall-banner";
 import { SpendingSection } from "../_components/spending/spending-section";
 import { sideExpensesPath } from "../side-expenses/row-data";
+import { ADD_EXPENSE_OPENER_ID, backFromMine, fromMineHref, isFromMine } from "../_components/add-expense";
 import { SavedToast } from "../collections/[collectionId]/_components/saved-toast";
 import { addExpenseCategoryAction, recordPoolExpenseAction } from "../expenses/actions";
 import { PoolExpenseForm } from "../expenses/_components/pool-expense-form";
@@ -75,6 +76,11 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
   // The search and filters stay on while a sheet is open and after it closes.
   const here = poolLogHref(basePath, view.filters);
   const withParam = (param: string) => `${here}${here.includes("?") ? "&" : "?"}${param}`;
+  // SUC-104: a form opened from the Trip home's เพิ่มรายจ่าย sheet closes back to the Trip home, and the switch between the two keeps that.
+  const fromMine = isFromMine(query.from);
+  const formCloseHref = backFromMine(query.from, tripPath, here);
+  const formOpenerId = fromMine ? ADD_EXPENSE_OPENER_ID : undefined;
+  const switchHref = (param: string) => (fromMine ? fromMineHref(withParam(param)) : withParam(param));
   const takeBack: TakeBackBox | undefined = !take
     ? undefined
     : settlementStarted
@@ -106,7 +112,7 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
   const canShowMore = view.hasMore && (view.filters.limit ?? POOL_LOG_LIMIT.start) < POOL_LOG_LIMIT.max;
   const t = getRequestStrings();
   const addHref = withParam("expense=new");
-  const addAdvanceHref = withParam("advance=new");
+  const addAdvanceHref = switchHref("advance=new");
   const toast =
     query.added === "1"
       ? t.expenses.toast.added
@@ -199,7 +205,8 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
           poolSatang={form.poolSatang}
           moneyHolderName={form.moneyHolderName}
           action={recordPoolExpenseAction.bind(null, tripId)}
-          closeHref={here}
+          closeHref={formCloseHref}
+          openerId={formOpenerId}
           paidBySlot={<PaidBySwitch current="pool" otherHref={addAdvanceHref} holder={advanceForm?.isHolder ? { settlementStarted } : undefined} />}
           setHolder={form.askToSetHolder ? { href: `${tripPath}/members/holder` } : undefined}
         />
@@ -215,8 +222,9 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
           approvers={advanceForm.approvers}
           addCategory={advanceForm.isCreatorOrHolder ? addExpenseCategoryAction.bind(null, tripId) : undefined}
           action={(advanceForm.isHolder ? recordOwnMoneyCostAction : recordAdvanceAction).bind(null, tripId)}
-          closeHref={here}
-          poolExpenseHref={advanceForm.isCreatorOrHolder ? addHref : undefined}
+          closeHref={formCloseHref}
+          openerId={formOpenerId}
+          poolExpenseHref={advanceForm.isCreatorOrHolder ? switchHref("expense=new") : undefined}
           ownMoney={advanceForm.isHolder ? { settlementStarted } : undefined}
         />
       ) : null}

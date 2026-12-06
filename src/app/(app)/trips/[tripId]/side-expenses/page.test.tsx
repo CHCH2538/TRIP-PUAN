@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SideExpenseForm, SideExpenseView } from "@/server/data/side-expenses";
 
 class NotFound extends Error {}
+const routerReplace = vi.fn();
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new NotFound();
   },
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: routerReplace, refresh: vi.fn() }),
 }));
 const requireActor = vi.fn(async (returnTo: string) => ({ userId: "U1", name: returnTo }));
 vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => requireActor(returnTo) }));
@@ -122,5 +123,37 @@ describe("Side expenses page (SUC-23)", () => {
     cleanup();
     render(await SideExpensesPage(props({ deletedSide: "1" })));
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("ลบจ่ายแยกแล้ว"));
+  });
+
+  // SUC-104: a form opened from the Trip home's เพิ่มรายจ่าย sheet closes back to the Trip home.
+  describe("from=mine (SUC-104)", () => {
+    it.each([
+      ["from=mine", { side: "new", from: "mine" }, "/trips/t1"],
+      ["no from", { side: "new" }, "/trips/t1/side-expenses"],
+      ["another word", { side: "new", from: "pay" }, "/trips/t1/side-expenses"],
+    ])("closes the form to the right place with %s", async (_name, query, closesTo) => {
+      listSideExpensesFor.mockResolvedValue({ sideExpenses: [massage], canRecord: true });
+      getNewSideExpenseFor.mockResolvedValueOnce(form);
+      render(await SideExpensesPage(props(query)));
+      routerReplace.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "ปิด" }));
+      expect(routerReplace).toHaveBeenCalledWith(closesTo, { scroll: false });
+    });
+
+    it("returns focus to the เพิ่มรายจ่าย button on the Trip home when the form goes", async () => {
+      listSideExpensesFor.mockResolvedValue({ sideExpenses: [massage], canRecord: true });
+      getNewSideExpenseFor.mockResolvedValueOnce(form);
+      const { unmount } = render(await SideExpensesPage(props({ side: "new", from: "mine" })));
+      vi.useFakeTimers();
+      const opener = document.createElement("a");
+      opener.id = "add-expense";
+      opener.href = "/trips/t1?add=1";
+      document.body.append(opener);
+      unmount();
+      vi.runAllTimers();
+      expect(document.activeElement).toBe(opener);
+      opener.remove();
+      vi.useRealTimers();
+    });
   });
 });

@@ -6,6 +6,7 @@ import { SavedToast } from "../collections/[collectionId]/_components/saved-toas
 import { recordSideExpenseAction } from "./actions";
 import { SideExpenseForm } from "./_components/side-expense-form";
 import { SIDE_ADD_ID, SideExpensesScreen } from "./_components/side-expense-list";
+import { ADD_EXPENSE_OPENER_ID, backFromMine, isFromMine } from "../_components/add-expense";
 import { sideExpenseRowData, sideExpensesPath } from "./row-data";
 import { getLocale, getRequestStrings } from "@/server/locale";
 
@@ -43,8 +44,8 @@ export default async function SideExpensesPage({ params, searchParams }: PagePro
           defaultCategoryId={form.defaultCategoryId}
           today={form.today}
           action={recordSideExpenseAction.bind(null, tripId)}
-          closeHref={listPath}
-          openerId={SIDE_ADD_ID}
+          closeHref={backFromMine(query.from, tripPath, listPath)}
+          openerId={isFromMine(query.from) ? ADD_EXPENSE_OPENER_ID : SIDE_ADD_ID}
         />
       ) : null}
       {toast ? <SavedToast message={toast} clearHref={listPath} /> : null}

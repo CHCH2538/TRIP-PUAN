@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addExpenseOptions, anyAddExpense } from "./add-expense";
+import { addExpenseOptions, anyAddExpense, backFromMine, fromMineHref, isFromMine } from "./add-expense";
 import type { HomePhase } from "./types";
 
 const creator = { isCreator: true, isMoneyHolder: false };
@@ -37,5 +37,26 @@ describe("addExpenseOptions: the rules of the three target forms, read from the 
 
   it.each([creator, holder, member])("a Left member: nothing (the Trip is view-only for them)", (viewer) => {
     expect(anyAddExpense(addExpenseOptions({ viewer: { ...viewer, isLeft: true }, phase: "trip" }))).toBe(false);
+  });
+});
+
+describe("from=mine: a form opened from the เพิ่มรายจ่าย sheet closes back to the Trip home", () => {
+  it("allows one word only, never a URL", () => {
+    expect(isFromMine("mine")).toBe(true);
+    for (const other of [undefined, "", "pay", "Mine", "mine ", ["mine"], ["mine", "mine"], "/trips/t1", "https://example.com", "//example.com", 1, null]) {
+      expect(isFromMine(other)).toBe(false);
+    }
+  });
+
+  it("adds from=mine after any query the link already has", () => {
+    expect(fromMineHref("/trips/t1/pool-log?expense=new")).toBe("/trips/t1/pool-log?expense=new&from=mine");
+    expect(fromMineHref("/trips/t1/side-expenses")).toBe("/trips/t1/side-expenses?from=mine");
+  });
+
+  it("closes to the Trip home when opened from the sheet, else to its own fallback", () => {
+    expect(backFromMine("mine", "/trips/t1", "/trips/t1/pool-log")).toBe("/trips/t1");
+    for (const other of [undefined, "pay", ["mine"], "https://example.com"]) {
+      expect(backFromMine(other, "/trips/t1", "/trips/t1/pool-log")).toBe("/trips/t1/pool-log");
+    }
   });
 });

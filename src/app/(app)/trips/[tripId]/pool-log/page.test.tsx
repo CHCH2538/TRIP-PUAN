@@ -5,11 +5,12 @@ import type { PoolExpenseForm } from "@/server/data/pool-expenses";
 import type { PoolLogQuery, PoolLogView } from "@/server/data/pool-log";
 
 class NotFound extends Error {}
+const routerPush = vi.fn();
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new NotFound();
   },
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: routerPush, replace: vi.fn() }),
   usePathname: () => "/trips/t1/pool-log",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -738,5 +739,74 @@ describe("Pool log page (S12)", () => {
     getPoolLogFor.mockResolvedValueOnce(view());
     render(await PoolLogPage(props(query)));
     expect(await screen.findByText(message)).toBeTruthy();
+  });
+
+  // SUC-104: a form opened from the Trip home's เพิ่มรายจ่าย sheet closes back to the Trip home.
+  describe("from=mine (SUC-104)", () => {
+    const poolForm = {
+      members: [{ memberId: "m1", displayName: "ต้น" }],
+      categories: [{ categoryId: "food", name: "อาหาร", defaultKey: "food" as const }],
+      defaultCategoryId: "food",
+      today: "2027-01-03",
+      poolSatang: 300_000,
+      moneyHolderName: "แพร",
+      canAddCategory: false,
+      askToSetHolder: false,
+    };
+    const advanceForm = {
+      members: [{ memberId: "m3", displayName: "บีม", isViewer: true }],
+      categories: [{ categoryId: "food", name: "อาหาร", defaultKey: "food" as const }],
+      defaultCategoryId: "food",
+      today: "2027-01-03",
+      approvers: { kind: "holder" as const, name: "แพร" },
+      isCreatorOrHolder: false,
+      isHolder: false,
+    };
+    const open = async (query: Record<string, string>) => {
+      canRecord.mockResolvedValue(true);
+      getPoolLogFor.mockResolvedValue(view());
+      getNewPoolExpenseFor.mockResolvedValueOnce(poolForm);
+      getNewAdvanceFor.mockResolvedValueOnce(advanceForm);
+      return render(await PoolLogPage(props(query)));
+    };
+    afterEach(() => {
+      canRecord.mockResolvedValue(false);
+      getPoolLogFor.mockReset();
+    });
+
+    it.each([
+      ["expense", { expense: "new", from: "mine" }, "/trips/t1"],
+      ["advance", { advance: "new", from: "mine" }, "/trips/t1"],
+      ["expense without it", { expense: "new" }, "/trips/t1/pool-log"],
+      ["advance without it", { advance: "new" }, "/trips/t1/pool-log"],
+      ["expense, another word", { expense: "new", from: "pay" }, "/trips/t1/pool-log"],
+    ])("the %s form closes to %s", async (_name, query, closesTo) => {
+      await open(query);
+      routerPush.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "ปิด" }));
+      expect(routerPush).toHaveBeenCalledWith(closesTo);
+    });
+
+    it("keeps from=mine on the who-paid switch between the two forms", async () => {
+      await open({ expense: "new", from: "mine" });
+      expect(screen.getByRole("link", { name: "ฉันจ่ายเงินตัวเองไปก่อน" }).getAttribute("href")).toBe("/trips/t1/pool-log?advance=new&from=mine");
+    });
+
+    it.each<Record<string, string>>([{ expense: "new", from: "mine" }, { advance: "new", from: "mine" }])(
+      "returns focus to the เพิ่มรายจ่าย button on the Trip home when the form goes: %o",
+      async (query) => {
+        const { unmount } = await open(query);
+        vi.useFakeTimers();
+        const opener = document.createElement("a");
+        opener.id = "add-expense";
+        opener.href = "/trips/t1?add=1";
+        document.body.append(opener);
+        unmount();
+        vi.runAllTimers();
+        expect(document.activeElement).toBe(opener);
+        opener.remove();
+        vi.useRealTimers();
+      },
+    );
   });
 });

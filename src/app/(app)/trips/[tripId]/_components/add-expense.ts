@@ -23,3 +23,16 @@ export function addExpenseOptions(input: {
 }
 
 export const anyAddExpense = (o: AddExpenseOptions) => o.pool || o.advance || o.side;
+
+/**
+ * `?from=mine`, on the three forms the "เพิ่มรายจ่าย" sheet links to: closing one with nothing saved goes back
+ * to the Trip home, not the list behind it. An allow-list of one word, never a URL: anything else (an array,
+ * another word, a link) is "not from the sheet". Saving is not touched: it goes where it always did.
+ */
+export const isFromMine = (from: unknown): boolean => from === "mine";
+
+/** A form's link with `from=mine` added, after any query it already has. */
+export const fromMineHref = (href: string): string => `${href}${href.includes("?") ? "&" : "?"}from=mine`;
+
+/** Where a form's close goes: the Trip home when it was opened from the sheet, else its own `fallback`. */
+export const backFromMine = (from: unknown, tripPath: string, fallback: string): string => (isFromMine(from) ? tripPath : fallback);
