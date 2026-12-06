@@ -136,6 +136,20 @@ describe("getPoolLogFor", () => {
     expect(lateNight.entries.map((e) => e.entryId)).toEqual([p4]);
   });
 
+  // SUC-84, the digest card's button: the same 20:00 to 20:00 Bangkok window, not the calendar day.
+  it("opens on a digest window: 20:00 Bangkok the day before up to, not including, 20:00 on the day", async () => {
+    const { tripId, p2, p3, p4 } = await newTrip();
+    const idsOf = async (window: string) => (await getPoolLogFor(ton(), tripId, { window }))!.entries.map((e) => e.entryId);
+    // 3 Jan: from 2 Jan 13:00 UTC to 3 Jan 13:00 UTC. p1 (2 Jan 02:00 UTC) is before it.
+    expect(await idsOf("2027-01-03")).toEqual([p3, p2]);
+    expect(await idsOf("2027-01-04")).toEqual([]);
+    // p4 is at 4 Jan 18:30 UTC, 01:30 on 5 Jan in Bangkok: the 5 Jan window, not the calendar day's 4 Jan.
+    expect(await idsOf("2027-01-05")).toEqual([p4]);
+    const view = (await getPoolLogFor(ton(), tripId, { window: "2027-01-03" }))!;
+    expect(view.filters).toEqual({ window: "2027-01-03" });
+    expect(view.match).toEqual({ count: 2, inSatang: 900_000, outSatang: 0 });
+  });
+
   it("searches Member names and Collection names, the default name included, ignoring case", async () => {
     const { tripId, p1, p2, p3, p4 } = await newTrip();
     const ids = async (q: string) => (await getPoolLogFor(ton(), tripId, { q }))!.entries.map((e) => e.entryId);

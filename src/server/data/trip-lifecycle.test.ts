@@ -75,6 +75,7 @@ async function fullTrip() {
   fake.tables("pool_expenses").find((row) => row.tripId === tripId)!.receiptFileId = "receipt1";
   await bucket.images.put("receipt1", new Uint8Array([2]));
   fake.tables("reminders_sent").push({ $id: "rem1", tripId, collectionId, kind: "3-days", date: "2027-01-12", result: "sent" });
+  fake.tables("digests_sent").push({ $id: "dig1", tripId, date: "2027-01-12", expenseCount: 1, payBackCount: 0, takeBackCount: 0, result: "sent" });
   fake.tables("celebrations_sent").push({ $id: `${collectionId}-paid`, tripId, collectionId, kind: "collection", paymentId: "p", result: "sent" });
   return { tripId, collectionId };
 }

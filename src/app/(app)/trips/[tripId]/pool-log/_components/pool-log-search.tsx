@@ -58,6 +58,7 @@ export function PoolLogSearch({ basePath, filters, className }: PoolLogSearchPro
       {filters.member ? <input type="hidden" name="member" value={filters.member} /> : null}
       {filters.collection ? <input type="hidden" name="collection" value={filters.collection} /> : null}
       {filters.date ? <input type="hidden" name="date" value={filters.date} /> : null}
+      {filters.window ? <input type="hidden" name="window" value={filters.window} /> : null}
       <button type="submit" className={cn(buttonVariants({ variant: "secondary" }), "min-h-[52px] shrink-0 px-4")}>
         {t.submit}
       </button>
