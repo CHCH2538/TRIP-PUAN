@@ -43,6 +43,11 @@ export const noTripAccount = {
   /** The bot, to a Slip sent on such a Trip. One line; may be read in a LINE group, so it names nobody (SUC-77). */
   bot: "This Trip has no Money holder yet, so nobody can pay.",
 
+  poolExpense: {
+    note: "If someone else will hold the money, set the Money holder first. Once money moves through the Pool, the Money holder can't change.",
+    link: "Set the Money holder",
+  },
+
   /** Create Trip, under "someone else, or not sure yet": said before the Trip exists. */
   create: {
     title: "This Trip won't have a Money holder yet",

@@ -12,5 +12,6 @@ export const moneyHolder = {
   /** The receiving account row's sub while no PromptPay is set yet. */
   notSet: "Not added yet",
   /** Under the account for anyone who isn't the Money holder (the row has no link for them). */
-  onlyHolder: "Only {name} can change the receiving account.",
+  onlyHolder: "Only {name} can change the Trip account.",
+  note: "This account is used for this Trip only. Your personal account (where friends pay you back) is edited in \u201cMy account\u201d.",
 } as const satisfies Strings["moneyHolder"];

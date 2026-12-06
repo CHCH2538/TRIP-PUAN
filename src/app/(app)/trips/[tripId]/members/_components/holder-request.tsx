@@ -6,7 +6,6 @@ import {
   Banner,
   Button,
   ChangedNotice,
-  Field,
   FreshSignInRoute,
   freshSignInIntro,
   freshSignInTitle,
@@ -15,8 +14,10 @@ import {
   type ChangedNoticeProps,
   type FreshSignInPanel,
 } from "@/components/tp";
-import { maskPromptPayId, parsePromptPayId } from "@/domain/promptpay-id";
 import { format } from "@/strings/format";
+import { emptyPromptPayEntry, tripAccountSent, type AccountChoice, type PromptPayEntry, type ReadQr } from "../../../_components/promptpay-entry";
+import { readQrInBrowser } from "../../../_components/read-qr";
+import { promptPayIdOf, TripAccountChoice, TypedAccountReadBack } from "../../../_components/trip-account-choice";
 import { acceptMoneyHolderAction, declineMoneyHolderRequestAction } from "../actions";
 import { useStrings } from "@/strings/client";
 
@@ -24,6 +25,11 @@ type Props = {
   tripId: string;
   /** Who asked (the Trip creator) and who holds the money now, names only; null when nobody asked. */
   request: { requestedBy: string; currentHolder: string } | null;
+  /**
+   * The asked Member's own Personal account in a few words, masked. Leave out when none is saved: "use my
+   * Personal account" is not offered. Its number never comes here: the server copies it on accept.
+   */
+  personalAccount?: string;
   /** A fresh LINE sign-in that comes back to this screen (fresh-sign-in.ts, built on the server). */
   reauthHref: string;
   /**
@@ -31,20 +37,26 @@ type Props = {
    * last one-tap try came back unproven) or the desktop one (after a refused accept, like one tap).
    */
   notProven?: FreshSignInPanel;
+  /** Reads a picked QR picture in the browser (SUC-48). */
+  readQr?: ReadQr;
 };
 
 /**
- * S16 prompt for the Member the Trip creator asked to become Money holder. They type their own
- * PromptPay ID (masked to the last 4 digits whenever the field isn't being edited, as on S03) and
- * accept; nothing changes until they do. The ID goes to the server only, never into a URL. Stays
- * mounted with no request so its toast outlives the refresh that removes the prompt.
+ * S16 prompt for the Member the Trip creator asked to become Money holder (SUC-86, designer 12288). They
+ * choose the Trip account, a copy of their own Personal account or a separate one for this Trip, and
+ * accept; nothing changes until they do, and they can't accept before an account is chosen. A separate
+ * account they typed is read back in full first (SUC-87's sheet). The account goes to the server only,
+ * never into a URL; with "use my Personal account" the request carries the choice alone. Stays mounted
+ * with no request so its toast outlives the refresh that removes the prompt.
  */
-export function HolderRequest({ tripId, request, reauthHref, notProven }: Props) {
+export function HolderRequest({ tripId, request, personalAccount, reauthHref, notProven, readQr = readQrInBrowser }: Props) {
   const t = useStrings();
   const r = t.members.request;
-  const money = t.createTrip.money;
-  const [promptPayId, setPromptPayId] = useState("");
-  const [editing, setEditing] = useState(false);
+  // Dropped when the server says there is no Personal account to copy any more.
+  const [personal, setPersonal] = useState(personalAccount);
+  const [account, setAccount] = useState<AccountChoice>(personalAccount ? "personal" : "separate");
+  const [entry, setEntry] = useState<PromptPayEntry>(emptyPromptPayEntry);
+  const [reading, setReading] = useState(false);
   const [fieldError, setFieldError] = useState<string | undefined>();
   const [error, setError] = useState<string | ChangedNoticeProps | null>(null);
   const [toast, setToast] = useState("");
@@ -56,27 +68,41 @@ export function HolderRequest({ tripId, request, reauthHref, notProven }: Props)
   const busyProps = (which: "accept" | "decline") =>
     pending && running ? (running === which ? { busy: true } : { busy: false, disabled: true }) : { busy: false };
 
-  const parsed = parsePromptPayId(promptPayId);
-  const shown = editing || !parsed ? promptPayId : maskPromptPayId(parsed);
+  const typed = promptPayIdOf(entry);
+  const chosen = account === "personal" || typed !== null;
 
-  const accept = () => {
-    if (!parsed) {
-      setFieldError(r.promptPayError);
-      return;
-    }
+  const send = () => {
     setRunning("accept");
     startTransition(async () => {
-      const result = await acceptMoneyHolderAction({ tripId, promptPayId });
+      const result = await acceptMoneyHolderAction({ tripId, ...tripAccountSent(account, entry) });
+      setReading(false);
       if (result.ok) {
-        setPromptPayId("");
+        setEntry(emptyPromptPayEntry);
         setToast(r.accepted);
         return;
       }
-      if (result.error === "invalid" && result.issues.some((issue) => issue.code === "reauth")) setNeedsLine(true);
-      else if (result.error === "invalid" && result.issues.some((issue) => issue.code === "unavailable")) setFieldError(t.receivingAccount.unavailable);
-      else if (result.error === "invalid") setFieldError(r.promptPayError);
-      else setError(result.error === "forbidden" ? t.members.errors.forbidden : t.members.errors.failed);
+      const has = (code: string) => result.error === "invalid" && result.issues.some((issue) => issue.code === code);
+      if (has("reauth")) setNeedsLine(true);
+      else if (has("no_personal")) {
+        // Removed since this screen loaded: the option goes, and a separate account is asked for.
+        setPersonal(undefined);
+        setAccount("separate");
+        setFieldError(r.promptPayError);
+      } else if (result.error === "invalid") {
+        const message = has("unavailable") ? t.receivingAccount.unavailable : account === "separate" ? r.promptPayError : t.members.errors.failed;
+        // The field is on the screen only for a separate account.
+        if (account === "separate") setFieldError(message);
+        else setError(message);
+      } else setError(result.error === "forbidden" ? t.members.errors.forbidden : t.members.errors.failed);
     });
+  };
+
+  const accept = () => {
+    if (!chosen) return;
+    setError(null);
+    // A QR was confirmed when it was read, and a Personal account shows masked: only typed digits are read back.
+    if (account === "separate" && entry.kind === "typed") setReading(true);
+    else send();
   };
 
   const decline = () => {
@@ -94,10 +120,10 @@ export function HolderRequest({ tripId, request, reauthHref, notProven }: Props)
         <Section id="holder-request" title={format(r.title, { name: request.requestedBy })} className="mb-4">
           <p className="m-0 mt-2">{format(r.body, { holder: request.currentHolder })}</p>
           {typeof error === "string" ? (
-          <Banner live="alert" title={error} className="mt-3" />
-        ) : error ? (
-          <ChangedNotice {...error} className="mt-3" />
-        ) : null}
+            <Banner live="alert" title={error} className="mt-3" />
+          ) : error ? (
+            <ChangedNotice {...error} className="mt-3" />
+          ) : null}
           {needsLine ? (
             <div className="mt-3 flex flex-col gap-3">
               <Banner
@@ -108,29 +134,42 @@ export function HolderRequest({ tripId, request, reauthHref, notProven }: Props)
               <FreshSignInRoute t={t.reauth} startUrl={reauthHref} notProven={notProven} />
             </div>
           ) : null}
-          <Field
-            label={r.promptPay}
-            value={shown}
-            onChange={(e) => {
+          <TripAccountChoice
+            className="mt-4"
+            account={account}
+            onAccountChange={(next) => {
               setFieldError(undefined);
-              setPromptPayId(e.target.value);
+              setAccount(next);
             }}
-            onFocus={() => setEditing(true)}
-            onBlur={() => setEditing(false)}
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder={money.promptPayPlaceholder}
-            help={parsed?.kind === "national-id" ? money.promptPayNationalId : money.promptPayHelp}
+            personalAccount={personal}
+            promptPay={entry}
+            onPromptPayChange={(value) => {
+              setFieldError(undefined);
+              setEntry(value);
+            }}
+            readQr={readQr}
             error={fieldError}
           />
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <Button variant="secondary" icon={X} {...busyProps("decline")} onClick={decline}>
-              {r.decline}
-            </Button>
-            <Button icon={Check} {...busyProps("accept")} onClick={accept}>
+          <p className="m-0 mt-4 border-l-4 border-ink px-4 py-1 text-[14px] leading-[1.45] font-medium text-pretty">{r.note}</p>
+          <div className="mt-4 grid gap-3">
+            <Button block icon={Check} {...busyProps("accept")} disabled={!chosen || busyProps("accept").disabled} onClick={accept}>
               {r.accept}
             </Button>
+            <Button block variant="secondary" icon={X} {...busyProps("decline")} onClick={decline}>
+              {r.decline}
+            </Button>
           </div>
+          {reading && typed ? (
+            <TypedAccountReadBack
+              id={typed}
+              onClose={() => setReading(false)}
+              confirm={
+                <Button icon={Check} busy={pending && running === "accept"} busyLabel={t.myPromptPay.saving} className="px-4" onClick={send}>
+                  {t.myPromptPay.confirm.ok}
+                </Button>
+              }
+            />
+          ) : null}
         </Section>
       ) : null}
       <Toast message={toast} onDismiss={() => setToast("")} />

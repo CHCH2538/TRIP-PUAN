@@ -13,6 +13,9 @@ export const members = {
     requestSent: "ส่งคำขอให้{name}แล้ว รอ{name}ตอบรับ",
     requestCancelled: "ยกเลิกคำขอแล้ว",
     added: "เพิ่ม{name}แล้ว",
+    /** SUC-86 (designer 12326): the Trip account's row sits at the top under this, the Personal account's at the bottom under `mineSection`. */
+    poolSection: "เงินกองกลาง",
+    mineSection: "ของฉัน",
   },
   add: {
     title: "เพิ่มสมาชิกแบบใส่ชื่อ",
@@ -28,7 +31,7 @@ export const members = {
     askHolder: "ขอให้เป็นคนถือเงิน",
     currentHolder: "ตอนนี้{name}เป็นคนถือเงิน",
     pendingHolder: "รอ{name}ตอบรับเป็นคนถือเงิน",
-    pendingHolderSub: "{name}ต้องใส่พร้อมเพย์ของตัวเองแล้วกดตกลง ถึงจะเปลี่ยน",
+    pendingHolderSub: "{name}ต้องใส่บัญชีที่เลือกให้ทริปนี้แล้วกดตกลง ถึงจะเปลี่ยน",
     cancelRequest: "ยกเลิกคำขอ",
     holderLocked: "เปลี่ยนคนถือเงินไม่ได้แล้ว",
     holderLockedWhy: "ล็อกแล้ว เพราะมีเงินเข้าหรือออกกองกลางแล้ว",
@@ -49,15 +52,16 @@ export const members = {
   },
   holder: {
     title: "ขอให้{name}เป็นคนถือเงิน",
-    help: "คนถือเงินรับเงินกองกลางเข้าบัญชีตัวเอง {name}ต้องใส่พร้อมเพย์ของตัวเองแล้วกดตกลงก่อน ถึงจะเปลี่ยน",
+    help: "คนถือเงินรับเงินกองกลางเข้าบัญชีตัวเอง {name}ต้องใส่บัญชีที่เลือกให้ทริปนี้แล้วกดตกลงก่อน ถึงจะเปลี่ยน",
     lockNote: "เปลี่ยนได้จนกว่าจะมีเงินเข้าหรือออกกองกลาง",
     submit: "ส่งคำขอให้{name}",
   },
   // The Member the Trip creator asked to become Money holder.
   request: {
     title: "{name}ขอให้คุณเป็นคนถือเงิน",
-    body: "คนถือเงินรับเงินกองกลางเข้าบัญชีตัวเอง QR จ่ายเงินทุกอันจะใช้พร้อมเพย์ของคุณ ตอนนี้{holder}เป็นคนถือเงิน",
-    promptPay: "พร้อมเพย์ของคุณ",
+    body: "คนถือเงินรับเงินกองกลางเข้าบัญชีที่เลือกให้ทริปนี้ และตรวจสลิปของทุกคน ตอนนี้{holder}เป็นคนถือเงิน",
+    /** SUC-86 (designer 12288): above the buttons, once the account is chosen. */
+    note: "กดตกลงแล้ว ทุกคนในทริปเห็นว่าคุณเป็นคนถือเงิน QR จ่ายเงินทุกอันจะใช้บัญชีนี้",
     promptPayError: "ใช้เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก ที่ผูกพร้อมเพย์",
     accept: "ตกลง เป็นคนถือเงิน",
     decline: "ไม่รับ",
@@ -67,6 +71,18 @@ export const members = {
     tripHomeBody: "ดูคำขอ แล้วเลือกรับหรือไม่รับ",
     /** SUC-48: accepting sets where Pool money goes, so it needs a LINE sign-in in the last 10 minutes. */
     reauth: "สมาชิกทุกคนจะโอนเงินเข้าบัญชีคุณ เลยต้องเข้าสู่ระบบด้วย LINE อีกครั้งก่อนรับ แล้วกดตกลงอีกครั้ง",
+  },
+  // SUC-86 (designer 12288): the Trip creator's "เลือกคนถือเงิน" screen. Themselves, or a Member who
+  // joined with LINE and has to accept. A Name-only Member's line is `sheet.holderNeedsLine`.
+  pick: {
+    title: "เลือกคนถือเงิน",
+    lead: "คนถือเงินรับเงินกองกลางเข้าบัญชีที่เขาเลือกให้ทริปนี้ และเป็นคนตรวจสลิป",
+    me: "ฉันถือเอง",
+    meSub: "เลือกบัญชีทริปต่อ",
+    friends: "ขอให้เพื่อนถือ",
+    friendSub: "ต้องกดตกลงก่อน ถึงจะเป็นคนถือเงิน",
+    /** Members screen, Trip creator only: the way in. */
+    open: "เลือกคนถือเงิน",
   },
   // Claims on Name-only Members that already have money recorded, for the Trip creator.
   claims: {

@@ -18,3 +18,20 @@ export type QrReadResult = { ok: true; payload: string; id: PromptPayId; hadAmou
 export type ReadQr = (file: File) => Promise<QrReadResult>;
 
 export const emptyPromptPayEntry: PromptPayEntry = { kind: "typed", text: "" };
+
+/** SUC-86, which account becomes the Trip account: a copy of the person's own Personal account, or one entered for this Trip. */
+export type AccountChoice = "personal" | "separate";
+
+/**
+ * What a screen sends for the chosen Trip account (trip-account.ts on the server): Create Trip, accepting
+ * the Money holder role and the Trip account's own screen. "personal" sends the choice and never a
+ * number, whatever was typed before the choice: the server copies the Personal account itself. A separate
+ * account sends one of the typed ID or the QR's text, never both: the server reads the QR itself.
+ */
+export function tripAccountSent(
+  account: AccountChoice,
+  entry: PromptPayEntry,
+): { tripAccount: "personal" } | { tripAccount: "separate"; promptPayId: string } | { tripAccount: "separate"; promptPayQr: string } {
+  if (account === "personal") return { tripAccount: "personal" };
+  return entry.kind === "qr" ? { tripAccount: "separate", promptPayQr: entry.payload } : { tripAccount: "separate", promptPayId: entry.text };
+}

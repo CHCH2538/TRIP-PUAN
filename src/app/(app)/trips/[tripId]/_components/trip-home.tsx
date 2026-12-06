@@ -154,7 +154,7 @@ export function TripHome(props: TripHomeProps) {
     <div className="mt-4 bg-sun text-on-sun">
       <Banner variant="info" icon={Wallet} title={n.holdsForNow.creator} body={n.banner.creatorBody} />
       <div className="px-4 pb-3.5 pl-12">
-        <Link href={hrefs.members} className={buttonVariants({ variant: "secondary", block: true })}>
+        <Link href={hrefs.pickHolder ?? hrefs.members} className={buttonVariants({ variant: "secondary", block: true })}>
           <Icon icon={UserRoundPlus} size={18} />
           <span>{n.banner.choose}</span>
         </Link>
@@ -190,12 +190,12 @@ export function TripHome(props: TripHomeProps) {
     />
   );
   // SUC-86: where the Collections would be. Only the Trip creator can do something about it: their row
-  // opens the Members screen. No Collection, payment or QR is offered anywhere on this screen meanwhile.
+  // opens "เลือกคนถือเงิน". No Collection, payment or QR is offered anywhere on this screen meanwhile.
   const holderRow = none ? (
     <Section title={n.row.section}>
       <List>
         <ListRow
-          href={viewer.isCreator ? hrefs.members : undefined}
+          href={viewer.isCreator ? (hrefs.pickHolder ?? hrefs.members) : undefined}
           lead={
             none.askedName ? (
               <Avatar name={none.askedName} size="sm" />

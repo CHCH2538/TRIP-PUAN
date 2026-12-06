@@ -43,6 +43,16 @@ export const noTripAccount = {
   /** The bot, to a Slip sent on such a Trip. One line; may be read in a LINE group, so it names nobody (SUC-77). */
   bot: "ทริปนี้ยังไม่มีคนถือเงิน ยังจ่ายไม่ได้",
 
+  /**
+   * The "add Pool expense" form, above its save button: the Trip creator only (designer 12322 point 4).
+   * The first Pool expense locks who the Money holder is, so it is said before. `link` opens the screen
+   * where the Money holder is chosen.
+   */
+  poolExpense: {
+    note: "ถ้าจะให้คนอื่นถือเงิน ตั้งคนถือเงินก่อนบันทึก หลังมีเงินเข้าออกกองกลางแล้วจะเปลี่ยนคนถือเงินไม่ได้",
+    link: "ตั้งคนถือเงิน",
+  },
+
   /** Create Trip, under "someone else, or not sure yet": said before the Trip exists. */
   create: {
     title: "ทริปนี้จะยังไม่มีคนถือเงิน",

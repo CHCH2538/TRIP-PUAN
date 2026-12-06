@@ -5,7 +5,9 @@
 // kept. Only the Member themselves adds, changes or removes it.
 export const myPromptPay = {
   /** SUC-87 (designer 12271): the screen holds either Receiving method. The rows that open it keep `row.title`. */
-  title: "บัญชีรับเงินของฉัน",
+  title: "บัญชีส่วนตัวของฉัน",
+  /** SUC-86 (designer 12326): under the title, so nobody takes this screen for the Trip account's. */
+  screenLine: "ใช้กับทุกทริปของคุณ · ไม่ใช่บัญชีทริป",
   lead: "ใส่ไว้ ตอนเคลียร์เงินคนที่ต้องโอนให้คุณจะเห็นวิธีโอนในแอปเลย ไม่ต้องถามเลขบัญชีในแชต",
 
   /** Always on the screen, before anything is typed: who sees it, when. */
@@ -89,7 +91,7 @@ export const myPromptPay = {
    * effect at once, and the account set after it waits with none shown.
    */
   changeSheet: {
-    title: "เปลี่ยนเป็นบัญชีนี้?",
+    title: "เปลี่ยนบัญชีส่วนตัวเป็นบัญชีนี้?",
     from: "จาก {masked}",
     to: "เป็น {masked}",
     points: [
@@ -125,17 +127,21 @@ export const myPromptPay = {
   },
 
   /** The way in: on Members (S16), the Settlement and the website Account (S18). */
+  /**
+   * SUC-86 (designer 12326, 12329). `{account}`: the method and the masked account. The second half says
+   * who pays into it, so nobody takes it for the Trip account: it may wrap, and is never cut.
+   */
   row: {
-    title: "พร้อมเพย์รับเงินของฉัน",
-    set: "{kind} {masked}",
-    none: "ยังไม่ได้ใส่ · ใส่ไว้ คนที่โอนให้คุณจะสแกนจ่ายได้",
+    title: "บัญชีส่วนตัวของฉัน",
+    set: "{account} · เพื่อนโอนคืนให้คุณเข้าบัญชีนี้ ทุกทริป",
+    none: "ยังไม่ได้ใส่ · ใส่ไว้ เพื่อนที่โอนคืนให้คุณจะสแกนจ่ายได้",
   },
 
   /** Either Receiving method (SUC-87). */
   toast: {
-    saved: "บันทึกช่องทางรับเงินแล้ว",
-    changed: "เปลี่ยนช่องทางรับเงินแล้ว",
-    removed: "ลบช่องทางรับเงินแล้ว",
+    saved: "บันทึกบัญชีส่วนตัวแล้ว",
+    changed: "เปลี่ยนบัญชีส่วนตัวแล้ว",
+    removed: "ลบบัญชีส่วนตัวแล้ว",
     /** SUC-87: a replace, which always waits (ADR 0008 §6). {hours} comes from PERSONAL_ACCOUNT_DELAY_MS. */
     waiting: "บัญชีใหม่จะเริ่มใช้ใน {hours} ชั่วโมง",
   },
