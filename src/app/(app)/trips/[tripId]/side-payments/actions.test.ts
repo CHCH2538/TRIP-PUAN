@@ -16,7 +16,7 @@ vi.mock("@/server/data/side-payments", () => ({
   cancelSideExpensePayment: { name: "cancel" },
 }));
 
-const { cancelSidePaymentAction, confirmSidePaymentAction, createSidePaymentAction, markSentAction, notReceivedAction, undoSentAction } = await import("./actions");
+const { cancelSidePaymentAction, confirmSidePaymentAction, createSidePaymentAction, markSentAction, notReceivedAction, soloConfirmAction, undoSentAction } = await import("./actions");
 
 const form = (entries: Array<[string, string]>) => {
   const data = new FormData();
@@ -54,6 +54,36 @@ describe("createSidePaymentAction", () => {
     await expect(createSidePaymentAction("t1", null, form([]))).resolves.toEqual({ ok: false, error: "forbidden" });
     runAction.mockResolvedValue({ ok: false, error: "rate_limited" });
     await expect(createSidePaymentAction("t1", null, form([]))).resolves.toEqual({ ok: false, error: "rate_limited" });
+  });
+});
+
+describe("soloConfirmAction (the sender confirms their own, SUC-82 solo)", () => {
+  const solo = (from: string) => form([["paymentId", "p1"], ["step", "2"], ["from", from], ["amount", "9"], ["status", "confirmed"]]);
+
+  it("sends 'sent' at the step the screen showed, then confirms at the next step, and opens the payment with confirmed=1", async () => {
+    runAction.mockResolvedValue({ ok: true, data: undefined });
+    await expect(soloConfirmAction("t1", null, solo("to_pay"))).rejects.toThrow("redirect /trips/t1/side-payments/p1?confirmed=1");
+    expect(runAction.mock.calls).toEqual([
+      [{ name: "sent" }, { tripId: "t1", paymentId: "p1", step: 2 }],
+      [{ name: "confirm" }, { tripId: "t1", paymentId: "p1", step: 3 }],
+    ]);
+  });
+
+  it("a payment already sent only confirms, at the step shown", async () => {
+    runAction.mockResolvedValue({ ok: true, data: undefined });
+    await expect(soloConfirmAction("t1", null, solo("sent"))).rejects.toThrow("confirmed=1");
+    expect(runAction.mock.calls).toEqual([[{ name: "confirm" }, { tripId: "t1", paymentId: "p1", step: 2 }]]);
+  });
+
+  it("stops at a refused 'sent': it never confirms", async () => {
+    runAction.mockResolvedValue(refusedWith("step", "changed"));
+    await expect(soloConfirmAction("t1", null, solo("to_pay"))).resolves.toEqual({ ok: false, error: "changed" });
+    expect(runAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("a refused confirm is answered as it is (the server's rule: only the sender, only when nobody else can)", async () => {
+    runAction.mockResolvedValueOnce({ ok: true, data: undefined }).mockResolvedValueOnce({ ok: false, error: "forbidden" });
+    await expect(soloConfirmAction("t1", null, solo("to_pay"))).resolves.toEqual({ ok: false, error: "forbidden" });
   });
 });
 

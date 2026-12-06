@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 import { TopBar } from "@/components/tp";
+import { formatTime } from "@/domain/dates";
 import { bangkokToday } from "@/domain/trip-phase";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getPayeeAccountChangedFor } from "@/server/data/account-promptpay";
 import { getSidePaymentFor } from "@/server/data/side-payment-views";
 import { getLocale, getRequestStrings } from "@/server/locale";
-import { cancelSidePaymentAction, confirmSidePaymentAction, markSentAction, notReceivedAction, undoSentAction } from "../actions";
+import { cancelSidePaymentAction, confirmSidePaymentAction, markSentAction, notReceivedAction, soloConfirmAction, undoSentAction } from "../actions";
 import { PaymentView, type PaymentActions } from "../_components/payment-view";
 import { paymentPath, sidePaymentsPath } from "../paths";
 import { sidePaymentDetailsOf } from "../pay-details";
@@ -17,7 +18,7 @@ import { sidePaymentDetailsOf } from "../pay-details";
 // the database by getSidePaymentFor: nothing in the URL or a form can set it. `?confirmed=1` and `?cancelled=1`
 // show the one-time toasts the actions redirect with.
 export default async function SidePaymentPage({ params, searchParams }: PageProps<"/trips/[tripId]/side-payments/[paymentId]">) {
-  await getLocale();
+  const locale = await getLocale();
   const { tripId, paymentId } = await params;
   const query = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
@@ -36,6 +37,7 @@ export default async function SidePaymentPage({ params, searchParams }: PageProp
     ...(open && isSender && payment.status === "to_pay" ? { markSent: markSentAction.bind(null, tripId) } : {}),
     ...(open && isSender && payment.status === "sent" ? { undoSent: undoSentAction.bind(null, tripId) } : {}),
     ...(open && payment.status === "to_pay" ? { cancel: cancelSidePaymentAction.bind(null, tripId) } : {}),
+    ...(open && isSender && payment.solo ? { soloConfirm: soloConfirmAction.bind(null, tripId) } : {}),
     ...(open && payment.mayConfirm && payment.status === "sent" ? { confirm: confirmSidePaymentAction.bind(null, tripId), notReceived: notReceivedAction.bind(null, tripId) } : {}),
   };
   const toast = query.confirmed === "1" ? "confirmed" : query.cancelled === "1" ? "cancelled" : null;
@@ -57,6 +59,9 @@ export default async function SidePaymentPage({ params, searchParams }: PageProp
           items: payment.items.map((i) => ({ sideExpenseId: i.sideExpenseId, title: i.title, satang: i.satang })),
           notReceived: payment.notReceivedAt !== null,
           canAct: payment.canAct,
+          solo: payment.solo,
+          confirmedSole: payment.confirmedSole,
+          confirmedWhen: payment.confirmedAt ? formatTime(payment.confirmedAt, today, locale) : null,
         }}
         details={details}
         accountChanged={accountChanged ?? undefined}

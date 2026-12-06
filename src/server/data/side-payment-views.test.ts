@@ -99,6 +99,29 @@ describe("getSidePaymentFor", () => {
     expect(await getSidePaymentFor(prae(), tripId, paymentId)).toBeNull();
   });
 
+  it("solo: the sender may confirm their own only when nobody else can for the Name-only receiver, and the confirmed view says so", async () => {
+    const { tripId, ids } = await newTrip();
+    const owed = await sideExpenseOf(ton(), tripId, "60", [ids.ton, ids.guy], "ของต้น");
+    const { tables } = await import("@/test/side-payment-trip");
+    tables("side_expenses").find((e) => e.$id === owed)!.paidByMemberId = ids.nong;
+    const paymentId = await payOf(guy(), tripId, [owed]);
+    // The creator (ต้น) can confirm for น้อง, so กาย is not the sole confirmer.
+    expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ solo: false, confirmedAt: null, confirmedSole: false });
+    for (const name of ["ต้น", "แพร"]) tables("members").find((m) => m.name === name)!.leftAt = "2027-01-03T00:00:00.000Z";
+    expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ viewerRole: "sender", solo: true, receiverIsNameOnly: true });
+    await markSideExpensePaymentSent.execute(guy(), moveOf(tripId, paymentId));
+    await confirmSideExpensePayment.execute(guy(), moveOf(tripId, paymentId));
+    expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ status: "confirmed", confirmedAt: expect.any(String), confirmedSole: true });
+  });
+
+  it("an ordinary confirm is not a solo one", async () => {
+    const { tripId, a } = await world();
+    const paymentId = await payOf(guy(), tripId, [a]);
+    await markSideExpensePaymentSent.execute(guy(), moveOf(tripId, paymentId));
+    await confirmSideExpensePayment.execute(prae(), moveOf(tripId, paymentId));
+    expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ status: "confirmed", confirmedSole: false });
+  });
+
   it("reads an unconfirmed payment as cancelled once the Settlement has started, and stops the moves", async () => {
     const { tripId, a } = await world();
     const paymentId = await payOf(guy(), tripId, [a]);

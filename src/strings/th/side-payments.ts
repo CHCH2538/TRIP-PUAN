@@ -62,6 +62,19 @@ export const sidePayments = {
     busy: "กำลังยกเลิก…",
   },
 
+  /**
+   * The sender confirms their own payment, as nobody else in the trip can confirm for a Name-only receiver (SUC-82's
+   * solo case). Words: designer, PR #299 comment. The final step reuses `settlement.onBehalf.notYet`.
+   */
+  solo: {
+    note: "ไม่มีใครในทริปยืนยันแทน{name}ได้ กดโอนแล้ว {n} รายการนี้จะออกจากยอดของคุณและ{name}เลย",
+    button: "โอนแล้ว ยืนยันเลย",
+    confirmTitle: "ยืนยันการโอนนี้เอง?",
+    confirmBody: "{amount} ให้{name} ({n} รายการ) จะออกจากยอดของคุณและ{name} และแก้กลับไม่ได้ ประวัติจะบันทึกว่าไม่มีใครยืนยันแทนได้",
+    confirm: "โอนแล้ว ยืนยัน",
+    confirmedSub: "ยืนยันเมื่อ {when} · ไม่มีใครยืนยันแทนได้",
+  },
+
   /** The Side expense detail: why its amount and split can't change. Pills are `pay.sentPill` and `pay.confirmedPill`. */
   lock: {
     pending: "รายการนี้อยู่ในการโอนที่รอยืนยัน แก้จำนวนเงินหรือคนที่หารไม่ได้",

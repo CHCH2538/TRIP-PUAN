@@ -185,6 +185,9 @@ export type SidePaymentView = {
   solo: boolean;
   /** The receiver has no account on their Member row (SUC-82). */
   receiverIsNameOnly: boolean;
+  /** When it was confirmed (ISO), and whether the sender closed their own as nobody else could (SUC-82 solo). */
+  confirmedAt: string | null;
+  confirmedSole: boolean;
   /** The Trip takes changes and the Settlement has not started: the moves may be offered. */
   canAct: boolean;
 };
@@ -228,6 +231,8 @@ export async function getSidePaymentFor(ctx: Ctx, tripId: string, paymentId: str
     mayConfirm: payment.toMemberId === me.$id || confirmsForThem,
     solo: viewerRole === "sender" && confirmsForThem && behalf?.by === "payer",
     receiverIsNameOnly: behalf !== null,
+    confirmedAt: payment.confirmedAt ?? null,
+    confirmedSole: payment.status === "confirmed" && behalf !== null && payment.confirmedByMemberId === payment.fromMemberId,
     canAct: acceptsChanges(trip) && !started,
   };
 }

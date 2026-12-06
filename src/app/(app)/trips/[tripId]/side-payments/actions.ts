@@ -88,6 +88,26 @@ export async function confirmSidePaymentAction(tripId: string, _state: SidePayme
   return move(confirmSideExpensePayment, tripId, formData, "confirmed");
 }
 
+/**
+ * "โอนแล้ว ยืนยันเลย": the sender closes their own payment to a Name-only receiver as nobody else can confirm
+ * (SUC-82 solo). The two existing moves, one after the other: "sent" at the step shown, then the confirm at the
+ * next step. The server's own rule decides who may confirm, so anyone else is refused as `forbidden` (the payment
+ * is then only "sent", which the sender may always do). FormData `from` is the status the screen showed: `sent`
+ * skips the first move. Opens the payment with `confirmed=1`, for the toast.
+ */
+export async function soloConfirmAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
+  const { paymentId, step } = moveInput(tripId, formData);
+  const alreadySent = text(formData, "from") === "sent";
+  if (!alreadySent) {
+    const sent = await runAction(markSideExpensePaymentSent, { tripId, paymentId, step });
+    if (!sent.ok) return refused(sent);
+  }
+  const result = await runAction(confirmSideExpensePayment, { tripId, paymentId, step: alreadySent ? step : step + 1 });
+  saved();
+  if (!result.ok) return refused(result);
+  redirect(`${paymentPath(tripId, paymentId)}?confirmed=1`);
+}
+
 /** "ยกเลิกการโอนนี้": either side, while it is not sent. Opens the payment with `cancelled=1`, for the toast. */
 export async function cancelSidePaymentAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
   return move(cancelSideExpensePayment, tripId, formData, "cancelled");
