@@ -154,6 +154,24 @@ describe("the Trip home's review button", () => {
       href="/trips/t1/approvals"
     />
   );
+  it("English: the title row, the sub lines and the time are English", () => {
+    inLocale("en", block([slip(), slip({ slipId: "s2", collection: null, isFromRemovedMember: true, memberName: "" })], 1));
+    expect(heard()).toContain("3 to approve");
+    expect(heard()).toContain("Noon's Slip");
+    expect(heard()).toContain("Collection 1 · 14:32");
+    expect(heard()).toContain("No Collection given");
+    expect(heard()).toContain("Beam's Advance");
+    expect(heard()).toContain("Ice · 14:32");
+    expect(THAI.test(heard())).toBe(false);
+  });
+
+  it("Thai: the title row, the sub lines and the time keep their Thai", () => {
+    inLocale("th", block([slip({ memberName: "นุ่น" })], 1));
+    expect(heard()).toContain(locales.th.approvals.homeRow.replace("{name}", "นุ่น"));
+    expect(heard()).toContain("รอบที่ 1 · 14:32 น.");
+    expect(THAI.test(heard())).toBe(true);
+  });
+
   it.each([
     [1, 0, "Check Slip", "ตรวจสลิป"],
     [0, 1, "Check Advances", "ตรวจสำรองจ่าย"],
