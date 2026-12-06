@@ -603,7 +603,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       ...write("money", false, true),
       title: "Record an Advance",
       description: describeWrite(
-        "A Pool expense the signed-in Member paid with their own money, split equally. The payer is always the signed-in Member: no argument names another. It waits for the Trip creator or Money holder to approve it in the app, and counts nowhere until then. No tool changes, deletes, approves, rejects or pays back an Advance: that is done in the app.",
+        "A Pool expense the signed-in Member paid with their own money, split equally. The payer is always the signed-in Member: no argument names another. It waits for the Money holder to approve it in the app (never the payer), and counts nowhere until then. No tool changes, deletes, approves, rejects or pays back an Advance: that is done in the app.",
         MONEY_NOTE,
         ADD_NOTE,
       ),
