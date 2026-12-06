@@ -98,6 +98,15 @@ const EXCLUDED = [
   "record_advance_repayment",
   "record_own_money_cost",
   "move_itinerary_item",
+  // SUC-85 (ADR 0010 section 7): a Side payment is a money path and stays app-only. Nothing makes, sends,
+  // undoes, cancels, confirms or declines one, or reveals a receiver's details.
+  "create_side_payment",
+  "mark_side_payment_sent",
+  "undo_side_payment_sent",
+  "mark_side_payment_not_received",
+  "confirm_side_payment",
+  "cancel_side_payment",
+  "reveal_receiver_account",
 ];
 
 beforeEach(() => {

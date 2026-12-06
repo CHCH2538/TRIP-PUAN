@@ -2,11 +2,14 @@ import "server-only";
 import { Query, type Models } from "node-appwrite";
 import type { ReceivingMethod } from "@/domain/receiving-method";
 import { personalAccountForExport } from "./account-promptpay";
+import { effectiveStatusOf } from "@/domain/side-payments";
 import { listEvery, membershipRowsOf, type MembershipRow } from "./account-rows";
 import type { MutationContext } from "./mutation";
 import { isAdvanceRow, listAllExpenseRows, type ExpenseRow } from "./pool-expenses";
 import { getEffectiveReceivingAccount } from "./pool-wallets";
 import { TABLES } from "./schema";
+import { getSettlementRow } from "./settlement-row";
+import { listSidePaymentRows } from "./side-payment-rows";
 import { getTripRecord } from "./trips";
 
 /**
@@ -78,6 +81,12 @@ export type MyTripData = {
   advances: Array<ExpenseData & { status: string | null }>;
   /** Side expenses they paid. */
   sideExpenses: Array<ExpenseData>;
+  /**
+   * Side payments they sent or received (SUC-85). Only the Side payment itself: amount, status as it reads now
+   * (an unconfirmed one reads cancelled once the Settlement has started) and which side they were. The other
+   * Member is not named.
+   */
+  sidePayments: Array<{ id: string; amountSatang: number; itemCount: number; status: string; sentAt: string | null; confirmedAt: string | null; createdAt: string; iSent: boolean }>;
 };
 
 type ExpenseData = { id: string; title: string | null; amountSatang: number; spentOn: string; categoryId: string; note: string | null; createdAt: string };
@@ -115,12 +124,14 @@ async function tripData(ctx: Ctx, me: MembershipRow): Promise<MyTripData | null>
   const { tripId, $id: memberId } = me;
   const trip = await getTripRecord(db, tripId);
   if (!trip) return null;
-  const [wallet, payments, slips, expenses, sideExpenses] = await Promise.all([
+  const [wallet, payments, slips, expenses, sideExpenses, sidePayments, settlement] = await Promise.all([
     getEffectiveReceivingAccount(db, tripId),
     listEvery<PaymentRow>(db, TABLES.payments, [Query.equal("tripId", tripId)]),
     listEvery<SlipRow>(db, TABLES.slips, [Query.equal("tripId", tripId), Query.equal("memberId", memberId)]),
     listAllExpenseRows(db, tripId),
     listEvery<SideExpenseRow>(db, TABLES.sideExpenses, [Query.equal("tripId", tripId), Query.equal("paidByMemberId", memberId)]),
+    listSidePaymentRows(db, tripId),
+    getSettlementRow(db, tripId),
   ]);
   const isMoneyHolder = wallet?.moneyHolderMemberId === memberId;
   // The Trip account they set as its Money holder, in full (ADR 0008 section 9): a PromptPay ID as
@@ -175,6 +186,18 @@ async function tripData(ctx: Ctx, me: MembershipRow): Promise<MyTripData | null>
       .filter((e) => e.paidByMemberId === memberId)
       .map((e) => ({ ...expenseData(e), status: (e as ExpenseRow & { advanceStatus?: string | null }).advanceStatus ?? null })),
     sideExpenses: sideExpenses.map(expenseData),
+    sidePayments: sidePayments
+      .filter((p) => p.fromMemberId === memberId || p.toMemberId === memberId)
+      .map((p) => ({
+        id: p.$id,
+        amountSatang: p.amountSatang,
+        itemCount: p.itemCount,
+        status: effectiveStatusOf(p.status, settlement !== null),
+        sentAt: p.sentAt ?? null,
+        confirmedAt: p.confirmedAt ?? null,
+        createdAt: p.$createdAt,
+        iSent: p.fromMemberId === memberId,
+      })),
   };
 }
 

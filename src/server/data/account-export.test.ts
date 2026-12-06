@@ -7,6 +7,7 @@ import { recordAdvance } from "./advances";
 import { recordPayment } from "./payments";
 import { recordPoolExpense } from "./pool-expenses";
 import { recordSideExpense } from "./side-expenses";
+import { createSideExpensePayment } from "./side-payments";
 
 // SUC-54 download my data. ต้น created the Trip, แพร holds the money (PromptPay 0898765432), กาย and
 // มิ้นท์ are Members, น้อง is name-only; one ฿10,000 Collection.
@@ -90,6 +91,17 @@ describe("getMyDataFor", () => {
     expect(member.poolExpenses).toEqual([]);
     expect(member.advances).toEqual([expect.objectContaining({ title: "แท็กซี่", amountSatang: 30_000, status: "pending" })]);
     expect(member.sideExpenses).toEqual([expect.objectContaining({ title: "ขนม", amountSatang: 12_000 })]);
+  });
+
+  it("holds the Side payments they sent or received, without naming the other Member", async () => {
+    const { tripId } = await someMoney();
+    const sideExpenseId = (await recordSideExpense.execute(prae(), { tripId, title: "ขนม", amount: "120", spentOn: "2026-12-03", categoryId: "food", chargedTo: "all" })).sideExpenseId;
+    const { paymentId } = await createSideExpensePayment.execute(guy(), { tripId, sideExpenseIds: [sideExpenseId] });
+    const sent = (await getMyDataFor(guy()))!.trips[0]!.sidePayments;
+    expect(sent).toEqual([expect.objectContaining({ id: paymentId, status: "to_pay", iSent: true, itemCount: 1 })]);
+    expect((await getMyDataFor(prae()))!.trips[0]!.sidePayments).toEqual([expect.objectContaining({ id: paymentId, iSent: false })]);
+    expect((await getMyDataFor(ton()))!.trips[0]!.sidePayments).toEqual([]);
+    expect(JSON.stringify(sent)).not.toMatch(/fromMemberId|toMemberId|แพร/);
   });
 
   it("lists the Slips they sent, without the bank transfer's key or who decided", async () => {
