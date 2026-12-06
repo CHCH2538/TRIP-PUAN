@@ -7,7 +7,6 @@ import { X } from "lucide-react";
 import { Amount, Avatar, Banner, Button, ChangedNotice, QuickPick, QuickPicks, Reason, Sheet, TextAreaField, buttonVariants } from "@/components/tp";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { ActionResult } from "@/lib/action-result";
@@ -39,7 +38,7 @@ const REASON_MAX = 200;
  * "ไม่อนุมัติ".
  */
 export function RejectAdvanceSheet({ tripId, advance, deciderName, action, closeHref, openerId }: RejectAdvanceSheetProps) {
-  const t = getStrings().advances;
+  const t = useStrings().advances;
   // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
   const changed = useStrings().advances.changed;
   const r = t.reject;

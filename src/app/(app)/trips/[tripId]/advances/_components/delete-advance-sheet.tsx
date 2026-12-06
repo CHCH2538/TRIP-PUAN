@@ -8,7 +8,6 @@ import { Banner, Button, ChangedNotice, Sheet, buttonVariants } from "@/componen
 import { formatBaht } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
 import { useStrings } from "@/strings/client";
 import { advanceBlock } from "./advance-format";
 import type { Advance, AdvanceFormAction } from "./types";
@@ -29,7 +28,7 @@ export type DeleteAdvanceSheetProps = {
 
 /** The confirm step, as the Pool expense's: says what changes, and that Change history keeps it. */
 export function DeleteAdvanceSheet({ tripId, advance, counted, action, closeHref }: DeleteAdvanceSheetProps) {
-  const t = getStrings().advances;
+  const t = useStrings().advances;
   // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
   const changed = useStrings().advances.changed;
   const d = t.delete;
