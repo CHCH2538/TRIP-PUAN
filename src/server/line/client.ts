@@ -1,5 +1,5 @@
 import "server-only";
-import { keepTogether } from "@/strings/keep-together";
+import { keepTogether, stripJoiners } from "@/strings/keep-together";
 
 /**
  * The Messaging API calls the bot makes, with fetch and the channel access token.
@@ -14,21 +14,26 @@ const DATA_API = "https://api-data.line.me/v2/bot/message";
 export type LineMessage = { type: string } & Record<string, unknown>;
 
 /**
- * SUC-99: a Flex card is built in Thai or English and sent once, here. Every text a person reads on it has its
- * glossary terms kept whole across a line wrap (the Pool wallet must not break into two words), with U+2060
- * WORD JOINER. altText, button labels, links and the text a message action sends are left as built.
- * Plain text messages are not cards and are left alone.
+ * SUC-99: every message is cleaned once, here, on its way out. The words a person reads on a Flex card (`text`
+ * and `span` text) have their glossary terms kept whole across a line wrap, with U+2060 WORD JOINER. Every
+ * other string (altText, plain text messages, quick replies, button labels, links, the text a message action
+ * sends) has any word joiner taken out, so none reaches LINE where it would be copied, matched or read aloud.
  */
 export function keepCardTermsTogether(message: LineMessage): LineMessage {
-  if (message.type !== "flex") return message;
-  const walk = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(walk);
+  const walk = (node: unknown, card: boolean): unknown => {
+    if (Array.isArray(node)) return node.map((item) => walk(item, card));
+    if (typeof node === "string") return stripJoiners(node);
     if (node === null || typeof node !== "object") return node;
     const o = node as Record<string, unknown>;
-    const readable = (o.type === "text" || o.type === "span") && typeof o.text === "string";
-    return Object.fromEntries(Object.entries(o).map(([key, value]) => [key, readable && key === "text" ? keepTogether(value as string) : walk(value)]));
+    const readable = card && (o.type === "text" || o.type === "span");
+    return Object.fromEntries(
+      Object.entries(o).map(([key, value]) => [key, readable && key === "text" && typeof value === "string" ? keepTogether(stripJoiners(value)) : walk(value, card)]),
+    );
   };
-  return { ...message, contents: walk(message.contents) };
+  const { contents, ...rest } = message;
+  return message.type === "flex"
+    ? ({ ...(walk(rest, false) as LineMessage), contents: walk(contents, true) } as LineMessage)
+    : (walk(message, false) as LineMessage);
 }
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;

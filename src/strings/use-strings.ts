@@ -15,6 +15,8 @@ import { defaultLocale, type Locale } from "./locale";
 import { th } from "./th";
 
 type Current = { locale: Locale; strings: Strings };
+/** What a render reads on the server: `strings` is joined for display (SUC-99), `raw` is the catalogue as written. */
+type RequestCell = Current & { raw: Strings };
 
 /** Null in React's server build, which has no context. */
 export const StringsContext =
@@ -23,11 +25,11 @@ export const StringsContext =
     : null;
 
 /** This request's language on the server, set by getLocale(). Outside a server render: Thai. */
-const requestCell = React.cache((): Current => ({ locale: defaultLocale, strings: th }));
+const requestCell = React.cache((): RequestCell => ({ locale: defaultLocale, strings: th, raw: th }));
 
 /** Server only, from getLocale(): the language and catalogue for the rest of this render. */
 export function setRequestLocale(locale: Locale, strings: Strings): void {
-  Object.assign(requestCell(), { locale, strings: keepCatalogueTogether(strings) }); // SUC-99: glossary terms never wrap
+  Object.assign(requestCell(), { locale, strings: keepCatalogueTogether(strings), raw: strings }); // SUC-99: glossary terms never wrap
 }
 
 /** The person's language, in any component. */
@@ -46,4 +48,13 @@ export function useStrings(): Strings {
  */
 export function getRequestStrings(): Strings {
   return requestCell().strings;
+}
+
+/**
+ * SUC-99: the same text exactly as written, with no word joiners. getRequestStrings() is for what a screen
+ * draws; anything that is saved, compared, searched, shared, copied or sent (the data layer, share text)
+ * reads this one.
+ */
+export function getRawRequestStrings(): Strings {
+  return requestCell().raw;
 }

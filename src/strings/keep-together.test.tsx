@@ -143,4 +143,13 @@ describe("no way round the seam", () => {
       );
     expect(offenders).toEqual([]);
   });
+
+  it("nothing that saves, compares, searches or shares text reads the joined catalogue", () => {
+    // The data layer (names, categories, search) and the share-text builders read getRawRequestStrings().
+    const readsJoined = files
+      .filter((file) => /^server\/data\//.test(relative(SRC, file)) || /share-text\.ts$/.test(file))
+      .filter((file) => !/\.test\.tsx?$/.test(file) && /\b(getRequestStrings|useStrings)\(/.test(readFileSync(file, "utf8")))
+      .map((file) => relative(SRC, file));
+    expect(readsJoined).toEqual([]);
+  });
 });

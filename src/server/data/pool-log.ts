@@ -9,7 +9,7 @@ import { isPoolExpenseComplete } from "@/domain/receipts";
 import { collectionName } from "@/domain/collection-name";
 import { bangkokDay } from "@/domain/thai-date";
 import { getStrings } from "@/strings";
-import { getRequestStrings } from "@/strings/use-strings";
+import { getRawRequestStrings } from "@/strings/use-strings";
 import { listRepaymentRows, repaidSatangOf, type RepaymentRow } from "./advance-repayments";
 import { changeViaHost, type ChangeAction as StoredAction } from "./change-history";
 import { keptName, shownName } from "./member-name";
@@ -299,7 +299,7 @@ export function collectionRef(row: { $id: string; number: number; name: string |
   return {
     collectionId: row.$id,
     collectionNumber: row.number,
-    name: collectionName(row.name, row.number, getRequestStrings()),
+    name: collectionName(row.name, row.number, getRawRequestStrings()),
   };
 }
 
@@ -370,7 +370,7 @@ export function toPoolExpenseEntries(
         satang: e.amountSatang,
         expenseId: e.$id,
         title: e.title,
-        category: categories.find((c) => c.categoryId === e.categoryId) ?? { categoryId: e.categoryId, name: getRequestStrings().expenses.categories.other },
+        category: categories.find((c) => c.categoryId === e.categoryId) ?? { categoryId: e.categoryId, name: getRawRequestStrings().expenses.categories.other },
         shareCount: shares.filter((s) => s.expenseId === e.$id).length,
         isAdvance: false,
         isEdited: edited.has(e.$id),
@@ -398,7 +398,7 @@ export function toOwnMoneyCostEntries(
         satang: e.amountSatang,
         expenseId: e.$id,
         title: e.title,
-        category: categories.find((c) => c.categoryId === e.categoryId) ?? { categoryId: e.categoryId, name: getRequestStrings().expenses.categories.other },
+        category: categories.find((c) => c.categoryId === e.categoryId) ?? { categoryId: e.categoryId, name: getRawRequestStrings().expenses.categories.other },
         shareCount: shares.filter((s) => s.expenseId === e.$id).length,
         payer: refs.members.get(e.paidByMemberId ?? "") ?? { memberId: e.paidByMemberId ?? "", displayName: formerMember, isViewer: false },
         hasNoReceipt: !e.receiptFileId,

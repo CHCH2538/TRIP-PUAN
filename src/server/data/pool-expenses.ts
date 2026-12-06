@@ -17,7 +17,7 @@ import { splitEqually } from "@/domain/split";
 import { bangkokDay } from "@/domain/thai-date";
 import { bangkokToday } from "@/domain/trip-phase";
 import { getStrings, locales } from "@/strings";
-import { getRequestStrings } from "@/strings/use-strings";
+import { getRawRequestStrings } from "@/strings/use-strings";
 import { listRepaymentRows, repaidSatangOf } from "./advance-repayments";
 import { addChange, type FieldChange } from "./change-history";
 import { cancelHolderRequestOnLock } from "./holder-request-lock";
@@ -241,7 +241,7 @@ async function listCategoryRows(db: Db, tripId: string): Promise<CategoryRow[]> 
 
 /** Trip order: the six defaults (named in the reader's language, SUC-30), then the ones the Trip creator added. */
 export async function listCategories(db: Db, tripId: string): Promise<ExpenseCategory[]> {
-  const names = getRequestStrings().expenses.categories;
+  const names = getRawRequestStrings().expenses.categories;
   const added = await listCategoryRows(db, tripId);
   return [
     ...DEFAULT_CATEGORY_KEYS.map((key) => ({ categoryId: key, name: names[key], defaultKey: key })),
@@ -368,7 +368,7 @@ export async function getPoolExpenseFor(ctx: Ctx, tripId: string, expenseId: str
   const order = splitMemberIds(shares, members);
   const satangOf = new Map(shares.map((s) => [s.memberId, s.amountSatang]));
   const chargedToAll = isChargedToAll(shares, members);
-  const category = categories.find((c) => c.categoryId === row.categoryId) ?? { categoryId: row.categoryId, name: getRequestStrings().expenses.categories.other };
+  const category = categories.find((c) => c.categoryId === row.categoryId) ?? { categoryId: row.categoryId, name: getRawRequestStrings().expenses.categories.other };
 
   const expense: PoolExpenseView["expense"] = {
     expenseId: row.$id,

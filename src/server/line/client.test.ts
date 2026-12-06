@@ -83,7 +83,21 @@ describe("Flex cards keep glossary terms whole across a line wrap (SUC-99)", () 
     keepCardTermsTogether(card);
     expect(JSON.stringify(card)).toBe(before);
     const text = { type: "text", text: "กองกลาง" };
-    expect(keepCardTermsTogether(text)).toBe(text);
+    expect(keepCardTermsTogether(text)).toEqual(text);
+  });
+
+  it("takes any word joiner out of everything that is not card text: altText, plain text, quick replies, labels, actions", () => {
+    const stray = (word: string) => word.replace("กอง", "กอง\u2060");
+    const flex = keepCardTermsTogether({
+      ...card,
+      altText: stray("เงินกองกลาง"),
+      contents: { ...card.contents, footer: { type: "box", layout: "vertical", contents: [{ type: "button", action: { type: "message", label: stray("กองกลาง"), text: stray("กองกลาง") } }] } },
+    }) as typeof card;
+    expect(flex.altText).toBe("เงินกองกลาง");
+    expect(JSON.stringify(flex.contents.footer)).not.toContain("\u2060");
+    const plain = keepCardTermsTogether({ type: "text", text: stray("กองกลาง"), quickReply: { items: [{ type: "action", action: { type: "message", label: stray("กองกลาง"), text: stray("กองกลาง") } }] } });
+    expect(JSON.stringify(plain)).not.toContain("\u2060");
+    expect(plain.text).toBe("กองกลาง");
   });
 
   it("reply and push send the joined card", async () => {

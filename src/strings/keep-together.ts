@@ -28,6 +28,11 @@ export const KEEP_TOGETHER_TERMS: readonly (readonly string[])[] = [
 const JOINED = new Map(KEEP_TOGETHER_TERMS.map((words) => [words.join(""), words.join(WORD_JOINER)]));
 const TERM = new RegExp([...JOINED.keys()].join("|"), "g");
 
+/** The text with every word joiner taken out: for anything that is saved, compared, copied or sent as plain text. */
+export function stripJoiners(text: string): string {
+  return text.replaceAll(WORD_JOINER, "");
+}
+
 /** The text with each protected term's words joined. Text that already holds a joined term is unchanged. */
 export function keepTogether(text: string): string {
   return text.replace(TERM, (term) => JOINED.get(term)!);
