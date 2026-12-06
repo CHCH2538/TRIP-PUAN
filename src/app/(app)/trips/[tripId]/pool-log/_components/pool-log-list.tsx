@@ -63,6 +63,12 @@ export function PoolLogRow({ entry, showDay }: PoolLogRowProps) {
       sub = join(day, format(t.row.advancePaybackFor, { title: entry.title }), entry.method && t.method[entry.method], entry.isEdited && t.row.edited);
       break;
     }
+    case "takeBack": {
+      // "แพร เอาเงินคืนจากกองกลาง": one row per take-back, however many costs it covers (SUC-84).
+      title = format(t.row.takeBack, { name: memberName(entry.member, t) });
+      sub = join(day);
+      break;
+    }
     case "ownMoneyCost": {
       // "รายจ่ายเงินตัวเอง": the title, then "อาหาร · แพร จ่ายเงินตัวเอง · หาร 6 คน". The pill says there is no Receipt.
       title = <ReceiptMarkedTitle missing={entry.hasNoReceipt} label={t.row.noReceipt}>{entry.title}</ReceiptMarkedTitle>;

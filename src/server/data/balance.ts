@@ -127,6 +127,18 @@ export type BalanceItemView =
       advance: { expenseId: string; title: string };
     }
   | {
+      /**
+       * SUC-84: the Money holder took money back from the Pool wallet for their own-money costs. One item per
+       * take-back, however many costs it covers: Pool money they have back, a minus on their Balance.
+       */
+      kind: "takeBack";
+      itemId: string;
+      at: string;
+      satang: Satang;
+      /** SUC-97: a cost this take-back covered was deleted. */
+      costGone?: true;
+    }
+  | {
       /** A Side expense they paid: what the others owe them, their own share left out. */
       kind: "sideExpensePaid";
       itemId: string;
@@ -273,17 +285,24 @@ export async function getBalanceFor(ctx: Ctx, tripId: string, memberId: string, 
       ];
     });
   const paidBack = repayments
-    .filter((r) => r.memberId === member.$id)
+    .filter((r) => r.memberId === member.$id && !r.takeBackId)
     .map(
       (r): BalanceItemView => ({
         kind: "payback",
         itemId: r.$id,
         at: expenseAt({ $createdAt: r.$createdAt, spentOn: r.paidOn }),
         satang: r.amountSatang,
-        // A repaid Advance can't be deleted, so its title is always there.
+        // Its Advance is gone only when a delete raced the pay-back (SUC-97): the row still counts, without a title.
         advance: { expenseId: r.expenseId, title: advances.find((a) => a.$id === r.expenseId)?.title ?? "" },
       }),
     );
+
+  // One item per take-back: its rows (one per cost covered) add up, whatever their costs are now.
+  const takenBack = [...new Set(repayments.filter((r) => r.memberId === member.$id && r.takeBackId).map((r) => r.takeBackId!))].map((takeBackId): BalanceItemView => {
+    const rowsOf = repayments.filter((r) => r.takeBackId === takeBackId);
+    const first = rowsOf.toSorted((a, b) => a.$createdAt.localeCompare(b.$createdAt) || a.$id.localeCompare(b.$id))[0]!;
+    return { kind: "takeBack", itemId: takeBackId, at: expenseAt({ $createdAt: first.$createdAt, spentOn: first.paidOn }), satang: repaidSatangOf(rowsOf), ...(rowsOf.some((r) => !advances.some((a) => a.$id === r.expenseId)) && { costGone: true as const }) };
+  });
 
   const sideSharesOf = (sideExpenseId: string) => rows.sideShares.filter((s) => s.sideExpenseId === sideExpenseId);
   const sideItems = rows.sideExpenses.flatMap((e): BalanceItemView[] => {
@@ -317,7 +336,7 @@ export async function getBalanceFor(ctx: Ctx, tripId: string, memberId: string, 
       repaidSatang: figures.repaidSatang,
       sharesSatang: figures.sharesSatang,
     },
-    items: [...paid, ...owed, ...advanced, ...advanceOwed, ...paidBack, ...sideItems].sort(newestFirst),
+    items: [...paid, ...owed, ...advanced, ...advanceOwed, ...paidBack, ...takenBack, ...sideItems].sort(newestFirst),
     ...(pendingSatang > 0 && { pendingSatang }),
     phase: tripPhaseInfo(trip, today).phase,
     archived: trip.archivedAt !== null,

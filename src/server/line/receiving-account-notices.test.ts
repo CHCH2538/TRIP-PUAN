@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import { PERSONAL_ACCOUNT_DELAY_MS } from "../data/receiving-account-delay";
-import { getMyPersonalAccountFor, setMyPersonalAccount } from "../data/account-promptpay";
+import { cancelMyPersonalAccountChange, getMyPersonalAccountFor, removeMyPersonalAccount, setMyPersonalAccount } from "../data/account-promptpay";
 import type { MutationContext } from "../data/mutation";
 import { acceptMoneyHolder, changeReceivingAccount, proposeMoneyHolder } from "../data/pool-wallets";
 import { createTrip } from "../data/trips";
@@ -9,9 +9,13 @@ import type { Locale } from "@/strings/locale";
 import type { LineClient, LineMessage } from "./client";
 import { appLinks } from "./links";
 import {
+  afterOwnAccountCancelled,
+  afterOwnAccountRemoved,
   afterReceivingAccountChange,
   noticeMoneyHolderAccepted,
+  noticeOwnAccountCancelled,
   noticeOwnAccountChanged,
+  noticeOwnAccountRemoved,
   noticeReceivingAccountChange,
   type NoticeDeps,
   type NoticeSent,
@@ -370,12 +374,237 @@ describe("the per-person cap on own-account notices (SUC-95)", () => {
     expect(pushed.filter((p) => p.to === TON)).toHaveLength(5);
   });
 
+  it("the cancelled and removed notices (SUC-96) count toward the 5 a day with the replaced one; the 6th of any kind is skipped and the change still saves", async () => {
+    await setMyPersonalAccount.execute(prae(), { promptPayId: OLD });
+    const replace = async () => {
+      expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NEW })).toBe("waiting");
+      return noticeOwnAccountChanged(deps(), PRAE);
+    };
+    const cancel = async () => {
+      expect(await cancelMyPersonalAccountChange.execute(prae(), {})).toBe("cancelled");
+      return noticeOwnAccountCancelled(deps(), PRAE);
+    };
+    const sent = [
+      ...(await replace()), // 1 replaced
+      ...(await cancel()), // 2 cancelled
+      ...(await replace()), // 3 replaced
+      ...(await cancel()), // 4 cancelled
+      ...(await replace()), // 5 replaced
+    ];
+    expect(sent.map((r) => r.result)).toEqual(Array(5).fill({ sent: true }));
+
+    // The 6th, whichever kind: skipped. The change itself is saved each time.
+    expect((await cancel())[0]!.result).toEqual({ sent: false, reason: "quota" });
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NEW })).toBe("waiting");
+    expect((await noticeOwnAccountChanged(deps(), PRAE))[0]!.result).toEqual({ sent: false, reason: "quota" });
+    expect(await removeMyPersonalAccount.execute(prae(), {})).toBe("removed");
+    expect((await noticeOwnAccountRemoved(deps(), PRAE))[0]!.result).toEqual({ sent: false, reason: "quota" });
+    expect(pushed).toHaveLength(5);
+    expect(await getMyPersonalAccountFor(prae())).toMatchObject({ method: null, waiting: null });
+  });
+
+  describe("and 20 a month per person (security's residual LOW)", () => {
+    const at = (iso: string) => vi.setSystemTime(new Date(iso));
+    /** 5 a day on 6, 7, 8 and 9 Dec: 20 in the month, each day at its own daily cap. */
+    const fourFullDays = async (userId: string) => {
+      for (const day of ["06", "07", "08", "09"]) {
+        at(`2026-12-${day}T07:30:00.000Z`);
+        expect((await noticesTo(userId, 5)).map((r) => r.result)).toEqual(Array(5).fill({ sent: true }));
+      }
+    };
+
+    it("the 21st notice in a month is skipped even though that day's count is low; the change still saves", async () => {
+      await waitingAccount(prae);
+      await fourFullDays(PRAE);
+      at("2026-12-10T07:30:00.000Z");
+      expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: false, reason: "quota" });
+      expect(pushed).toHaveLength(20);
+      // Its hour has passed by day 10: the new account is the one in use.
+      expect((await getMyPersonalAccountFor(prae()))?.method).not.toBeNull();
+    });
+
+    it("a skipped notice spends nothing: no log row, no push quota, and it counts toward neither cap", async () => {
+      await waitingAccount(prae);
+      await fourFullDays(PRAE);
+      at("2026-12-10T07:30:00.000Z");
+      const recipients = () => fake.tables("push_log").reduce((sum, row) => sum + (row.recipientCount as number), 0);
+      expect(fake.tables("push_log")).toHaveLength(20);
+      expect(recipients()).toBe(20);
+      for (let i = 0; i < 10; i++) expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: false, reason: "quota" });
+      expect(fake.tables("push_log")).toHaveLength(20);
+      expect(recipients()).toBe(20);
+      // Nothing the skipped ones did carries over: in the next month the day starts from 0, so all 5 go.
+      at("2027-01-01T07:30:00.000Z");
+      expect((await noticesTo(PRAE, 5)).map((r) => r.result)).toEqual(Array(5).fill({ sent: true }));
+      expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: false, reason: "quota" });
+    });
+
+    it("the month starts again at 17:00 UTC on the last day: 16:59 UTC is 23:59 and 17:01 UTC is 00:01 in Bangkok", async () => {
+      await waitingAccount(prae);
+      await fourFullDays(PRAE);
+      at("2026-12-31T16:59:00.000Z"); // 23:59 on 31 Dec in Bangkok
+      expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: false, reason: "quota" });
+      at("2026-12-31T17:01:00.000Z"); // 00:01 on 1 Jan in Bangkok
+      expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: true });
+    });
+
+    it("the two caps are independent per person: one person at 20 or at 5 today leaves another's untouched", async () => {
+      await waitingAccount(prae);
+      await waitingAccount(ton);
+      await fourFullDays(PRAE);
+      at("2026-12-10T07:30:00.000Z");
+      expect((await noticesTo(PRAE, 1))[0]!.result).toEqual({ sent: false, reason: "quota" });
+      // TON has used none this month: all 5 of the day go, then the 6th stops on the daily cap alone.
+      expect((await noticesTo(TON, 6)).map((r) => r.result)).toEqual([...Array(5).fill({ sent: true }), { sent: false, reason: "quota" }]);
+      expect(pushed.filter((p) => p.to === TON)).toHaveLength(5);
+    });
+  });
+
   it("stores no LINE user ID in the log", async () => {
     await waitingAccount(prae);
     await noticesTo(PRAE, 1);
     const key = fake.tables("push_log")[0]!.ownAccountKey as string;
-    expect(key).toMatch(/^2026-12-06:[0-9a-f]{64}$/);
+    expect(key).toMatch(/^[0-9a-f]{64}:2026-12-06$/);
     expect(JSON.stringify(fake.tables("push_log"))).not.toContain(PRAE);
+  });
+});
+
+describe("cancelling a waiting change, and removing the Personal account (SUC-96)", () => {
+  /** A linked Trip PRAE is in, so a wrong send to the group would show. Her Personal account has a change waiting. */
+  async function withWaitingChange() {
+    await trip();
+    await setMyPersonalAccount.execute(prae(), { promptPayId: OLD });
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NEW })).toBe("waiting");
+  }
+  const logged = () => fake.tables("push_log").map((row) => [row.recipientCount, row.messageType]);
+  const fillMonthTo = (recipients: number) => fake.tables("push_log").push({ $id: "full", month: "2026-12", recipientCount: recipients, messageType: "reminder" });
+
+  describe("a waiting change cancelled", () => {
+    async function cancelled() {
+      await withWaitingChange();
+      expect(await cancelMyPersonalAccountChange.execute(prae(), {})).toBe("cancelled");
+    }
+
+    it("tells only that person, 1:1, and nothing goes to the group", async () => {
+      await cancelled();
+      const sent = await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(sent.map((s) => [s.to, s.result])).toEqual([["me", { sent: true }]]);
+      expect(pushed.map((p) => p.to)).toEqual([PRAE]);
+      expect(pushed.some((p) => p.to === GROUP)).toBe(false);
+      expect(read(PRAE)).toContain("ยกเลิกการเปลี่ยนบัญชีส่วนตัวของคุณแล้ว");
+      expectContentRules();
+    });
+
+    it("is one receiving-account push of one recipient in the push log, like the notice that a change waits", async () => {
+      await cancelled();
+      await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(logged()).toEqual([[1, "receiving-account"]]);
+    });
+
+    it("is refused when the month's quota is full, and nothing is sent or left in the log", async () => {
+      await cancelled();
+      fillMonthTo(300);
+      const sent = await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(sent.map((s) => s.result)).toEqual([{ sent: false, reason: "quota" }]);
+      expect(pushed).toEqual([]);
+      expect(logged()).toEqual([[300, "reminder"]]);
+    });
+
+    it("speaks the person's own language", async () => {
+      await cancelled();
+      locales[PRAE] = "en";
+      await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(read(PRAE)).toContain("Your Personal account change was cancelled");
+      expect(read(PRAE)).toContain("The new account you asked for won't start.");
+      expect(read(PRAE)).toContain("If you didn't cancel it, open the app and add the new account again.");
+      expect(read(PRAE)).not.toMatch(/\d/);
+    });
+
+    it("a push LINE refuses is skipped quietly and never throws", async () => {
+      await cancelled();
+      refuse.add(PRAE);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const sent = await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(sent.map((s) => s.result)).toEqual([{ sent: false, reason: "failed" }]);
+    });
+
+    it("names no account: no digits, no bank", async () => {
+      await cancelled();
+      await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(read(PRAE)).not.toMatch(/\d/);
+      expect(read(PRAE)).toContain("บัญชีใหม่ที่ขอไว้จะไม่เริ่มใช้");
+      expect(read(PRAE)).toContain("ถ้าไม่ได้ยกเลิกเอง เปิดแอปแล้วใส่บัญชีใหม่อีกครั้ง");
+    });
+
+    it("the preview text (altText) is the title alone", async () => {
+      await cancelled();
+      await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(pushed[0]!.messages.map((m) => (m as unknown as { altText: string }).altText)).toEqual(["ยกเลิกการเปลี่ยนบัญชีส่วนตัวของคุณแล้ว"]);
+    });
+  });
+
+  describe("the Personal account removed", () => {
+    async function removed() {
+      await withWaitingChange();
+      expect(await removeMyPersonalAccount.execute(prae(), {})).toBe("removed");
+    }
+
+    it("tells only that person, 1:1, and nothing goes to the group", async () => {
+      await removed();
+      const sent = await noticeOwnAccountRemoved(deps(), PRAE);
+      expect(sent.map((s) => [s.to, s.result])).toEqual([["me", { sent: true }]]);
+      expect(pushed.map((p) => p.to)).toEqual([PRAE]);
+      expect(pushed.some((p) => p.to === GROUP)).toBe(false);
+      expect(read(PRAE)).toContain("ลบบัญชีส่วนตัวของคุณแล้ว");
+      expectContentRules();
+    });
+
+    it("is one receiving-account push of one recipient in the push log", async () => {
+      await removed();
+      await noticeOwnAccountRemoved(deps(), PRAE);
+      expect(logged()).toEqual([[1, "receiving-account"]]);
+    });
+
+    it("is refused when the month's quota is full, and nothing is sent or left in the log", async () => {
+      await removed();
+      fillMonthTo(300);
+      const sent = await noticeOwnAccountRemoved(deps(), PRAE);
+      expect(sent.map((s) => s.result)).toEqual([{ sent: false, reason: "quota" }]);
+      expect(pushed).toEqual([]);
+      expect(logged()).toEqual([[300, "reminder"]]);
+    });
+
+    it("speaks the person's own language", async () => {
+      await removed();
+      locales[PRAE] = "en";
+      await noticeOwnAccountRemoved(deps(), PRAE);
+      expect(read(PRAE)).toContain("Your Personal account was removed");
+      expect(read(PRAE)).toContain("People who owe you won't see an account and will have to ask you.");
+      expect(read(PRAE)).toContain("If you didn't remove it, open the app and add it again. A new account waits before it starts.");
+      expect(read(PRAE)).not.toMatch(/\d/);
+    });
+
+    it("says in Thai what people paying them will see, and no digits", async () => {
+      await removed();
+      await noticeOwnAccountRemoved(deps(), PRAE);
+      expect(read(PRAE)).toContain("คนที่ต้องโอนให้คุณจะไม่เห็นบัญชีของคุณ ต้องถามคุณเอง");
+      expect(read(PRAE)).toContain("ถ้าไม่ได้ลบเอง เปิดแอปแล้วใส่บัญชีอีกครั้ง บัญชีที่ใส่ใหม่ต้องรอก่อนจะเริ่มใช้");
+      expect(read(PRAE)).not.toMatch(/\d/);
+      expect(pushed[0]!.messages.map((m) => (m as unknown as { altText: string }).altText)).toEqual(["ลบบัญชีส่วนตัวของคุณแล้ว"]);
+    });
+
+    it("is not sent when the LINE user ID is a group's", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const sent = await noticeOwnAccountRemoved(deps(), GROUP);
+      expect(sent.map((s) => s.result)).toEqual([{ sent: false, reason: "failed" }]);
+      expect(pushed).toEqual([]);
+    });
+  });
+
+  it("the server action's calls never throw, even with the bot not configured", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(afterOwnAccountCancelled(PRAE)).resolves.toBeUndefined();
+    await expect(afterOwnAccountRemoved(PRAE)).resolves.toBeUndefined();
   });
 });
 

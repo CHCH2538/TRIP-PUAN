@@ -292,6 +292,9 @@ const MONEY_RECORD_ACTIONS = [
   "own_money_cost_added",
   "own_money_cost_edited",
   "own_money_cost_deleted",
+  // SUC-84: a take-back is money out of the Pool wallet and a minus on its payer's Balance. It is refused once
+  // the Settlement has started; this counts one saved in the same instant as the start.
+  "pool_take_back",
 ] as const satisfies readonly ChangeAction[];
 
 /** The Bangkok day of the latest money-record change after `startedAt`; null when there is none. */

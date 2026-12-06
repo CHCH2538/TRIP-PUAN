@@ -30,17 +30,18 @@ export async function pushRecipientsInMonth(db: Db, month: string): Promise<numb
 }
 
 /**
- * SUC-95: own-account (Personal account) 1:1 notices only. `<Bangkok day>:<sha256 of the LINE user ID>`,
- * so the day's notices to one person can be counted without storing who they are. Unset on every other row.
+ * SUC-95: own-account (Personal account) 1:1 notices only. `<sha256 of the LINE user ID>:<Bangkok day
+ * YYYY-MM-DD>`, so one person's notices can be counted for a day (equal on the whole key) and for a month
+ * (startsWith `<sha256>:<YYYY-MM>`) without storing who they are. Unset on every other row.
  */
 export type OwnAccountKey = string;
 
-/** Own-account notices logged under this key (one person, one Bangkok day). */
-export async function ownAccountNoticesLogged(db: Db, key: OwnAccountKey): Promise<number> {
+/** Own-account notices logged under this key (`equal`: one person, one day) or key prefix (`startsWith`: one person, one month). */
+export async function ownAccountNoticesLogged(db: Db, by: "equal" | "startsWith", key: string): Promise<number> {
   const { rows } = await db.listRows<PushLogRow>({
     databaseId: DATABASE_ID,
     tableId: TABLES.pushLog,
-    queries: [Query.equal("ownAccountKey", key), Query.select(["$id"]), Query.limit(100)],
+    queries: [(by === "equal" ? Query.equal("ownAccountKey", key) : Query.startsWith("ownAccountKey", key)), Query.select(["$id"]), Query.limit(100)],
     total: false,
   });
   return rows.length;

@@ -223,7 +223,12 @@ function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
       break;
     case "payback":
       title = t.row.payback;
-      sub = item.advance.title;
+      sub = item.advance.title || t.row.deletedAdvance;
+      word = t.row.paidBack;
+      break;
+    case "takeBack":
+      title = t.row.takeBack;
+      sub = item.costGone ? t.row.deletedOwnMoneyCost : t.row.takeBackSub;
       word = t.row.paidBack;
       break;
     case "sideExpensePaid":

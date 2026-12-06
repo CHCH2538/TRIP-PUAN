@@ -20,6 +20,7 @@ import {
   toAdvanceRepaymentEntries,
   toPoolExpenseEntries,
   toPoolLogEntries,
+  toTakeBackEntries,
   type PaymentRow,
   type PoolLogEntry,
 } from "./pool-log";
@@ -277,6 +278,7 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
         edited,
       ),
       ...toAdvanceRepaymentEntries(repayments, allExpenses, refs),
+      ...toTakeBackEntries(repayments, refs),
     ]
       .sort(newestFirst)
       .slice(0, RECENT_POOL_LOG),

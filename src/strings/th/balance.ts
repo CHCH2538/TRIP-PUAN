@@ -70,6 +70,12 @@ export const balance = {
     /** The Money holder paid them back early; the sub is the Advance's title. */
     payback: "คืนเงินสำรองจ่าย",
     paidBack: "คืนก่อนเคลียร์",
+    /** SUC-84: the Money holder took money back from the Pool wallet. */
+    takeBack: "เอาเงินคืนจากกองกลาง",
+    takeBackSub: "ค่าที่จ่ายเงินตัวเองไปก่อน",
+    /** SUC-97: the sub line of a pay-back or take-back whose Advance or own-money cost was deleted. */
+    deletedAdvance: "สำรองจ่ายที่ลบไปแล้ว",
+    deletedOwnMoneyCost: "รายจ่ายเงินตัวเองที่ลบไปแล้ว",
     /** A Side expense they paid: "จ่ายแยก · ฿300 หาร 3 คน". */
     sideExpenseSub: "จ่ายแยก · {total} หาร {count} คน",
     sideExpensePaid: "จ่ายแทน",
