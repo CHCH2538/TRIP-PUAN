@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Banner, Button, CheckChoices, Pill, type ChoiceOption } from "@/components/tp";
+import { Amount, Banner, Button, CheckChoices, Pill, type ChoiceOption } from "@/components/tp";
 import { MAX_SIDE_PAYMENT_ITEMS } from "@/domain/side-payments";
 import { formatDate } from "@/domain/dates";
 import { formatBaht, type Satang } from "@/domain/money";
@@ -49,7 +49,7 @@ function PayerBox({ group, action }: { group: ChooseGroup; action: SidePaymentAc
     label: (
       <span className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate">{b.title}</span>
-        <span className="shrink-0 font-mono">{formatBaht(b.satang)}</span>
+        <Amount satang={b.satang} size="inline" className="shrink-0" />
       </span>
     ),
     sub: b.inPayment ? <Pill variant="wait">{t.inPayment}</Pill> : format(t.billSub, { date: formatDate(b.spentOn, locale), n: b.shareCount }),

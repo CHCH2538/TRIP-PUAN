@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { format, getStrings } from "@/strings";
+import { StringsProvider } from "@/strings/client";
 import { ChooseBills, type ChooseGroup } from "./choose-bills";
 import { PaymentView, type PaymentData } from "./payment-view";
 
@@ -176,5 +177,60 @@ describe("PaymentView, the receiver", () => {
     cleanup();
     render(<PaymentView data={asReceiver({ status: "cancelled" })} actions={{}} toast="cancelled" chooseHref="/c" homeHref="/h" />);
     expect(await screen.findByText(t.cancel.toastReceiver)).toBeTruthy();
+  });
+});
+
+// Designer, on #299: the heading and the "from the bills you ticked" line follow the viewer's role.
+describe.each([["th" as const], ["en" as const]])("PaymentView by role (%s)", (locale) => {
+  const s = getStrings(locale);
+  const p = s.sidePayments;
+  const show = (over: Partial<PaymentData>) =>
+    render(
+      <StringsProvider locale={locale} strings={s}>
+        <PaymentView data={data(over)} actions={{ cancel: act(), markSent: act(), confirm: act(), notReceived: act() }} chooseHref="/c" homeHref="/h" />
+      </StringsProvider>,
+    );
+  const heading = {
+    sender: format(p.pay.to, { name: "แพร" }),
+    receiver: format(s.settlement.receive.from, { name: "กาย" }),
+    on_behalf: format(s.settlement.list.from, { from: "กาย", to: "แพร" }),
+  };
+  const itemsLine = p.pay.itemsLine;
+  const waiting = format(p.pay.itemsLineWaiting, { n: 2 });
+
+  it.each([["sender"], ["receiver"], ["on_behalf"]] as const)("%s: the heading is theirs, and only theirs", (role) => {
+    show({ role, mayConfirm: role !== "sender" });
+    expect(screen.getByText(heading[role])).toBeTruthy();
+    for (const other of Object.keys(heading) as Array<keyof typeof heading>) {
+      if (other !== role) expect(screen.queryByText(heading[other])).toBeNull();
+    }
+  });
+
+  it("the sender sees 'from the bills you ticked' while it is not sent, and the waiting line once it is", () => {
+    show({ role: "sender" });
+    expect(screen.getByText(itemsLine)).toBeTruthy();
+    cleanup();
+    show({ role: "sender", status: "sent" });
+    expect(screen.getByText(waiting)).toBeTruthy();
+    expect(screen.queryByText(itemsLine)).toBeNull();
+  });
+
+  it.each([["receiver"], ["on_behalf"]] as const)("%s: never the sender's line; the waiting line only while sent", (role) => {
+    show({ role, mayConfirm: true });
+    expect(screen.queryByText(itemsLine)).toBeNull();
+    expect(screen.queryByText(waiting)).toBeNull();
+    cleanup();
+    show({ role, mayConfirm: true, status: "sent" });
+    expect(screen.getByText(waiting)).toBeTruthy();
+    expect(screen.queryByText(itemsLine)).toBeNull();
+  });
+
+  it("bill amounts are inline amounts, not the mono font", () => {
+    const { container } = render(
+      <StringsProvider locale={locale} strings={s}>
+        <PaymentView data={data()} actions={{}} chooseHref="/c" homeHref="/h" />
+      </StringsProvider>,
+    );
+    expect(container.querySelector(".font-mono")).toBeNull();
   });
 });
