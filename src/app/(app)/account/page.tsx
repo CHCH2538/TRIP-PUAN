@@ -28,6 +28,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   const actor = await requireActor(HERE);
   const locale = await getLocale();
   const t = getRequestStrings().account;
+  const personalAccount = await getMyPersonalAccountFor(await getDataContext());
 
   let sheet = null;
   if (query.delete === "1") {
@@ -51,7 +52,8 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         me={{ name: actor.name }}
         language={<LanguageSwitch current={locale} action={setLocaleAction} />}
         promptPayHref="/account/promptpay"
-        personalAccount={(await getMyPersonalAccountFor(await getDataContext()))?.method ?? null}
+        personalAccount={personalAccount?.method ?? null}
+        personalAccountWaiting={personalAccount?.waiting ?? null}
         claudeHref="/account/claude"
         exportHref="/api/account/export"
         deleteHref={DELETE_HREF}

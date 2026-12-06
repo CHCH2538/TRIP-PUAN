@@ -46,6 +46,7 @@ import { noTripAccount } from "./no-trip-account";
 import { settlement } from "./settlement";
 import { receipts } from "./receipts";
 import { receiverDetails } from "./receiver-details";
+import { sidePayments } from "./side-payments";
 import { tripThemes } from "./trip-themes";
 import { voidPayment } from "./void-payment";
 
@@ -83,6 +84,7 @@ export const en = {
   noTripAccount,
   settlement,
   receiverDetails,
+  sidePayments,
   receipts,
   balance,
   bot,

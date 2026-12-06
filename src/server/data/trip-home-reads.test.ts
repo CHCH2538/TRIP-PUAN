@@ -13,6 +13,7 @@ import { recordPayment } from "./payments";
 import { recordPoolExpense } from "./pool-expenses";
 import { acceptMoneyHolder, getMoneyHolderRequestFor, getReceivingAccountStatusFor, proposeMoneyHolder } from "./pool-wallets";
 import { getSettlementFor } from "./settlement";
+import { getSidePaymentChoicesFor } from "./side-payment-views";
 import { listSideExpensesFor, recordSideExpense } from "./side-expenses";
 import { listSlipsToReviewFor } from "./slip-review";
 import { myRejectionsFor } from "./slips";
@@ -97,9 +98,13 @@ async function loadTripHome(ctx: MutationContext, tripId: string, today: string)
     canRecordAdvanceFor(ctx, tripId),
     getItineraryFor(ctx, tripId, today),
     getReceivingAccountStatusFor(ctx, tripId),
+    // SUC-95: the viewer's own Personal account, for the waiting-change banner (and the Settlement's cards).
+    getMyPersonalAccountFor(ctx),
+    // SUC-85: the "จ่ายแยกที่ฉันต้องคืน" row and the "รอคุณยืนยัน" section.
+    getSidePaymentChoicesFor(ctx, tripId),
   ]);
   const phase = page[0]?.phaseInfo.phase;
-  const settling = phase === "settling" || phase === "closed" ? await Promise.all([getSettlementFor(ctx, tripId, { today }), getMyPersonalAccountFor(ctx)]) : null;
+  const settling = phase === "settling" || phase === "closed" ? await getSettlementFor(ctx, tripId, { today }) : null;
   return { name, trip, left, deleted, page, settling };
 }
 
@@ -107,7 +112,7 @@ async function loadTripHome(ctx: MutationContext, tripId: string, today: string)
  * The most database calls one Trip home load may make, with the Money holder viewing (the most reads).
  * Before SUC-65: 81 before the Trip and 107 while Settling.
  */
-const MOST_CALLS = { "pre-trip": 23, settling: 27 };
+const MOST_CALLS = { "pre-trip": 24, settling: 27 };
 
 beforeEach(() => {
   fake = fakeTablesDb();

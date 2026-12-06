@@ -6,6 +6,7 @@ export const approvals = {
   /** On the Trip home, for the Money holder (S06a approval). */
   tripLink: "รออนุมัติ {count} รายการ",
   homeRow: "สลิปของ{name}",
+  homeRowRemoved: "สลิปของคนที่ไม่ได้อยู่ในทริปแล้ว",
   homeReview: "ตรวจสลิป",
   /** The same button when only Advances are waiting (SUC-22), and when both kinds are. */
   homeReviewAdvances: "ตรวจสำรองจ่าย",

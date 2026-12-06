@@ -139,6 +139,6 @@ export const botSlip = {
     notImage: "Couldn't open this file as a photo. Send a photo of the Slip again.",
     holderChanging: "The Money holder is changing. Wait for the new Money holder to accept, then send the Slip again.",
     /** SUC-56 M4: the Settlement has started, so its transfers are paid instead of sending Slips. */
-    settling: "Settling up has started, so no more Slips. Send the transfers listed on the Settlement page in the app.",
+    settling: "The Settlement has started, so no more Slips. Send the transfers listed on the Settlement page in the app.",
   },
 } as const satisfies Strings["botSlip"];

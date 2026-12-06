@@ -86,11 +86,11 @@ export async function listItemRowsOfTrip(db: Db, tripId: string): Promise<SidePa
   return rows;
 }
 
-async function listItemRowsOfSideExpense(db: Db, sideExpenseId: string): Promise<SidePaymentItemRow[]> {
+export async function listItemRowsOfSideExpense(db: Db, tripId: string, sideExpenseId: string): Promise<SidePaymentItemRow[]> {
   const { rows } = await db.listRows<SidePaymentItemRow>({
     databaseId: DATABASE_ID,
     tableId: TABLES.sideExpensePaymentItems,
-    queries: [Query.equal("sideExpenseId", sideExpenseId), Query.limit(ROW_LIMIT)],
+    queries: [Query.equal("tripId", tripId), Query.equal("sideExpenseId", sideExpenseId), Query.limit(ROW_LIMIT)],
     total: false,
   });
   return rows;
@@ -102,7 +102,7 @@ async function listItemRowsOfSideExpense(db: Db, sideExpenseId: string): Promise
  * exists). Locked: delete, a change of the amount, a change of who shares it.
  */
 export async function isSideExpenseLocked(db: Db, tripId: string, sideExpenseId: string): Promise<boolean> {
-  const items = await listItemRowsOfSideExpense(db, sideExpenseId);
+  const items = await listItemRowsOfSideExpense(db, tripId, sideExpenseId);
   if (items.length === 0) return false;
   const [started, { rows: payments }] = await Promise.all([
     getSettlementRow(db, tripId).then((row) => row !== null),
