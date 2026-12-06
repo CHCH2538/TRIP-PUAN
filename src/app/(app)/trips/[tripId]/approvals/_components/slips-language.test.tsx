@@ -165,6 +165,20 @@ describe("the Trip home's review button", () => {
     expect(THAI.test(heard())).toBe(false);
   });
 
+  it("English: a Slip from someone who left reads 'Slip from someone no longer in the Trip'", () => {
+    inLocale("en", block([slip({ isFromRemovedMember: true, memberName: "" })], 0));
+    expect(heard()).toContain("Slip from someone no longer in the Trip");
+    expect(heard()).not.toContain("Trip's Slip");
+  });
+
+  it("Thai: a Slip from someone who left reads exactly as before, and a normal sender is unchanged", () => {
+    inLocale("th", block([slip({ isFromRemovedMember: true, memberName: "" })], 0));
+    expect(heard()).toContain("สลิปของคนที่ไม่ได้อยู่ในทริปแล้ว");
+    cleanup();
+    inLocale("en", block([slip()], 0));
+    expect(heard()).toContain("Noon's Slip");
+  });
+
   it("Thai: the title row, the sub lines and the time keep their Thai", () => {
     inLocale("th", block([slip({ memberName: "นุ่น" })], 1));
     expect(heard()).toContain(locales.th.approvals.homeRow.replace("{name}", "นุ่น"));

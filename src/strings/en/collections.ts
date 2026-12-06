@@ -111,7 +111,7 @@ export const collections = {
     holderPendingTitle: "Waiting for the new Money holder to accept",
     holderPendingBody: "Payments can't be recorded until then.",
     /** SUC-56 M5: the Settlement has started, so no payment is recorded by hand (the record buttons are gone). */
-    settlingTitle: "Settling up has started, so no more payments can be recorded",
+    settlingTitle: "The Settlement has started, so no more payments can be recorded",
     settlingBody: "Send the transfers listed on the Settlement page instead.",
     /** S08 manage: the Trip creator or Money holder, at the end of the screen. */
     manage: {
@@ -186,7 +186,7 @@ export const collections = {
         required: "Enter the amount received",
         invalid: "Use numbers, like 5,000",
         too_small: "Enter more than ฿0",
-        settling: "Settling up has started, so no more payments can be recorded. Send the transfers listed on the Settlement page instead.",
+        settling: "The Settlement has started, so no more payments can be recorded. Send the transfers listed on the Settlement page instead.",
       },
       receivedDate: {
         invalid: "Pick a day from the calendar",

@@ -8,6 +8,7 @@ export const approvals = {
   /** On the Trip home, for the Money holder (S06a approval). */
   tripLink: "{count} to approve",
   homeRow: "{name}'s Slip",
+  homeRowRemoved: "Slip from someone no longer in the Trip",
   homeReview: "Check Slip",
   /** The same button when only Advances are waiting (SUC-22), and when both kinds are. */
   homeReviewAdvances: "Check Advances",

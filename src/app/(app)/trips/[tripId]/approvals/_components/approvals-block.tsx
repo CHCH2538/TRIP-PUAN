@@ -44,7 +44,7 @@ export function ApprovalsBlock({ slips, advances = [], today, href }: ApprovalsB
           <ListRow
             key={slip.slipId}
             lead={<Avatar name={slipSenderName(slip, t)} />}
-            title={format(t.homeRow, { name: slipSenderName(slip, t) })}
+            title={slip.isFromRemovedMember ? t.homeRowRemoved : format(t.homeRow, { name: slip.memberName })}
             sub={`${slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined, strings.slip) : t.noCollection} · ${formatTime(slip.sentAt, today, locale)}`}
             end={slip.collection ? <Amount satang={slip.owedSatang} size="inline" /> : undefined}
           />
