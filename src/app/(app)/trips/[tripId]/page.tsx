@@ -83,7 +83,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     // SUC-62 §4: a new receiving account waiting, or one changed in the last 24 hours.
     getReceivingAccountStatusFor(ctx, tripId),
     // SUC-85: what the viewer owes in Side expenses, and sent Side payments waiting on them.
-    getSidePaymentChoicesFor(ctx, tripId, { forTripHome: true }),
+    getSidePaymentChoicesFor(ctx, tripId),
   ]);
   if (!home) notFound();
   // SUC-27: the Settlement, in the Settling phase (TripHome places it there); SUC-28: a Closed Trip's, read-only.

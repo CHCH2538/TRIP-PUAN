@@ -99,7 +99,7 @@ async function loadTripHome(ctx: MutationContext, tripId: string, today: string)
     getItineraryFor(ctx, tripId, today),
     getReceivingAccountStatusFor(ctx, tripId),
     // SUC-85: the "จ่ายแยกที่ฉันต้องคืน" row and the "รอคุณยืนยัน" section.
-    getSidePaymentChoicesFor(ctx, tripId, { forTripHome: true }),
+    getSidePaymentChoicesFor(ctx, tripId),
   ]);
   const phase = page[0]?.phaseInfo.phase;
   const settling = phase === "settling" || phase === "closed" ? await Promise.all([getSettlementFor(ctx, tripId, { today }), getMyPersonalAccountFor(ctx)]) : null;

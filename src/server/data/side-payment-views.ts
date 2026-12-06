@@ -61,7 +61,7 @@ export type SidePaymentChoices = {
 };
 
 /** The Side expenses the viewer owes other Members, by payer, with what each payer owes the viewer. Null for a non-Member. */
-export async function getSidePaymentChoicesFor(ctx: Ctx, tripId: string, options: { forTripHome?: boolean } = {}): Promise<SidePaymentChoices | null> {
+export async function getSidePaymentChoicesFor(ctx: Ctx, tripId: string): Promise<SidePaymentChoices | null> {
   if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
   const { db } = ctx;
   const [me, trip, members, expenses, shares, payments] = await Promise.all([
@@ -73,9 +73,7 @@ export async function getSidePaymentChoicesFor(ctx: Ctx, tripId: string, options
     listSidePaymentRows(db, tripId),
   ]);
   if (!me || !trip) return null;
-  // The Trip home only needs the Settlement row once a Side payment exists, as the Balances do (the home does
-  // not show the row once the Settling phase starts); the choose screen always reads it, to say it has started.
-  const settlement = options.forTripHome && payments.length === 0 ? null : await getSettlementRow(db, tripId);
+  const settlement = await getSettlementRow(db, tripId);
   // The Trip home reads this too: a Trip with no Side payment reads no item rows.
   const items = payments.length > 0 ? await listItemRowsOfTrip(db, tripId) : [];
   const started = settlement !== null;
