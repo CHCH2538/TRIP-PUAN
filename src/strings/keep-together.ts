@@ -23,6 +23,7 @@ export const KEEP_TOGETHER_TERMS: readonly (readonly string[])[] = [
   ["รอบ", "เก็บ", "เงิน"], // Collection
   ["ราย", "จ่าย"], // Pool expense
   ["เคลียร์", "เงิน"], // Settlement
+  ["ใบ", "เสร็จ"], // Receipt
 ];
 
 const JOINED = new Map(KEEP_TOGETHER_TERMS.map((words) => [words.join(""), words.join(WORD_JOINER)]));
