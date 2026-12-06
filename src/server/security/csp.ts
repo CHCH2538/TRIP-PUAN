@@ -65,6 +65,11 @@ function policy(nonce: string): string {
 /**
  * Enforced on every path from next.config.ts while the full policy only reports, so the rules that
  * were already enforced stay so. Once ENFORCED, the proxy's policy covers them and this goes.
+ *
+ * It must stay empty while ENFORCED: on Vercel a Content-Security-Policy set in next.config headers()
+ * reaches the page render ahead of the proxy's request header, and Next reads the nonce from
+ * content-security-policy first. This baseline has no script-src, so Next would find no nonce and
+ * every script on the page would be blocked. csp.test.ts checks next.config sets none.
  */
 export const ENFORCED_BASELINE_HEADERS = ENFORCED
   ? []

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import nextConfig from "../../../next.config";
 import { proxy } from "@/proxy";
 import { SESSION_COOKIE } from "@/server/auth/cookies";
+import { POLICY_HEADER as EXPORTED_POLICY_HEADER } from "@/server/security/csp";
 
 // PR 2 of SUC-58: the policy is enforced, not just reported.
 const POLICY_HEADER = "content-security-policy";
@@ -115,9 +116,16 @@ describe("Content-Security-Policy (SUC-58)", () => {
     );
   });
 
-  it("next.config adds no second Content-Security-Policy once the proxy enforces the full one", async () => {
-    const rules = await nextConfig.headers!();
-    const everyPath = rules.find((rule) => rule.source === "/:path*");
-    expect(everyPath?.headers.find((h) => h.key.toLowerCase().startsWith("content-security-policy"))).toBeUndefined();
+  it("next.config sets no Content-Security-Policy on any path, in any letter case, while the proxy enforces", async () => {
+    // On Vercel a static policy from next.config reaches the page render ahead of the proxy's one; it has
+    // no script-src, so Next finds no nonce and every script is blocked (PM's console test, 6 Dec).
+    expect(EXPORTED_POLICY_HEADER).toBe("Content-Security-Policy");
+    const rules = (await nextConfig.headers?.()) ?? [];
+    const policyRules = rules.flatMap((rule) =>
+      rule.headers
+        .filter((header) => header.key.toLowerCase().startsWith("content-security-policy"))
+        .map((header) => `${rule.source}: ${header.key}`),
+    );
+    expect(policyRules).toEqual([]);
   });
 });
