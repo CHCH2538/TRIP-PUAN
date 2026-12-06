@@ -126,16 +126,15 @@ describe("CloseTripSheet", () => {
 describe("Closed Trip home", () => {
   const closed = { phaseInfo: { phase: "closed" as const, closedOn: "2027-04-12" } };
 
-  it("every transfer received: ทุกคนเหลือ ฿0, and the row into every transfer", () => {
+  // SUC-102: the Pool figures left the hero; the Settlement row says how the Trip closed.
+  it("every transfer received: the row into every transfer says so", () => {
     render(<TripHome {...homeProps({ ...closed, closedSettlement: { href: "/trips/t1/settlement", received: 4, total: 4 } })} />);
-    expect(screen.getByText("ทุกคนเหลือ ฿0")).toBeTruthy();
     expect(screen.getByRole("link", { name: /รายการเคลียร์เงิน/ }).getAttribute("href")).toBe("/trips/t1/settlement");
     expect(screen.getByText("ได้รับครบ 4 รายการ")).toBeTruthy();
   });
 
-  it("closed with transfers open: the hero says so, never ฿0 for everyone", () => {
+  it("closed with transfers open: the Settlement row says so, never ฿0 for everyone", () => {
     render(<TripHome {...homeProps({ ...closed, closedSettlement: { href: "/trips/t1/settlement", received: 2, total: 4 } })} />);
-    expect(screen.getByText("ยังค้าง 2 รายการ")).toBeTruthy();
     expect(screen.queryByText("ทุกคนเหลือ ฿0")).toBeNull();
     expect(screen.getByText("ปิดตอนได้รับ 2 จาก 4 รายการ")).toBeTruthy();
   });
