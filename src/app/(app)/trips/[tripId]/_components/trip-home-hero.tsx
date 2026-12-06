@@ -1,19 +1,16 @@
 import Link from "next/link";
 import { Archive, CalendarDays, ChevronDown, Clock, Lock, Plus, Settings } from "lucide-react";
-import { buttonVariants, Icon, IconButton, LinkPendingTurn, Pill, PoolHero, Sticker, tripStyle } from "@/components/tp";
+import { buttonVariants, Icon, IconButton, LinkPendingTurn, Pill, Sticker, tripStyle } from "@/components/tp";
 import { formatDateRange } from "@/domain/dates";
 import { resolveTripColors, switcherLens } from "@/domain/trip-theme";
 import { format, getStrings } from "@/strings";
-import { poolFigures } from "./pool-figures";
-import type { HomeBalance, HomePool, HomeTrip, PhaseInfo } from "./types";
+import type { HomeTrip, PhaseInfo } from "./types";
 import { useLocale, useStrings } from "@/strings/use-strings";
 import type { Locale } from "@/strings/locale";
 
 export type TripHomeHeroProps = {
   trip: HomeTrip;
   phaseInfo: PhaseInfo;
-  pool: HomePool;
-  balance: HomeBalance | null;
   /** Shows the gear while the Trip is not Closed, or while it is archived (to bring it back or delete it). */
   isCreator: boolean;
   /** An Archived Trip: a "เก็บแล้ว" chip in place of the phase chip. */
@@ -22,12 +19,8 @@ export type TripHomeHeroProps = {
   /** My Trips. */
   tripsHref: string;
   settingsHref: string;
-  /** SUC-28, Closed: transfers still open when it closed. Above 0, the hero says so instead of "ทุกคนเหลือ ฿0". */
-  closedUnsettled?: number;
-  /** S11 "เพิ่มรายจ่าย" in the Pool wallet block. Only for the Trip creator or Money holder of an open Trip. */
+  /** S11 "เพิ่มรายจ่าย" under the header. Only for the Trip creator or Money holder of an open Trip. */
   addExpenseHref?: string;
-  /** SUC-86: the line under an empty Pool wallet while the Trip has no Trip account, in place of "ยังไม่มีเงินเข้า". */
-  emptyPoolSub?: string;
 };
 
 type Strings = ReturnType<typeof getStrings>["tripHome"];
@@ -66,34 +59,29 @@ function PhaseChip({ info, t }: { info: PhaseInfo; t: Strings }) {
 
 /**
  * S06 hero: the Trip's colour once, at the top. A glass switcher, the gear, the big code with the
- * sticker, dates and the phase chip, then the Pool wallet (or, when Settling, my Balance).
+ * sticker, dates and the phase chip. The Pool wallet's figures are on the กองกลาง tab (SUC-102).
  * The Trip's name is the screen's h1.
  */
 export function TripHomeHero({
   trip,
   phaseInfo,
-  pool,
-  balance,
   isCreator,
   archived = false,
   isMoneyHolder,
   tripsHref,
   settingsHref,
   addExpenseHref,
-  closedUnsettled = 0,
-  emptyPoolSub,
 }: TripHomeHeroProps) {
   const locale = useLocale();
   const strings = useStrings();
   const t = strings.tripHome;
-  const figures = poolFigures(phaseInfo, pool, balance, t, strings.closeTrip.closed.heroUnsettled, locale, closedUnsettled, emptyPoolSub);
   // The switcher's lens: white over light Trip colours, navy smoke over dark ones, in light and dark mode
   // alike, so it only ever adds contrast to the name on it (trip-theme.test.ts checks every colour).
   const lens = switcherLens(resolveTripColors(trip.look.theme));
 
   return (
     <div
-      className="tp-on-trip relative isolate -mx-4 overflow-hidden bg-trip text-on-trip"
+      className="tp-on-trip relative isolate -mx-4 overflow-hidden bg-trip pb-5 text-on-trip"
       style={tripStyle(trip.look.theme)}
     >
       {/* SUC-73: the row starts 20px down (pt-5), clear of LINE's back, close and menu buttons above
@@ -171,24 +159,14 @@ export function TripHomeHero({
           ) : null}
         </div>
       </div>
-      <PoolHero
-        label={figures.label}
-        satang={figures.satang}
-        plus={figures.plus}
-        value={figures.value}
-        progress={figures.progress}
-        sub={figures.sub}
-        action={
-          addExpenseHref ? (
-            <Link href={addExpenseHref} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-              <Icon icon={Plus} />
-              <span>{strings.expenses.form.titleNew}</span>
-            </Link>
-          ) : undefined
-        }
-        // One accent disc per hero: PoolHero's own disc gives way to the header's; its outlined square stays.
-        className="mt-2 bg-transparent px-4 [&>span:first-child]:hidden"
-      />
+      {addExpenseHref ? (
+        <div className="px-4 pt-3.5">
+          <Link href={addExpenseHref} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            <Icon icon={Plus} />
+            <span>{strings.expenses.form.titleNew}</span>
+          </Link>
+        </div>
+      ) : null}
     </div>
   );
 }

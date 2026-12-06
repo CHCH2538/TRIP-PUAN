@@ -3,6 +3,7 @@ import type { TripThemeProp } from "@/components/tp";
 import type { Satang } from "@/domain/money";
 import type { StickerId } from "@/domain/stickers";
 import type { PaymentStatus } from "@/domain/collections";
+import type { PayItemsInput } from "./pay-items";
 
 export type { PaymentStatus };
 
@@ -135,7 +136,7 @@ export type TripHomeHrefs = {
   pickHolder?: string;
   /** The "ยอดของฉัน" row: the viewer's own Balance breakdown, trips/[tripId]/balance/[memberId] (SUC-24). */
   balance: string;
-  /** The กองกลาง tab and "ดูทั้งหมด": trips/[tripId]/pool-log. */
+  /** The กองกลาง tab: trips/[tripId]/pool-log. */
   poolLog: string;
   /** S07. The Shortfall Banner's "เก็บเงินเพิ่ม" adds `?topUp=1`. */
   newCollection: string;
@@ -161,11 +162,7 @@ export type TripHomeProps = {
   balance: HomeBalance | null;
   /** Today's Itinerary items in the Itinerary's order, chosen by the server (the first two show). Trip phase only; none: no "วันนี้" row. */
   itinerary?: ItineraryItem[];
-  /** SUC-14's RecentPoolLog, rendered by the page. null/undefined: the Pool log is empty. */
-  recentPoolLog?: ReactNode;
-  /** Stage 2 (SUC-25): the "ใช้ไปกับอะไร" section, with its own heading. Trip phase only. */
-  spendingSlot?: ReactNode;
-  /** Stage 3 (SUC-27): Settlement transfers. Settling phase only. */
+  /** Stage 3 (SUC-27): Settlement: before it starts, "เริ่มเคลียร์เงิน" (in place of the pay box); once started, what I receive, who has paid, the share and the close. Settling phase only. */
   settlementSlot?: ReactNode;
   /**
    * SUC-28, Closed phase: the row into every Settlement transfer (read-only), and how many were received
@@ -175,26 +172,22 @@ export type TripHomeProps = {
   /** SUC-42, Closed phase: "แชร์ในกลุ่ม" for the C7 card (ShareToGroupButton), rendered by the page. */
   closedShareSlot?: ReactNode;
   /**
-   * SUC-23: the "จ่ายแยก" section (SideExpensesSection), with its own heading. Every phase, right
-   * after the Pool log: Side expenses are never part of it. Closed: read-only (no add link).
-   */
-  sideExpensesSlot?: ReactNode;
-  /**
-   * SUC-85: "จ่ายแยกที่ฉันต้องคืน", the row into the choose screen. Before the Settlement starts only (Pre-trip
-   * and Trip phases), right after "ยอดของฉัน". Leave out when the viewer owes no Side expense.
-   */
-  sidePaymentsOweSlot?: ReactNode;
-  /**
    * SUC-85: "รอคุณยืนยัน" (and "รอคุณยืนยันแทน" for a Name-only receiver): sent Side payments waiting on the
    * viewer, under the approvals. Open phases only; empty once the Settlement starts.
    */
   sidePaymentsAwaitingSlot?: ReactNode;
   /**
-   * SUC-22: the "สำรองจ่ายของฉัน" section (MyAdvancesSection), with its own heading. Every phase, right
-   * after the Pool log: an Advance is a Trip cost, paid outside the Pool wallet. It is every Member's
-   * way in to record one. Closed: no add link, and nothing at all when the viewer has none.
+   * SUC-102: what the pay box adds to the Collections: the Side expenses the viewer owes, by person
+   * (getSidePaymentChoicesFor's `groups` and `canPay`). null: none to read.
    */
-  myAdvancesSlot?: ReactNode;
+  sidePayments?: PayItemsInput["sidePayments"];
+  /**
+   * SUC-102, Settling phase: every Settlement transfer (the pay box keeps the viewer's own). Left out
+   * before the Settlement starts, or while it asks to be read again: the box gives way to `settlementSlot`.
+   */
+  transfers?: PayItemsInput["transfers"];
+  /** SUC-102: a new Money holder is asked and has not answered (TripHomeView.holderChanging). */
+  holderChanging?: boolean;
   /**
    * The Trip creator asked the viewer to become Money holder: a sun Banner under the hero that links to
    * the request (Members screen). It takes the place of the waiting-Slip Banner; a Shortfall still wins.

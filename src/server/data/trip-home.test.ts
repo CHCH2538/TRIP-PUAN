@@ -162,6 +162,16 @@ describe("getTripHomeFor", () => {
     expect(home.spending.categories.reduce((sum, c) => sum + c.satang, 0)).toBe(home.pool.spentSatang);
   });
 
+  it("says while a new Money holder is asked and has not answered, from the wallet row the home already reads (SUC-102)", async () => {
+    const { tripId } = await newTrip();
+    expect((await getTripHomeFor(guy(), tripId, "2027-01-10"))!.holderChanging).toBe(false);
+    await proposeMoneyHolder.execute(ton(), { tripId, memberId: memberIdOf("กาย") });
+    const home = await getTripHomeFor(guy(), tripId, "2027-01-10");
+    expect(home!.holderChanging).toBe(true);
+    // The Trip has its account: this is not the "no Trip account yet" state.
+    expect(home!.noTripAccount).toBeNull();
+  });
+
   it("lists the Collections by due date with the viewer's standing and who has paid, exempt Members left out", async () => {
     const { tripId, c1, c2 } = await newTrip();
     await pay(tripId, "2027-01-02T18:30:00Z", c1, "กาย", "10,000");

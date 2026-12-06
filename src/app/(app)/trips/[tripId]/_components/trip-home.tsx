@@ -3,44 +3,19 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { CalendarDays, Clock, Handshake, List as ListIcon, Lock, UserRoundCheck, UserRoundPlus, Users, Wallet } from "lucide-react";
 import { Amount, Avatar, Banner, buttonVariants, Icon, List, ListRow, RowIcon, Section } from "@/components/tp";
-import { formatBaht } from "@/domain/money";
 import { format, getStrings } from "@/strings";
 import { BalanceRow } from "./balance-row";
-import { CollectionDues } from "./collection-dues";
-import { ShortfallBanner } from "./shortfall-banner";
+import { CollectionsEmpty } from "./collections-empty";
+import { PayBox } from "./pay-box";
+import { payItems } from "./pay-items";
 import { TripHomeHero } from "./trip-home-hero";
 import { TripTabs } from "./trip-tabs";
-import type { HomePhase, ItineraryItem, TripHomeProps } from "./types";
+import type { ItineraryItem, TripHomeProps } from "./types";
 import { useStrings } from "@/strings/use-strings";
 
 export type { TripHomeProps } from "./types";
 
 type Strings = ReturnType<typeof getStrings>["tripHome"];
-
-function PoolLogSection({
-  slot,
-  href,
-  phase,
-  t,
-}: {
-  slot: ReactNode;
-  href: string;
-  phase: HomePhase;
-  t: Strings;
-}) {
-  const empty = slot === null || slot === undefined || slot === false;
-  return (
-    <Section title={t.poolLog.title} link={{ href, label: t.poolLog.all }}>
-      {empty ? (
-        <p className="m-0 mt-3 text-[15px] leading-[1.5] text-ink-muted">
-          {phase === "pre-trip" ? t.poolLog.emptyPreTrip : t.poolLog.empty}
-        </p>
-      ) : (
-        slot
-      )}
-    </Section>
-  );
-}
 
 /** "วันนี้": up to two of today's Itinerary items, a time kept with its title. Opens today's day on the Itinerary. */
 function TodayRow({ items, href, t }: { items: ItineraryItem[]; href: string; t: Strings["today"] }) {
@@ -110,35 +85,26 @@ function ClosedBody({ props, t }: { props: TripHomeProps; t: Strings }) {
 }
 
 /**
- * S06 Trip home: money status at a glance, one screen whose body changes by phase.
- * Pre-trip: my Collections and who has paid. Trip: what is left and what was spent.
- * Settling: my Balance and Settlement. Closed: a read-only summary.
+ * S06 Trip home (ของฉัน, SUC-102 B1): what I owe and my Balance, one screen whose body changes by phase.
+ * Pre-trip and Trip: the pay box, my Balance, today's plan. Settling: the pay box (my transfers), what I
+ * receive, the share and the close, my Balance. Closed: a read-only summary.
+ * The Pool wallet's figures, Collections, spending and the log are on the กองกลาง tab.
  */
 export function TripHome(props: TripHomeProps) {
   const strings = useStrings();
   const t = strings.tripHome;
-  const { trip, phaseInfo, viewer, pool, collections, balance, itinerary, hrefs, moneyHolderName } = props;
+  const { trip, phaseInfo, viewer, collections, balance, itinerary, hrefs, moneyHolderName } = props;
   const phase = phaseInfo.phase;
   const open = phase !== "closed";
 
   const waiting = collections.some((c) => c.viewer.status === "waiting");
-  const shortfall = phase === "trip" && pool.shortfallSatang > 0;
   const request = open ? props.moneyHolderRequest : undefined;
   // SUC-86: no Trip account yet. The Trip creator holds the Money holder role until a Member accepts it.
   const none = open ? props.noTripAccount : undefined;
   const n = strings.noTripAccount;
-  // One banner per screen: a Shortfall, then a Money holder request (the viewer's to answer), then "no
-  // Trip account yet" (by reader), then a waiting Slip (its Collection's pill still says so).
-  // The Trip creator and the Money holder get a way to cover the Shortfall: a new Collection, prefilled
-  // (`?topUp=1`). The action sits on the Banner's tomato, outside its status region.
-  const banner = shortfall ? (
-    <ShortfallBanner
-      shortfallSatang={pool.shortfallSatang}
-      moneyHolderName={moneyHolderName}
-      topUpHref={viewer.canCreateCollection ? `${hrefs.newCollection}?topUp=1` : undefined}
-      className="mt-4"
-    />
-  ) : request ? (
+  // One banner per screen: a Money holder request (the viewer's to answer), then "no Trip account yet"
+  // (by reader), then a waiting Slip (its Collection's pill still says so). The Shortfall's is on the กองกลาง tab.
+  const banner = request ? (
     <Banner
       variant="info"
       icon={UserRoundCheck}
@@ -193,17 +159,6 @@ export function TripHome(props: TripHomeProps) {
     />
   ) : null;
 
-  const dues = (list: typeof collections, empty?: "allPaid") => (
-    <CollectionDues
-      collections={list}
-      empty={empty}
-      moneyHolderName={moneyHolderName}
-      canCreateCollection={viewer.canCreateCollection}
-      newCollectionHref={hrefs.newCollection}
-      inviteHref={hrefs.invite}
-      viewOnly={viewer.isLeft}
-    />
-  );
   // SUC-86: where the Collections would be. Only the Trip creator can do something about it: their row
   // opens "เลือกคนถือเงิน". No Collection, payment or QR is offered anywhere on this screen meanwhile.
   // The viewer's own row reads "(ฉัน)" / "(you)", as every other row that names them.
@@ -233,40 +188,36 @@ export function TripHome(props: TripHomeProps) {
     </Section>
   ) : null;
   const balanceRow = balance ? <BalanceRow balance={balance} displayName={viewer.displayName} href={hrefs.balance} /> : null;
-  const poolLog = <PoolLogSection slot={props.recentPoolLog} href={hrefs.poolLog} phase={phase} t={t} />;
   const today = phase === "trip" && itinerary?.length && hrefs.itinerary ? <TodayRow items={itinerary} href={hrefs.itinerary} t={t.today} /> : null;
-  // During the Trip, only Collections someone still owes stay on the home.
-  const stillOwed = collections.filter((c) => c.paidCount < c.memberCount);
-  // The Trip creator and the Money holder always keep a way into a new Collection (the section head
-  // link), in every open phase; with nothing left to pay, the head stands over "จ่ายครบทุกรอบแล้ว".
-  // Everyone else sees the section only while a Collection is still owed (Trip) or never (Settling).
-  const owedOrNew = (owed: typeof collections) =>
-    owed.length > 0 ? dues(owed) : viewer.canCreateCollection ? dues([], "allPaid") : null;
+  // SUC-102: what I owe now. One model with the pay screen; the Trip home reads nothing more for it.
+  const items = payItems({
+    tripId: trip.tripId,
+    phase,
+    viewOnly: viewer.isLeft,
+    holderChanging: props.holderChanging,
+    collections,
+    sidePayments: props.sidePayments ?? null,
+    transfers: props.transfers ?? [],
+  });
+  const payBox = <PayBox items={items} phase={phase} tripId={trip.tripId} moneyHolderName={moneyHolderName} />;
+  // With no Collection yet the Trip creator and the Money holder start one; everyone else waits, inside the box.
+  const collectingNotStarted =
+    collections.length === 0 ? (
+      viewer.canCreateCollection ? (
+        <CollectionsEmpty newCollectionHref={hrefs.newCollection} inviteHref={hrefs.invite} />
+      ) : (
+        <PayBox items={items} phase={phase} tripId={trip.tripId} moneyHolderName={moneyHolderName} waitForCollection />
+      )
+    ) : null;
 
   let body: ReactNode;
   switch (phase) {
     case "pre-trip":
-      body = (
-        <>
-          {none ? holderRow : dues(collections)}
-          {balanceRow}
-          {props.sidePaymentsOweSlot}
-          {poolLog}
-          {props.myAdvancesSlot}
-          {props.sideExpensesSlot}
-        </>
-      );
-      break;
     case "trip":
       body = (
         <>
+          {none ? holderRow : (collectingNotStarted ?? payBox)}
           {balanceRow}
-          {props.sidePaymentsOweSlot}
-          {none ? holderRow : owedOrNew(stillOwed)}
-          {props.spendingSlot}
-          {poolLog}
-          {props.myAdvancesSlot}
-          {props.sideExpensesSlot}
           {today}
         </>
       );
@@ -274,22 +225,15 @@ export function TripHome(props: TripHomeProps) {
     case "settling":
       body = (
         <>
+          {/* Before the Settlement starts (or while it asks to be read again), its own section takes the box's place. */}
+          {none ? holderRow : props.transfers ? payBox : null}
           {props.settlementSlot}
-          {none ? holderRow : viewer.canCreateCollection ? owedOrNew(stillOwed) : null}
-          {poolLog}
-          {props.myAdvancesSlot}
-          {props.sideExpensesSlot}
+          {balanceRow}
         </>
       );
       break;
     case "closed":
-      body = (
-        <>
-          <ClosedBody props={props} t={t} />
-          {props.myAdvancesSlot}
-          {props.sideExpensesSlot}
-        </>
-      );
+      body = <ClosedBody props={props} t={t} />;
       break;
   }
 
@@ -298,13 +242,9 @@ export function TripHome(props: TripHomeProps) {
       <TripHomeHero
         trip={trip}
         phaseInfo={phaseInfo}
-        pool={pool}
-        closedUnsettled={props.closedSettlement ? props.closedSettlement.total - props.closedSettlement.received : 0}
-        balance={balance}
         isCreator={viewer.isCreator}
         // SUC-86: with no Trip account the role is not chosen yet, so nobody wears its pill.
         isMoneyHolder={viewer.isMoneyHolder && !none}
-        emptyPoolSub={none ? n.poolSub : undefined}
         tripsHref={hrefs.trips}
         settingsHref={hrefs.settings}
         archived={trip.archived ?? false}
