@@ -412,11 +412,92 @@ export async function getEffectiveReceivingAccount(db: Ctx["db"], tripId: string
 async function currentHolderOf(ctx: Ctx, tripId: string) {
   if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
   const [trip, me] = await Promise.all([getTripRecord(ctx.db, tripId), getMemberByUser(ctx.db, tripId, ctx.actor.userId)]);
-  if (!trip || !acceptsChanges(trip) || !me) return null;
+  // A Left member is read-only (SUC-26): they never set or change where Pool money goes.
+  if (!trip || !acceptsChanges(trip) || !me || isLeftMember(me)) return null;
   const wallet = await walletNow(ctx.db, tripId, trip);
   if (!wallet || wallet.moneyHolderMemberId !== me.$id) return null;
   return { trip, wallet, me };
 }
+
+type ChangeInput = { tripId: string; account: ReturnType<typeof tripAccountChoiceOf> };
+
+async function changeNow(ctx: Ctx, input: ChangeInput): Promise<{ effectiveAt: string | null; firstSet?: true }> {
+  // Checked again just before the write, not only in authorize.
+  const holder = await currentHolderOf(ctx, input.tripId);
+  if (!holder) throw new ForbiddenError("changeReceivingAccount");
+  requireFreshSignIn(ctx.actor, "changeReceivingAccount");
+  const { trip, wallet, me } = holder;
+  // Only now, after every check: "use my Personal account" is read for the Money holder themselves.
+  const method = await tripAccountOfChoice(ctx, input.account, "changeReceivingAccount");
+  const current = openTripAccount(wallet);
+  const waiting = waitingAccountOf(wallet, trip);
+  if ((current && sameReceivingMethod(current, method)) || (waiting && sameReceivingMethod(waiting.method, method))) {
+    throw new InvalidInputError("changeReceivingAccount", [{ path: receivingMethodPath(method), code: "same" }]);
+  }
+  // Both sealed before any write, so "unavailable" (SUC-53) never leaves half a change.
+  const sealedInUse = sealedTripAccount("changeReceivingAccount", method);
+  const sealedWaiting = sealedReceivingMethod("changeReceivingAccount", TRIP_ACCOUNT_WAITING_COLUMNS, method);
+  const { db } = ctx;
+  const row = { tripId: input.tripId, memberId: me.$id, memberName: me.name, targetId: input.tripId };
+  const masked = { before: current ? maskedTripAccount(current) : null, after: maskedTripAccount(method) };
+  // A first set only on a Trip created with no Trip account, while none was ever set. Anything else on
+  // file makes this a replace, and the rule module alone says how long either waits.
+  const firstSet = isTripAccountNeverSet(wallet.promptPayId);
+  const delayNow = async () => (await receivingAccountDelay(db, input.tripId, { replacing: !firstSet })).delayMs;
+  const walletWrite = (data: Record<string, unknown>, transactionId: string) =>
+    db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.poolWallets, rowId: wallet.$id, data, transactionId });
+
+  let delayMs = await delayNow();
+  const switched = delayMs === 0;
+  if (switched) {
+    try {
+      await inTransaction(db, async (transactionId) => {
+        // A first set is written only while no Trip account was ever set, read again here, so two first sets
+        // racing can't both pass as "first" (and the later one skip the wait). The later one starts over as a replace.
+        if (firstSet) {
+          forgetReads(db);
+          const latest = await getPoolWalletRow(db, input.tripId);
+          if (!latest || !isTripAccountNeverSet(latest.promptPayId)) throw new FirstSetTaken();
+        }
+        await walletWrite({ ...sealedInUse, ...NO_WAITING_ACCOUNT }, transactionId);
+        await addChange(
+          db,
+          firstSet
+            ? { ...row, action: "promptpay_set", fields: [{ field: "promptPayId", after: masked.after }] }
+            : { ...row, action: "promptpay_changed", fields: [{ field: "promptPayId", ...masked }] },
+          transactionId,
+        );
+      });
+    } catch (error) {
+      if (!(error instanceof FirstSetTaken)) throw error;
+      forgetReads(db);
+      return changeNow(ctx, input);
+    }
+    // And once more after writing (security 12191): a Slip or payment that came in meanwhile means the
+    // change must wait after all, so it is put back and waits.
+    delayMs = await delayNow();
+    if (delayMs === 0) return { effectiveAt: null, ...(firstSet && { firstSet }) };
+  }
+  const effectiveAt = new Date(Date.now() + delayMs).toISOString();
+  await inTransaction(db, async (transactionId) => {
+    await walletWrite(
+      { ...storedIn(TRIP_ACCOUNT_COLUMNS, wallet), ...sealedWaiting, pendingPromptPayEffectiveAt: effectiveAt, pendingPromptPayRequestedBy: me.$id },
+      transactionId,
+    );
+    if (switched) {
+      await addChange(db, { ...row, action: "promptpay_changed", fields: [{ field: "promptPayId", before: masked.after, after: masked.before }] }, transactionId);
+    }
+    await addChange(
+      db,
+      { ...row, action: "promptpay_change_requested", fields: [{ field: "promptPayId", ...masked }, { field: "effectiveAt", after: effectiveAt }] },
+      transactionId,
+    );
+  });
+  return { effectiveAt };
+}
+
+/** A first set found the Trip account already set when it came to write: it is a replace now (security, #287 LOW 1). */
+class FirstSetTaken extends Error {}
 
 /**
  * The current Money holder sets or replaces the Trip account (SUC-48, SUC-86), at any time: before or
@@ -446,67 +527,7 @@ export const changeReceivingAccount = defineMutation({
     requireFreshSignIn(ctx.actor, "changeReceivingAccount");
     return true;
   },
-  run: async (ctx, input): Promise<{ effectiveAt: string | null; firstSet?: true }> => {
-    // Checked again just before the write, not only in authorize.
-    const holder = await currentHolderOf(ctx, input.tripId);
-    if (!holder) throw new ForbiddenError("changeReceivingAccount");
-    requireFreshSignIn(ctx.actor, "changeReceivingAccount");
-    const { trip, wallet, me } = holder;
-    // Only now, after every check: "use my Personal account" is read for the Money holder themselves.
-    const method = await tripAccountOfChoice(ctx, input.account, "changeReceivingAccount");
-    const current = openTripAccount(wallet);
-    const waiting = waitingAccountOf(wallet, trip);
-    if ((current && sameReceivingMethod(current, method)) || (waiting && sameReceivingMethod(waiting.method, method))) {
-      throw new InvalidInputError("changeReceivingAccount", [{ path: receivingMethodPath(method), code: "same" }]);
-    }
-    // Both sealed before any write, so "unavailable" (SUC-53) never leaves half a change.
-    const sealedInUse = sealedTripAccount("changeReceivingAccount", method);
-    const sealedWaiting = sealedReceivingMethod("changeReceivingAccount", TRIP_ACCOUNT_WAITING_COLUMNS, method);
-    const { db } = ctx;
-    const row = { tripId: input.tripId, memberId: me.$id, memberName: me.name, targetId: input.tripId };
-    const masked = { before: current ? maskedTripAccount(current) : null, after: maskedTripAccount(method) };
-    // A first set only on a Trip created with no Trip account, while none was ever set. Anything else on
-    // file makes this a replace, and the rule module alone says how long either waits.
-    const firstSet = isTripAccountNeverSet(wallet.promptPayId);
-    const delayNow = async () => (await receivingAccountDelay(db, input.tripId, { replacing: !firstSet })).delayMs;
-    const walletWrite = (data: Record<string, unknown>, transactionId: string) =>
-      db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.poolWallets, rowId: wallet.$id, data, transactionId });
-
-    let delayMs = await delayNow();
-    const switched = delayMs === 0;
-    if (switched) {
-      await inTransaction(db, async (transactionId) => {
-        await walletWrite({ ...sealedInUse, ...NO_WAITING_ACCOUNT }, transactionId);
-        await addChange(
-          db,
-          firstSet
-            ? { ...row, action: "promptpay_set", fields: [{ field: "promptPayId", after: masked.after }] }
-            : { ...row, action: "promptpay_changed", fields: [{ field: "promptPayId", ...masked }] },
-          transactionId,
-        );
-      });
-      // And once more after writing (security 12191): a Slip or payment that came in meanwhile means the
-      // change must wait after all, so it is put back and waits.
-      delayMs = await delayNow();
-      if (delayMs === 0) return { effectiveAt: null, ...(firstSet && { firstSet }) };
-    }
-    const effectiveAt = new Date(Date.now() + delayMs).toISOString();
-    await inTransaction(db, async (transactionId) => {
-      await walletWrite(
-        { ...storedIn(TRIP_ACCOUNT_COLUMNS, wallet), ...sealedWaiting, pendingPromptPayEffectiveAt: effectiveAt, pendingPromptPayRequestedBy: me.$id },
-        transactionId,
-      );
-      if (switched) {
-        await addChange(db, { ...row, action: "promptpay_changed", fields: [{ field: "promptPayId", before: masked.after, after: masked.before }] }, transactionId);
-      }
-      await addChange(
-        db,
-        { ...row, action: "promptpay_change_requested", fields: [{ field: "promptPayId", ...masked }, { field: "effectiveAt", after: effectiveAt }] },
-        transactionId,
-      );
-    });
-    return { effectiveAt };
-  },
+  run: (ctx, input) => changeNow(ctx, input),
 });
 
 /** The Money holder or the Trip creator of an open Trip with a waiting account (SUC-62), with what they need to cancel it. */
