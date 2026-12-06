@@ -49,7 +49,7 @@ function TodayRow({ items, href, t }: { items: ItineraryItem[]; href: string; t:
     .join(t.join);
   return (
     <List className="mt-space-4">
-      <ListRow href={href} lead={<RowIcon icon={CalendarDays} />} title={t.title} sub={<span className="line-clamp-1">{sub}</span>} />
+      <ListRow href={href} lead={<RowIcon icon={CalendarDays} />} title={t.title} sub={<span className="block truncate">{sub}</span>} />
     </List>
   );
 }
