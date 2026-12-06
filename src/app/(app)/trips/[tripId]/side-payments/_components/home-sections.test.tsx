@@ -3,21 +3,11 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { getStrings } from "@/strings";
 import { StringsProvider } from "@/strings/client";
-import { SidePaymentsAwaiting, SidePaymentsOweRow } from "./home-sections";
+import { SidePaymentsAwaiting } from "./home-sections";
 
 afterEach(cleanup);
 
 // SUC-85 on the Trip home. Words: Jira SUC-85 comments 12290 and 12383.
-
-describe("SidePaymentsOweRow", () => {
-  it("is one link into the choose screen, with the number of bills and the total", () => {
-    render(<SidePaymentsOweRow count={3} satang={21_500} href="/trips/t1/side-payments" />);
-    const link = screen.getByRole("link");
-    expect(link.getAttribute("href")).toBe("/trips/t1/side-payments");
-    expect(link.textContent).toContain("จ่ายแยกที่ฉันต้องคืน");
-    expect(link.textContent).toContain("3 รายการ · ฿215");
-  });
-});
 
 describe("SidePaymentsAwaiting", () => {
   const row = { paymentId: "p1", href: "/trips/t1/side-payments/p1", senderName: "กาย", itemCount: 2, satang: 6_500 };

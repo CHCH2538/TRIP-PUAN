@@ -10,6 +10,13 @@ export const payScreen = {
     sideSub: "{n} {n|bill|bills} · paid straight to {name}",
     transferSub: "{name} confirms it",
   },
+  box: {
+    title: "To pay",
+    titleSettling: "To transfer",
+    pay: "Pay {amount}",
+    transfer: "Transfer {amount}",
+    later: "Later Collections {amount} · pay early on the pay screen",
+  },
   pay: "Pay {name} {amount}",
   comeBack: "After paying, come back here for the next person.",
   early: "Pay early",

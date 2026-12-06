@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { splitEqually } from "@/domain/split";
 import { DeleteSideExpenseSheet } from "./delete-side-expense-sheet";
 import { SideExpenseDetail } from "./side-expense-detail";
-import { SideExpensesScreen, SideExpensesSection } from "./side-expense-list";
+import { SideExpensesScreen } from "./side-expense-list";
 import type { SideExpenseDetailData, SideExpenseFormAction, SideExpenseRowData } from "./types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
@@ -80,15 +80,6 @@ describe("SideExpensesScreen", () => {
     render(<SideExpensesScreen rows={[row({})]} backHref="/trips/t1" addHref="/x" closed />);
     expect(screen.getByText("ทริปปิดแล้ว ดูได้อย่างเดียว")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "บันทึกจ่ายแยก" })).toBeNull();
-  });
-});
-
-describe("SideExpensesSection", () => {
-  it("links to the list and, while open, to the form", () => {
-    render(<SideExpensesSection rows={[]} listHref="/trips/t1/side-expenses" addHref="/trips/t1/side-expenses?side=new" />);
-    expect(screen.getByRole("heading", { name: "จ่ายแยก" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: /ดูทั้งหมด/ }).getAttribute("href")).toBe("/trips/t1/side-expenses");
-    expect(screen.getByRole("link", { name: "บันทึกจ่ายแยก" })).toBeTruthy();
   });
 });
 

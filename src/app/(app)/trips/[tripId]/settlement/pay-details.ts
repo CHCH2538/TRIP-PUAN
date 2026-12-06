@@ -3,13 +3,26 @@ import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { payeeReceivingMethodOf } from "@/server/data/account-promptpay";
 import type { MutationContext } from "@/server/data/mutation";
 import { tripBankAccountInSettlementOf, type SettlementTransferView } from "@/server/data/settlement";
-import type { ReceiverAccount } from "../../_components/receiver-details";
+import type { LoadQrAction, ReceiverAccount, RevealAccountAction } from "../../_components/receiver-details";
 import { loadPayQrAction, revealPayeeAccountAction, revealPoolAccountAction } from "./actions";
-import type { PayDetails } from "./_components/pay-card";
 import { isMine } from "./_components/types";
 
 // SUC-87: what a page may carry about the receivers the viewer pays (ADR 0008 §7). Its own module, beside
 // view-data.ts, because it binds the show / copy action and actions.ts already imports view-data.ts.
+
+/**
+ * How to pay one transfer's receiver (SUC-87), made on the server for the payer only and only while the
+ * transfer can still be paid. Masked values and two actions: never a whole number, a whole account name
+ * or a QR (ADR 0008 §7).
+ */
+export type PayDetails = {
+  /** Null: the receiver has nothing on file. */
+  account: ReceiverAccount | null;
+  /** PromptPay: fetches the QR with this transfer's exact amount, on the tap of "บันทึก QR". */
+  qrAction?: LoadQrAction;
+  /** Left out where the number is never copied (a PromptPay paid by QR only). */
+  revealAction?: RevealAccountAction;
+};
 
 /** A masked Receiving method as the payer's card carries it: the last 4 digits, the bank, the shortened name. */
 export const receiverAccountOf = (method: MaskedReceivingMethod): ReceiverAccount =>
@@ -49,15 +62,4 @@ export async function payDetailsOf(ctx: Pick<MutationContext, "actor" | "db">, t
     ...(qrAction && method.kind === "promptpay" && { qrAction }),
     ...(copies && { revealAction: revealPayeeAccountAction.bind(null, tripId, memberId) }),
   };
-}
-
-/** payDetailsOf for every transfer the viewer still pays, by transfer ID (the Trip home's cards). */
-export async function payDetailsFor(
-  ctx: Pick<MutationContext, "actor" | "db">,
-  tripId: string,
-  transfers: readonly SettlementTransferView[],
-  today: string,
-): Promise<Record<string, PayDetails>> {
-  const all = await Promise.all(transfers.map(async (t) => [t.transferId, await payDetailsOf(ctx, tripId, t, today)] as const));
-  return Object.fromEntries(all.filter((entry): entry is readonly [string, PayDetails] => entry[1] !== undefined));
 }

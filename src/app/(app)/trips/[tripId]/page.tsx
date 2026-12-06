@@ -6,12 +6,10 @@ import { appUrl } from "@/server/app-url";
 import { requireActor } from "@/server/auth/session";
 import { getReadContext } from "@/server/data";
 import { getMyPersonalAccountFor } from "@/server/data/account-promptpay";
-import { canRecordAdvanceFor, listMyAdvancesFor, listPendingAdvancesFor } from "@/server/data/advances";
+import { listPendingAdvancesFor } from "@/server/data/advances";
 import { getItineraryFor } from "@/server/data/itinerary";
-import { isClosedTripFor } from "@/server/data/pool-expenses";
 import { getSettlementFor, isTryAgain } from "@/server/data/settlement";
 import { getMoneyHolderRequestFor, getReceivingAccountStatusFor } from "@/server/data/pool-wallets";
-import { listSideExpensesFor } from "@/server/data/side-expenses";
 import { getSidePaymentChoicesFor } from "@/server/data/side-payment-views";
 import { listSlipsToReviewFor } from "@/server/data/slip-review";
 import { myRejectionsFor } from "@/server/data/slips";
@@ -20,24 +18,17 @@ import { format } from "@/strings";
 import { themeKey } from "../_components/look-draft";
 import { MyPromptPayRow } from "../_components/my-promptpay";
 import { receivingMethodText } from "../_components/receiving-method-text";
-import { MyAdvancesSection } from "./advances/_components/my-advances";
-import { advanceHref, advancePaybackEntry, myAdvanceRowData, myAdvancesPath } from "./advances/row-data";
 import { ApprovalsBlock } from "./approvals/_components/approvals-block";
 import { SavedToast } from "./collections/[collectionId]/_components/saved-toast";
-import { markTransferSentAction, startSettlementAction } from "./settlement/actions";
+import { startSettlementAction } from "./settlement/actions";
 import { closeTripAction } from "./settlement/close-actions";
 import { SettlementSection } from "./settlement/_components/settlement-section";
 import { partyLabel } from "./settlement/_components/settlement-parts";
-import { payDetailsFor } from "./settlement/pay-details";
 import { settlementPath, settlementShareFor, uiTransferOf } from "./settlement/view-data";
 import { ShareToGroupButton } from "./_components/share-to-group-button";
-import { PoolLogList } from "./pool-log/_components/pool-log-list";
 import { itineraryDayAnchor, todayItinerary } from "./itinerary/_components/itinerary-order";
-import { SideExpensesSection } from "./side-expenses/_components/side-expense-list";
-import { SidePaymentsAwaiting, SidePaymentsOweRow } from "./side-payments/_components/home-sections";
-import { paymentPath, sidePaymentsPath } from "./side-payments/paths";
-import { sideExpenseRowData, sideExpensesPath } from "./side-expenses/row-data";
-import { SpendingSection } from "./_components/spending/spending-section";
+import { SidePaymentsAwaiting } from "./side-payments/_components/home-sections";
+import { paymentPath } from "./side-payments/paths";
 import { CloseTripSection, CloseTripSheet } from "./_components/close-trip";
 import { PersonalAccountWaitingBanner } from "./_components/personal-account-waiting-banner";
 import { TripHome } from "./_components/trip-home";
@@ -48,8 +39,6 @@ import { getLocale, getRequestStrings } from "@/server/locale";
 const DELETED = /^[1-9]\d{0,3}$/;
 /** The "ปิดทริป" link's id: focus comes back to it when the close sheet shuts. */
 const CLOSE_OPENER_ID = "close-trip";
-/** How many of the latest Side expenses the Trip home shows. */
-const HOME_SIDE_EXPENSES = 3;
 
 /**
  * SUC-63: seconds the browser keeps this page for a Link back to it (every screen's back button), so
@@ -69,79 +58,37 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const ctx = await getReadContext();
   const today = bangkokToday();
   // The queue is the Money holder's only (null for anyone else); rejections are the viewer's own only.
-  const [home, holderRequest, queue, rejections, side, pendingAdvances, myAdvances, canRecordAdvance, plan, accountStatus, myAccount, sidePayments] = await Promise.all([
+  const [home, holderRequest, queue, rejections, pendingAdvances, accountStatus, myAccount, sidePayments] = await Promise.all([
     getTripHomeFor(ctx, tripId, today),
     getMoneyHolderRequestFor(ctx, tripId),
     listSlipsToReviewFor(ctx, tripId),
     myRejectionsFor(ctx, tripId),
-    listSideExpensesFor(ctx, tripId),
     // SUC-22: the waiting Advances S14 shows the viewer (canDecide: theirs to decide); null when none ever are.
     listPendingAdvancesFor(ctx, tripId),
-    // SUC-22: the viewer's own Advances only, any status, and whether they may record one now.
-    listMyAdvancesFor(ctx, tripId),
-    canRecordAdvanceFor(ctx, tripId),
-    getItineraryFor(ctx, tripId, today),
     // SUC-62 §4: a new receiving account waiting, or one changed in the last 24 hours.
     getReceivingAccountStatusFor(ctx, tripId),
     // SUC-95: the viewer's own Personal account, for a change that waits (and the Settlement's cards, SUC-87).
     getMyPersonalAccountFor(ctx),
-    // SUC-85: what the viewer owes in Side expenses, and sent Side payments waiting on them.
+    // SUC-85: what the viewer owes in Side expenses (the pay box's rows), and sent Side payments waiting on them.
     getSidePaymentChoicesFor(ctx, tripId),
   ]);
   if (!home) notFound();
   // SUC-27: the Settlement, in the Settling phase (TripHome places it there); SUC-28: a Closed Trip's, read-only.
   const phase = home.phaseInfo.phase;
+  // SUC-102: only today's Itinerary items, only in the Trip phase (the "วันนี้" row): no other phase reads the Itinerary.
+  const plan = phase === "trip" ? await getItineraryFor(ctx, tripId, today) : null;
   const settlement = phase === "settling" || phase === "closed" ? await getSettlementFor(ctx, tripId, { today }) : null;
 
   const strings = getRequestStrings();
   const collectionPath = (collectionId: string) => `${tripPath}/collections/${encodeURIComponent(collectionId)}`;
   const deletedNumber = typeof deleted === "string" && DELETED.test(deleted) ? Number(deleted) : null;
-  const recent = home.recentPoolLog.map((entry) =>
-    entry.kind === "advanceRepayment"
-      ? advancePaybackEntry(entry, advanceHref(tripId, entry.expenseId, "home"))
-      : entry.kind === "takeBack"
-        ? // SUC-84: one row per take-back; it opens nothing.
-          entry
-        : {
-          ...entry,
-          href:
-            entry.kind === "poolExpense"
-              ? `${tripPath}/expenses/${encodeURIComponent(entry.expenseId)}?from=home`
-              : collectionPath(entry.collection.collectionId),
-        },
-  );
   const waiting = queue?.slips ?? [];
   // As S14: the viewer's own Advance waits for someone else, so it isn't theirs to count.
   const advancesWaiting = (pendingAdvances ?? [])
     .filter((a) => a.canDecide)
     .map((a) => ({ advanceId: a.expenseId, title: a.title, satang: a.satang, payerName: a.paidBy.displayName, recordedAt: a.recordedAt }));
   const waitingCount = waiting.length + advancesWaiting.length;
-  // SUC-25: shown in the Trip phase only (TripHome places it there).
-  const spending = {
-    ...home.spending,
-    categories: home.spending.categories.map((c) => ({ ...c, href: `${tripPath}/pool-log?category=${encodeURIComponent(c.categoryId)}` })),
-  };
-  // SUC-23: the latest Side expenses (already newest first). A Closed Trip with none shows no section.
-  const sidePath = sideExpensesPath(tripId);
-  const sideRows = (side?.sideExpenses ?? [])
-    .slice(0, HOME_SIDE_EXPENSES)
-    .map((s) => sideExpenseRowData(s, `${sidePath}/${encodeURIComponent(s.sideExpenseId)}?from=home`));
-  const sideExpensesSlot =
-    side && (side.canRecord || sideRows.length > 0) ? (
-      <SideExpensesSection rows={sideRows} listHref={sidePath} addHref={side.canRecord ? `${sidePath}?side=new` : undefined} />
-    ) : undefined;
-  // SUC-22: "สำรองจ่ายของฉัน". Recording one opens the Advance sheet on the Pool log: any Member of a
-  // Trip that takes changes (not Closed, not archived).
-  const myAdvancesSlot = myAdvances ? (
-    <MyAdvancesSection
-      rows={myAdvances.map(myAdvanceRowData)}
-      hrefFor={(advanceId) => advanceHref(tripId, advanceId, "home")}
-      listHref={myAdvancesPath(tripId)}
-      addHref={canRecordAdvance ? `${tripPath}/pool-log?advance=new` : undefined}
-    />
-  ) : undefined;
-  // SUC-85: the row shows while the viewer can still pay (before the Settlement); the confirm sections show
-  // whatever waits on them. Names and amounts come from the stored rows, never the URL.
+  // SUC-85: the confirm sections show whatever waits on the viewer. Names and amounts come from the stored rows, never the URL.
   const awaitingRow = (p: NonNullable<typeof sidePayments>["awaitingMe"][number]) => ({
     paymentId: p.paymentId,
     href: paymentPath(tripId, p.paymentId),
@@ -150,10 +97,6 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     itemCount: p.itemCount,
     satang: p.satang,
   });
-  const sidePaymentsOweSlot =
-    sidePayments && sidePayments.canPay && sidePayments.unpaidCount > 0 && (phase === "pre-trip" || phase === "trip") ? (
-      <SidePaymentsOweRow count={sidePayments.unpaidCount} satang={sidePayments.unpaidSatang} href={sidePaymentsPath(tripId)} />
-    ) : undefined;
   const sidePaymentsAwaitingSlot =
     sidePayments && sidePayments.awaitingMe.length > 0 ? (
       <SidePaymentsAwaiting
@@ -165,6 +108,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const itineraryPath = `${tripPath}/itinerary`;
   const itinerary = plan && phase === "trip" ? todayItinerary(plan.items, plan.startDate, plan.endDate, plan.today) : undefined;
   let settlementSlot;
+  let transfersToPay;
   let closeSheet;
   let closedSettlement;
   let shareButton;
@@ -205,16 +149,10 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     settlementSlot = <ChangedNotice {...getRequestStrings().settlement.tryAgain} autoFocus={false} className="mt-0" />;
   } else if (settlement?.started) {
     const transfers = settlement.transfers.map((x) => uiTransferOf(tripId, x));
+    transfersToPay = transfers;
     // Money still to come to the viewer's own account (not the Pool wallet's): the way in to add a PromptPay.
     const receives = transfers.some((x) => x.status !== "received" && x.to.kind === "member" && x.to.isMe);
     const accountHref = `/account/promptpay?from=${encodeURIComponent(tripId)}`;
-    // SUC-87: the viewer's own cards. Their receivers' details are read through the gate, masked, and only
-    // while the Trip takes payments (SUC-28: a Closed or archived Trip takes no mark and shows no account).
-    const pays = transfers.some((x) => x.status !== "received" && (x.from.kind === "member" ? x.from.isMe : x.from.holderIsMe));
-    const pay =
-      pays && !(await isClosedTripFor(ctx, tripId))
-        ? { details: await payDetailsFor(ctx, tripId, settlement.transfers, today), version: settlement.version, markSentAction: markTransferSentAction.bind(null, tripId) }
-        : undefined;
     settlementSlot = (
       <>
         <SettlementSection
@@ -222,7 +160,6 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           transfers={transfers}
           listHref={settlementPath(tripId)}
           recalculatedOn={settlement.recalculatedOn ?? undefined}
-          pay={pay}
           myPromptPaySlot={receives && !myAccount?.method ? <MyPromptPayRow current={null} href={accountHref} /> : undefined}
           shownAs={receives && myAccount?.method ? { method: receivingMethodText(myAccount.method, strings), changeHref: accountHref } : undefined}
         />
@@ -273,12 +210,10 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         })}
         balance={home.myBalance}
         itinerary={itinerary}
-        recentPoolLog={recent.length > 0 ? <PoolLogList entries={recent} grouping="none" /> : null}
-        spendingSlot={<SpendingSection {...spending} today={today} poolLogHref={`${tripPath}/pool-log?dir=out`} />}
-        sideExpensesSlot={sideExpensesSlot}
-        sidePaymentsOweSlot={sidePaymentsOweSlot}
+        sidePayments={sidePayments}
+        transfers={transfersToPay}
+        holderChanging={home.holderChanging}
         sidePaymentsAwaitingSlot={sidePaymentsAwaitingSlot}
-        myAdvancesSlot={myAdvancesSlot}
         settlementSlot={settlementSlot}
         closedSettlement={phase === "closed" ? closedSettlement : undefined}
         closedShareSlot={phase === "closed" ? shareButton : undefined}

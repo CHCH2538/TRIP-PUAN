@@ -24,7 +24,7 @@ vi.mock("./actions", () => ({
 const qrSvg = vi.fn((payload: string) => `<svg data-for="${payload}"/>`);
 vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => qrSvg(payload) }));
 
-const { payDetailsFor, payDetailsOf } = await import("./pay-details");
+const { payDetailsOf } = await import("./pay-details");
 
 const CTX = { actor: null, db: {} as never };
 const TODAY = "2027-04-10";
@@ -139,24 +139,6 @@ describe("payDetailsOf (SUC-87: what a page may carry about a receiver, ADR 0008
     payeeMethod.mockResolvedValue(bank);
     const details = await payDetailsOf(CTX, "t1", transfer({ qr: QR, receiverHasPromptPay: true }), TODAY);
     expect(details?.qrAction).toBeUndefined();
-  });
-});
-
-describe("payDetailsFor", () => {
-  it("keys the viewer's own open transfers by ID and leaves every other transfer out", async () => {
-    payeeMethod.mockResolvedValue(bank);
-    const all = await payDetailsFor(
-      CTX,
-      "t1",
-      [
-        transfer({ transferId: "mine" }),
-        transfer({ transferId: "theirs", from: member("m3"), to: member("m4") }),
-        transfer({ transferId: "done", status: "received", receivedAt: "2027-04-10T02:30:00Z" }),
-      ],
-      TODAY,
-    );
-    expect(Object.keys(all)).toEqual(["mine"]);
-    expect(payeeMethod).toHaveBeenCalledTimes(1);
   });
 });
 

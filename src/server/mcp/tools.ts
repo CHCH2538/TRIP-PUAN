@@ -202,7 +202,13 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
         MONEY_NOTE,
       ),
       args: tripArgs,
-      handler: (ctx, { tripId }) => getTripHomeFor(ctx, tripId),
+      // Whether a new Money holder is asked is for the pay box on the Trip home, not part of this tool's answer.
+      handler: async (ctx, { tripId }) => {
+        const view = await getTripHomeFor(ctx, tripId);
+        if (!view) return null;
+        const { holderChanging: _holderChanging, ...home } = view;
+        return home;
+      },
     }),
   ],
   [

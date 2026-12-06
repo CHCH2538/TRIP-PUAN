@@ -3,7 +3,7 @@ import type { TablesDB } from "node-appwrite";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import { signedInJustNow } from "@/test/fresh-sign-in";
 import { getMyPersonalAccountFor } from "./account-promptpay";
-import { recordAdvance, canRecordAdvanceFor, listMyAdvancesFor, listPendingAdvancesFor } from "./advances";
+import { recordAdvance, listPendingAdvancesFor } from "./advances";
 import { getLeftViewerFor } from "./balance";
 import { createCollection } from "./collections";
 import { getItineraryFor, saveItineraryItem } from "./itinerary";
@@ -14,7 +14,7 @@ import { recordPoolExpense } from "./pool-expenses";
 import { acceptMoneyHolder, getMoneyHolderRequestFor, getReceivingAccountStatusFor, proposeMoneyHolder } from "./pool-wallets";
 import { getSettlementFor } from "./settlement";
 import { getSidePaymentChoicesFor } from "./side-payment-views";
-import { listSideExpensesFor, recordSideExpense } from "./side-expenses";
+import { recordSideExpense } from "./side-expenses";
 import { listSlipsToReviewFor } from "./slip-review";
 import { myRejectionsFor } from "./slips";
 import { dedupeReads } from "./dedupe-reads";
@@ -92,27 +92,25 @@ async function loadTripHome(ctx: MutationContext, tripId: string, today: string)
     getMoneyHolderRequestFor(ctx, tripId),
     listSlipsToReviewFor(ctx, tripId),
     myRejectionsFor(ctx, tripId),
-    listSideExpensesFor(ctx, tripId),
     listPendingAdvancesFor(ctx, tripId),
-    listMyAdvancesFor(ctx, tripId),
-    canRecordAdvanceFor(ctx, tripId),
-    getItineraryFor(ctx, tripId, today),
     getReceivingAccountStatusFor(ctx, tripId),
     // SUC-95: the viewer's own Personal account, for the waiting-change banner (and the Settlement's cards).
     getMyPersonalAccountFor(ctx),
-    // SUC-85: the "จ่ายแยกที่ฉันต้องคืน" row and the "รอคุณยืนยัน" section.
+    // SUC-85: the pay box's Side payment rows and the "รอคุณยืนยัน" section.
     getSidePaymentChoicesFor(ctx, tripId),
   ]);
   const phase = page[0]?.phaseInfo.phase;
+  // SUC-102: only the Trip phase reads the Itinerary (today's items).
+  const plan = phase === "trip" ? await getItineraryFor(ctx, tripId, today) : null;
   const settling = phase === "settling" || phase === "closed" ? await getSettlementFor(ctx, tripId, { today }) : null;
-  return { name, trip, left, deleted, page, settling };
+  return { name, trip, left, deleted, page, plan, settling };
 }
 
 /**
  * The most database calls one Trip home load may make, with the Money holder viewing (the most reads).
- * Before SUC-65: 81 before the Trip and 107 while Settling.
+ * Before SUC-65: 81 before the Trip and 107 while Settling. Before SUC-102 slice 3: 24 and 27.
  */
-const MOST_CALLS = { "pre-trip": 24, settling: 27 };
+const MOST_CALLS = { "pre-trip": 21, settling: 24 };
 
 beforeEach(() => {
   fake = fakeTablesDb();

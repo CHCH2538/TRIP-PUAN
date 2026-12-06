@@ -102,6 +102,11 @@ export type TripHomeView = {
    * account is set. Names only: nothing of an account is ever in this view (an AI app's tool returns it).
    */
   noTripAccount: { creatorName: string; askedName: string | null; locked: boolean } | null;
+  /**
+   * A new Money holder is asked and has not answered (the wallet's pending holder, read here already): the
+   * Collection pay screen shows no QR meanwhile, so the pay box leaves the Collection out and says so.
+   */
+  holderChanging: boolean;
   pool: { walletSatang: Satang; collectedSatang: Satang; targetSatang: Satang; spentSatang: Satang; shortfallSatang: Satang };
   /** By due date, then number. */
   collections: HomeCollectionView[];
@@ -245,6 +250,7 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
     },
     moneyHolderName: nameOf(holderId) ?? "",
     noTripAccount,
+    holderChanging: pendingHolderId !== null,
     pool: {
       walletSatang,
       collectedSatang,

@@ -140,6 +140,8 @@ describe("read tools", () => {
     // The Trip bar's phase is for the app's screens, not AI apps.
     expect(dataOf(await run(guy(), "list_members", { tripId }))).not.toHaveProperty("phase");
     expect(dataOf(await run(guy(), "get_pool_log", { tripId }))).not.toHaveProperty("phase");
+    // Whether a new Money holder is asked is for the pay box on the Trip home, not for AI apps.
+    expect(dataOf(await run(guy(), "get_trip", { tripId }))).not.toHaveProperty("holderChanging");
     expect(dataOf(await run(guy(), "get_change_history", { tripId, recordId: expenseId })).changes).not.toHaveLength(0);
     expect(dataOf(await run(guy(), "list_side_expenses", { tripId }))).toMatchObject({ sideExpenses: [] });
 

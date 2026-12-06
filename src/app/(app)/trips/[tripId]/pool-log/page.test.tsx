@@ -80,6 +80,9 @@ const view = (overrides: Partial<PoolLogView> = {}): PoolLogView => ({
   ...overrides,
 });
 
+/** The Trip menu's links in order: [href, aria-current]. Independent of the labels' catalogue joiners. */
+const tabLinks = () =>
+  [...screen.getByRole("navigation", { name: "เมนูทริป" }).querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.getAttribute("aria-current")]);
 
 const homeView = (overrides: Partial<NonNullable<TripHome>> = {}): NonNullable<TripHome> => ({
   trip: {
@@ -96,6 +99,7 @@ const homeView = (overrides: Partial<NonNullable<TripHome>> = {}): NonNullable<T
   viewer: { memberId: "m1", displayName: "แพร", isCreator: false, isMoneyHolder: false, canCreateCollection: false, isLeft: false },
   moneyHolderName: "แพร",
   noTripAccount: null,
+  holderChanging: false,
   pool: { walletSatang: 300_000, collectedSatang: 300_000, targetSatang: 1_500_000, spentSatang: 0, shortfallSatang: 0 },
   collections: [],
   myBalance: { satang: 0, hasShares: false },
@@ -121,9 +125,6 @@ const round = (n: number, dueDate: string, paidCount: number, memberCount: numbe
   viewer: { status: "unpaid" as const, owedSatang: 0, paidSatang: 0, remainingSatang: 0 },
   members: [],
 });
-/** The Trip menu's links in order: [href, aria-current]. Independent of the labels' catalogue joiners. */
-const tabLinks = () =>
-  [...screen.getByRole("navigation", { name: "เมนูทริป" }).querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.getAttribute("aria-current")]);
 
 const props = (query: Record<string, string> = {}) =>
   ({ params: Promise.resolve({ tripId: "t1" }), searchParams: Promise.resolve(query) }) as PageProps<"/trips/[tripId]/pool-log">;
@@ -255,7 +256,7 @@ describe("Pool log page (S12)", () => {
     expect(add.className).toContain("rounded-full");
     expect(add.className).not.toContain("shadow-offset");
     // Inside the hero, under the figures: its own spaced row, clear of the log below.
-    expect(add.closest("section")).toBe(screen.getByText("กองกลาง", { selector: "p" }).closest("section"));
+    expect(screen.getAllByText("กองกลาง").map((el) => el.closest("section"))).toContain(add.closest("section"));
     expect(getNewPoolExpenseFor).not.toHaveBeenCalled();
     cleanup();
 

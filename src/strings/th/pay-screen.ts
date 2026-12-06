@@ -12,6 +12,14 @@ export const payScreen = {
     /** A Settlement transfer: who taps "ได้รับแล้ว". */
     transferSub: "{name}เป็นคนกดยืนยัน",
   },
+  /** The Trip home's pay box ("ที่ต้องจ่าย"). Rows, empty state and the Left member's note are the pay screen's own. */
+  box: {
+    title: "ที่ต้องจ่าย",
+    titleSettling: "ที่ต้องโอน",
+    pay: "จ่าย {amount}",
+    transfer: "โอน {amount}",
+    later: "รอบถัดไป อีก {amount} · จ่ายล่วงหน้าได้ในหน้าจ่าย",
+  },
   /** The primary: the first row. */
   pay: "จ่ายให้{name} {amount}",
   comeBack: "จ่ายแล้วกลับมาที่นี่ แล้วจ่ายคนถัดไป",

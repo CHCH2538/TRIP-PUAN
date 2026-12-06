@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { StringsProvider } from "@/strings/client";
 import { en } from "@/strings/en";
-import { POOL_PRE, homeProps } from "./home-fixtures";
+import { homeProps } from "./home-fixtures";
 import { TripHomeHero, type TripHomeHeroProps } from "./trip-home-hero";
 
 afterEach(cleanup);
@@ -15,8 +15,6 @@ function renderHero(props: Partial<TripHomeHeroProps> = {}) {
     <TripHomeHero
       trip={base.trip}
       phaseInfo={base.phaseInfo}
-      pool={POOL_PRE}
-      balance={null}
       isCreator={false}
       isMoneyHolder={false}
       tripsHref="/"
@@ -25,8 +23,6 @@ function renderHero(props: Partial<TripHomeHeroProps> = {}) {
     />,
   );
 }
-
-const bar = () => screen.queryByRole("progressbar");
 
 describe("TripHomeHero", () => {
   it("names the Trip in the h1, as a switcher back to My Trips", () => {
@@ -37,78 +33,35 @@ describe("TripHomeHero", () => {
     expect(screen.getByText("โตเกียว · 3–7 เม.ย. · 6 คน")).toBeTruthy();
   });
 
-  it("pre-trip: the Pool wallet with collected against the target", () => {
-    renderHero();
-    expect(screen.getByText("ก่อนเดินทาง · อีก 120 วัน")).toBeTruthy();
-    expect(screen.getByText("กองกลาง")).toBeTruthy();
-    expect(screen.getByText("เก็บแล้ว ฿40,000 จากเป้า ฿60,000")).toBeTruthy();
-    expect(bar()?.getAttribute("aria-valuenow")).toBe("67");
-    // The bar has its own short name: the amounts are in the line under it, read once (C-24).
-    expect(bar()?.getAttribute("aria-label")).toBe("เก็บเงินเข้ากองกลาง");
+  // SUC-102: the Pool wallet's figures live on the กองกลาง tab (pool-figures.ts); the hero is the header only.
+  it.each([
+    [{ phase: "pre-trip", daysToStart: 120 }],
+    [{ phase: "trip", day: 4, days: 5 }],
+    [{ phase: "settling" }],
+    [{ phase: "closed", closedOn: "2027-04-12" }],
+  ] as const)("%j: no Pool wallet figures, bar or Balance in the hero", (phaseInfo) => {
+    renderHero({ phaseInfo });
+    expect(screen.queryByText("กองกลาง")).toBeNull();
+    expect(screen.queryByText("กองกลางเหลือ")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByText("ยอดของฉัน")).toBeNull();
+    expect(document.body.textContent).not.toContain("฿");
   });
 
-  it("pre-trip with no Collection: no bar, says no money yet", () => {
-    renderHero({ pool: { ...POOL_PRE, walletSatang: 0, collectedSatang: 0, targetSatang: 0 } });
-    expect(bar()).toBeNull();
-    expect(screen.getByText("ยังไม่มีเงินเข้า")).toBeTruthy();
-  });
-
-  // SUC-63: a Pool expense before the Trip starts can already leave a Shortfall. The hero says so,
-  // the same way the Trip phase does, while the wallet stays at ฿0.
-  it("pre-trip with a Shortfall and no target: says no money yet and the Shortfall", () => {
-    renderHero({
-      pool: { walletSatang: 0, collectedSatang: 0, targetSatang: 0, spentSatang: 15_000, shortfallSatang: 15_000 },
-    });
-    expect(screen.getByText("ยังไม่มีเงินเข้า · ขาด ฿150")).toBeTruthy();
-    expect(bar()).toBeNull();
-  });
-
-  it("pre-trip with a Shortfall and a target: collected of target, the Shortfall, and the collected bar", () => {
-    renderHero({
-      pool: { walletSatang: 0, collectedSatang: 0, targetSatang: 6_000_000, spentSatang: 15_000, shortfallSatang: 15_000 },
-    });
-    expect(screen.getByText("เก็บแล้ว ฿0 จากเป้า ฿60,000 · ขาด ฿150")).toBeTruthy();
-    expect(bar()?.getAttribute("aria-valuenow")).toBe("0");
-    expect(bar()?.getAttribute("aria-label")).toBe("เก็บเงินเข้ากองกลาง");
-  });
-
-  it("clamps an overpaid target to a full bar", () => {
-    renderHero({ pool: { ...POOL_PRE, collectedSatang: 6_500_000, walletSatang: 6_500_000 } });
-    expect(bar()?.getAttribute("aria-valuenow")).toBe("100");
-  });
-
-  it("trip: what is left, spent of collected, and the Shortfall in words", () => {
-    renderHero({
-      phaseInfo: { phase: "trip", day: 4, days: 5 },
-      pool: { walletSatang: 0, collectedSatang: 6_000_000, targetSatang: 6_000_000, spentSatang: 6_324_000, shortfallSatang: 324_000 },
-    });
-    expect(screen.getByText("ระหว่างทริป · วันที่ 4 จาก 5")).toBeTruthy();
-    expect(screen.getByText("กองกลางเหลือ")).toBeTruthy();
-    expect(screen.getByText("ใช้ไป ฿63,240 จาก ฿60,000 · ขาด ฿3,240")).toBeTruthy();
-    expect(bar()?.getAttribute("aria-valuenow")).toBe("100");
-    expect(bar()?.getAttribute("aria-label")).toBe("ใช้เงินกองกลาง");
-  });
-
-  it("settling: my Balance with a sign and a word", () => {
-    renderHero({ phaseInfo: { phase: "settling" }, balance: { satang: -77_000, hasShares: true } });
-    expect(screen.getByText("ยอดของฉัน")).toBeTruthy();
-    expect(screen.getByText("ต้องจ่าย")).toBeTruthy();
-    renderHero({ phaseInfo: { phase: "settling" }, balance: { satang: 108_000, hasShares: true } });
-    expect(screen.getByText("ได้คืน")).toBeTruthy();
-    expect(document.body.textContent).toContain("+฿1,080");
-  });
-
-  it("settling without a Balance falls back to the Pool wallet", () => {
-    renderHero({ phaseInfo: { phase: "settling" }, pool: { ...POOL_PRE, collectedSatang: 6_000_000 } });
-    expect(screen.getByText("ช่วงเคลียร์เงิน")).toBeTruthy();
-    expect(screen.getByText("กองกลางเหลือ")).toBeTruthy();
-  });
-
-  it("closed: the date and everyone at ฿0, no gear", () => {
+  it("closed: the chip says when it closed and the gear is gone", () => {
     renderHero({ phaseInfo: { phase: "closed", closedOn: "2027-04-12" }, isCreator: true });
-    expect(screen.getByText("ปิดทริปแล้ว 12 เม.ย.")).toBeTruthy();
-    expect(screen.getByText("ทุกคนเหลือ ฿0")).toBeTruthy();
+    expect(screen.getByText(/^ปิดทริปแล้ว 12/)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "ตั้งค่าทริป" })).toBeNull();
+  });
+
+  it("keeps today's add-expense link, a round-cornered secondary under the header, when it is given an href (slice 5 replaces it)", () => {
+    renderHero({ addExpenseHref: "/trips/t1/pool-log?expense=new" });
+    const add = screen.getByRole("link", { name: "เพิ่มรายจ่าย" });
+    expect(add.getAttribute("href")).toBe("/trips/t1/pool-log?expense=new");
+    expect(add.className).not.toContain("shadow-offset");
+    cleanup();
+    renderHero();
+    expect(screen.queryByRole("link", { name: "เพิ่มรายจ่าย" })).toBeNull();
   });
 
   it("turns the switcher's chevron and the gear on press and while the next screen loads", () => {
@@ -155,8 +108,6 @@ describe("TripHomeHero in English: the destination line", () => {
         <TripHomeHero
           trip={{ ...base.trip, destination, startDate: "2026-12-18", endDate: "2026-12-24" }}
           phaseInfo={base.phaseInfo}
-          pool={POOL_PRE}
-          balance={null}
           isCreator={false}
           isMoneyHolder={false}
           tripsHref="/"

@@ -17,7 +17,7 @@ import { PayBackAdvanceSheet } from "@/app/(app)/trips/[tripId]/advances/_compon
 import { RejectAdvanceSheet } from "@/app/(app)/trips/[tripId]/advances/_components/reject-advance-sheet";
 import type { Advance, AdvanceFormAction } from "@/app/(app)/trips/[tripId]/advances/_components/types";
 import type { ApproversView } from "@/server/data/advances";
-import { MyAdvancesScreen, MyAdvancesSection } from "@/app/(app)/trips/[tripId]/advances/_components/my-advances";
+import { MyAdvancesScreen } from "@/app/(app)/trips/[tripId]/advances/_components/my-advances";
 import { AdvanceQueue, type AdvanceToReview } from "@/app/(app)/trips/[tripId]/approvals/_components/advance-card";
 import { approvalsReviewLabel } from "@/app/(app)/trips/[tripId]/approvals/_components/review-label";
 import { SavedToast } from "@/app/(app)/trips/[tripId]/collections/[collectionId]/_components/saved-toast";
@@ -487,23 +487,6 @@ export function AdvancesDemos() {
 
       <State label="ใครจ่าย switch, as S11 shows it to the Trip creator and the Money holder (in the paidBySlot)">
         <PaidBySwitch current="pool" otherHref={sheetHref("new-switch")} />
-      </State>
-
-      <State label="Trip home, สำรองจ่ายของฉัน: the payer's own, most in need first (rejected, then waiting), 3 shown, ดูทั้งหมด while there are more; the way in to record one">
-        <Screen>
-          <MyAdvancesSection
-            rows={MINE}
-            hrefFor={() => CLOSE}
-            listHref={`${HERE}#advances`}
-            addHref={sheetHref("new")}
-          />
-        </Screen>
-      </State>
-
-      <State label="Trip home, สำรองจ่ายของฉัน with none yet: one line on what it is, and บันทึกสำรองจ่าย (every Member sees this)">
-        <Screen>
-          <MyAdvancesSection rows={[]} hrefFor={() => CLOSE} addHref={sheetHref("new")} />
-        </Screen>
       </State>
 
       <State label="The full list behind ดูทั้งหมด (same order)">
