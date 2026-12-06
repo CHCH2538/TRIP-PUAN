@@ -29,7 +29,9 @@ vi.mock("@/server/data/pool-expenses", () => ({
 vi.mock("../expenses/actions", () => ({ recordPoolExpenseAction: async () => null, addExpenseCategoryAction: async () => null }));
 type NewAdvance = Awaited<ReturnType<typeof import("@/server/data/advances").getNewAdvanceFor>>;
 const getNewAdvanceFor = vi.fn<() => Promise<NewAdvance>>(async () => null);
-vi.mock("@/server/data/advances", () => ({ getNewAdvanceFor: () => getNewAdvanceFor() }));
+type TakeBack = Awaited<ReturnType<typeof import("@/server/data/advances").getTakeBackFor>>;
+const getTakeBackFor = vi.fn<() => Promise<TakeBack>>(async () => null);
+vi.mock("@/server/data/advances", () => ({ getNewAdvanceFor: () => getNewAdvanceFor(), getTakeBackFor: () => getTakeBackFor() }));
 const recordOwnMoneyCostAction = vi.fn<(...args: unknown[]) => Promise<null>>(async () => null);
 vi.mock("../advances/actions", () => ({ recordAdvanceAction: async () => null, recordOwnMoneyCostAction: (...args: unknown[]) => recordOwnMoneyCostAction(...args) }));
 const acceptsSlips = vi.fn(async () => true);
@@ -41,7 +43,8 @@ vi.mock("@/server/data/payments", () => ({
   canVoidPaymentsFor: () => canVoid(),
   getVoidPaymentFor: (ctx: unknown, tripId: string, paymentId: string) => getVoidPaymentFor(ctx, tripId, paymentId),
 }));
-vi.mock("./actions", () => ({ voidPaymentAction: async () => null }));
+const takeBackFromPoolAction = vi.fn<(...args: unknown[]) => Promise<null>>(async () => null);
+vi.mock("./actions", () => ({ voidPaymentAction: async () => null, takeBackFromPoolAction: (...args: unknown[]) => takeBackFromPoolAction(...args) }));
 
 const { default: PoolLogPage } = await import("./page");
 
@@ -405,6 +408,81 @@ describe("Pool log page (S12)", () => {
     expect(row.textContent).not.toContain("เงินออก");
     expect(screen.getByText("กองกลางติดเงินแพร")).toBeTruthy();
     expect(screen.getByText("ไม่มีใบเสร็จ 1 รายการ")).toBeTruthy();
+  });
+
+  // SUC-84 PR 3: the take-back. The data layer says who may (getTakeBackFor is null for anyone but the Money holder).
+  describe("the take-back (SUC-84)", () => {
+    const holderBox = (isViewer: boolean) => [
+      { member: { memberId: "m1", displayName: "แพร", isViewer }, satang: 60_000, costCount: 1, noReceiptCount: 0, isHolder: true },
+    ];
+    const take = (mostSatang: number): NonNullable<TakeBack> => ({ owedSatang: 60_000, walletSatang: mostSatang, mostSatang, limit: "owed", version: "v1" });
+
+    it("gives the Money holder the button in their own box, opening the sheet", async () => {
+      getPoolLogFor.mockResolvedValueOnce(view({ owed: holderBox(true) }));
+      getTakeBackFor.mockResolvedValueOnce(take(60_000));
+      render(await PoolLogPage(props()));
+      expect(screen.getByText("จ่ายเงินตัวเอง 1 รายการ · ยังไม่ออกจากกองกลาง")).toBeTruthy();
+      expect(screen.getByRole("link", { name: "เอาคืนจากกองกลาง" }).getAttribute("href")).toBe("/trips/t1/pool-log?takeback=1");
+    });
+
+    it("shows no button to anyone else: the box is the same, with no button, and the data layer gave them nothing", async () => {
+      getPoolLogFor.mockResolvedValueOnce(view({ owed: holderBox(false) }));
+      render(await PoolLogPage(props()));
+      expect(screen.getByText("กองกลางติดเงินแพร")).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "เอาคืนจากกองกลาง" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "เอาคืนจากกองกลาง" })).toBeNull();
+      // Even a (wrongly) given figure shows no button in a box that is not the viewer's.
+      cleanup();
+      getPoolLogFor.mockResolvedValueOnce(view({ owed: holderBox(false) }));
+      getTakeBackFor.mockResolvedValueOnce(take(60_000));
+      render(await PoolLogPage(props()));
+      expect(screen.queryByRole("link", { name: "เอาคืนจากกองกลาง" })).toBeNull();
+    });
+
+    it("turns the button off, with its reason, when the Pool wallet holds nothing", async () => {
+      getPoolLogFor.mockResolvedValueOnce(view({ owed: holderBox(true) }));
+      getTakeBackFor.mockResolvedValueOnce(take(0));
+      render(await PoolLogPage(props()));
+      expect(screen.getByRole("button", { name: "เอาคืนจากกองกลาง" }).getAttribute("aria-disabled")).toBe("true");
+      expect(screen.getByText("กองกลางไม่มีเงินให้เอาคืนตอนนี้")).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "เอาคืนจากกองกลาง" })).toBeNull();
+    });
+
+    it("says the Settlement has started instead of offering the button", async () => {
+      getPoolLogFor.mockResolvedValueOnce(view({ owed: holderBox(true) }));
+      getTakeBackFor.mockResolvedValueOnce(take(60_000));
+      acceptsSlips.mockResolvedValueOnce(false);
+      render(await PoolLogPage(props()));
+      expect(screen.getByText("เริ่มเคลียร์เงินแล้ว ที่เหลือรวมอยู่ในรายการเคลียร์เงินแล้ว")).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "เอาคืนจากกองกลาง" })).toBeNull();
+    });
+
+    it("opens the sheet on ?takeback=1 with the version it read, and not once the Settlement has started", async () => {
+      getPoolLogFor.mockResolvedValue(view({ owed: holderBox(true) }));
+      getTakeBackFor.mockResolvedValueOnce(take(60_000));
+      render(await PoolLogPage(props({ takeback: "1" })));
+      expect(screen.getByRole("dialog", { name: "เอาเงินคืนจากกองกลาง" })).toBeTruthy();
+      expect(takeBackFromPoolAction.mock.calls).toEqual([]);
+      cleanup();
+      getTakeBackFor.mockResolvedValueOnce(take(60_000));
+      acceptsSlips.mockResolvedValueOnce(false);
+      render(await PoolLogPage(props({ takeback: "1" })));
+      expect(screen.queryByRole("dialog", { name: "เอาเงินคืนจากกองกลาง" })).toBeNull();
+      getPoolLogFor.mockReset();
+    });
+
+    it("lists a take-back as one money-out row that opens nothing", async () => {
+      getPoolLogFor.mockResolvedValueOnce(
+        view({
+          entries: [{ kind: "takeBack", entryId: "m1-t0", at: "2027-01-03T02:00:00.000Z", satang: 25_000, member: { memberId: "m1", displayName: "แพร", isViewer: false }, isEdited: false }],
+        }),
+      );
+      render(await PoolLogPage(props()));
+      const row = screen.getByText("แพร เอาเงินคืนจากกองกลาง").closest("li")!;
+      expect(row.querySelector("a")).toBeNull();
+      expect(row.textContent).toContain("เงินออก");
+      expect(row.textContent).toContain("฿250");
+    });
   });
 
   it("opens the void sheet from a payment recorded by hand, for the Money holder only, keeping the filters (SUC-56 M5)", async () => {

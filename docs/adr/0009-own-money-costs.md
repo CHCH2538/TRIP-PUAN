@@ -18,7 +18,7 @@ Second round (6 Dec). Lines 1 to 7 are security's 7 changes, with security's num
 1. Section 4 and test 36: `most` is the smallest of `owed`, `wallet` and what the covered costs are owed. "Covered" is the oldest 49 costs that are still owed something. `run` checks the full sum again.
 2. Sections 4 and 6, Context, and tests 14 and 36: the Pool wallet's "out", the Member's Balance and `owed` count every take-back row of the Member, whether or not its cost still exists. A delete at the same moment as a take-back is covered like an edit.
 3. Section 4 and test 11: a take-back never makes a Shortfall "by itself", and test 11 runs its actions one at a time.
-4. The owner decisions and section 4: the take-back is open until the Settlement starts. The Decision text wins over "at any time", pending the owner's confirmation.
+4. The owner decisions and section 4: the take-back is open until the Settlement starts. The Decision text wins over "at any time"; the owner confirmed it on 6 Dec 2026 ("Yes, stop at Settlement").
 5. Consequences: a take-back saved in the same instant as the Settlement's start is not put in order.
 6. Section 7 and test 39: a digest that would take the month past 250 is refused. That is the rule, with its edge cases in the test.
 7. Small fixes. Context names the commit its facts were checked at. Section 1 and Rejected options count the same readers. Section 9 says `digests_sent` has no permissions.
@@ -31,7 +31,7 @@ Owner decisions this ADR applies (question dialogs, 6 Dec):
 1. The Money holder's costs paid from their own money: "no approval. and the payment from pool doesn't need one too. just notify if the money left the pool".
 2. The notice is one LINE group message a day, on days with outflows: "วันนี้มีเงินออกจากกองกลาง N รายการ · ดูในแอป". No name, no ฿.
 3. The Money holder can take own-money costs back from the Pool at any time. Whatever is left is settled at the end.
-   - This ADR narrows "at any time": the take-back is open until the Settlement starts, and there is no take-back after that (section 4). Where the two differ, the Decision text wins (security, Jira 12364 change 4). The narrowing is pending the owner's confirmation: PM is asking the owner.
+   - This ADR narrows "at any time": the take-back is open until the Settlement starts, and there is no take-back after that (section 4). Where the two differ, the Decision text wins (security, Jira 12364 change 4). The owner confirmed the narrowing on 6 Dec 2026 ("Yes, stop at Settlement").
 4. An Advance paid by a Member who is not the Money holder: "Money holder approves" (Jira 12268).
 5. A known AI app may record own-money costs: "Yes, same as in the app" (Jira 12287). That tool is built in SUC-89, not here.
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { at, fake, guy, memberIdOf, prae, resetSlipTrip, setup, ton } from "@/test/slip-trip";
-import { recordAdvance, recordOwnMoneyCost } from "../data/advances";
+import { getTakeBackFor, recordAdvance, recordOwnMoneyCost, takeBackFromPool } from "../data/advances";
 import { createGroupLinkCode, linkGroup } from "../data/group-links";
 import { recordPayment } from "../data/payments";
 import { deletePoolExpense, recordPoolExpense } from "../data/pool-expenses";
@@ -91,6 +91,24 @@ describe("the counts (test 26)", () => {
     expect(digestRows()).toEqual([
       expect.objectContaining({ tripId, date: DAY, expenseCount: 2, payBackCount: 1, takeBackCount: 1, result: "sent" }),
     ]);
+  });
+
+  it("a real take-back that wrote 2 repayment rows counts as takeBackCount 1 and payBackCount 0 (SUC-84 PR 3 column)", async () => {
+    const tripId = await newTrip();
+    at(noon);
+    await recordOwnMoneyCost.execute(prae(), advanceInput(tripId));
+    await recordOwnMoneyCost.execute(prae(), { ...advanceInput(tripId), title: "ค่ารถไฟ" });
+    const figures = (await getTakeBackFor(prae(), tripId))!;
+    await takeBackFromPool.execute(prae(), { tripId, amount: "1,000", version: figures.version });
+
+    const rows = fake.tables("advance_repayments");
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((r) => r.takeBackId)).size).toBe(1);
+    expect(rows[0]!.takeBackId).toBeTruthy();
+
+    await run();
+    expect(digestRows()).toEqual([expect.objectContaining({ tripId, date: DAY, expenseCount: 0, payBackCount: 0, takeBackCount: 1, result: "sent" })]);
+    expect(altText()).toBe("24 ชั่วโมงที่ผ่านมา มีเงินออกจากกองกลาง 1 รายการ · ดูในแอป");
   });
 
   it("does not count an own-money cost, an Advance, a Payment in or a Side expense", async () => {

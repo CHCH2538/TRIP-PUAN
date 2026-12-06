@@ -63,6 +63,14 @@ export function payback(id: string, at: string, satang: number, title: string): 
   return { kind: "payback", itemId: id, at, satang, advance: { title }, href: `/trips/t1/advances/a-${id}` };
 }
 
+/**
+ * SUC-84: she took money back from the Pool wallet for her own-money costs. Not in ITEMS, so the figures
+ * the other tests read stay as they are.
+ */
+export function takeBack(id: string, at: string, satang: number): BalanceItem {
+  return { kind: "takeBack", itemId: id, at, satang, href: "/trips/t1/pool-log" };
+}
+
 /** Her Side expense: what the others owe her (her own share left out). */
 export function sideExpensePaid(id: string, at: string, title: string, total: number, count: number): BalanceItem {
   return {
