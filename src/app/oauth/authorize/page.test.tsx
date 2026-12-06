@@ -206,6 +206,8 @@ describe("/oauth/authorize: an unverified app (SUC-90)", () => {
     const { container } = render(await AuthorizePage(props(appQuery({ scope: "trips:read trips:write" }))));
     expect(screen.getByText(u.bannerTitle)).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("tripbot.example");
+    // The client ID's path, from the server-parsed client ID, right under the host (ADR 0007 section 4).
+    expect(screen.getByRole("heading", { level: 2 }).nextElementSibling?.textContent).toBe("/oauth/client.json");
     expect(screen.getByText(format(u.callsItself, { name: "Trip Bot" }))).toBeTruthy();
     expect(screen.getAllByRole("checkbox")).toHaveLength(1);
     expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("false");

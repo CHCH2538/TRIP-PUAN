@@ -114,6 +114,13 @@ export const clientIdUrl = (value: string): URL | null => {
   return "url" in client && client.known ? client.url : null;
 };
 
+/**
+ * The path of an accepted client ID, for the unverified consent page (ADR 0007 section 4): on a shared
+ * file host the path is what tells two apps apart. Only for a client ID loadClient accepted: that one
+ * is a plain https URL in normal form (plainHttpsUrl), so this is percent-encoded ASCII, never "/".
+ */
+export const clientIdPath = (clientId: string): string => new URL(clientId).pathname;
+
 /** The host of a client ID for the server log, or null when it is not an https URL at all. Unchecked text otherwise. */
 export function clientIdHostForLog(value: string | undefined): string | null {
   const url = value ? plainHttpsUrl(value) : null;
@@ -166,8 +173,11 @@ export async function unknownFetchAllowed(db: TablesDB, userId: string, now: Dat
 
 const fetchCaps: MayFetchUnknown = (userId) => unknownFetchAllowed(tablesDb(), userId);
 
-/** The host could not be reached at all: remembered for the whole host. Any other failure is that client ID's own. */
-const HOST_WIDE_FAILURES: ReadonlySet<ClientRule> = new Set(["fetch_dns", "fetch_address", "fetch_timeout", "fetch_network", "fetch_redirect"]);
+/**
+ * The host could not be reached at all: remembered for the whole host. Any other failure is that client
+ * ID's own, a redirect too: a 3xx means the host answered, so only that path is at fault.
+ */
+const HOST_WIDE_FAILURES: ReadonlySet<ClientRule> = new Set(["fetch_dns", "fetch_address", "fetch_timeout", "fetch_network"]);
 
 /**
  * Per client ID: its document for a day, or a refusal (a known app's for a minute, an unknown app's

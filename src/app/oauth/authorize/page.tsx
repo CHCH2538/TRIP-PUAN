@@ -8,7 +8,7 @@ import { getDataContext, runAction } from "@/server/data";
 import { unknownConnectionsFull } from "@/server/data/claude-grants";
 import { getStoredAuthorizationRequest, storeAuthorizationRequest, storedRequestIdOf } from "@/server/data/oauth-requests";
 import { AUTHORIZATION_PARAMS, checkAuthorizationRequest, type RawParams } from "@/server/oauth/authorization-request";
-import { isLoopbackRedirect } from "@/server/oauth/client-metadata";
+import { clientIdPath, isLoopbackRedirect } from "@/server/oauth/client-metadata";
 import { getStrings } from "@/strings";
 import { allowAction, denyAction } from "./actions";
 import { ClaudeConsent } from "./_components/claude-consent";
@@ -90,7 +90,7 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
   }
 
   const asker = { host: client.host, returnsToHost };
-  const summary = { ...asker, claimedName: client.claimedName, signedInAs: actor.name, askedWrite: scopes.includes("trips:write") };
+  const summary = { ...asker, path: clientIdPath(client.clientId), claimedName: client.claimedName, signedInAs: actor.name, askedWrite: scopes.includes("trips:write") };
 
   if (await unknownConnectionsFull(ctx)) {
     return (
