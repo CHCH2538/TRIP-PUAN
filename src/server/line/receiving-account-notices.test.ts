@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import { PERSONAL_ACCOUNT_DELAY_MS } from "../data/receiving-account-delay";
-import { setMyPersonalAccount } from "../data/account-promptpay";
+import { cancelMyPersonalAccountChange, removeMyPersonalAccount, setMyPersonalAccount } from "../data/account-promptpay";
 import type { MutationContext } from "../data/mutation";
 import { acceptMoneyHolder, changeReceivingAccount, proposeMoneyHolder } from "../data/pool-wallets";
 import { createTrip } from "../data/trips";
@@ -9,9 +9,13 @@ import type { Locale } from "@/strings/locale";
 import type { LineClient, LineMessage } from "./client";
 import { appLinks } from "./links";
 import {
+  afterOwnAccountCancelled,
+  afterOwnAccountRemoved,
   afterReceivingAccountChange,
   noticeMoneyHolderAccepted,
+  noticeOwnAccountCancelled,
   noticeOwnAccountChanged,
+  noticeOwnAccountRemoved,
   noticeReceivingAccountChange,
   type NoticeDeps,
 } from "./receiving-account-notices";
@@ -298,6 +302,145 @@ describe("replacing one's own Personal account (ADR 0008 §6 and §8)", () => {
   it("says nothing when there is no account to name", async () => {
     expect(await noticeOwnAccountChanged(deps(), PRAE)).toEqual([]);
     expect(pushed).toEqual([]);
+  });
+});
+
+describe("cancelling a waiting change, and removing the Personal account (SUC-96)", () => {
+  /** A linked Trip PRAE is in, so a wrong send to the group would show. Her Personal account has a change waiting. */
+  async function withWaitingChange() {
+    await trip();
+    await setMyPersonalAccount.execute(prae(), { promptPayId: OLD });
+    expect(await setMyPersonalAccount.execute(prae(), { promptPayId: NEW })).toBe("waiting");
+  }
+  const logged = () => fake.tables("push_log").map((row) => [row.recipientCount, row.messageType]);
+  const fillMonthTo = (recipients: number) => fake.tables("push_log").push({ $id: "full", month: "2026-12", recipientCount: recipients, messageType: "reminder" });
+
+  describe("a waiting change cancelled", () => {
+    async function cancelled() {
+      await withWaitingChange();
+      expect(await cancelMyPersonalAccountChange.execute(prae(), {})).toBe("cancelled");
+    }
+
+    it("tells only that person, 1:1, and nothing goes to the group", async () => {
+      await cancelled();
+      const sent = await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(sent.map((s) => [s.to, s.result])).toEqual([["me", { sent: true }]]);
+      expect(pushed.map((p) => p.to)).toEqual([PRAE]);
+      expect(pushed.some((p) => p.to === GROUP)).toBe(false);
+      expect(read(PRAE)).toContain("ยกเลิกการเปลี่ยนบัญชีส่วนตัวของคุณแล้ว");
+      expectContentRules();
+    });
+
+    it("is one receiving-account push of one recipient in the push log, like the notice that a change waits", async () => {
+      await cancelled();
+      await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(logged()).toEqual([[1, "receiving-account"]]);
+    });
+
+    it("is refused when the month's quota is full, and nothing is sent or left in the log", async () => {
+      await cancelled();
+      fillMonthTo(300);
+      const sent = await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(sent.map((s) => s.result)).toEqual([{ sent: false, reason: "quota" }]);
+      expect(pushed).toEqual([]);
+      expect(logged()).toEqual([[300, "reminder"]]);
+    });
+
+    it("speaks the person's own language", async () => {
+      await cancelled();
+      locales[PRAE] = "en";
+      await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(read(PRAE)).toContain("Your Personal account change was cancelled");
+      expect(read(PRAE)).toContain("The new account you asked for won't start.");
+      expect(read(PRAE)).toContain("If you didn't cancel it, open the app and add the new account again.");
+      expect(read(PRAE)).not.toMatch(/\d/);
+    });
+
+    it("a push LINE refuses is skipped quietly and never throws", async () => {
+      await cancelled();
+      refuse.add(PRAE);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const sent = await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(sent.map((s) => s.result)).toEqual([{ sent: false, reason: "failed" }]);
+    });
+
+    it("names no account: no digits, no bank", async () => {
+      await cancelled();
+      await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(read(PRAE)).not.toMatch(/\d/);
+      expect(read(PRAE)).toContain("บัญชีใหม่ที่ขอไว้จะไม่เริ่มใช้");
+      expect(read(PRAE)).toContain("ถ้าไม่ได้ยกเลิกเอง เปิดแอปแล้วใส่บัญชีใหม่อีกครั้ง");
+    });
+
+    it("the preview text (altText) is the title alone", async () => {
+      await cancelled();
+      await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(pushed[0]!.messages.map((m) => (m as unknown as { altText: string }).altText)).toEqual(["ยกเลิกการเปลี่ยนบัญชีส่วนตัวของคุณแล้ว"]);
+    });
+  });
+
+  describe("the Personal account removed", () => {
+    async function removed() {
+      await withWaitingChange();
+      expect(await removeMyPersonalAccount.execute(prae(), {})).toBe("removed");
+    }
+
+    it("tells only that person, 1:1, and nothing goes to the group", async () => {
+      await removed();
+      const sent = await noticeOwnAccountRemoved(deps(), PRAE);
+      expect(sent.map((s) => [s.to, s.result])).toEqual([["me", { sent: true }]]);
+      expect(pushed.map((p) => p.to)).toEqual([PRAE]);
+      expect(pushed.some((p) => p.to === GROUP)).toBe(false);
+      expect(read(PRAE)).toContain("ลบบัญชีส่วนตัวของคุณแล้ว");
+      expectContentRules();
+    });
+
+    it("is one receiving-account push of one recipient in the push log", async () => {
+      await removed();
+      await noticeOwnAccountRemoved(deps(), PRAE);
+      expect(logged()).toEqual([[1, "receiving-account"]]);
+    });
+
+    it("is refused when the month's quota is full, and nothing is sent or left in the log", async () => {
+      await removed();
+      fillMonthTo(300);
+      const sent = await noticeOwnAccountRemoved(deps(), PRAE);
+      expect(sent.map((s) => s.result)).toEqual([{ sent: false, reason: "quota" }]);
+      expect(pushed).toEqual([]);
+      expect(logged()).toEqual([[300, "reminder"]]);
+    });
+
+    it("speaks the person's own language", async () => {
+      await removed();
+      locales[PRAE] = "en";
+      await noticeOwnAccountRemoved(deps(), PRAE);
+      expect(read(PRAE)).toContain("Your Personal account was removed");
+      expect(read(PRAE)).toContain("People who owe you won't see an account and will have to ask you.");
+      expect(read(PRAE)).toContain("If you didn't remove it, open the app and add it again. A new account waits before it starts.");
+      expect(read(PRAE)).not.toMatch(/\d/);
+    });
+
+    it("says in Thai what people paying them will see, and no digits", async () => {
+      await removed();
+      await noticeOwnAccountRemoved(deps(), PRAE);
+      expect(read(PRAE)).toContain("คนที่ต้องโอนให้คุณจะไม่เห็นบัญชีของคุณ ต้องถามคุณเอง");
+      expect(read(PRAE)).toContain("ถ้าไม่ได้ลบเอง เปิดแอปแล้วใส่บัญชีอีกครั้ง บัญชีที่ใส่ใหม่ต้องรอก่อนจะเริ่มใช้");
+      expect(read(PRAE)).not.toMatch(/\d/);
+      expect(pushed[0]!.messages.map((m) => (m as unknown as { altText: string }).altText)).toEqual(["ลบบัญชีส่วนตัวของคุณแล้ว"]);
+    });
+
+    it("is not sent when the LINE user ID is a group's", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const sent = await noticeOwnAccountRemoved(deps(), GROUP);
+      expect(sent.map((s) => s.result)).toEqual([{ sent: false, reason: "failed" }]);
+      expect(pushed).toEqual([]);
+    });
+  });
+
+  it("the server action's calls never throw, even with the bot not configured", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(afterOwnAccountCancelled(PRAE)).resolves.toBeUndefined();
+    await expect(afterOwnAccountRemoved(PRAE)).resolves.toBeUndefined();
   });
 });
 

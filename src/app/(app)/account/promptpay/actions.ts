@@ -7,7 +7,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { needsFreshSignIn } from "@/server/auth/fresh-sign-in";
 import { getDataContext, runAction } from "@/server/data";
 import { cancelMyPersonalAccountChange, removeMyPersonalAccount, setMyPersonalAccount } from "@/server/data/account-promptpay";
-import { afterOwnAccountChanged } from "@/server/line/receiving-account-notices";
+import { afterOwnAccountCancelled, afterOwnAccountChanged, afterOwnAccountRemoved } from "@/server/line/receiving-account-notices";
 import { doneHrefOf, fromTripOf, screenHrefOf } from "./hrefs";
 
 const field = (formData: FormData, name: string) => {
@@ -53,6 +53,12 @@ export async function setMyPromptPayAction(from: string | undefined, _state: Act
 export async function cancelMyPersonalAccountChangeAction(): Promise<ActionResult<"cancelled" | "nothing">> {
   const result = await runAction(cancelMyPersonalAccountChange, {});
   if (result.ok) revalidatePath("/account/promptpay");
+  // SUC-96: a cancelled change gets its owner a 1:1 notice, after the change, whoever's session it was.
+  // Who comes from the session; a notice failing never fails the change.
+  if (result.ok && result.data === "cancelled") {
+    const userId = (await getDataContext()).actor?.userId;
+    if (userId) after(() => afterOwnAccountCancelled(userId));
+  }
   return result;
 }
 
@@ -61,5 +67,10 @@ export async function removeMyPromptPayAction(from: string | undefined): Promise
   const result = await runAction(removeMyPersonalAccount, {});
   if (!result.ok) return result;
   revalidatePath("/account/promptpay");
+  // SUC-96: an account that was removed gets its owner a 1:1 notice, after the change (nothing to remove: none).
+  if (result.data === "removed") {
+    const userId = (await getDataContext()).actor?.userId;
+    if (userId) after(() => afterOwnAccountRemoved(userId));
+  }
   redirect(doneHrefOf(fromTripOf(from), "removed"));
 }
