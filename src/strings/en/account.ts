@@ -32,7 +32,7 @@ export const account = {
     lead: "One JSON file with your profile, the Trips you're in and the records you made.",
     download: "Download my data",
     /** SUC-94, inside LINE only, above the button from the start: what the file holds, before the share sheet opens. */
-    shareWarning: "This file has your LINE user ID and PromptPay ID. Save it to your phone. Don't send it to a chat.",
+    shareWarning: "This file has your LINE user ID and your full receiving account numbers. Save it to your phone. Don't send it to a chat.",
     // SUC-81, inside LINE only: its browser saves no file, so the file goes to the phone's share sheet.
     preparing: "Getting your file ready…",
     /** The share sheet didn't open by itself (or was closed): the file is kept for the next press. */

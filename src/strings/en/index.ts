@@ -43,6 +43,7 @@ import { receivingAccount } from "./receiving-account";
 import { moneyHolder } from "./money-holder";
 import { settlement } from "./settlement";
 import { receipts } from "./receipts";
+import { receiverDetails } from "./receiver-details";
 import { tripThemes } from "./trip-themes";
 import { voidPayment } from "./void-payment";
 
@@ -78,6 +79,7 @@ export const en = {
   receivingAccount,
   moneyHolder,
   settlement,
+  receiverDetails,
   receipts,
   balance,
   bot,

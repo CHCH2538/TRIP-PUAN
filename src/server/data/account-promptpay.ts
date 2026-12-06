@@ -285,7 +285,8 @@ export async function owesInSettlement(db: Ctx["db"], tripId: string, fromMember
 }
 
 export type PayeePromptPayView = {
-  payee: { memberId: string; displayName: string; maskedPromptPayId: MaskedPromptPayId };
+  /** `last4`: the ID's last 4 digits as digits (the mask of a national ID ends "70-8"). */
+  payee: { memberId: string; displayName: string; maskedPromptPayId: MaskedPromptPayId; last4: string };
   /** The PromptPay QR payload to the payee: with the transfer's amount when one is given (SUC-27). */
   payload: string;
 };
@@ -305,7 +306,7 @@ export async function getPayeePromptPayFor(
 ): Promise<PayeePromptPayView | null> {
   const view = await payeeReceivingMethodOf(ctx, tripId, payeeMemberId, today, satang);
   if (view?.method.kind !== "promptpay" || view.payload === null) return null;
-  return { payee: { ...view.payee, maskedPromptPayId: view.method.masked }, payload: view.payload };
+  return { payee: { ...view.payee, maskedPromptPayId: view.method.masked, last4: view.method.last4 }, payload: view.payload };
 }
 
 export type PayeeReceivingMethodView = {

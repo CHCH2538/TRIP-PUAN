@@ -247,12 +247,12 @@ describe("getSettlementFor", () => {
  * ต้น (Trip creator and Money holder), Guy and มิ้นท์, ฿300 Pool expense each, so only the Pool wallet
  * moves money. "left": each paid ฿500, so ฿600 is left; "short": each paid ฿100, so ฿600 is short.
  */
-async function poolOnlyTrip(kind: "left" | "short") {
+async function poolOnlyTrip(kind: "left" | "short", promptPayId = "0812345678") {
   at("2027-01-01T03:00:00Z");
   const { tripId } = await createTrip.execute(ton(), {
     details: { name: "ญี่ปุ่น", destination: "Tokyo", startDate: "2027-01-10", endDate: "2027-01-12" },
     look: { code: "HND", theme: { kind: "preset", id: "tomato" }, sticker: "tokyo_tower" },
-    promptPayId: "0812345678",
+    promptPayId,
   });
   const token = fake.tables("invites")[0]!.token as string;
   for (const ctx of [guy(), mint()]) await joinTrip.execute(ctx, { token });
@@ -300,11 +300,21 @@ describe("the Pool wallet as a side of a transfer", () => {
           satang: 20_000,
           status: "todo",
           receiverHasPromptPay: true,
-          qr: { masked: "xxx-xxx-5678", payload: promptPayPayload({ kind: "phone", value: "0812345678" }, 20_000) },
+          qr: { masked: "xxx-xxx-5678", last4: "5678", payload: promptPayPayload({ kind: "phone", value: "0812345678" }, 20_000) },
         },
         { transferId: expect.any(String), from: member("มิ้นท์", "Guy"), to: pool, satang: 20_000, status: "todo", receiverHasPromptPay: true },
       ]),
     );
+  });
+
+  // Security's LOW 2 on #284: the mask of a national ID ends "70-8", so its last 4 digits can't be cut
+  // from the masked form. A fake number with a valid check digit.
+  it("a Trip account that is a national ID number: the QR carries its last 4 digits as digits", async () => {
+    const { tripId } = await poolOnlyTrip("short", "1101700230708");
+    settling();
+    await startSettlement.execute(ton(), { tripId });
+    const mine = todoOf(await viewOf(guy(), tripId)).find((t) => t.qr);
+    expect(mine?.qr).toEqual({ masked: "x-xxxx-xxxx0-70-8", last4: "0708", payload: promptPayPayload({ kind: "national-id", value: "1101700230708" }, 20_000) });
   });
 
   it("gives no QR into the Pool wallet once the Trip is archived: paying follows acceptsChanges (SUC-57 L1)", async () => {
@@ -419,10 +429,10 @@ describe("the receiver's PromptPay in the Settlement (through SUC-38's getPayeeP
       // Not ต้น's to pay: whether Guy has one is not his to know.
       { to: "Guy", hasIt: false, qr: undefined },
       // ต้น's own transfer to Guy: the QR carries its amount, so the bank app fills it in.
-      { to: "Guy", hasIt: true, qr: { masked: "xxx-xxx-5678", payload: promptPayPayload(GUY_ID, 20_000) } },
+      { to: "Guy", hasIt: true, qr: { masked: "xxx-xxx-5678", last4: "5678", payload: promptPayPayload(GUY_ID, 20_000) } },
       { to: "มิ้นท์", hasIt: false, qr: undefined },
     ]);
-    expect(qrs(await viewOf(prae(), tripId))).toEqual([expect.objectContaining({ satang: 70_000, qr: { masked: "xxx-xxx-5678", payload: promptPayPayload(GUY_ID, 70_000) } })]);
+    expect(qrs(await viewOf(prae(), tripId))).toEqual([expect.objectContaining({ satang: 70_000, qr: { masked: "xxx-xxx-5678", last4: "5678", payload: promptPayPayload(GUY_ID, 70_000) } })]);
     // The receiver, and anyone else, never gets it.
     for (const ctx of [guy(), mint()]) expect(qrs(await viewOf(ctx, tripId))).toEqual([]);
   });

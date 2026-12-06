@@ -172,8 +172,8 @@ describe("download my data (SUC-81)", () => {
 // SUC-94: inside LINE the file goes to the share sheet, where one wrong tap sends it to a chat. One
 // line says what the file holds, before the press. The designer's words (Jira 12334).
 describe("the warning before the share sheet (SUC-94)", () => {
-  const WARNING = "ไฟล์นี้มีรหัสบัญชี LINE และเลขพร้อมเพย์ของคุณ บันทึกเก็บไว้ในเครื่อง อย่าส่งเข้าแชต";
-  const WARNING_EN = "This file has your LINE user ID and PromptPay ID. Save it to your phone. Don't send it to a chat.";
+  const WARNING = "ไฟล์นี้มีรหัสบัญชี LINE และเลขบัญชีรับเงินของคุณแบบเต็ม บันทึกเก็บไว้ในเครื่อง อย่าส่งเข้าแชต";
+  const WARNING_EN = "This file has your LINE user ID and your full receiving account numbers. Save it to your phone. Don't send it to a chat.";
   const isBefore = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
   it("inside LINE: on screen before any press, above the download button, and read out with it", () => {

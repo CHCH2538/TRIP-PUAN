@@ -36,7 +36,8 @@ const notOnTheServer = () => false;
  * press opens the sheet at once. A phone that can't share a file from LINE is told why, with a way to
  * open this page in its own browser, where the person signs in and the plain link works.
  *
- * SUC-94: the file holds the person's LINE user ID and PromptPay ID, and the share sheet is one tap
+ * SUC-94: the file holds the person's LINE user ID and their receiving account numbers in full (a
+ * PromptPay ID, a bank account, one still waiting: SUC-87), and the share sheet is one tap
  * from a chat. So inside LINE one line above the button says what the file holds, from the start and
  * through every step: read before the press, with no extra tap. It is decided by the same read of the
  * user agent as the press, so wherever the share sheet can open, the line is there. Outside LINE the

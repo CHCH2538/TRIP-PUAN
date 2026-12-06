@@ -2,13 +2,15 @@
 
 import { useActionState, useCallback, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Clock, MessageCircleQuestion, RotateCw, Send } from "lucide-react";
+import { Check, Clock, RotateCw, Send } from "lucide-react";
 import { Amount, Banner, Button, Celebration, ChangedNotice, Icon, Pill, PromptPayQR, Sheet, Toast } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { formatTime } from "@/domain/dates";
 import { format } from "@/strings/format";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import { AccountChangedNotice, type AccountChangedNoticeProps } from "../../../_components/receiving-account";
+import { ReceiverDetails, SaveQrButton } from "../../../_components/receiver-details";
+import type { PayDetails } from "./pay-card";
 import { PartyFace, actorName, partyName } from "./settlement-parts";
 import { confirmerName, roleOf, type SettlementAction, type SettlementActionResult, type SettlementQr, type SettlementTransfer } from "./types";
 import { useLocale, useStrings } from "@/strings/client";
@@ -21,6 +23,11 @@ export type TransferSheetProps = {
   version?: string;
   /** Payer, when the receiver has a PromptPay on file: the server makes the SVG with the exact amount. */
   qr?: SettlementQr;
+  /**
+   * Payer, with no QR to show (SUC-87): the receiver's bank account, masked, with its show / copy
+   * action; or `account: null` when they have nothing on file.
+   */
+  details?: PayDetails;
   /** The receiver changed their account in the last 7 days (SUC-38, SUC-48). */
   accountChanged?: AccountChangedNoticeProps;
   /** Payer, while the transfer is todo: "โอนแล้ว" (FormData `transferId`, `version`). It does not close the transfer. */
@@ -45,8 +52,9 @@ export type TransferSheetProps = {
 };
 
 /**
- * S15, one Settlement transfer, in a sheet. The payer gets the QR with the exact amount (or, with no
- * PromptPay on file, a plain "pay them directly") and "โอนแล้ว", which only tells the receiver, and
+ * S15, one Settlement transfer, in a sheet. The payer gets the QR with the exact amount and "บันทึก QR"
+ * (or the receiver's bank account to copy; or, with nothing on file, a plain "ask them or pay cash")
+ * and "โอนแล้ว", which only tells the receiver, and
  * which they can take back until it is received. The receiver checks their bank and taps "ได้รับแล้ว":
  * that alone closes it. Both then see the same done state. Anyone else sees where it stands. If the
  * transfers were worked out again in the meantime, nothing is saved and the only way on is the latest.
@@ -207,15 +215,21 @@ export function TransferSheet(props: TransferSheetProps) {
               <p className="m-0 mt-2 text-small text-ink-muted">
                 {t.pay.amountInQr} · {t.pay.longPressSave}
               </p>
+              <SaveQrButton svg={props.qr.svg} fileName={`trip-puan-qr-${x.transferId}.png`} toast="inline" className="mt-2" />
             </div>
           ) : (
-            <section className="mt-3.5 w-full border-l-4 border-ink px-4 py-3.5 text-left">
-              <h3 className="m-0 flex items-center gap-2 text-[15px] leading-[1.35] font-bold">
-                <Icon icon={MessageCircleQuestion} size={18} />
-                {format(behalf ? t.pay.noQrTitleNameOnly : t.pay.noQrTitle, { name: receiver })}
-              </h3>
-              <p className="m-0 mt-1.5 text-[14px] leading-[1.45] font-medium text-pretty">{format(behalf ? t.pay.noQrBodyNameOnly : t.pay.noQrBody, { name: receiver })}</p>
-            </section>
+            <div data-vaul-no-drag="" className="mt-3.5 w-full text-left">
+              <ReceiverDetails
+                name={receiver}
+                satang={x.satang}
+                account={props.details?.account ?? null}
+                emptyNote={
+                  behalf ? { title: format(t.pay.noQrTitleNameOnly, { name: receiver }), body: format(t.pay.noQrBodyNameOnly, { name: receiver }) } : undefined
+                }
+                revealAction={props.details?.revealAction}
+                toast="inline"
+              />
+            </div>
           )}
         </div>
         {sent && !solo ? (

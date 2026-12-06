@@ -32,6 +32,13 @@ export const BOT_EVENTS_PER_MINUTE = 20;
 export const EXPORTS_PER_MINUTE = 3;
 
 /**
+ * Show / copy of a receiver's whole account number, per person per minute (SUC-87, ADR 0008 §7). A payer
+ * copies one number for each person they pay, with a retry or two; 10 covers a whole Trip's transfers
+ * and stops a script from asking over and over. The action refuses when the counter can't be reached.
+ */
+export const ACCOUNT_REVEALS_PER_MINUTE = 10;
+
+/**
  * A person creates at most this many Trips in any hour (SUC-40), counted from the Trips they created,
  * Closed, archived or being deleted too: closing or deleting one does not free a create. One organiser
  * rarely makes more than one or two at a sitting; 5 leaves room for mistakes and redoing one, and caps a

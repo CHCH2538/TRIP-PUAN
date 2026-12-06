@@ -540,6 +540,37 @@ describe("what leaves the server (ADR 0008 §7)", () => {
       expect(await revealPayeeAccount(guy(), tripId, "bad id!")).toBeNull();
     });
 
+    // Security's LOW 3 on #284.
+    it("refuses a Member ID from another Trip, whichever Trip is named", async () => {
+      const { tripId, praeId } = await owedToBank();
+      await startSettlement.execute(ton(), { tripId });
+      at(BEFORE);
+      const other = await trip("เกาหลี");
+      at(SETTLING);
+      expect(other.praeId).not.toBe(praeId);
+      expect(await revealPayeeAccount(guy(), tripId, praeId)).not.toBeNull();
+      // แพร is a Member of both, and กาย owes her only in the first.
+      expect(await revealPayeeAccount(guy(), tripId, other.praeId)).toBeNull();
+      expect(await revealPayeeAccount(guy(), other.tripId, praeId)).toBeNull();
+      expect(await revealPayeeAccount(guy(), other.tripId, other.praeId)).toBeNull();
+    });
+
+    it("a Member who left still owes and is still owed: the transfer stands, so the payer still gets the account", async () => {
+      const { tripId, praeId, guyId } = await owedToBank();
+      await startSettlement.execute(ton(), { tripId });
+      const members = fake.tables("members");
+      // The payer left.
+      members.find((m) => m.$id === guyId)!.leftAt = "2027-04-09T03:00:00.000Z";
+      expect(await owesInSettlement(fake.db, tripId, guyId, praeId)).toBe(true);
+      expect(await revealPayeeAccount(guy(), tripId, praeId)).toEqual({ kind: "bank", number: "1234567890", name: "บุญมา สมใจ" });
+      // The receiver left too.
+      members.find((m) => m.$id === praeId)!.leftAt = "2027-04-09T03:00:00.000Z";
+      expect(await owesInSettlement(fake.db, tripId, guyId, praeId)).toBe(true);
+      expect(await revealPayeeAccount(guy(), tripId, praeId)).toEqual({ kind: "bank", number: "1234567890", name: "บุญมา สมใจ" });
+      // Nobody else gains anything by it.
+      for (const ctx of [ton(), prae(), outsider()]) expect(await revealPayeeAccount(ctx, tripId, praeId)).toBeNull();
+    });
+
     it("refuses once the transfer is received", async () => {
       const { tripId, praeId } = await owedToBank();
       await startSettlement.execute(ton(), { tripId });
