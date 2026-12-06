@@ -56,7 +56,7 @@ A Member who dropped out after money was recorded for them; their payments and B
 _Avoid_: Removed, inactive, deleted
 
 **Money holder**:
-The one Member whose own bank account physically holds a Trip's shared money. May be the same person as the Trip creator.
+The one Member who operates a Trip's Trip account: Payments into the Pool wallet arrive there, and they pay Pool expenses and pay back Advances from it. The Trip creator holds the role until another Member accepts it.
 _Avoid_: Treasurer, banker, cashier
 
 ## Money
@@ -106,8 +106,20 @@ A cost charged to the Pool wallet and shared by all Members or a chosen subset o
 _Avoid_: Group expense, shared cost
 
 **Advance**:
-A Pool expense that a Member paid with their own money, which the Pool wallet owes back to them once approved.
+A Pool expense that a Member paid with their own money, which the Pool wallet owes back to them. One paid by the Money holder counts at once; one paid by another Member counts once the Money holder approves it.
 _Avoid_: Out-of-pocket, reimbursement, claim
+
+**Own-money cost**:
+An Advance paid by the Money holder. It counts at once, with no approval, and every Member sees it.
+_Avoid_: self-approved Advance, holder expense
+
+**Take-back**:
+The Money holder taking money out of the Pool wallet for their own-money costs. Money out, shown in the Pool log.
+_Avoid_: withdrawal, refund, pay-back (a pay-back goes to another Member)
+
+**Daily digest**:
+The one LINE group message a day that says how many times money left the Pool wallet. Counts only.
+_Avoid_: report, summary, alert
 
 **Side expense**:
 A cost one Member paid for a subset of Members that never touches the Pool wallet; the others owe that Member directly.

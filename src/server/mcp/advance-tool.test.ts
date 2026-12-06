@@ -156,10 +156,10 @@ describe("record_advance", () => {
     const refused = (promise: Promise<unknown>) => expect(promise).rejects.toBeInstanceOf(ForbiddenError);
     advances()[0]!.receiptWaivedAt = "2026-12-03T03:00:00.000Z";
 
-    // The payer through another app, and the approvers through any app: refused.
+    // The payer through another app, and the Money holder through any app: refused.
     await refused(updateAdvance.execute(through(guy, "chatgpt.com"), change()));
     await refused(deleteAdvance.execute(through(guy, "chatgpt.com"), seen()));
-    for (const approver of [ton, prae]) {
+    for (const approver of [prae]) {
       await refused(approveAdvance.execute(through(approver, "claude.ai"), seen()));
       await refused(rejectAdvance.execute(through(approver, "claude.ai"), { ...seen(), reason: "ไม่ใช่" }));
     }
@@ -167,7 +167,7 @@ describe("record_advance", () => {
     // The payer through the app that added it: allowed. In the app the approver still decides.
     await updateAdvance.execute(through(guy, "claude.ai"), change());
     expect(advances()[0]).toMatchObject({ amountSatang: 150_000, originHost: "claude.ai" });
-    await approveAdvance.execute(ton(), seen());
+    await approveAdvance.execute(prae(), seen());
     expect(advances()[0]).toMatchObject({ advanceStatus: "approved" });
   });
 

@@ -82,6 +82,7 @@ The rules were worked out on SUC-87 (Jira 12261, 12263, 12265, 12286). Where an 
 - When the creator picks "someone else / decide later", the Trip is created with the "not set" marker and no account is asked.
 - **The creator holds the Money holder role until someone else accepts it.** The role is never empty and is never given to anyone without their acceptance. This reuses today's flow: the creator asks a Member (`proposeMoneyHolder`), and that Member accepts with a fresh sign-in and chooses the Trip account (`acceptMoneyHolder`).
 - **The screens say "no Money holder is set yet"** while the Trip account is empty. That is display only: in the data the creator holds the role, and approves Advances meanwhile (SUC-84).
+  - **These screen words are replaced by ADR 0009** (sections 2 and 5; PM, Jira SUC-84 12352 point 1): the screens say the Trip creator holds the money for now. The rule in the data is unchanged.
 - **While no account is set:**
   - no Collection can start (owner);
   - no screen, bot reply or share card shows a number, a stale number or a placeholder that looks like one;

@@ -237,12 +237,12 @@ describe("Pool log page (S12)", () => {
       categories: [{ categoryId: "food", name: "อาหาร", defaultKey: "food" }],
       defaultCategoryId: "food",
       today: "2027-01-03",
-      approvers: { kind: "named", names: ["ต้น", "แพร"] },
+      approvers: { kind: "holder", name: "แพร" },
       isCreatorOrHolder: false,
     });
     render(await PoolLogPage(props({ advance: "new" })));
     const sheet = screen.getByRole("dialog", { name: "บันทึกสำรองจ่าย" });
-    expect(sheet.textContent).toContain("นับเมื่อต้นหรือแพรอนุมัติ");
+    expect(sheet.textContent).toContain("นับเมื่อแพร (คนถือเงิน) อนุมัติ");
     expect(screen.queryByRole("group", { name: "ใครจ่าย" })).toBeNull();
     cleanup();
 

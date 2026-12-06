@@ -56,7 +56,7 @@ export const advances = {
     helpCreatorForNow: "Counts once {creator} (the Trip creator, holding the money for now) approves it. The Pool wallet then owes you this amount and pays it back at the Settlement.",
     /** Editing a rejected Advance sends it back to be approved. */
     editRejected: "Fix it based on the reason, then save. It goes back for approval.",
-    /** The Trip creator or Money holder edits an approved Advance. */
+    /** The Money holder edits an approved Advance. */
     editApproved: "Already approved. Your edit changes {name}'s Balance and the Balances of everyone splitting it right away.",
     footnoteNew: "Everyone in the Trip sees this Advance. It doesn't count until it's approved.",
     footnoteEdit: "Edits show in the Change history, which everyone can see.",

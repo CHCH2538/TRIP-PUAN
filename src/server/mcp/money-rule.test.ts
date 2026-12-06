@@ -545,13 +545,13 @@ describe("an Advance is under the same rule, before any tool changes one", () =>
     for (const expenseId of [madeInApp, madeByAi]) {
       // Waived, so only the rule stands between the approver and a yes.
       row("pool_expenses", expenseId).receiptWaivedAt = "2026-12-03T03:00:00.000Z";
-      for (const approver of [ton, prae]) {
+      for (const approver of [prae]) {
         await refused(approveAdvance.execute(through(approver), seen(tripId, expenseId)));
         await refused(rejectAdvance.execute(through(approver), { ...seen(tripId, expenseId), reason: "ไม่ใช่" }));
       }
       expect(row("pool_expenses", expenseId).advanceStatus).toBe("pending");
     }
-    await approveAdvance.execute(ton(), seen(tripId, madeInApp));
+    await approveAdvance.execute(prae(), seen(tripId, madeInApp));
     await rejectAdvance.execute(prae(), { ...seen(tripId, madeByAi), reason: "ไม่ใช่" });
     expect([row("pool_expenses", madeInApp).advanceStatus, row("pool_expenses", madeByAi).advanceStatus]).toEqual(["approved", "rejected"]);
     // Once approved, the Trip creator or Money holder edits it in the app; through an AI app, nobody.
