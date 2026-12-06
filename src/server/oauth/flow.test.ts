@@ -14,6 +14,7 @@ import {
   UNKNOWN_HOST_FETCHES_PER_PERSON_PER_MINUTE,
   UNKNOWN_NEW_GRANTS_PER_PERSON_PER_DAY,
 } from "./client-limits";
+import { issueTokens, type GrantRow } from "../data/oauth-tokens";
 import { revoke, token, TOKEN_CALLS_PER_MINUTE, type OAuthDeps } from "./token-endpoint";
 
 // The metadata document is fetched by safeFetch (real DNS, a pinned socket: safe-fetch.test.ts). Here it
@@ -404,6 +405,62 @@ describe("refresh that asks for less (SUC-60, RFC 6749 §6)", () => {
     expect(await scopesOf(access_token)).toEqual(["trips:read", "trips:itinerary", "trips:money", "trips:members"]);
     row.scope = "trips:read";
     expect(await scopesOf(access_token)).toEqual(["trips:read"]);
+  });
+
+  // Security review of #282 (MEDIUM 1): the retired write scope is left out of what a refresh asks
+  // for, and what is left may be nothing. Nothing asked must never read as "the whole grant's".
+  it("a token narrowed to read, refreshed with only the retired write scope, stays read: never its grant's scopes back", async () => {
+    const result = await refresh((await narrowed()).refresh_token, { scope: "trips:write" });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.body.scope).toBe("trips:read");
+    expect(await scopesOf(result.body.access_token)).toEqual(["trips:read"]);
+    // Its new refresh token is capped the same way.
+    await expect(refresh(result.body.refresh_token, { scope: "trips:read trips:money" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
+    const again = await refresh(result.body.refresh_token);
+    if (!again.ok) throw new Error(again.error);
+    expect(again.body.scope).toBe("trips:read");
+    expect(await scopesOf(again.body.access_token)).toEqual(["trips:read"]);
+    // No token of this connection was ever stored with an empty scope.
+    expect(fake.tables("oauth_tokens").filter((r) => r.scope === "")).toEqual([]);
+  });
+
+  it("the retired write scope mixed with a scope the narrowed token holds gives that scope only; mixed with one it does not hold, invalid_scope", async () => {
+    const body = await narrowed();
+    await expect(refresh(body.refresh_token, { scope: "trips:write trips:money" })).resolves.toEqual({ ok: false, error: "invalid_scope" });
+    const result = await refresh(body.refresh_token, { scope: "trips:write trips:read" });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.body.scope).toBe("trips:read");
+    expect(await scopesOf(result.body.access_token)).toEqual(["trips:read"]);
+  });
+
+  it("a token narrowed to two scopes, refreshed with only the retired write scope, keeps those two and no more", async () => {
+    const two = await refresh((await connectWrite()).refresh_token, { scope: "trips:read trips:itinerary" });
+    if (!two.ok) throw new Error(two.error);
+    const result = await refresh(two.body.refresh_token, { scope: "trips:write" });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.body.scope).toBe("trips:read trips:itinerary");
+    expect(await scopesOf(result.body.access_token)).toEqual(["trips:read", "trips:itinerary"]);
+  });
+
+  it("a token stored with an empty scope, or with only a scope that no longer counts, has none: it never falls back to its grant's", async () => {
+    const { access_token, refresh_token } = await connectWrite();
+    const rows = fake.tables("oauth_tokens").filter((r) => r.kind === "access" || r.kind === "refresh");
+    for (const scope of ["", "trips:write"]) {
+      for (const row of rows) row.scope = scope;
+      expect([scope, await scopesOf(access_token)]).toEqual([scope, []]);
+    }
+    // And its refresh token gets no new tokens: none are written.
+    const tokens = fake.tables("oauth_tokens").length;
+    await expect(refresh(refresh_token)).resolves.toEqual({ ok: false, error: "invalid_grant" });
+    expect(fake.tables("oauth_tokens")).toHaveLength(tokens);
+  });
+
+  it("no tokens are ever issued for an empty scope list", async () => {
+    await connectWrite();
+    const tokens = fake.tables("oauth_tokens").length;
+    const grant = fake.tables("claude_grants")[0] as unknown as GrantRow;
+    expect(await issueTokens(fake.db, grant, [], new Date())).toBeNull();
+    expect(fake.tables("oauth_tokens")).toHaveLength(tokens);
   });
 
   it("never wider than the grant: a read-only connection asking for write is still invalid_scope", async () => {

@@ -102,11 +102,15 @@ async function refresh({ db, users, now = new Date() }: OAuthDeps, form: URLSear
   // RFC 6749 §6: a refresh may ask for less than this refresh token has, never more, and the new
   // tokens carry only what it asked for (SUC-60). No scope asked for: the refresh token's own.
   // The retired write scope, which a connection made before SUC-89 may still ask for, is left out: it
-  // gets nothing, and the connection keeps reading rather than failing its refresh.
+  // gets nothing, and the connection keeps reading rather than failing its refresh. When that leaves
+  // nothing asked for, it is the same as asking for nothing: the refresh token's own scopes, never an
+  // empty list (security review of #282: an empty list was stored and then read as "the grant's").
   const current = tokenScopes(row, grant);
-  const asked = field(form, "scope")?.split(" ").filter((s) => s !== RETIRED_WRITE_SCOPE);
-  if (asked?.some((s) => !(current as string[]).includes(s))) return fail("invalid_scope");
-  const scopes = asked ? current.filter((s) => asked.includes(s)) : current;
+  const asked = (field(form, "scope")?.split(" ") ?? []).filter((s) => s !== RETIRED_WRITE_SCOPE);
+  if (asked.some((s) => !(current as string[]).includes(s))) return fail("invalid_scope");
+  const scopes = asked.length > 0 ? current.filter((s) => asked.includes(s)) : current;
+  // A refresh token with no scope that still counts gets no new tokens (and is not spent for it).
+  if (scopes.length === 0) return fail("invalid_grant");
   if (!(await findActiveActor(users, grant.userId))) return fail("invalid_grant");
   // Rotation: the old refresh token is spent here. Its row stays until it expires, so a reuse finds
   // the marker and revokes the grant.
