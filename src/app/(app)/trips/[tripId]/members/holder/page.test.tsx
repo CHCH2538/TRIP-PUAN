@@ -26,6 +26,7 @@ const member = (overrides: Partial<MemberView>): MemberView => ({
   ...overrides,
 });
 const data = (overrides: Partial<MembersData> = {}): MembersData => ({
+  phase: "trip",
   isViewerCreator: true,
   isMoneyHolderLocked: false,
   closed: false,

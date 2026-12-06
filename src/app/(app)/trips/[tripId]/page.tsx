@@ -32,7 +32,7 @@ import { payDetailsFor } from "./settlement/pay-details";
 import { settlementPath, settlementShareFor, uiTransferOf } from "./settlement/view-data";
 import { ShareToGroupButton } from "./_components/share-to-group-button";
 import { PoolLogList } from "./pool-log/_components/pool-log-list";
-import { itineraryDayAnchor, nextItinerary } from "./itinerary/_components/itinerary-order";
+import { itineraryDayAnchor, todayItinerary } from "./itinerary/_components/itinerary-order";
 import { SideExpensesSection } from "./side-expenses/_components/side-expense-list";
 import { SidePaymentsAwaiting, SidePaymentsOweRow } from "./side-payments/_components/home-sections";
 import { paymentPath, sidePaymentsPath } from "./side-payments/paths";
@@ -161,10 +161,9 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         onBehalf={sidePayments.awaitingMe.filter((p) => p.forNameOnly).map(awaitingRow)}
       />
     ) : undefined;
-  // SUC-19: the next three items. With a plan but nothing left from today on, the section goes.
+  // SUC-102: the "วันนี้" row, in the Trip phase only: today's items (the home shows the first two).
   const itineraryPath = `${tripPath}/itinerary`;
-  const nextItems = plan ? nextItinerary(plan.items, plan.startDate, plan.endDate, plan.today) : [];
-  const itinerary = plan && (nextItems.length > 0 || plan.items.length === 0) ? nextItems : undefined;
+  const itinerary = plan && phase === "trip" ? todayItinerary(plan.items, plan.startDate, plan.endDate, plan.today) : undefined;
   let settlementSlot;
   let closeSheet;
   let closedSettlement;
@@ -252,7 +251,6 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   // SUC-95: only to the person whose change it is (myAccount is the signed-in person's own, read for this request).
   // One banner per screen: not on a Closed or Archived Trip, and the Left-member banner wins. /account still shows it.
   const personalWaiting = myAccount?.waiting && phase !== "closed" && !home.trip.archived && !home.viewer.isLeft ? myAccount.waiting : null;
-  const duringTrip = plan !== null && plan.today >= plan.startDate && plan.today <= plan.endDate;
 
   return (
     <main className="flex flex-1 flex-col">
@@ -308,8 +306,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           newCollection: `${tripPath}/collections/new`,
           newExpense: `${tripPath}/pool-log?expense=new`,
           invite: `${tripPath}/invite`,
-          itinerary: duringTrip ? `${itineraryPath}#${itineraryDayAnchor(plan.today)}` : itineraryPath,
-          newItinerary: plan?.canEdit ? `${itineraryPath}?item=new` : undefined,
+          itinerary: plan ? `${itineraryPath}#${itineraryDayAnchor(plan.today)}` : itineraryPath,
         }}
       />
       {closeSheet}

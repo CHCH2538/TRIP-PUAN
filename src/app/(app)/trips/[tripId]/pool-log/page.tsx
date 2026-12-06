@@ -29,6 +29,7 @@ import { OutsidePool, PoolRounds } from "./_components/pool-tab-sections";
 import { PoolLogScreen } from "./_components/pool-log-screen";
 import { getLocale, getRequestStrings } from "@/server/locale";
 import type { TakeBackBox } from "./_components/pool-owed-box";
+import { TripTabs } from "../_components/trip-tabs";
 import { TakeBackSheet } from "./_components/take-back-sheet";
 import { VoidPaymentSheet } from "./_components/void-payment-sheet";
 import { takeBackFromPoolAction, voidPaymentAction } from "./actions";
@@ -136,7 +137,7 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
   };
 
   return (
-    <main className="flex flex-1 flex-col pb-8">
+    <main className="flex flex-1 flex-col pb-28">
       <TopBar title={t.poolLog.title} backHref={tripPath} />
       {tab ? (
         <>
@@ -231,7 +232,8 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
       {isTakingBack && take && takeBack?.state === "ready" ? (
         <TakeBackSheet take={take} action={takeBackFromPoolAction.bind(null, tripId, take.version)} closeHref={here} />
       ) : null}
-      {toast ? <SavedToast message={toast} clearHref={here} /> : null}
+      {toast ? <SavedToast message={toast} clearHref={here} aboveTabBar /> : null}
+      <TripTabs tripId={tripId} phase={view.phase} current="pool" />
     </main>
   );
 }

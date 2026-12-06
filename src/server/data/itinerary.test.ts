@@ -89,6 +89,7 @@ describe("saveItineraryItem", () => {
       expect.objectContaining({ title: "ราเมน", time: null, note: null, mapUrl: null }),
     ]);
     expect(await getItineraryFor(guy(), tripId, "2027-04-03")).toEqual({
+      phase: "trip",
       startDate: "2027-04-03",
       endDate: "2027-04-07",
       today: "2027-04-03",
@@ -510,6 +511,15 @@ describe("getItineraryFor", () => {
     fake.tables("trips")[0]!.archivedAt = "2027-05-01T00:00:00.000Z";
     expect(await canEdit(ton())).toBe(false);
     expect(await titles(tripId)).toEqual(["ซูชิ"]);
+  });
+
+  it("says which phase the Trip is in for the tab bar: by its dates, and Closed beats them (SUC-102)", async () => {
+    const { tripId } = await newTrip();
+    const phase = async (today: string) => (await getItineraryFor(guy(), tripId, today))!.phase;
+    // The Trip runs 3 to 7 Apr 2027.
+    expect([await phase("2027-04-02"), await phase("2027-04-03"), await phase("2027-04-07"), await phase("2027-04-08")]).toEqual(["pre-trip", "trip", "trip", "settling"]);
+    fake.tables("trips")[0]!.closedAt = "2027-05-01T00:00:00.000Z";
+    expect(await phase("2027-04-05")).toBe("closed");
   });
 
   it("lists items by stored position, whatever order the rows come back in", async () => {

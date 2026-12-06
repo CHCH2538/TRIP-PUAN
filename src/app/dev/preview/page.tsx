@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { ArrowDownLeft, ArrowUpRight, Clock, Home, Link2, Lock, Settings, Trash2, Users, Utensils, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CalendarDays, Clock, Home, Link2, Lock, Settings, Trash2, Users, Utensils, Wallet } from "lucide-react";
 import {
   AddTripTile,
   Amount,
@@ -282,8 +282,9 @@ export default function PreviewPage() {
               <TabBar
                 label="เมนูทริป (ตัวอย่าง)"
                 items={[
-                  { href: "#tabbar", label: "หน้าทริป", icon: Home, current: true, count: 2 },
+                  { href: "#tabbar", label: "ของฉัน", icon: Home, current: true, count: 2 },
                   { href: "#listrow", label: "กองกลาง", icon: Wallet },
+                  { href: "#itinerary", label: "แผน", icon: CalendarDays },
                   { href: "#avatar", label: "สมาชิก", icon: Users },
                 ]}
               />

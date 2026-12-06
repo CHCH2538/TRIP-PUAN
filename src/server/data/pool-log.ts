@@ -8,6 +8,7 @@ import { poolWalletFigures } from "@/domain/pool-wallet";
 import { isPoolExpenseComplete } from "@/domain/receipts";
 import { collectionName } from "@/domain/collection-name";
 import { bangkokDay } from "@/domain/thai-date";
+import { bangkokToday, tripPhaseInfo, type TripPhaseInfo } from "@/domain/trip-phase";
 import { getStrings } from "@/strings";
 import { stripJoiners } from "@/strings/keep-together";
 import { getRawRequestStrings } from "@/strings/use-strings";
@@ -32,7 +33,7 @@ import {
   type ShareRow,
 } from "./pool-expenses";
 import { DATABASE_ID, TABLES } from "./schema";
-import { rowId } from "./trips";
+import { getTripRecord, rowId } from "./trips";
 
 /**
  * The Pool log (SUC-14 S12) and the Change history, for the Trip's Members only (null otherwise).
@@ -225,6 +226,8 @@ export type PoolLogQuery = {
 };
 
 export type PoolLogView = {
+  /** The Trip's phase (Closed beats the dates): which tabs the Trip's bar shows. */
+  phase: TripPhaseInfo["phase"];
   /** The whole Trip, never filtered. */
   totals: { inSatang: Satang; outSatang: Satang; poolSatang: Satang; shortfallSatang: Satang };
   /** SUC-84: what the Pool owes each Member for their own-money costs, never filtered. Empty: nothing owed. */
@@ -479,7 +482,8 @@ export async function getPoolLogFor(ctx: Ctx, tripId: string, query: PoolLogQuer
   if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
   const me = await actorMemberRow(ctx, tripId);
   if (!me) return null;
-  const [refs, payments, edited, allExpenses, shares, allShares, categories, repayments, { holderId }] = await Promise.all([
+  const [trip, refs, payments, edited, allExpenses, shares, allShares, categories, repayments, { holderId }] = await Promise.all([
+    getTripRecord(ctx.db, tripId),
     loadRefs(ctx.db, tripId, me.$id),
     listPaymentRowsOfTrip(ctx.db, tripId, "confirmed", { withVoided: true }),
     editedRecordIds(ctx.db, tripId),
@@ -490,6 +494,7 @@ export async function getPoolLogFor(ctx: Ctx, tripId: string, query: PoolLogQuer
     listRepaymentRows(ctx.db, tripId),
     poolWalletRoles(ctx.db, tripId),
   ]);
+  if (!trip) return null;
   // SUC-22: Advances are not money out; only their early repayments are.
   const expenses = allExpenses.filter((e) => !isAdvanceRow(e));
   const categoryRefs = categories.map(({ categoryId, name }) => ({ categoryId, name }));
@@ -565,6 +570,7 @@ export async function getPoolLogFor(ctx: Ctx, tripId: string, query: PoolLogQuer
   const outOf = (entries: readonly PoolLogRow[]) => sum(entries.filter((e) => direction(e) === "out"));
   const used = new Set(expenses.map((e) => e.categoryId));
   return {
+    phase: tripPhaseInfo(trip, bangkokToday()).phase,
     totals: { inSatang, outSatang, poolSatang: walletSatang, shortfallSatang },
     owed: poolOwedOf(allExpenses, repayments).map((o) => ({
       member: refs.members.get(o.memberId) ?? { memberId: o.memberId, displayName: getStrings().account.formerMember, isViewer: false },

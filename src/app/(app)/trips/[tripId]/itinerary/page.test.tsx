@@ -25,6 +25,7 @@ const { default: ItineraryPage } = await import("./page");
 
 // A 3-day Trip, 15 to 17 Jan 2028. Two untimed items on day 1 can swap places.
 const view = (over: Partial<ItineraryView> = {}): ItineraryView => ({
+  phase: "pre-trip",
   startDate: "2028-01-15",
   endDate: "2028-01-17",
   today: "2027-12-01",
@@ -39,6 +40,10 @@ const view = (over: Partial<ItineraryView> = {}): ItineraryView => ({
 
 const props = (query: Record<string, string> = {}) =>
   ({ params: Promise.resolve({ tripId: "t1" }), searchParams: Promise.resolve(query) }) as PageProps<"/trips/[tripId]/itinerary">;
+
+/** The Trip menu's links in order: [href, aria-current]. Independent of the labels' catalogue joiners. */
+const tabLinks = () =>
+  [...screen.getByRole("navigation", { name: "เมนูทริป" }).querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.getAttribute("aria-current")]);
 
 const daySelect = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "วันไหน" });
 
@@ -76,6 +81,24 @@ describe("Itinerary page (SUC-19)", () => {
     expect(screen.getByRole("link", { name: "ย้อนกลับ" }).getAttribute("href")).toBe("/trips/t1");
     expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(3);
     expect(screen.getByText("อาหารเช้าที่โรงแรม")).toBeTruthy();
+  });
+
+  it("shows the Trip's four tabs with แผน the current one, in Pre-trip and the Trip, and three once settling", async () => {
+    for (const phase of ["pre-trip", "trip"] as const) {
+      getItineraryFor.mockResolvedValueOnce(view({ phase }));
+      render(await ItineraryPage(props()));
+      expect(tabLinks()).toEqual([
+        ["/trips/t1", null],
+        ["/trips/t1/pool-log", null],
+        ["/trips/t1/itinerary", "page"],
+        ["/trips/t1/members", null],
+      ]);
+      cleanup();
+    }
+    // Reached by its link while settling: the bar has no แผน to mark.
+    getItineraryFor.mockResolvedValueOnce(view({ phase: "settling" }));
+    render(await ItineraryPage(props()));
+    expect(tabLinks().map(([href]) => href)).toEqual(["/trips/t1", "/trips/t1/pool-log", "/trips/t1/members"]);
   });
 
   it("gives a plain Member no add, edit or reorder, and opens no sheet from the URL", async () => {
