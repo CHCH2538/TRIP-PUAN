@@ -72,5 +72,7 @@ export function poolFigures(info: PhaseInfo, pool: HomePool, balance: HomeBalanc
  */
 export function poolTabFigures(info: PhaseInfo, pool: HomePool, t: Strings, locale: Locale, emptySub?: string): Figures {
   const shown: PhaseInfo = info.phase === "pre-trip" ? info : { phase: "trip", day: 0, days: 0 };
-  return poolFigures(shown, pool, null, t, "", locale, 0, emptySub);
+  // A Closed Trip has nothing left to collect: no "ขาด" line, whatever shortfall the Pool once had.
+  const figuresPool = info.phase === "closed" ? { ...pool, shortfallSatang: 0 } : pool;
+  return poolFigures(shown, figuresPool, null, t, "", locale, 0, emptySub);
 }

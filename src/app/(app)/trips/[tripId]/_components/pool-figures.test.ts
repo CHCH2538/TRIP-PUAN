@@ -48,4 +48,10 @@ describe("poolTabFigures", () => {
     expect(f.label).toBe(en.tripHome.hero.poolLeft);
     expect(f.sub).toContain("฿1,200");
   });
+
+  it("a Closed Trip's Pool tab shows no shortfall, even when the Pool once fell short", () => {
+    const f = poolTabFigures({ phase: "closed", closedOn: "2026-03-20" }, pool({ walletSatang: 0, spentSatang: 450_000, shortfallSatang: 150_000 }), t, "th");
+    expect(f.sub).not.toContain("1,500");
+    expect(f.sub).not.toContain("ขาด");
+  });
 });
