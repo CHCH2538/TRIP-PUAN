@@ -181,6 +181,30 @@ export async function getPayFor(ctx: Ctx, tripId: string, collectionId: string, 
   };
 }
 
+/**
+ * SUC-105: S09 "เปลี่ยนจำนวน". A PromptPay QR for part of what the viewer owes. `refused`: anything the
+ * Pay screen would not show a QR for (not a Member, a Left member, a Closed Trip, a Slip waiting, a new
+ * Money holder, nothing owed, a bank Trip account). `invalid`: not a whole number of satang above 0.
+ * `owed_changed`: more than is owed now, which says what is.
+ */
+export type PartPayQr =
+  | { ok: true; payload: string; satang: Satang; owedSatang: Satang }
+  | { ok: false; reason: "refused" | "invalid" }
+  | { ok: false; reason: "owed_changed"; owedSatang: Satang };
+
+/**
+ * The same gate as getPayFor, then the amount: 0 < amountSatang <= what is still owed. The Member is
+ * always the viewer (ctx.actor): the request names no Member, so no one can make a QR for someone else.
+ * The amount is the one thing the browser chooses, and it can only be less than or equal to the records'.
+ */
+export async function getPartPayQrFor(ctx: Ctx, tripId: string, collectionId: string, amountSatang: number, today: string = bangkokToday()): Promise<PartPayQr> {
+  const gate = await payGate(ctx, tripId, collectionId, today);
+  if (gate?.state !== "owed" || gate.account.kind !== "promptpay") return { ok: false, reason: "refused" };
+  if (!Number.isSafeInteger(amountSatang) || amountSatang < 1) return { ok: false, reason: "invalid" };
+  if (amountSatang > gate.satang) return { ok: false, reason: "owed_changed", owedSatang: gate.satang };
+  return { ok: true, payload: promptPayPayload(gate.account.id, amountSatang), satang: amountSatang, owedSatang: gate.satang };
+}
+
 /** What the show / copy action hands a payer of a Collection: a bank Trip account's whole number and name. */
 export type RevealedTripAccount = { kind: "bank" } & Pick<BankAccount, "number" | "name">;
 

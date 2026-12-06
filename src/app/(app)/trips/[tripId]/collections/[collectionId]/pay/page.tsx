@@ -9,7 +9,7 @@ import { getAccountChangedNotice, getWaitingReceivingAccountFor } from "@/server
 import { qrSvg } from "@/server/qr-svg";
 import { format } from "@/strings";
 import { backFromPay } from "../../../_components/pay-items";
-import { revealTripAccountAction } from "../../actions";
+import { makePartPayQrAction, revealTripAccountAction } from "../../actions";
 import { PayBankSheet } from "./_components/pay-bank-sheet";
 import { PaySheet } from "./_components/pay-sheet";
 import { getLocale, getRequestStrings } from "@/server/locale";
@@ -108,6 +108,7 @@ export default async function PayPage({ params, searchParams }: PageProps<"/trip
         closeHref={backHref}
         accountChanged={accountChanged ?? undefined}
         accountChanging={accountChanging}
+        partPayAction={makePartPayQrAction.bind(null, tripId, collectionId)}
       />
     </main>
   );

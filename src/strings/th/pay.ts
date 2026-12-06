@@ -23,6 +23,22 @@ export const pay = {
   saveFailedOnCard: "บันทึก QR ไม่สำเร็จ กด “ดู QR พร้อมเพย์” แล้วแคปหน้าจอแทน",
   /** On a pay card, when the server refuses the QR: the transfer was received, or the Trip is Closed. */
   saveRefusedOnCard: "บันทึก QR ไม่ได้ รายการโอนอาจเปลี่ยนไปแล้ว",
+  // SUC-105: pay part of what is owed first. {owed} and {left} come with their ฿ (formatBaht).
+  changeAmount: "เปลี่ยนจำนวน",
+  amountLabel: "จ่ายรอบนี้เท่าไร",
+  amountHelp: "ต้องจ่ายทั้งหมด {owed} จ่ายบางส่วนก่อนได้",
+  makeQr: "ทำ QR ใหม่",
+  payFull: "จ่ายเต็ม {owed}",
+  partPill: "จ่ายบางส่วน",
+  partLine: "จากที่ต้องจ่าย {owed} · จะเหลือ {left}",
+  qrPlaceholder: "กด “ทำ QR ใหม่” แล้ว QR จะขึ้นตรงนี้",
+  amountErrors: {
+    empty: "ใส่จำนวนเงินที่จะจ่าย",
+    notNumber: "ใส่เป็นตัวเลข เช่น 500",
+    tooSmall: "ใส่จำนวนเงินมากกว่า ฿0",
+    over: "จ่ายได้ไม่เกิน {owed} ที่ต้องจ่าย",
+    owedChanged: "ยอดที่ต้องจ่ายเปลี่ยนแล้ว ดูยอดใหม่ด้านบน",
+  },
   holderChangingTitle: "กำลังเปลี่ยนคนถือเงิน",
   holderChangingBody: "รอคนถือเงินคนใหม่ตอบรับก่อน แล้วค่อยกลับมาจ่าย ระหว่างนี้ยังไม่มี QR",
 };

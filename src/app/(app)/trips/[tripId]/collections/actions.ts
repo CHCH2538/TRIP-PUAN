@@ -3,11 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ActionResult } from "@/lib/action-result";
+import type { Satang } from "@/domain/money";
+import { parsePartAmount, type PartAmountError } from "@/domain/part-pay";
 import { revealAccount } from "@/server/account-reveal";
-import { runAction } from "@/server/data";
+import { getDataContext, runAction } from "@/server/data";
 import { createCollection, deleteCollection, updateCollection } from "@/server/data/collections";
-import { recordPayment, revealTripAccountForCollection, type RevealedTripAccount } from "@/server/data/payments";
+import { getPartPayQrFor, recordPayment, revealTripAccountForCollection, type RevealedTripAccount } from "@/server/data/payments";
+import { checkLimit, WRITES_PER_MINUTE } from "@/server/limits";
 import { celebrateAfterConfirm } from "@/server/line/celebrations";
+import { qrSvg } from "@/server/qr-svg";
 import { editCollectionInput, newCollectionInput, recordPaymentInput, toNewCollectionResult } from "./form-data";
 
 // The page binds tripId (and collectionId). Bound values come back from the browser, so the data
@@ -78,4 +82,41 @@ export async function deleteCollectionAction(tripId: string, collectionId: strin
  */
 export async function revealTripAccountAction(tripId: string, collectionId: string): Promise<ActionResult<RevealedTripAccount>> {
   return revealAccount("revealTripAccountForCollection", (ctx) => revealTripAccountForCollection(ctx, tripId, collectionId));
+}
+
+/**
+ * SUC-105: what "ทำ QR ใหม่" answers with (a useActionState state). `text` is the baht the payer typed,
+ * handed back so the field keeps it on an error. A QR comes back only on `ok`. `owed_changed`: more than
+ * is owed now, or the gate no longer lets the payer pay (a Slip waits, the Trip ended): the page is read
+ * again. Nothing here holds an ID or a number of the Trip account: only the QR's picture.
+ */
+export type PartPayQrState =
+  | { ok: true; text: string; svg: string; satang: Satang; owedSatang: Satang }
+  | { ok: false; text: string; error: PartAmountError | "owed_changed" | "rate_limited" | "failed"; owedSatang?: Satang };
+
+/**
+ * SUC-105, S09: a PromptPay QR for part of what the payer owes. A POST Server Action bound to the Trip
+ * and Collection; the payer is the signed-in person, never a field of the form. The tap is counted per
+ * person first. The typed baht is parsed here (the browser's check is only there to answer faster), and
+ * getPartPayQrFor runs the Pay screen's own gate and checks 0 < amount <= what is still owed. Nothing is
+ * stored; a failure logs the error's name only.
+ */
+export async function makePartPayQrAction(tripId: string, collectionId: string, _state: PartPayQrState | null, formData: FormData): Promise<PartPayQrState> {
+  const typed = formData.get("amount");
+  const text = typeof typed === "string" ? typed : "";
+  try {
+    const ctx = await getDataContext();
+    if (!ctx.actor) return { ok: false, text, error: "failed" };
+    if (!(await checkLimit(ctx.db, "part-pay-qr", ctx.actor.userId, { perMinute: WRITES_PER_MINUTE, failClosed: true }))) {
+      return { ok: false, text, error: "rate_limited" };
+    }
+    const amount = parsePartAmount(text);
+    if (!amount.ok) return { ok: false, text, error: amount.error };
+    const qr = await getPartPayQrFor(ctx, tripId, collectionId, amount.satang);
+    if (qr.ok) return { ok: true, text, svg: qrSvg(qr.payload), satang: qr.satang, owedSatang: qr.owedSatang };
+    return { ok: false, text, error: "owed_changed", ...(qr.reason === "owed_changed" && { owedSatang: qr.owedSatang }) };
+  } catch (error) {
+    console.error("makePartPayQr failed:", error instanceof Error ? error.name : "unknown error");
+    return { ok: false, text, error: "failed" };
+  }
 }

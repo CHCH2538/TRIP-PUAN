@@ -23,6 +23,22 @@ export const pay = {
   saveFailed: "Couldn't save the QR. Take a screenshot instead.",
   saveFailedOnCard: "Couldn't save the QR. Tap “Show PromptPay QR” and take a screenshot instead.",
   saveRefusedOnCard: "Couldn't save the QR. The transfer may have changed.",
+  // SUC-105: pay part of what is owed first. {owed} and {left} come with their ฿ (formatBaht).
+  changeAmount: "Change amount",
+  amountLabel: "How much to pay now",
+  amountHelp: "You owe {owed} in all. You can pay part of it first.",
+  makeQr: "Make new QR",
+  payFull: "Pay all {owed}",
+  partPill: "Part payment",
+  partLine: "Of {owed} owed · {left} left after this",
+  qrPlaceholder: "Tap “Make new QR” and the QR shows here",
+  amountErrors: {
+    empty: "Enter the amount to pay",
+    notNumber: "Enter a number, e.g. 500",
+    tooSmall: "Enter an amount above ฿0",
+    over: "You can pay up to the {owed} you owe",
+    owedChanged: "What you owe has changed. See the new amount above.",
+  },
   holderChangingTitle: "The Money holder is changing",
   holderChangingBody: "Wait for the new Money holder to accept, then come back to pay. No QR until then.",
 } as const satisfies Strings["pay"];

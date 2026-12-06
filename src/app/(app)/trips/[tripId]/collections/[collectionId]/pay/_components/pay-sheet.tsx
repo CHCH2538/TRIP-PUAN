@@ -2,12 +2,13 @@
 
 // S09 Pay: the Member's exact amount as a PromptPay QR, in a sheet over the Trip home (SUC-11).
 // Presentational: the server makes the QR SVG and passes every value in.
-import { useState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarClock, Download, TriangleAlert } from "lucide-react";
-import { Amount, Button, Icon, Pill, PromptPayQR, Sheet, Toast, buttonVariants } from "@/components/tp";
-import { formatBaht, type Satang } from "@/domain/money";
+import { ArrowRight, CalendarClock, Download, Pencil, TriangleAlert } from "lucide-react";
+import { Amount, AmountField, Button, Icon, Pill, PromptPayQR, Sheet, Toast, buttonVariants } from "@/components/tp";
+import { bahtParts, formatBaht, type Satang } from "@/domain/money";
+import { parsePartAmount } from "@/domain/part-pay";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
@@ -15,6 +16,13 @@ import { formatDate } from "@/domain/dates";
 import { saveQrImage } from "./save-qr";
 import { AccountChangedNotice, type AccountChangedNoticeProps } from "../../../../../_components/receiving-account";
 import { useLocale, useStrings } from "@/strings/client";
+import type { PartPayQrState } from "../../../actions";
+
+/** SUC-105: "ทำ QR ใหม่", a useActionState action bound on the server to this Trip and Collection. */
+export type PartPayQrAction = (state: PartPayQrState | null, formData: FormData) => Promise<PartPayQrState>;
+
+/** What the sheet holds after a tap: the server's answer, or the one the browser gives faster ("over", or the whole amount). */
+type PartState = PartPayQrState | { ok: false; text: string; error: "over" };
 
 export type PaySheetProps = {
   qrSvg: string;                     // made by the server (EMVCo payload with the exact amount); shown by <PromptPayQR>
@@ -30,6 +38,8 @@ export type PaySheetProps = {
   accountChanged?: AccountChangedNoticeProps;
   /** SUC-62 §4c: a new account waits its 12 hours. One line above the QR, which stays this account's. */
   accountChanging?: string;
+  /** SUC-105: makes a QR for part of the amount. Left out: no "เปลี่ยนจำนวน", the sheet is as it was. */
+  partPayAction?: PartPayQrAction;
 };
 
 type Notice = { ok: boolean; message: string };
@@ -46,13 +56,63 @@ export function PaySheet({
   closeHref,
   accountChanged,
   accountChanging,
+  partPayAction,
 }: PaySheetProps) {
   const locale = useLocale();
-  const t = useStrings().pay;
+  const strings = useStrings();
+  const t = strings.pay;
   const router = useRouter();
   const [open, setOpen] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+
+  // SUC-105. The chosen amount lives here only: not in the URL, not in history, so closing the sheet or
+  // reloading is the full amount again. The browser answers an empty, wrong, too-small or too-big amount
+  // and the whole amount itself; the server checks everything again and makes every other QR.
+  const owedText = bahtParts(satang).digits;
+  const [amountText, setAmountText] = useState(owedText);
+  const [part, makePartQr, making] = useActionState<PartState | null, FormData>(async (_previous, formData) => {
+    const typed = String(formData.get("amount") ?? "");
+    const checked = parsePartAmount(typed);
+    if (!checked.ok) return { ok: false, text: typed, error: checked.error };
+    if (checked.satang > satang) return { ok: false, text: typed, error: "over" };
+    if (checked.satang === satang) return { ok: true, text: typed, svg: qrSvg, satang, owedSatang: satang };
+    const answer = await partPayAction!(null, formData);
+    // What is owed changed (or the gate says no): read the page again, so the sheet shows what is owed now.
+    if (!answer.ok && answer.error === "owed_changed") router.refresh();
+    return answer;
+  }, null);
+  // Editing (B) from the tap on "เปลี่ยนจำนวน" until a QR is made; an error keeps it. `from` is the answer
+  // held at that tap, so any later answer that made a QR ends it. "จ่ายเต็ม" (A) sets aside the answer held then.
+  const [editFrom, setEditFrom] = useState<{ answer: PartState | null } | null>(null);
+  const [setAside, setSetAside] = useState<PartState | null>(null);
+  const editing = editFrom !== null && (editFrom.answer === part || part?.ok === false);
+  const partQr = !editing && part?.ok && part !== setAside && part.satang !== satang ? part : null;
+  const shownQr = partQr?.svg ?? qrSvg;
+  const shownSatang = partQr?.satang ?? satang;
+  const payFull = () => {
+    setEditFrom(null);
+    setSetAside(part);
+    setAmountText(owedText);
+  };
+  // The line on the field: the browser's own words, or the server's. Nothing shows in A or C.
+  const amountErrors = t.amountErrors;
+  const amountError =
+    editing && part?.ok === false
+      ? part.error === "over"
+        ? format(amountErrors.over, { owed: formatBaht(satang) })
+        : part.error === "rate_limited"
+          ? strings.limits.tryLater
+          : part.error === "failed"
+            ? strings.errors.failed.title
+            : part.error === "owed_changed"
+              ? amountErrors.owedChanged
+              : part.error === "not_number"
+                ? amountErrors.notNumber
+                : part.error === "too_small"
+                  ? amountErrors.tooSmall
+                  : amountErrors.empty
+      : undefined;
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);
@@ -64,7 +124,9 @@ export function PaySheet({
     setSaving(true);
     setNotice(null);
     try {
-      const result = await saveQrImage(qrSvg, `trip-puan-qr-${collectionNumber}.png`);
+      // A part QR's file name carries its amount; the full amount keeps its name.
+      const amountInName = partQr ? `-${bahtParts(partQr.satang).digits.replaceAll(",", "")}` : "";
+      const result = await saveQrImage(shownQr, `trip-puan-qr-${collectionNumber}${amountInName}.png`);
       if (result !== "cancelled") setNotice({ ok: true, message: t.saved });
     } catch {
       setNotice({ ok: false, message: t.saveFailed });
@@ -89,12 +151,19 @@ export function PaySheet({
         className="absolute inset-x-0 bottom-full mb-3 px-0"
       />
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
-        <Button variant="secondary" icon={Download} busy={saving} busyLabel={t.saving} onClick={saveQr} className="px-3.5">
+        <Button variant="secondary" icon={Download} busy={saving} busyLabel={t.saving} disabled={editing} onClick={saveQr} className="px-3.5">
           {t.saveQr}
         </Button>
-        <Link href={slipHref} className={cn(buttonVariants({ block: true }), "px-3.5 text-center")}>
-          {t.sendSlip}
-        </Link>
+        {/* No QR while an amount is being typed, so no "I paid" either. */}
+        {editing ? (
+          <Button block disabled className="px-3.5">
+            {t.sendSlip}
+          </Button>
+        ) : (
+          <Link href={slipHref} className={cn(buttonVariants({ block: true }), "px-3.5 text-center")}>
+            {t.sendSlip}
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -109,12 +178,68 @@ export function PaySheet({
             {t.early}
           </Pill>
         ) : null}
-        <Amount satang={satang} size="lg" className="mt-2" />
+        {editing ? (
+          <form action={makePartQr} className="mt-3 grid w-full gap-3 text-left">
+            <AmountField
+              name="amount"
+              label={t.amountLabel}
+              help={format(t.amountHelp, { owed: formatBaht(satang) })}
+              error={amountError}
+              value={amountText}
+              onValueChange={setAmountText}
+              className="mt-0"
+              autoFocus
+            />
+            <div className="flex gap-3">
+              <Button type="submit" busy={making} className="min-w-0 flex-1">
+                {t.makeQr}
+              </Button>
+              <Button variant="secondary" onClick={payFull} className="shrink-0 px-4">
+                {format(t.payFull, { owed: formatBaht(satang) })}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <>
+            {partQr ? (
+              <Pill variant="sun" className="mt-2">
+                {t.partPill}
+              </Pill>
+            ) : null}
+            <Amount satang={shownSatang} size="lg" className="mt-2" />
+            {partQr ? (
+              <p className="m-0 mt-1 text-small text-ink-muted">
+                {format(t.partLine, { owed: formatBaht(satang), left: formatBaht(satang - partQr.satang) })}
+              </p>
+            ) : null}
+            {partPayAction ? (
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                <Button variant="secondary" size="sm" icon={Pencil} onClick={() => setEditFrom({ answer: part })}>
+                  {t.changeAmount}
+                </Button>
+                {partQr ? (
+                  <Button variant="secondary" size="sm" onClick={payFull}>
+                    {format(t.payFull, { owed: formatBaht(satang) })}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+          </>
+        )}
         {/* No drag here, so a long press reaches the <img> and the browser offers to save it (LINE without share or download). */}
         {accountChanging ? <p className="m-0 mt-3 text-small text-pretty">{accountChanging}</p> : null}
         <div data-vaul-no-drag="" className="mt-3.5 grid justify-items-center">
-          <PromptPayQR svg={qrSvg} label={format(t.qrLabel, { amount: formatBaht(satang), name: holder.displayName })} />
-          <p className="m-0 mt-2 text-small text-ink-muted">{t.longPressSave}</p>
+          {editing ? (
+            // Where the QR will show: nothing to scan, so nothing to save either.
+            <p className="m-0 grid size-[200px] place-items-center border-2 border-dashed border-ink-muted p-4 text-small text-ink-muted text-pretty">
+              {t.qrPlaceholder}
+            </p>
+          ) : (
+            <>
+              <PromptPayQR svg={shownQr} label={format(t.qrLabel, { amount: formatBaht(shownSatang), name: holder.displayName })} />
+              <p className="m-0 mt-2 text-small text-ink-muted">{t.longPressSave}</p>
+            </>
+          )}
         </div>
         <p className="m-0 mt-3 max-w-full">
           <b className="block text-[16px] leading-[1.4] font-bold">{format(t.payTo, { name: holder.displayName })}</b>
