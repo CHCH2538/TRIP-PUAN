@@ -25,7 +25,15 @@ export type RepaymentRow = Models.Row & {
   /** How the money went out. Missing on rows from before it was stored. */
   method?: "transfer" | "cash" | null;
   note?: string | null;
+  /**
+   * SUC-84: set on the rows of one take-back (ADR 0009 section 4), all with the same value; each covers one
+   * own-money cost. Empty: an ordinary pay-back of another Member's Advance.
+   */
+  takeBackId?: string | null;
 };
+
+/** The rows of take-backs: money the Money holder took out of the Pool wallet for their own-money costs. */
+export const takeBackRowsOf = <Row extends Pick<RepaymentRow, "takeBackId">>(rows: readonly Row[]): Row[] => rows.filter((r) => Boolean(r.takeBackId));
 
 /** Enough for any Trip in v1. */
 const ROW_LIMIT = 5000;

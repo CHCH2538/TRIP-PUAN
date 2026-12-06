@@ -165,6 +165,14 @@ export const advances = {
     paybackBy: "{name}คืนให้ · {method}",
     /** The same, while how it was paid back isn't stored (dev, for the designer to check). */
     paybackByName: "{name}คืนให้",
+    /**
+     * SUC-84, an own-money cost with money taken back from the Pool wallet. `takenLocked` is the designer's
+     * (Jira SUC-84 12353); the rest are the designer's (PR #294 comment 7454903838).
+     */
+    takenLocked: "เอาคืนไปแล้ว {taken} ลบหรือลดต่ำกว่านี้ไม่ได้",
+    takeBackBy: "{name}เอาคืนจากกองกลาง",
+    ownMoneyTakenPart: "{name}เอาคืนจากกองกลางแล้ว {paid} กองกลางยังติดเงิน {left}",
+    ownMoneyTakenAll: "{name}เอาคืนจากกองกลางครบแล้ว ไม่ต้องคืนตอนเคลียร์เงิน",
     payBack: "คืนเงินให้{name}ตอนนี้",
     payBackHelp: "ไม่ต้องรีบคืน ถ้าไม่คืนตอนนี้ จะคืนให้ตอนเคลียร์เงิน",
 

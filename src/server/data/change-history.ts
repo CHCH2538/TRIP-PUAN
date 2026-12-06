@@ -39,6 +39,12 @@ export type ChangeAction =
   | "own_money_cost_added"
   | "own_money_cost_edited"
   | "own_money_cost_deleted"
+  /**
+   * SUC-84: the Money holder took money back from the Pool wallet for their own-money costs (ADR 0009
+   * section 4). targetId: the take-back's ID (shared by its advance_repayments rows). Fields: `amountSatang`
+   * after (memberId: the payer) and `covered`, the cost IDs it covered, oldest first.
+   */
+  | "pool_take_back"
   /** SUC-21: a Pool expense's Receipt attached (or replaced), or waived. No fields; the target is the expense. */
   /** SUC-86: a hand-over request cancelled because money moved through the Pool wallet. targetId and memberId: the asked Member. No fields. */
   | "holder_request_cancelled"

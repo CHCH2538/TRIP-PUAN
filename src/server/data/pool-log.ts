@@ -130,6 +130,25 @@ export type AdvanceRepaymentEntry = {
 };
 
 /**
+ * SUC-84: the Money holder taking money back from the Pool wallet for their own-money costs (ADR 0009
+ * section 4). Money out. One entry per take-back, however many costs it covers: its rows of
+ * `advance_repayments` share a `takeBackId`, which is the entry's ID.
+ */
+export type PoolTakeBackEntry = {
+  kind: "takeBack";
+  /** The take-back's ID (also its Change history row's). */
+  entryId: string;
+  /** When it was recorded, if that was on its paidOn day; else noon of that day (Bangkok). */
+  at: string;
+  /** What it took in all, the sum of its rows. */
+  satang: Satang;
+  /** The Money holder who took it back. */
+  member: PoolLogMemberRef;
+  /** A take-back can't be edited. */
+  isEdited: false;
+};
+
+/**
  * SUC-84: an own-money cost, a cost the Money holder paid with their own money. Not money in and not
  * money out of the Pool wallet, so it adds to no total; every Member sees it (ADR 0009 section 2).
  */
@@ -151,7 +170,7 @@ export type OwnMoneyCostEntry = {
 };
 
 /** Money moving in or out of the Pool wallet: what the Trip home, the bot and every total read. */
-export type PoolLogEntry = PoolPaymentEntry | PoolExpenseEntry | AdvanceRepaymentEntry;
+export type PoolLogEntry = PoolPaymentEntry | PoolExpenseEntry | AdvanceRepaymentEntry | PoolTakeBackEntry;
 
 /** A row of the Pool log screen: money in or out, and (SUC-84) an own-money cost, which moves none. */
 export type PoolLogRow = PoolLogEntry | OwnMoneyCostEntry;
@@ -397,6 +416,7 @@ export function toAdvanceRepaymentEntries(
 ): AdvanceRepaymentEntry[] {
   const { formerMember } = getStrings().account;
   return repayments
+    .filter((r) => !r.takeBackId)
     .map(
       (r): AdvanceRepaymentEntry => ({
         kind: "advanceRepayment",
@@ -411,6 +431,29 @@ export function toAdvanceRepaymentEntries(
         isEdited: false,
       }),
     )
+    .sort(newestFirst);
+}
+
+/**
+ * SUC-84: take-backs as Pool log entries (money out), newest first: one per `takeBackId`, whatever its
+ * costs are now (a cost deleted since still leaves its row, and the entry shows what was taken).
+ */
+export function toTakeBackEntries(repayments: readonly RepaymentRow[], refs: Refs): PoolTakeBackEntry[] {
+  const { formerMember } = getStrings().account;
+  const byTakeBack = new Map<string, RepaymentRow[]>();
+  for (const r of repayments) if (r.takeBackId) byTakeBack.set(r.takeBackId, [...(byTakeBack.get(r.takeBackId) ?? []), r]);
+  return [...byTakeBack]
+    .map(([takeBackId, rows]): PoolTakeBackEntry => {
+      const first = rows.toSorted((a, b) => a.$createdAt.localeCompare(b.$createdAt) || a.$id.localeCompare(b.$id))[0]!;
+      return {
+        kind: "takeBack",
+        entryId: takeBackId,
+        at: expenseAt({ $createdAt: first.$createdAt, spentOn: first.paidOn }),
+        satang: repaidSatangOf(rows),
+        member: refs.members.get(first.memberId) ?? { memberId: first.memberId, displayName: formerMember, isViewer: false },
+        isEdited: false,
+      };
+    })
     .sort(newestFirst);
 }
 
@@ -454,6 +497,7 @@ export async function getPoolLogFor(ctx: Ctx, tripId: string, query: PoolLogQuer
     ...toPoolLogEntries(payments, refs, edited),
     ...toPoolExpenseEntries(expenses, shares, categoryRefs, edited),
     ...toAdvanceRepaymentEntries(repayments, allExpenses, refs),
+    ...toTakeBackEntries(repayments, refs),
     ...toOwnMoneyCostEntries(ownCosts, allShares, categoryRefs, refs, edited),
   ].sort(newestFirst);
 
@@ -473,6 +517,15 @@ export async function getPoolLogFor(ctx: Ctx, tripId: string, query: PoolLogQuer
         (!filters.member || e.member.memberId === filters.member) &&
         (!filters.collection || e.collection.collectionId === filters.collection) &&
         (!q || folded(e.member.displayName).includes(q) || folded(e.collection.name).includes(q))
+      );
+    }
+    if (e.kind === "takeBack") {
+      // Not spending, so no category; the Member filter keeps the holder who took it.
+      return (
+        !filters.category &&
+        !filters.collection &&
+        (!filters.member || e.member.memberId === filters.member) &&
+        (!q || folded(e.member.displayName).includes(q))
       );
     }
     if (e.kind === "advanceRepayment") {
@@ -569,7 +622,9 @@ export type ChangeSubject =
    * amount before, only on an edit that changed it. `payer`: set only when someone other than the payer
    * acted (after the role changed), so the line reads as the payer's cost and not the actor's.
    */
-  | { kind: "ownMoneyCost"; recordId: string; title: string; satang: Satang; was?: Satang; payer?: PoolLogMemberRef };
+  | { kind: "ownMoneyCost"; recordId: string; title: string; satang: Satang; was?: Satang; payer?: PoolLogMemberRef }
+  /** SUC-84: money taken back from the Pool wallet (create), by the amount at that row. recordId: the take-back's ID. */
+  | { kind: "takeBack"; recordId: string; satang: Satang };
 
 type TripDates = { startDate: string; endDate: string };
 
@@ -646,6 +701,8 @@ const ACTIONS: Partial<Record<StoredAction, ChangeEntry["action"]>> = {
   own_money_cost_added: "create",
   own_money_cost_edited: "edit",
   own_money_cost_deleted: "delete",
+  // SUC-84: the Money holder took money back from the Pool wallet (create). The title says it all.
+  pool_take_back: "create",
 };
 
 const value = z.union([z.string(), z.number(), z.array(z.string()), z.null()]).optional();
@@ -679,7 +736,7 @@ type ExpenseNames = { memberIds: readonly string[]; categoryName: ReadonlyMap<st
 /** The stored per-field JSON as the screen shows it. A Collection's `number` is named by the subject. */
 function toChangeFields(json: string | null, subject: ChangeSubject, refs: Refs, names: ExpenseNames): ChangeField[] {
   // The subject carries the before and after: the title reads them out, so no field lines.
-  if (subject.kind === "tripDetails") return [];
+  if (subject.kind === "tripDetails" || subject.kind === "takeBack") return [];
   const formerMember = getStrings().account.formerMember;
   // "all" while the stored list is exactly the Members now (the S13 rule); otherwise names.
   const charged = (ids: string[]): string[] | "all" =>
@@ -892,6 +949,10 @@ export async function getChangeHistoryFor(
         satang: amount.after,
         sole: fields.some((f) => f.field === "soleConfirmer"),
       };
+    } else if (row.action === "pool_take_back") {
+      const amount = parseFields(row.fields).find((f) => f.field === "amountSatang")?.after;
+      if (!isNumber(amount)) return [];
+      subject = { kind: "takeBack", recordId: row.targetId, satang: amount };
     } else if (isOwnMoneyChange(row)) {
       const state = ownMoney.get(row.$id);
       if (!state) return [];

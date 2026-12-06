@@ -19,6 +19,8 @@ export type AdvancePayback = {
   /** The Money holder who recorded it. */
   recordedBy: ExpenseMember;
   note?: string;
+  /** SUC-84: money the Money holder took back from the Pool wallet for this own-money cost, not paid to a payer. */
+  takeBack?: true;
 };
 
 /** Where an Advance stands. Paid back (in part or in full) is derived from `paybacks`, never stored twice. */

@@ -7,7 +7,7 @@ import { splitEqually } from "@/domain/split";
 import { bangkokToday } from "@/domain/trip-phase";
 import { getStrings } from "@/strings";
 import { advanceApproversOf, seesUnapprovedAdvance, type ApproverRoles } from "./advance-approvers";
-import { listRepaymentRows, repaidSatangOf, type RepaymentRow } from "./advance-repayments";
+import { listRepaymentRows, repaidSatangOf, takeBackRowsOf, type RepaymentRow } from "./advance-repayments";
 import { addChange, type FieldChange } from "./change-history";
 import { cancelHolderRequestOnLock } from "./holder-request-lock";
 import { actorMemberRow, isLeftMember, listMemberRows, poolWalletRoles, writerMemberRow } from "./collections";
@@ -26,15 +26,18 @@ import {
   listAllExpenseRows,
   listAllShareRowsOfTrip,
   listCategories,
+  listExpenseRows,
   listShareRows,
   mustFitOneTransaction,
   noOneChosen,
   planExpenseUpdate,
+  poolSatangOf,
   recordFields,
   shareWrites,
   someoneChosen,
   splitMemberIds,
   stageShares,
+  TRANSACTION_MAX_OPERATIONS,
   type ExpenseCategory,
   type ExpenseMember,
   type ExpenseRow,
@@ -43,6 +46,7 @@ import {
 } from "./pool-expenses";
 import { canAttachReceiptFor, receiptViewOf, type ReceiptView } from "./receipts";
 import { DATABASE_ID, TABLES } from "./schema";
+import { acceptsSlips } from "./settlement";
 import { acceptsChanges, getTripRecord, rowId } from "./trips";
 
 /**
@@ -833,6 +837,8 @@ export type AdvanceView = {
       /** Missing on a repayment recorded before it was stored. */
       method?: "transfer" | "cash";
       note?: string;
+      /** SUC-84: money the Money holder took back from the Pool wallet for this own-money cost (one row of a take-back). */
+      takeBack?: true;
     }>;
     /** What the Pool wallet still owes on it: the amount less every repayment. */
     owedSatang: Satang;
@@ -960,6 +966,7 @@ export async function getAdvanceFor(ctx: Ctx, tripId: string, expenseId: string)
           recordedBy: memberRef(r.recordedByMemberId, members, me.$id),
           ...(r.method ? { method: r.method } : {}),
           ...(r.note ? { note: r.note } : {}),
+          ...(r.takeBackId ? { takeBack: true as const } : {}),
         })),
       owedSatang,
       isEdited,
@@ -984,27 +991,226 @@ export async function getAdvanceFor(ctx: Ctx, tripId: string, expenseId: string)
 /** What the Pool owes one Member for their own-money costs (ADR 0009 sections 2 and 4). */
 export type OwedToMember = { memberId: string; satang: Satang; costCount: number; noReceiptCount: number };
 
+type TakenRow = Pick<RepaymentRow, "expenseId" | "memberId" | "amountSatang" | "takeBackId">;
+
+/** Oldest first: the time it was recorded, then its ID, so the order never changes between reads. */
+const oldestFirst = (a: Pick<ExpenseRow, "$createdAt" | "$id">, b: Pick<ExpenseRow, "$createdAt" | "$id">) => a.$createdAt.localeCompare(b.$createdAt) || a.$id.localeCompare(b.$id);
+
 /**
  * What the Pool owes each Member for the own-money costs they paid, oldest cost first. The debt belongs
- * to the Member who paid (`paidByMemberId`), never to the role. It is the plain sum of each cost's amount
- * less what was taken back on it: a cost with more taken back than its amount counts as a minus, and
- * only the total is floored at 0, so an excess comes off what is owed. Members owed nothing are left out.
- * `costCount` and `noReceiptCount` count the costs still owed something.
+ * to the Member who paid (`paidByMemberId`), never to the role. It is the plain sum: every cost's amount
+ * less every take-back row of that Member, whether or not its cost still exists. A cost with more taken
+ * back than its amount counts as a minus, and only the total is floored at 0, so an excess comes off what
+ * is owed (ADR 0009 section 4). Members owed nothing are left out. `costCount` and `noReceiptCount`
+ * count the costs still owed something.
  */
-export function poolOwedOf(expenses: readonly ExpenseRow[], repayments: readonly Pick<RepaymentRow, "expenseId" | "amountSatang">[]): OwedToMember[] {
-  const costs = expenses.filter((e) => e.ownMoney && e.paidByMemberId).toSorted((a, b) => a.$createdAt.localeCompare(b.$createdAt));
+export function poolOwedOf(expenses: readonly ExpenseRow[], repayments: readonly TakenRow[]): OwedToMember[] {
+  const costs = expenses.filter((e) => e.ownMoney && e.paidByMemberId).toSorted(oldestFirst);
+  const taken = takeBackRowsOf(repayments);
   const byMember = new Map<string, { satang: number; costCount: number; noReceiptCount: number }>();
   for (const cost of costs) {
-    const owed = cost.amountSatang - repaidSatangOf(repayments.filter((r) => r.expenseId === cost.$id));
+    const owed = cost.amountSatang - repaidSatangOf(taken.filter((r) => r.expenseId === cost.$id));
     const sum = byMember.get(cost.paidByMemberId!) ?? { satang: 0, costCount: 0, noReceiptCount: 0 };
-    sum.satang += owed;
+    sum.satang += cost.amountSatang;
     if (owed > 0) {
       sum.costCount += 1;
       if (!cost.receiptFileId) sum.noReceiptCount += 1;
     }
     byMember.set(cost.paidByMemberId!, sum);
   }
-  return [...byMember].flatMap(([memberId, sum]) => (sum.satang > 0 ? [{ memberId, ...sum }] : []));
+  return [...byMember].flatMap(([memberId, sum]) => {
+    const satang = sum.satang - repaidSatangOf(taken.filter((r) => r.memberId === memberId));
+    return satang > 0 ? [{ memberId, ...sum, satang }] : [];
+  });
+}
+
+// ---------------------------------------------------------------- the take-back (SUC-84, ADR 0009 section 4)
+
+/**
+ * The most own-money costs one take-back covers. One transaction holds TRANSACTION_MAX_OPERATIONS
+ * operations: the Change history row, then for each cost one take-back row and one staged update of the
+ * cost, so 49 costs use 99.
+ */
+export const TAKE_BACK_MAX_COSTS = Math.floor((TRANSACTION_MAX_OPERATIONS - 1) / 2);
+
+export type TakeBackFigures = {
+  /** The plain sum over the Member's own-money costs, floored at 0 for the total only. */
+  owedSatang: Satang;
+  /** The Pool wallet now: 0 while there is a Shortfall. */
+  walletSatang: Satang;
+  /** The oldest costs (at most TAKE_BACK_MAX_COSTS) that are still owed something, with what each is owed. */
+  covered: Array<{ expenseId: string; owedSatang: Satang }>;
+  /** The smallest of `owedSatang`, `walletSatang` and what the covered costs are owed. */
+  mostSatang: Satang;
+  /** Which of the three it is: the covered costs only when they are what holds it back. */
+  limit: "owed" | "wallet" | "covered";
+};
+
+/**
+ * What one Member may take back now, from the rows (ADR 0009 section 4). The server works it out; the
+ * amount a client sends is only a request. Every take-back row of the Member counts, whether or not its
+ * cost still exists, and no single cost is floored at 0. Integer satang.
+ */
+export function takeBackFiguresOf(expenses: readonly ExpenseRow[], repayments: readonly TakenRow[], memberId: string, walletSatang: Satang): TakeBackFigures {
+  const costs = expenses.filter((e) => e.ownMoney && e.paidByMemberId === memberId).toSorted(oldestFirst);
+  const taken = takeBackRowsOf(repayments).filter((r) => r.memberId === memberId);
+  const owedSatang = Math.max(0, costs.reduce((sum, c) => sum + c.amountSatang, 0) - repaidSatangOf(taken));
+  const covered = costs
+    .map((c) => ({ expenseId: c.$id, owedSatang: c.amountSatang - repaidSatangOf(taken.filter((r) => r.expenseId === c.$id)) }))
+    .filter((c) => c.owedSatang > 0)
+    .slice(0, TAKE_BACK_MAX_COSTS);
+  const coveredSatang = covered.reduce((sum, c) => sum + c.owedSatang, 0);
+  const mostSatang = Math.min(owedSatang, walletSatang, coveredSatang);
+  const limit = walletSatang < Math.min(owedSatang, coveredSatang) ? "wallet" : coveredSatang < Math.min(owedSatang, walletSatang) ? "covered" : "owed";
+  return { owedSatang, walletSatang, covered, mostSatang, limit };
+}
+
+/** The costs an amount covers, oldest first: each takes as much as it is still owed, until the amount is used up. */
+export function allocateTakeBack(covered: TakeBackFigures["covered"], amountSatang: Satang): Array<{ expenseId: string; satang: Satang }> {
+  let left = amountSatang;
+  return covered.flatMap((cost) => {
+    const satang = Math.min(cost.owedSatang, left);
+    left -= satang;
+    return satang > 0 ? [{ expenseId: cost.expenseId, satang }] : [];
+  });
+}
+
+/** What a take-back sheet showed: the Member's own-money costs and every take-back row of theirs. */
+function takeBackVersionOf(expenses: readonly ExpenseRow[], repayments: readonly TakenRow[], memberId: string): string {
+  const costs = expenses.filter((e) => e.ownMoney && e.paidByMemberId === memberId).map((c) => `${c.$id}:${c.amountSatang}`);
+  const taken = takeBackRowsOf(repayments)
+    .filter((r) => r.memberId === memberId)
+    .map((r) => `${r.takeBackId}:${r.expenseId}:${r.amountSatang}`);
+  return createHash("sha256").update(JSON.stringify([costs.toSorted(), taken.toSorted()])).digest("hex").slice(0, 16);
+}
+
+/** The Member's take-back figures, the version of what they stand on, and how many take-backs they already have. */
+async function readTakeBack(db: Db, tripId: string, memberId: string) {
+  const [expenses, repayments, walletSatang] = await Promise.all([
+    listAllExpenseRows(db, tripId),
+    listRepaymentRows(db, tripId),
+    listExpenseRows(db, tripId).then((poolExpenses) => poolSatangOf(db, tripId, poolExpenses)),
+  ]);
+  const mine = takeBackRowsOf(repayments).filter((r) => r.memberId === memberId);
+  return {
+    figures: takeBackFiguresOf(expenses, repayments, memberId, walletSatang),
+    version: takeBackVersionOf(expenses, repayments, memberId),
+    count: new Set(mine.map((r) => r.takeBackId)).size,
+  };
+}
+
+/** The Settlement has started: no take-back (ADR 0009 section 4). Its own code, for the sheet to say so. */
+const settlementStarted = (mutation: string) => invalid(mutation, "settlement", "started");
+
+/**
+ * The Money holder takes money back from the Pool wallet for their own-money costs (ADR 0009 section 4).
+ * The input is the amount and the version of what the sheet showed, nothing else: no Member, cost or
+ * date. The server works out the most allowed (`takeBackFiguresOf`), covers the oldest costs first, and
+ * writes the Change history row, one row of `advance_repayments` per cost covered and a staged update of
+ * each cost in ONE transaction. `run` works it all out again inside the transaction.
+ *
+ * - Double tap: the Change history row's ID is fixed by how many take-backs the Member already has, so a
+ *   second write of it is a 409 and rolls back; a later tap carries the old version.
+ * - An edit or delete of a covered cost at the same moment: each cost is staged in the transaction, and
+ *   Appwrite refuses a commit when an affected row changed outside it. The costs are also read again here.
+ * - Not once the Settlement has started: its transfers carry what is left.
+ * - Not an AI tool: it is not in src/server/mcp/tools.ts. Comes under the write limit runAction puts on
+ *   every Server Action write, per person (WRITES_PER_MINUTE, src/server/limits/index.ts).
+ * - It does not call cancelHolderRequestOnLock: a take-back needs money in the Pool wallet, and the first
+ *   money through it has already cancelled any request and locked the role.
+ */
+export const takeBackFromPool = defineMutation({
+  name: "takeBackFromPool",
+  input: z.strictObject({ tripId: rowId, amount: bahtAmount, version }),
+  authorize: async (ctx, input) => {
+    if ((await standingIn(ctx, input.tripId))?.isHolder !== true) return false;
+    // Only someone who may take back learns why not.
+    if (!(await acceptsSlips(ctx.db, input.tripId))) throw settlementStarted("takeBackFromPool");
+    return true;
+  },
+  run: async (ctx, input): Promise<{ takeBackId: string; takenSatang: Satang }> => {
+    const { db } = ctx;
+    const mutation = takeBackFromPool.name;
+    // Read again, just before writing: the role may have moved, or the Settlement started, since authorize.
+    const now = await standingIn(ctx, input.tripId);
+    if (!now?.isHolder) throw new ForbiddenError(mutation);
+    if (!(await acceptsSlips(db, input.tripId))) throw settlementStarted(mutation);
+    const { me } = now;
+    const state = await readTakeBack(db, input.tripId, me.$id);
+    mustBeAsSeen(mutation, input.version, state.version);
+    if (input.amount > state.figures.mostSatang) throw invalid(mutation, "amount", "more_than_most");
+    const parts = allocateTakeBack(state.figures.covered, input.amount);
+    mustFitOneTransaction(mutation, 1 + 2 * parts.length);
+
+    // The ID of the Change history row and of the rows' `takeBackId`: two takes at once read the same count.
+    const takeBackId = `${me.$id}-t${state.count}`;
+    const paidOn = bangkokToday();
+    await onceOnly(mutation, () =>
+      inTransaction(db, async (transactionId) => {
+        // First the one-time Change history row: a second take-back at the same moment fails here.
+        await addChange(
+          db,
+          {
+            rowId: takeBackId,
+            tripId: input.tripId,
+            memberId: me.$id,
+            memberName: me.name,
+            action: "pool_take_back",
+            targetId: takeBackId,
+            fields: [
+              { field: "amountSatang", after: input.amount, memberId: me.$id },
+              { field: "covered", after: parts.map((p) => p.expenseId) },
+            ],
+          },
+          transactionId,
+        );
+        for (const part of parts) {
+          await db.createRow({
+            databaseId: DATABASE_ID,
+            tableId: TABLES.advanceRepayments,
+            rowId: ID.unique(),
+            data: { tripId: input.tripId, expenseId: part.expenseId, memberId: me.$id, amountSatang: part.satang, paidOn, recordedByMemberId: me.$id, takeBackId },
+            transactionId,
+          });
+        }
+        // Each covered cost is staged (audit L6, as `decide`): an edit or delete of it saved after this
+        // changes a staged row, so Appwrite refuses the commit.
+        for (const part of parts) {
+          try {
+            await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.poolExpenses, rowId: part.expenseId, data: { ownMoney: true }, transactionId });
+          } catch (error) {
+            // The cost was deleted after it was read: what the sheet showed is out of date.
+            if ((error as { code?: number }).code === 404) throw invalid(mutation, "version", "changed");
+            throw error;
+          }
+        }
+        // The costs and take-backs are read again, here: an edit or delete saved before this read shows now.
+        const again = await readTakeBack(db, input.tripId, me.$id);
+        mustBeAsSeen(mutation, input.version, again.version);
+        if (input.amount > again.figures.mostSatang) throw invalid(mutation, "amount", "more_than_most");
+      }),
+    );
+    return { takeBackId, takenSatang: input.amount };
+  },
+});
+
+export type TakeBackView = Pick<TakeBackFigures, "owedSatang" | "walletSatang" | "mostSatang" | "limit"> & {
+  /** Bind into takeBackFromPool: refused as `changed` if the costs or take-backs moved since this was read. */
+  version: string;
+};
+
+/**
+ * The take-back sheet's figures, for the current Money holder of an open Trip while the Pool owes them
+ * something (null for anyone else, and at 0). `mostSatang` can be 0 with a Shortfall or an empty wallet:
+ * the button then shows disabled. Whether the Settlement has started is the page's to ask (`acceptsSlips`).
+ */
+export async function getTakeBackFor(ctx: Ctx, tripId: string): Promise<TakeBackView | null> {
+  if (!rowId.safeParse(tripId).success) return null;
+  const now = await standingIn(ctx, tripId);
+  if (!now?.isHolder) return null;
+  const { figures, version: bound } = await readTakeBack(ctx.db, tripId, now.me.$id);
+  if (figures.owedSatang === 0) return null;
+  return { owedSatang: figures.owedSatang, walletSatang: figures.walletSatang, mostSatang: figures.mostSatang, limit: figures.limit, version: bound };
 }
 
 // ---------------------------------------------------------------- for Balances (SUC-24)
@@ -1018,7 +1224,12 @@ export type ApprovedAdvanceRecords = {
   repayments: RepaymentRow[];
 };
 
-/** The Trip's approved Advances, their shares and their repayments. Waiting and rejected ones are left out. */
+/**
+ * The Trip's approved Advances, their shares and their repayments. Waiting and rejected ones are left
+ * out. Every repayment row is kept whether or not its Advance still exists (ADR 0009 section 4, SUC-97): a
+ * pay-back or take-back is money out of the Pool wallet and a minus on its payer's Balance, so an Advance
+ * deleted at the same moment as a repayment on it must not drop the repayment from the Balances.
+ */
 export async function listApprovedAdvanceRecords(db: Db, tripId: string): Promise<ApprovedAdvanceRecords> {
   const [rows, allShares, repayments] = await Promise.all([
     listAllExpenseRows(db, tripId),
@@ -1033,5 +1244,5 @@ export async function listApprovedAdvanceRecords(db: Db, tripId: string): Promis
   ]);
   const advances = rows.map(asAdvance).filter((a): a is AdvanceRow => a?.advanceStatus === "approved");
   const ids = new Set(advances.map((a) => a.$id));
-  return { advances, shares: allShares.rows.filter((s) => ids.has(s.expenseId)), repayments: repayments.filter((r) => ids.has(r.expenseId)) };
+  return { advances, shares: allShares.rows.filter((s) => ids.has(s.expenseId)), repayments };
 }

@@ -91,8 +91,9 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
   const explain = {
     pending: approversLine(approvers, { payerName: payer.displayName, mine: Boolean(payer.isViewer) }),
     approved: format(advance.ownMoney ? d.ownMoneyExplain : d.explain.approved, { name: payer.displayName, amount: formatBaht(advance.satang) }),
-    partlyPaidBack: format(d.explain.partlyPaidBack, { name: payer.displayName, paid: formatBaht(paidSatang), left: formatBaht(owedSatang) }),
-    paidBack: format(d.explain.paidBack, { name: payer.displayName }),
+    // An own-money cost is taken back by its payer from the Pool wallet, not paid back to them (SUC-84).
+    partlyPaidBack: format(advance.ownMoney ? d.ownMoneyTakenPart : d.explain.partlyPaidBack, { name: payer.displayName, paid: formatBaht(paidSatang), left: formatBaht(owedSatang) }),
+    paidBack: format(advance.ownMoney ? d.ownMoneyTakenAll : d.explain.paidBack, { name: payer.displayName }),
     rejected: payer.isViewer ? d.explain.rejectedMine : d.explain.rejected,
   }[state];
 
@@ -133,6 +134,8 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
         </p>
       ) : null}
       {lockedLine ? <p className="m-0 mt-2 text-small text-ink-muted">{lockedLine}</p> : null}
+      {/* SUC-84: money taken back from the Pool wallet is a floor under this cost: it can't be deleted or lowered below it. */}
+      {advance.ownMoney && paidSatang > 0 ? <p className="m-0 mt-2 text-small text-ink-muted">{format(d.takenLocked, { taken: formatBaht(paidSatang) })}</p> : null}
 
       {decision.status === "rejected" && decision.reason ? (
         <Reason
@@ -203,7 +206,16 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
                 key={p.paybackId}
                 lead={<RowIcon icon={ArrowUpRight} />}
                 title={formatThaiDate(p.paidOn)}
-                sub={[p.method ? format(d.paybackBy, { name: p.recordedBy.displayName, method: t.payBack[p.method] }) : format(d.paybackByName, { name: p.recordedBy.displayName }), p.note].filter(Boolean).join(" · ")}
+                sub={[
+                  p.takeBack
+                    ? format(d.takeBackBy, { name: p.recordedBy.displayName })
+                    : p.method
+                      ? format(d.paybackBy, { name: p.recordedBy.displayName, method: t.payBack[p.method] })
+                      : format(d.paybackByName, { name: p.recordedBy.displayName }),
+                  p.note,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
                 end={<Amount satang={p.satang} size="sm" />}
               />
             ))}

@@ -82,6 +82,17 @@ export type BalanceItem =
       href: string;
     }
   | {
+      /** SUC-84: the Money holder took money back from the Pool wallet for their own-money costs. One item per take-back. */
+      kind: "takeBack";
+      itemId: string;
+      at: string;
+      satang: Satang;
+      /** SUC-97: a cost this take-back covered was deleted, so the row says so. */
+      costGone?: true;
+      /** The Pool log, where the take-back is a row. */
+      href: string;
+    }
+  | {
       /** A Side expense this Member paid (SUC-23): what the others owe them, their own share left out. */
       kind: "sideExpensePaid";
       itemId: string;
@@ -132,6 +143,7 @@ export const BALANCE_EFFECT = {
   advance: "plus",
   advanceShare: "minus",
   payback: "minus",
+  takeBack: "minus",
   sideExpensePaid: "plus",
   sideExpenseShare: "minus",
   sidePaymentSent: "plus",

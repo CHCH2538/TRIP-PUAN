@@ -92,7 +92,10 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const recent = home.recentPoolLog.map((entry) =>
     entry.kind === "advanceRepayment"
       ? advancePaybackEntry(entry, advanceHref(tripId, entry.expenseId, "home"))
-      : {
+      : entry.kind === "takeBack"
+        ? // SUC-84: one row per take-back; it opens nothing.
+          entry
+        : {
           ...entry,
           href:
             entry.kind === "poolExpense"
