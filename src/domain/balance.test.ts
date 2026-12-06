@@ -5,7 +5,7 @@ import { splitEqually } from "./split";
 
 /** Records with only payments and Pool expense shares: no Advance, pay-back or Side expense. */
 const poolOnly = (records: Pick<BalanceRecords, "payments" | "shares">): BalanceRecords => ({ ...records, advances: [], repayments: [], sideExpenses: [] });
-const NONE = { advancesSatang: 0, sideExpensesPaidSatang: 0, repaidSatang: 0 };
+const NONE = { advancesSatang: 0, sideExpensesPaidSatang: 0, sidePaymentsSatang: 0, repaidSatang: 0 };
 
 describe("memberBalances", () => {
   it("is what a Member paid in minus their shares: + is owed money, − owes", () => {
@@ -166,6 +166,7 @@ describe("memberBalances with Advances, pay-backs and Side expenses", () => {
       paidInSatang: 300_000,
       advancesSatang: 40_000,
       sideExpensesPaidSatang: 3_000,
+      sidePaymentsSatang: 0,
       repaidSatang: 10_000,
       sharesSatang: 121_000,
       balanceSatang: 212_000,

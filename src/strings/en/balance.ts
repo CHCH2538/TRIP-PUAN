@@ -31,6 +31,8 @@ export const balance = {
     /** Side expenses they paid, less their own share (SUC-23). */
     sideExpensesPaid: "Side expenses paid",
     shares: "Share of costs",
+    /** SUC-85, signed. */
+    sidePayments: "Side payments",
     /** What the Money holder paid them back on their Advances before the Settlement. */
     repaid: "Paid back early",
   },
@@ -82,6 +84,11 @@ export const balance = {
     sideExpensePaid: "Paid for others",
     /** Their share of someone else's Side expense: "Guy's Side expense · ฿90 split 3 ways". */
     sideExpenseShareSub: "{name}'s Side expense · {total} split {count} {count|way|ways}",
+    /** SUC-85, a confirmed Side payment. */
+    sidePaymentSent: "Side payment to {name}",
+    sidePaymentReceived: "Side payment from {name}",
+    sidePaymentSub: "{count} Side {count|expense|expenses}",
+    sidePaymentWord: "Side payment",
   },
 
   empty: {

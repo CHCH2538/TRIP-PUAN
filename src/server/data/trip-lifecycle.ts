@@ -193,6 +193,8 @@ export const TRIP_TABLES: ReadonlyArray<{ tableId: string; files?: true; receipt
   { tableId: TABLES.advanceRepayments },
   { tableId: TABLES.poolExpenseShares },
   { tableId: TABLES.poolExpenses, receiptFile: true },
+  { tableId: TABLES.sideExpensePaymentItems },
+  { tableId: TABLES.sideExpensePayments },
   { tableId: TABLES.sideExpenseShares },
   { tableId: TABLES.sideExpenses },
   { tableId: TABLES.expenseCategories },

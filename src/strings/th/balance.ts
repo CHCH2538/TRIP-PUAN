@@ -29,6 +29,8 @@ export const balance = {
     /** Side expenses they paid, less their own share (SUC-23). */
     sideExpensesPaid: "จ่ายแยกแทนคนอื่น",
     shares: "ส่วนที่ต้องหาร",
+    /** SUC-85, signed. */
+    sidePayments: "โอนจ่ายแยก",
     /** What the Money holder paid them back on their Advances before the Settlement. */
     repaid: "คืนก่อนเคลียร์",
   },
@@ -81,6 +83,11 @@ export const balance = {
     sideExpensePaid: "จ่ายแทน",
     /** Their share of someone else's Side expense: "กายจ่ายแยก · ฿90 หาร 3 คน". */
     sideExpenseShareSub: "{name}จ่ายแยก · {total} หาร {count} คน",
+    /** SUC-85, a confirmed Side payment. */
+    sidePaymentSent: "โอนจ่ายแยกให้{name}",
+    sidePaymentReceived: "{name}โอนจ่ายแยกให้คุณ",
+    sidePaymentSub: "จ่ายแยก {count} รายการ",
+    sidePaymentWord: "โอนจ่ายแยก",
   },
 
   empty: {

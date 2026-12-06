@@ -44,6 +44,8 @@ export const TABLES = {
   settlements: "settlements",
   settlementTransfers: "settlement_transfers",
   settlementSent: "settlement_sent",
+  sideExpensePayments: "side_expense_payments",
+  sideExpensePaymentItems: "side_expense_payment_items",
   rateLimits: "rate_limits",
   claudeGrants: "claude_grants",
   oauthTokens: "oauth_tokens",
@@ -372,6 +374,17 @@ export const SCHEMA: TableSpec[] = [
           // SUC-84. targetId: the take-back's ID (the takeBackId of its advance_repayments rows). Fields:
           // the amount (memberId: the payer) and `covered`, the cost IDs it covered, oldest first.
           "pool_take_back",
+          // SUC-85 (ADR 0010). targetId: the Side payment (side_payments_cancelled: the Trip). Fields:
+          // amountSatang, itemCount, and the Members `sender` and `receiver` (each a memberId). Never a title.
+          "side_payment_created",
+          "side_payment_sent",
+          "side_payment_sent_undone",
+          "side_payment_not_received",
+          "side_payment_confirmed",
+          "side_payment_confirmed_on_behalf",
+          "side_payment_cancelled",
+          // The Settlement started with Side payments not confirmed: field `count` only.
+          "side_payments_cancelled",
         ],
       },
       // The Collection, payment, Pool expense or Side expense that changed; the Trip itself for trip_archived/unarchived.
@@ -426,8 +439,14 @@ export const SCHEMA: TableSpec[] = [
       // How many people the push reached: LINE counts a push to a group once per person in it.
       { key: "recipientCount", type: "integer", required: true, min: 1, max: 100000 },
       { key: "messageType", type: "enum", required: true, elements: ["reminder", "slip-confirmed", "slip-rejected", "celebration", "receiving-account", "pool-digest"] },
+      // SUC-95: own-account (Personal account) 1:1 notices only: `<sha256 hex of the LINE user ID>:<Bangkok day
+      // YYYY-MM-DD>`, to cap them at 5 a person a day and 20 a month (equal, and startsWith on `<sha256>:<YYYY-MM>`). No LINE ID is stored. Unset on every other row.
+      { key: "ownAccountKey", type: "varchar", size: 80, required: false },
     ],
-    indexes: [{ key: "month", type: "key", columns: ["month"] }],
+    indexes: [
+      { key: "month", type: "key", columns: ["month"] },
+      { key: "ownAccountKey", type: "key", columns: ["ownAccountKey"] },
+    ],
   },
   {
     // A person claiming a Name-only Member as themselves (SUC-9). The unique memberId index makes the
@@ -916,6 +935,49 @@ export const SCHEMA: TableSpec[] = [
       { key: "sentAt", type: "datetime", required: true },
     ],
     indexes: [{ key: "trip", type: "key", columns: ["tripId"] }],
+  },
+  {
+    // SUC-85 (ADR 0010): a Side payment, one transfer during the Trip from the sender (fromMemberId) to the
+    // Member who paid the Side expenses it covers (toMemberId). The total is worked out on the server from
+    // the sender's share rows and kept here, so the QR, the receiver's sheet and the Balances read one number.
+    // Only `confirmed` moves a Balance. `step` is how many moves it has had: every move writes a Change
+    // history row with a fixed ID from it, so two moves at once collide (409).
+    id: TABLES.sideExpensePayments,
+    name: "Side expense payments",
+    columns: [
+      { key: "tripId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "fromMemberId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "toMemberId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "amountSatang", type: "integer", required: true, min: 1, max: MAX_SATANG },
+      { key: "itemCount", type: "integer", required: true, min: 1, max: 49 },
+      { key: "status", type: "enum", required: true, elements: ["to_pay", "sent", "confirmed", "cancelled"] },
+      { key: "step", type: "integer", required: true, min: 0, max: 1_000_000 },
+      { key: "sentAt", type: "datetime", required: false },
+      { key: "notReceivedAt", type: "datetime", required: false },
+      { key: "confirmedAt", type: "datetime", required: false },
+      // The receiver, or who confirmed for a Name-only receiver.
+      { key: "confirmedByMemberId", type: "varchar", size: ID_SIZE, required: false },
+    ],
+    indexes: [{ key: "trip", type: "key", columns: ["tripId"] }],
+  },
+  {
+    // SUC-85 (ADR 0010): one Side expense in a Side payment, with the sender's share of it. THE LOCK: the
+    // row ID is a fixed hash of the Side expense and the sender, so a second Side payment for the same two
+    // writes the same ID and gets a 409. A cancelled Side payment deletes its items.
+    id: TABLES.sideExpensePaymentItems,
+    name: "Side expense payment items",
+    columns: [
+      { key: "tripId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "paymentId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "sideExpenseId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "fromMemberId", type: "varchar", size: ID_SIZE, required: true },
+      { key: "amountSatang", type: "integer", required: true, min: 1, max: MAX_SATANG },
+    ],
+    indexes: [
+      { key: "trip", type: "key", columns: ["tripId"] },
+      { key: "payment", type: "key", columns: ["paymentId"] },
+      { key: "side_expense", type: "key", columns: ["sideExpenseId"] },
+    ],
   },
   {
     // SUC-52: one fixed-window counter per person, scope and minute (src/server/limits). The row ID is a

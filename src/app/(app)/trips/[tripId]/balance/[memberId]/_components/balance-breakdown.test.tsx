@@ -71,8 +71,29 @@ describe("BalanceBreakdown", () => {
   it("shows the equation line, with a term for each kind of record that moves the Balance", () => {
     renderBreakdown();
     expect(equation()).toBe(
-      "จ่ายเข้า ฿18,000 + สำรองจ่าย ฿1,200 + จ่ายแยกแทนคนอื่น ฿200 − ส่วนที่ต้องหาร ฿3,780 − คืนก่อนเคลียร์ ฿500 = +฿15,120",
+      "จ่ายเข้า ฿18,000 + สำรองจ่าย ฿1,200 + จ่ายแยกแทนคนอื่น ฿200 − ส่วนที่ต้องหาร ฿3,780 + โอนจ่ายแยก ฿45 − คืนก่อนเคลียร์ ฿500 = +฿15,165",
     );
+  });
+
+  it("draws a confirmed Side payment as a row with no link, sent as money in and received as money out (SUC-85)", () => {
+    renderBreakdown();
+    expect(screen.getByText("โอนจ่ายแยกให้กาย")).toBeTruthy();
+    expect(screen.getByText("ต้นโอนจ่ายแยกให้คุณ")).toBeTruthy();
+    expect(screen.getByText("โอนจ่ายแยกให้กาย").closest("a")).toBeNull();
+  });
+
+  it.each([
+    ["th", "โอนจ่ายแยก", ["จ่ายเข้า", "ส่วนที่ต้องหาร"]],
+    ["en", "Side payment", ["Paid in", "Share of costs"]],
+  ] as const)("a Side payment row's word is %s's own word, never the default (SUC-85)", (locale, word, wrong) => {
+    render(
+      <StringsProvider locale={locale} strings={getStrings(locale)}>
+        <BalanceBreakdown {...breakdownProps({ items: ITEMS.filter((i) => i.kind === "sidePaymentSent" || i.kind === "sidePaymentReceived") })} />
+      </StringsProvider>,
+    );
+    const words = screen.getAllByText(word, { selector: "span.text-small.text-ink-muted" });
+    expect(words).toHaveLength(2);
+    for (const w of wrong) expect(screen.queryByText(w, { selector: "span.text-small.text-ink-muted" })).toBeNull();
   });
 
   it("leaves out the terms with nothing in them", () => {
@@ -267,6 +288,8 @@ describe("BALANCE_EFFECT and balanceWord", () => {
       takeBack: "minus",
       sideExpensePaid: "plus",
       sideExpenseShare: "minus",
+      sidePaymentSent: "plus",
+      sidePaymentReceived: "minus",
     });
   });
 

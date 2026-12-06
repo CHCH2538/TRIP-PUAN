@@ -170,7 +170,7 @@ export function ApprovalsDemos() {
           ))}
         </div>
       </div>
-      {toast ? <SavedToast key={toast.turn} message={decisionToastText(toast.decision)} clearHref={CLOSE} /> : null}
+      {toast ? <SavedToast key={toast.turn} message={decisionToastText(toast.decision, getStrings().approvals)} clearHref={CLOSE} /> : null}
       <Suspense>
         <SheetFromQuery onDecided={show} />
       </Suspense>
