@@ -82,6 +82,20 @@ describe("BalanceBreakdown", () => {
     expect(screen.getByText("โอนจ่ายแยกให้กาย").closest("a")).toBeNull();
   });
 
+  it.each([
+    ["th", "โอนจ่ายแยก", ["จ่ายเข้า", "ส่วนที่ต้องหาร"]],
+    ["en", "Side payment", ["Paid in", "Share of costs"]],
+  ] as const)("a Side payment row's word is %s's own word, never the default (SUC-85)", (locale, word, wrong) => {
+    render(
+      <StringsProvider locale={locale} strings={getStrings(locale)}>
+        <BalanceBreakdown {...breakdownProps({ items: ITEMS.filter((i) => i.kind === "sidePaymentSent" || i.kind === "sidePaymentReceived") })} />
+      </StringsProvider>,
+    );
+    const words = screen.getAllByText(word, { selector: "span.text-small.text-ink-muted" });
+    expect(words).toHaveLength(2);
+    for (const w of wrong) expect(screen.queryByText(w, { selector: "span.text-small.text-ink-muted" })).toBeNull();
+  });
+
   it("leaves out the terms with nothing in them", () => {
     renderBreakdown({ items: ITEMS.filter((i) => ["collectionPayment", "poolPayment", "poolExpenseShare"].includes(i.kind)) });
     expect(equation()).toBe("จ่ายเข้า ฿18,000 − ส่วนที่ต้องหาร ฿3,650 = +฿14,350");
