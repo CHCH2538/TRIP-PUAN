@@ -62,7 +62,7 @@ export const claudeConnection = {
     /** What the app can't do even with write, one row each. */
     cannotTitle: "Can't do through {name}",
     cannotReadOnly: "Add, change or delete anything in a Trip",
-    cannotEvenWithWrite: "Delete a Collection or an expense, or edit a record made in the app",
+    cannotEvenWithWrite: "Delete a Collection or an expense, or edit one you didn't add through this AI app",
     cannot: {
       payments: "Record payments or mark money received",
       confirmSlip: "Confirm a Slip the check can't prove (who got the money and how much)",

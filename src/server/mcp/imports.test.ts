@@ -49,10 +49,10 @@ const WRITE_VALUES = [
   "updateSideExpense",
   "startSettlement",
   "markTransferSent",
-  // SUC-89 (record-origin.ts): the database as an AI connection gets it, the check the registry makes
-  // that a write runs on nothing else, and the once-per-key add.
+  // SUC-89 (record-origin.ts): the database as an AI connection gets it, the AI call the registry runs
+  // every write tool as (on nothing else), and the once-per-call add.
   "throughAiApp",
-  "isThroughAiApp",
+  "asAiCall",
   "addOnce",
   // SUC-89, the new tools: the Itinerary's add or edit and its delete (never moveItineraryItem), and an
   // Advance's add (never its edit, delete, approve, reject or repayment).

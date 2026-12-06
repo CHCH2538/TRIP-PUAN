@@ -70,7 +70,7 @@ export const claudeConnection = {
     /** First row of the list when write isn't asked for: a read-only connection changes nothing. */
     cannotReadOnly: "เพิ่ม แก้ หรือลบอะไรในทริป",
     /** First row of the list when a write box is offered: what no box gives (SUC-89). */
-    cannotEvenWithWrite: "ลบรอบเก็บเงินหรือรายจ่าย และแก้รายการที่บันทึกในแอป",
+    cannotEvenWithWrite: "ลบรอบเก็บเงินหรือรายจ่าย และแก้รอบเก็บเงินหรือรายจ่ายที่คุณไม่ได้เพิ่มผ่านแอป AI นี้",
     cannot: {
       payments: "บันทึกการจ่าย หรือบอกว่าได้รับเงินแล้ว",
       confirmSlip: "ยืนยันสลิปที่ระบบยังตรวจไม่ได้ว่าใครได้รับเงินและได้เท่าไหร่",

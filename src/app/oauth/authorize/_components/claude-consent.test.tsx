@@ -89,7 +89,7 @@ describe("ClaudeConsent (SUC-29)", () => {
     cleanup();
     renderIt({ asks: ALL_BOXES });
     expect(screen.queryByText(t.cannotReadOnly)).toBeNull();
-    expect(screen.getByText("ลบรอบเก็บเงินหรือรายจ่าย และแก้รายการที่บันทึกในแอป")).toBeTruthy();
+    expect(screen.getByText("ลบรอบเก็บเงินหรือรายจ่าย และแก้รอบเก็บเงินหรือรายจ่ายที่คุณไม่ได้เพิ่มผ่านแอป AI นี้")).toBeTruthy();
   });
 
   it("offers the three write boxes in order, all unticked, in the designer's words (SUC-89, comment 12303)", () => {

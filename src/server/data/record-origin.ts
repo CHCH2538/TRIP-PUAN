@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { Query } from "node-appwrite";
 import { withChangeSource } from "./change-history";
@@ -18,7 +19,8 @@ import { DATABASE_ID, TABLES } from "./schema";
  * - `addOnce` makes a retried add store one record.
  *
  * Whether a call comes through an AI app is read from the database handle /api/mcp builds
- * (`throughAiApp`), never from the mutation's input, so no request can claim or hide it.
+ * (`throughAiApp`), never from the mutation's input, so no request can claim or hide it. While a write
+ * tool runs (`asAiCall`), a handle that names no connection is refused, never taken for the app.
  */
 
 type Db = MutationContext["db"];
@@ -32,7 +34,7 @@ export type RecordOrigin = {
   originHost?: string | null;
   /** The Member who added it through that app. A Member ID, never a LINE user ID. */
   originMemberId?: string | null;
-  /** The add's retry key, hashed with the person and the connection. Unique per table. */
+  /** The add's retry key, hashed with the person, the connection and the call's arguments. Unique per table. */
   originKey?: string | null;
 };
 
@@ -62,9 +64,23 @@ export function throughAiApp(db: Db, connection: AiConnection): Db {
   return connect(db, { host: connection.host, grantId: connection.grantId });
 }
 
-/** True when the context came from /api/mcp. The tool registry runs no write tool without it. */
+/** Set while a write tool of /api/mcp runs. */
+const aiCall = new AsyncLocalStorage<true>();
+
+/**
+ * Runs a write tool's handler as an AI call: the tool registry runs every write tool through this, on
+ * the context /api/mcp built. The connection is still read from the database handle. But while the
+ * handler runs, a handle that names none (one a handler wrapped or built again) fails closed: it is
+ * never the app, so an edit is refused (`mayEditRecord`) and an add throws (`originOf`).
+ */
+export function asAiCall<Result>(ctx: Pick<MutationContext, "db">, run: () => Promise<Result>): Promise<Result> {
+  if (!connections.has(ctx.db)) throw new Error("a write tool outside an AI connection");
+  return aiCall.run(true, run);
+}
+
+/** True when the context came from /api/mcp, or when a write tool is running whatever the handle says. */
 export function isThroughAiApp(ctx: Pick<MutationContext, "db">): boolean {
-  return connections.has(ctx.db);
+  return connections.has(ctx.db) || aiCall.getStore() === true;
 }
 
 /**
@@ -73,7 +89,11 @@ export function isThroughAiApp(ctx: Pick<MutationContext, "db">): boolean {
  */
 export function originOf(ctx: Pick<MutationContext, "db">, memberId: string): RecordOrigin {
   const connection = connections.get(ctx.db);
-  if (!connection) return {};
+  if (!connection) {
+    // In an AI call on a handle that lost its connection: no record is stored as if the app made it.
+    if (aiCall.getStore()) throw new ForbiddenError("originOf");
+    return {};
+  }
   return { originHost: connection.host, originMemberId: memberId, ...(connection.originKey && { originKey: connection.originKey }) };
 }
 
@@ -81,29 +101,47 @@ export function originOf(ctx: Pick<MutationContext, "db">, memberId: string): Re
  * THE rule for editing a money record. In the app: true, and the mutation's own rules decide. Through
  * an AI app: only a record that this same Member added through this same app. A record made in the
  * app, by another Member's AI app, through another app, or from before the origin was stored: false.
+ * In an AI call on a handle that lost its connection: false for every record.
  */
 export function mayEditRecord(ctx: Pick<MutationContext, "db">, record: RecordOrigin, memberId: string): boolean {
   const connection = connections.get(ctx.db);
-  if (!connection) return true;
+  if (!connection) return !aiCall.getStore();
   return Boolean(record.originHost) && record.originHost === connection.host && Boolean(record.originMemberId) && record.originMemberId === memberId;
 }
 
+/** A request with every object's keys in one fixed order, so the order they were sent in changes nothing. Lists keep theirs. */
+const inFixedOrder = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(inFixedOrder);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([name, inner]) => [name, inFixedOrder(inner)]),
+  );
+};
+
 /**
- * Runs an add at most once per key (ADR 0007 section 6: a retried tool call must not add a second
+ * Runs an add at most once per call (ADR 0007 section 6: a retried tool call must not add a second
  * record). `add` creates the record with the context it is given and returns the new row's ID. The
- * same key again, from the same person on the same connection for the same kind of record, answers
- * with the first record and adds nothing. The key is stored only as a hash on the record itself, in
- * the same transaction, under a unique index: of two of the same call at once, one is stored.
+ * same call again (the same key and the same `request`, from the same person on the same connection
+ * for the same kind of record) answers with the first record and adds nothing. `request` is all of
+ * the tool's arguments but the key, the Trip among them: a key sent again with another Trip or any
+ * other argument changed is another call and adds its own record, so no add is dropped because a key
+ * was used before. The call is stored only as a hash on the record itself, in the same transaction,
+ * under a unique index: of two of the same call at once, one is stored.
  */
 export async function addOnce(
   ctx: MutationContext,
   kind: AddKind,
   key: string,
+  request: Record<string, unknown>,
   add: (ctx: MutationContext) => Promise<string>,
 ): Promise<{ id: string; alreadyAdded: boolean }> {
   const connection = connections.get(ctx.db);
   if (!connection || !ctx.actor) throw new ForbiddenError("addOnce");
-  const originKey = createHash("sha256").update(JSON.stringify([connection.grantId, ctx.actor.userId, kind, key])).digest("hex");
+  const originKey = createHash("sha256")
+    .update(JSON.stringify([connection.grantId, ctx.actor.userId, kind, key, inFixedOrder(request)]))
+    .digest("hex");
   const stored = async (): Promise<string | null> => {
     const { rows } = await ctx.db.listRows({
       databaseId: DATABASE_ID,
