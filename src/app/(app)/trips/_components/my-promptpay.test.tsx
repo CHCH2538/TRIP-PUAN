@@ -223,6 +223,35 @@ describe("MyPromptPayForm, a bank account (SUC-87)", () => {
     expect(sent.get("promptPayQr")).toBeNull();
   });
 
+  // The designer's follow-up from the #279 review: a replace with a bank account goes through this
+  // sheet alone, so it is where the person must read that the new account waits.
+  it("replacing an account with a bank account: under the read-back, the sheet says the new one waits, by the wait's own hours", () => {
+    for (const current of [MINE, MY_BANK]) {
+      render(<MyPromptPayForm {...base} waitHours={2} current={current} saveAction={ok()} removeAction={ok()} />);
+      fireEvent.click(screen.getByRole("button", { name: "เปลี่ยน" }));
+      chooseBank();
+      type("014", "1234567890", "บุญมา สมใจ");
+      fireEvent.click(screen.getByRole("button", { name: "เปลี่ยนบัญชี" }));
+      const sheet = screen.getByRole("dialog", { name: "เช็กบัญชีก่อนบันทึก" });
+      const text = sheet.textContent ?? "";
+      const waits = "บัญชีใหม่จะเริ่มใช้ใน 2 ชั่วโมง ระหว่างนี้คนที่โอนให้คุณยังเห็นบัญชีเดิม";
+      expect(within(sheet).getByText(waits)).toBeTruthy();
+      expect(text.indexOf(waits)).toBeGreaterThan(text.indexOf("บุญมา สมใจ"));
+      cleanup();
+    }
+  });
+
+  it("a first account does not wait, and its read-back sheet says nothing of a wait", () => {
+    render(<MyPromptPayForm {...base} current={null} saveAction={ok()} />);
+    chooseBank();
+    type("004", "1234567890", "บุญมา สมใจ");
+    fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชีรับเงิน" }));
+    const sheet = screen.getByRole("dialog", { name: "เช็กบัญชีก่อนบันทึก" });
+    expect(sheet.textContent).toContain("1234567890");
+    expect(sheet.textContent).not.toContain("บัญชีใหม่จะเริ่มใช้ใน");
+    expect(within(sheet).queryByRole("listitem")).toBeNull();
+  });
+
   it("shows the server's answer under the field it names, and the sheet steps aside", async () => {
     const refused = vi.fn<FormAction>(async () => ({
       ok: false,

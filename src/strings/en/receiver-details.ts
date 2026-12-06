@@ -5,8 +5,8 @@ export const receiverDetails = {
   label: {
     promptPay: "PromptPay",
     bank: "Bank",
-    number: "Account no.",
-    name: "Account name",
+    number: "Number",
+    name: "Name",
     amount: "Amount",
   },
   masked: "···· {last4}",
@@ -22,7 +22,7 @@ export const receiverDetails = {
   },
   none: {
     title: "{name} hasn't added a receiving account",
-    body: "Ask {name} for their account in chat, or pay in cash, then tap “Sent”",
+    body: "Ask {name} for their account in chat, or pay in cash, then tap the button below.",
   },
   copyFailed: {
     title: "Couldn't copy",

@@ -94,7 +94,7 @@ describe("SettlementSection", () => {
   it("a receiver with nothing on file: the card says so and how to pay instead", () => {
     render(<SettlementSection started transfers={transfersAs("บอม")} listHref="#all" pay={{ details: { x4: { account: null } } }} />);
     expect(screen.getByRole("heading", { name: "มิ้นท์ยังไม่ได้ใส่บัญชีรับเงิน" })).toBeTruthy();
-    expect(screen.getByText("ถามเลขบัญชีของมิ้นท์ในแชต หรือจ่ายเป็นเงินสด แล้วกด “โอนแล้ว”")).toBeTruthy();
+    expect(screen.getByText("ถามเลขบัญชีของมิ้นท์ในแชต หรือจ่ายเป็นเงินสด แล้วกดปุ่มด้านล่าง")).toBeTruthy();
   });
 
   it("SUC-87: a receiver with an account on file sees what payers see, masked, with the way to change it", () => {

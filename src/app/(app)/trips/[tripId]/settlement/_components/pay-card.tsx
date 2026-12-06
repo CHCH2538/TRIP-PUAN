@@ -65,7 +65,7 @@ export function PayCard({ transfer: x, details, version, markSentAction, primary
   const sentLabel = format(s.sentButton, { name: toName });
 
   return (
-    <article className="border-2 border-ink bg-surface-raised p-4">
+    <article className="min-w-0 border-2 border-ink bg-surface-raised p-4">
       <header className="flex items-center gap-3">
         <PartyFace party={x.to} />
         <h3 className="m-0 min-w-0 flex-1 text-[16px] leading-[1.4] font-bold">{format(x.from.kind === "pool" ? s.payFromPool : s.payTo, { name: toName })}</h3>

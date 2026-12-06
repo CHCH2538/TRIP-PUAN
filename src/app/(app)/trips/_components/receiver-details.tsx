@@ -118,7 +118,7 @@ async function writeClipboard(text: Promise<string>): Promise<void> {
 function Line({ label, value, mono = true, action }: { label: string; value: ReactNode; mono?: boolean; action?: ReactNode }) {
   return (
     <div className="flex min-h-11 items-center gap-3 border-t border-line py-1 first:border-t-0">
-      <dt className="w-[68px] shrink-0 text-small text-ink-muted">{label}</dt>
+      <dt className="w-14 shrink-0 text-small text-ink-muted">{label}</dt>
       <dd className={cn("m-0 min-w-0 flex-1 text-body font-semibold", mono && "font-mono whitespace-nowrap")}>{value}</dd>
       {action}
     </div>

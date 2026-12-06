@@ -408,6 +408,8 @@ export function MyPromptPayForm({ current, saveAction, removeAction, readQr, can
             </ReadBack>
             <ReadBack label={t.bank.nameLabel}>{typedBank.name}</ReadBack>
           </dl>
+          {/* A replace waits (ADR 0008 §6), and this is the only sheet a change to a bank account goes through. */}
+          {current ? <Points points={[format(t.changeSheet.points[0], { hours: waitHours })]} /> : null}
         </Sheet>
       ) : null}
 

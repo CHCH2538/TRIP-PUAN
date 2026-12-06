@@ -266,7 +266,7 @@ describe("ReceiverDetails (SUC-87, ADR 0008 §7)", () => {
     it("says so and how to pay instead, with nothing to copy", () => {
       render(<ReceiverDetails name="มิ้นท์" satang={SATANG} account={null} />);
       expect(screen.getByRole("heading", { name: "มิ้นท์ยังไม่ได้ใส่บัญชีรับเงิน" })).toBeTruthy();
-      expect(screen.getByText("ถามเลขบัญชีของมิ้นท์ในแชต หรือจ่ายเป็นเงินสด แล้วกด “โอนแล้ว”")).toBeTruthy();
+      expect(screen.getByText("ถามเลขบัญชีของมิ้นท์ในแชต หรือจ่ายเป็นเงินสด แล้วกดปุ่มด้านล่าง")).toBeTruthy();
       expect(screen.queryByRole("button")).toBeNull();
     });
 
