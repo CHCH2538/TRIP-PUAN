@@ -4,15 +4,25 @@ import { Query } from "node-appwrite";
 import { z } from "zod";
 import { defineMutation, InvalidInputError, type MutationContext } from "./mutation";
 import { DATABASE_ID, TABLES } from "./schema";
+import { requireFreshSignIn } from "../auth/fresh-sign-in";
 import { AUTHORIZATION_PARAMS, checkAuthorizationRequest, type RawParams } from "../oauth/authorization-request";
+import {
+  ALL_UNKNOWN_APPS_NEW_GRANTS_PER_DAY,
+  MAX_UNKNOWN_CONNECTIONS,
+  UNKNOWN_APP_NEW_GRANTS_PER_DAY,
+  UNKNOWN_GRANT_MAX_AGE_MS,
+  UNKNOWN_NEW_GRANTS_PER_PERSON_PER_DAY,
+  UNKNOWN_REFRESH_TTL_MS,
+} from "../oauth/client-limits";
 import { CODE_TTL_MS, REFRESH_TTL_MS } from "../oauth/config";
 import { knownAppOf } from "../oauth/known-clients";
-import { authorizationRedirect, deleteRows, getGrant, revokeGrant, type GrantRow } from "./oauth-tokens";
+import { deleteExpiredOAuthRequests, deleteOAuthRequestsOf } from "./oauth-requests";
+import { authorizationRedirect, deleteRows, getGrant, grantEndsAt, isUnknownAppGrant, revokeGrant, type GrantRow } from "./oauth-tokens";
 import { newSecret, tokenRowId } from "../oauth/tokens";
-import { checkLimit } from "../limits";
+import { checkLimit, countedToday } from "../limits";
 
 /**
- * Claude connections (SUC-29) as the person sees them: Allow on the consent page, the list on
+ * AI app connections (SUC-29, SUC-90) as the person sees them: Allow on the consent page, the list on
  * /account/claude, and Disconnect. Plus the daily cleanup and the account-delete step.
  */
 
@@ -42,31 +52,98 @@ async function countGrants(db: Db, queries: string[], cap: number): Promise<numb
   return rows.length;
 }
 
+/**
+ * Live, as the person's list and the 3-app cap see it. A known app's: its refresh token (30 days from
+ * the last use) can still be used. An unknown app's: the same with 7 days, and inside its 30 days.
+ */
+function isLive(row: GrantRow, now: Date): boolean {
+  if (!row.lastUsedAt) return false;
+  const lastUsed = Date.parse(row.lastUsedAt);
+  if (!isUnknownAppGrant(row)) return lastUsed > now.getTime() - REFRESH_TTL_MS;
+  return lastUsed > now.getTime() - UNKNOWN_REFRESH_TTL_MS && now.getTime() < grantEndsAt(row)!;
+}
+
+/**
+ * How many unknown-app connections the person has: live ones, and ones Allowed in the last minute
+ * whose code may still be exchanged (so pressing Allow several times at once can't get past the cap).
+ */
+async function countUnknownConnections(db: Db, userId: string, now: Date): Promise<number> {
+  const { rows } = await db.listRows<GrantRow>({
+    databaseId: DATABASE_ID,
+    tableId: TABLES.claudeGrants,
+    queries: [Query.equal("userId", userId), Query.greaterThan("$createdAt", new Date(now.getTime() - UNKNOWN_GRANT_MAX_AGE_MS).toISOString()), Query.limit(100)],
+    total: false,
+  });
+  const pending = (row: GrantRow) => !row.lastUsedAt && Date.parse(row.$createdAt) > now.getTime() - CODE_TTL_MS;
+  return rows.filter((row) => isUnknownAppGrant(row) && (isLive(row, now) || pending(row))).length;
+}
+
+/** The person already has MAX_UNKNOWN_CONNECTIONS unknown apps connected: the consent page shows the limit page, with no Allow. */
+export async function unknownConnectionsFull({ actor, db }: MutationContext, now: Date = new Date()): Promise<boolean> {
+  return actor !== null && (await countUnknownConnections(db, actor.userId, now)) >= MAX_UNKNOWN_CONNECTIONS;
+}
+
 const allowInput = z.object({
   // Only the authorization request's own names, each one value: checked again in run, never trusted.
   params: z.partialRecord(z.enum(AUTHORIZATION_PARAMS), z.string().max(2048)),
-  // The "let Claude make changes" tick box. Counts only when trips:write was asked for.
+  // The "let the app make changes" tick box. Counts only when trips:write was asked for, by a known app.
   write: z.boolean(),
+  // The "I know and trust {host}" tick box of an unknown app's consent page. Required for one, on the server.
+  trust: z.boolean().default(false),
 });
+
+/**
+ * One more connection to an unknown app on `host` for this person today (Bangkok)? Three counts, all
+ * failing closed, each taken only when the one before had room: the person's own new hosts, the host's
+ * new connections across everyone, and every unknown app's together. So one person can't use up a
+ * host's day or everyone's, and a host that is full takes nothing from everyone's.
+ *
+ * A person and host already counted today are not counted again: Allow, Disconnect, Allow adds nothing.
+ * They are marked only once all three had room, so a refusal is still a refusal on the next try.
+ */
+async function unknownAppMayConnect(db: Db, userId: string, host: string, now: Date): Promise<boolean> {
+  const pair = `${userId} ${host}`;
+  if (await countedToday(db, "oauth-unknown-grant-once", pair, now)) return true;
+  const room = (scope: string, key: string, perDay: number) => checkLimit(db, scope, key, { perDay, failClosed: true }, now);
+  if (!(await room("oauth-unknown-grant-by", userId, UNKNOWN_NEW_GRANTS_PER_PERSON_PER_DAY))) return false;
+  if (!(await room("oauth-unknown-grant", host, UNKNOWN_APP_NEW_GRANTS_PER_DAY))) return false;
+  if (!(await room("oauth-unknown-grant-all", "all", ALL_UNKNOWN_APPS_NEW_GRANTS_PER_DAY))) return false;
+  await room("oauth-unknown-grant-once", pair, 1);
+  return true;
+}
 
 /**
  * Allow on the consent page: a new grant for the signed-in person, and a one-time code (60 s) bound
  * to the client, redirect URI, PKCE challenge and resource. Every request parameter is checked again
  * here (the browser sends them back), and the grant belongs to the session's person only. Returns the
- * URL to send the browser to: the validated redirect URI with code, state and iss. Issue codes:
- * request/client, request/redirect_uri, request/invalid_request, limit/too_many_connections,
- * limit/rate_limited.
+ * URL to send the browser to: the validated redirect URI with code, state and iss.
+ *
+ * An unknown app (ADR 0007 sections 3 to 5) also needs, all checked here: a LINE sign-in in the last
+ * 10 minutes (the one fresh-sign-in rule), the trust tick, fewer than 3 unknown apps already connected,
+ * and room in the day's new-connection counts (unknownAppMayConnect). It gets trips:read whatever it asked for.
+ *
+ * Issue codes: request/client, request/redirect_uri, request/invalid_request, signIn/reauth,
+ * trust/required, limit/too_many_unverified, limit/too_many_connections, limit/rate_limited.
  */
 export const allowClaude = defineMutation({
   name: "allowClaude",
   input: allowInput,
   authorize: (ctx) => ctx.actor !== null,
   async run({ actor, db }, input): Promise<string> {
-    const checked = await checkAuthorizationRequest(input.params as RawParams);
+    const checked = await checkAuthorizationRequest(input.params as RawParams, actor!.userId);
     if (!checked.ok) throw new InvalidInputError("allowClaude", [{ path: "request", code: checked.error }]);
     const { client, redirectUri, state, codeChallenge, scopes, resource } = checked.request;
     const userId = actor!.userId;
     const now = new Date();
+    const unknown = client.tier === "unknown";
+
+    if (unknown) {
+      requireFreshSignIn(actor, "allowClaude", now.getTime());
+      if (!input.trust) throw new InvalidInputError("allowClaude", [{ path: "trust", code: "required" }]);
+      if ((await countUnknownConnections(db, userId, now)) >= MAX_UNKNOWN_CONNECTIONS) {
+        throw new InvalidInputError("allowClaude", [{ path: "limit", code: "too_many_unverified" }]);
+      }
+    }
 
     const byUser = Query.equal("userId", userId);
     if ((await countGrants(db, [byUser, Query.greaterThan("lastUsedAt", liveSince(now))], MAX_LIVE_GRANTS)) >= MAX_LIVE_GRANTS) {
@@ -76,14 +153,21 @@ export const allowClaude = defineMutation({
       throw new InvalidInputError("allowClaude", [{ path: "limit", code: "rate_limited" }]);
     }
 
-    // Read always; write only when asked for AND ticked. The token response says what was granted.
-    const scope = input.write && scopes.includes("trips:write") ? "trips:read trips:write" : "trips:read";
+    // Last, so only an Allow that passed everything else is counted for the day. The app's count is by
+    // host, so every client ID on it shares it.
+    if (unknown && !(await unknownAppMayConnect(db, userId, client.host, now))) {
+      throw new InvalidInputError("allowClaude", [{ path: "limit", code: "rate_limited" }]);
+    }
+
+    // Read always; write only when a known app asked for it AND the box is ticked. An unknown app's
+    // request for more is cut down to read. The token response says what was granted.
+    const scope = !unknown && input.write && scopes.includes("trips:write") ? "trips:read trips:write" : "trips:read";
     const grantId = randomBytes(16).toString("hex");
     await db.createRow({
       databaseId: DATABASE_ID,
       tableId: TABLES.claudeGrants,
       rowId: grantId,
-      data: { userId, clientId: client.clientId, scope, resource, lastUsedAt: null },
+      data: { userId, clientId: client.clientId, scope, resource, lastUsedAt: null, ...(unknown && { tier: "unknown" }) },
     });
     const code = newSecret();
     await db.createRow({
@@ -96,9 +180,12 @@ export const allowClaude = defineMutation({
   },
 });
 
-/** Deny: back to the client with access_denied, only once its client and redirect URI are checked. Null otherwise. */
-export async function denyRedirect(params: RawParams): Promise<string | null> {
-  const checked = await checkAuthorizationRequest(params);
+/**
+ * Deny: back to the client with access_denied, only once its client and redirect URI are checked. Null
+ * otherwise. `userId` is the signed-in person denying.
+ */
+export async function denyRedirect(params: RawParams, userId: string): Promise<string | null> {
+  const checked = await checkAuthorizationRequest(params, userId);
   if (!checked.ok) return null;
   return authorizationRedirect(checked.request.redirectUri, { error: "access_denied", state: checked.request.state });
 }
@@ -111,6 +198,10 @@ export type ClaudeConnection = {
   canWrite: boolean;
   connectedAt: string;
   lastUsedAt: string;
+  /** An unknown app's connection: shown by its host alone, marked "unverified". */
+  unverified: boolean;
+  /** When an unknown app's connection ends whatever happens (30 days after Allow). Null for a known app's. */
+  endsAt: string | null;
 };
 
 /** The signed-in person's live connections, newest first. Nobody else's, ever. */
@@ -127,14 +218,23 @@ export async function listClaudeConnectionsFor(ctx: MutationContext, now: Date =
     ],
     total: false,
   });
-  return rows.map((row) => ({
-    id: row.$id,
-    name: knownAppOf(row.clientId)?.name ?? null,
-    host: new URL(row.clientId).hostname,
-    canWrite: row.scope.split(" ").includes("trips:write"),
-    connectedAt: row.$createdAt,
-    lastUsedAt: row.lastUsedAt!,
-  }));
+  return rows
+    .filter((row) => isLive(row, now))
+    .map((row) => {
+      const unverified = isUnknownAppGrant(row);
+      const endsAt = grantEndsAt(row);
+      return {
+        id: row.$id,
+        // An unverified app has no name of ours, and its own `client_name` is never stored or shown here.
+        name: unverified ? null : (knownAppOf(row.clientId)?.name ?? null),
+        host: new URL(row.clientId).hostname,
+        canWrite: !unverified && row.scope.split(" ").includes("trips:write"),
+        connectedAt: row.$createdAt,
+        lastUsedAt: row.lastUsedAt!,
+        unverified,
+        endsAt: endsAt === null ? null : new Date(endsAt).toISOString(),
+      };
+    });
 }
 
 /** Disconnect: the person's own connection only. Its tokens stop working at once. */
@@ -153,22 +253,29 @@ export const disconnectClaude = defineMutation({
 
 /**
  * The daily cleanup: codes, tokens and used markers past their time; connections Allowed but never
- * connected (their code lasted 60 s); and connections whose refresh token has run out.
+ * connected (their code lasted 60 s); connections whose refresh token has run out; unknown apps'
+ * connections past their 30 days or unused for 7 (their tokens end with them); and stored requests
+ * past their time.
  */
 export async function deleteExpiredOAuthRows(db: Db, now: Date = new Date()): Promise<number> {
-  const hourAgo = new Date(now.getTime() - HOUR_MS).toISOString();
+  const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  const unknown = Query.equal("tier", "unknown");
   return (
     (await deleteRows(db, TABLES.oauthTokens, [Query.lessThan("expiresAt", now.toISOString())])) +
-    (await deleteRows(db, TABLES.claudeGrants, [Query.isNull("lastUsedAt"), Query.lessThan("$createdAt", hourAgo)])) +
-    (await deleteRows(db, TABLES.claudeGrants, [Query.lessThan("lastUsedAt", liveSince(now))]))
+    (await deleteRows(db, TABLES.claudeGrants, [Query.isNull("lastUsedAt"), Query.lessThan("$createdAt", ago(HOUR_MS))])) +
+    (await deleteRows(db, TABLES.claudeGrants, [Query.lessThan("lastUsedAt", liveSince(now))])) +
+    (await deleteRows(db, TABLES.claudeGrants, [unknown, Query.lessThan("$createdAt", ago(UNKNOWN_GRANT_MAX_AGE_MS))])) +
+    (await deleteRows(db, TABLES.claudeGrants, [unknown, Query.lessThan("lastUsedAt", ago(UNKNOWN_REFRESH_TTL_MS))])) +
+    (await deleteExpiredOAuthRequests(db, now))
   );
 }
 
 /**
- * For the account delete (SUC-54): every Claude connection of the person and all its codes and
- * tokens. Safe to run again.
+ * For the account delete (SUC-54): every AI app connection of the person and all its codes and
+ * tokens, and any authorization request stored for them. Safe to run again.
  */
 export async function deleteClaudeGrantsOf(db: Db, userId: string): Promise<void> {
+  await deleteOAuthRequestsOf(db, userId);
   const { rows } = await db.listRows({
     databaseId: DATABASE_ID,
     tableId: TABLES.claudeGrants,

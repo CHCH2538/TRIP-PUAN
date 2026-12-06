@@ -16,13 +16,15 @@ import { confirmSlip, listSlipsToReviewFor, rejectSlip } from "../data/slip-revi
 import { getTripHomeFor } from "../data/trip-home";
 import { listTripsFor } from "../data/trips";
 import { defineTool, type Tool } from "./registry";
+import { settlementWithoutAccounts } from "./unverified-app";
 
 /**
  * Every tool a connected AI app can call (SUC-29, SUC-90), in the order tools/list shows them. Reads
  * (trips:read) are the same gated read functions the screens call. Writes (trips:write) are the same
  * mutations the Server Actions call, with their own permission rules; /api/mcp marks their Change
  * history rows with the connected app's host. PromptPay and e-Wallet IDs never leave: where a screen gets one, the tool keeps
- * only the masked form. No Slip or Receipt image, and no link to one.
+ * only the masked form. No Slip or Receipt image, and no link to one. An unverified app (SUC-90) has
+ * ten of the reads and no write (unverified-app.ts), and no account even masked.
  *
  * Never here (PM decision, design note): recording a payment, marking a transfer received, creating a
  * Trip, and anything that changes where money goes, ends a Trip, links a LINE group or sends a photo.
@@ -282,6 +284,8 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
         // The QR payload carries the receiver's whole PromptPay ID: only its masked form goes out.
         return { ...view, transfers: view.transfers.map(({ qr, ...transfer }) => (qr ? { ...transfer, maskedPromptPayId: qr.masked } : transfer)) };
       },
+      // ADR 0007 section 3: an unverified app gets the transfers with no account at all, not even masked.
+      forUnverifiedApp: settlementWithoutAccounts,
     }),
   ],
   [

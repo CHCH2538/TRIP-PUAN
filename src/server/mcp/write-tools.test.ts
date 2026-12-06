@@ -5,7 +5,7 @@ import { withChangeSource } from "../data/change-history";
 import type { MutationContext } from "../data/mutation";
 import { recordPayment } from "../data/payments";
 import type { Scope } from "../oauth/config";
-import { callTool, type Tool, type ToolOutcome } from "./registry";
+import { callTool, type CallerApp, type Tool, type ToolOutcome } from "./registry";
 import { confirmSlipTool, TOOLS, type SlipProof } from "./tools";
 
 /** The write tools (SUC-29 PR 3) against real mutations in the fake DB, through the ctx the MCP route builds. */
@@ -13,11 +13,14 @@ import { confirmSlipTool, TOOLS, type SlipProof } from "./tools";
 const removed = vi.hoisted(() => [] as string[]);
 vi.mock("../data/receipt-images", () => ({ appwriteReceiptImages: () => ({ remove: async (id: string) => void removed.push(id) }) }));
 
+/** The app behind the calls here: a known one, as /api/mcp names it from the stored grant. */
+const CLAUDE: CallerApp = { unverified: false, limitKey: "https://claude.ai/oauth/mcp-client-metadata" };
+
 const BOTH: Scope[] = ["trips:read", "trips:write"];
 
 /** As /api/mcp calls it: the Change history marked, a fresh grant per call so the write limit stays out of the way. */
 const run = (ctx: MutationContext, name: string, args: Record<string, unknown>, scopes: Scope[] = BOTH, tools: ReadonlyMap<string, Tool> = TOOLS) =>
-  callTool(tools, name, args, { ctx: { ...ctx, db: withChangeSource(ctx.db, "claude.ai") }, grantId: randomUUID(), scopes });
+  callTool(tools, name, args, { ctx: { ...ctx, db: withChangeSource(ctx.db, "claude.ai") }, grantId: randomUUID(), scopes, app: CLAUDE });
 
 const dataOf = (outcome: ToolOutcome) => {
   if (outcome.kind !== "ok") throw new Error(`expected ok, got ${JSON.stringify(outcome)}`);
@@ -263,7 +266,7 @@ describe("each write tool reaches its mutation", () => {
     expect(dataOf(await run(ton(), "start_settlement", { tripId }))).toEqual({ alreadyStarted: false });
     expect(row("settlements", tripId)).toBeDefined();
 
-    const view = dataOf(await callTool(TOOLS, "get_settlement", { tripId }, { ctx: guy(), grantId: randomUUID(), scopes: BOTH }));
+    const view = dataOf(await callTool(TOOLS, "get_settlement", { tripId }, { ctx: guy(), grantId: randomUUID(), scopes: BOTH, app: CLAUDE }));
     const mine = (view.transfers as Array<{ transferId: string; status: string; from: { kind: string; isMe?: boolean } }>).find((t) => t.from.isMe && t.status === "todo")!;
     dataOf(await run(guy(), "mark_transfer_sent", { tripId, transferId: mine.transferId, version: view.version }));
     expect(fake.tables("settlement_sent")).toHaveLength(1);
@@ -379,7 +382,7 @@ describe("SUC-61's six history actions, written through Claude (security conditi
     await run(prae(), "record_pool_expense", { tripId, title: "ที่พัก", amountSatang: 1_000_000, spentOn: "2026-12-03", categoryId: "stay", chargedTo: "all" });
     at("2027-04-10T03:00:00.000Z");
     dataOf(await run(ton(), "start_settlement", { tripId }));
-    const view = dataOf(await callTool(TOOLS, "get_settlement", { tripId }, { ctx: guy(), grantId: randomUUID(), scopes: BOTH }));
+    const view = dataOf(await callTool(TOOLS, "get_settlement", { tripId }, { ctx: guy(), grantId: randomUUID(), scopes: BOTH, app: CLAUDE }));
     const mine = (view.transfers as Array<{ transferId: string; status: string; from: { isMe?: boolean } }>).find((t) => t.from.isMe && t.status === "todo")!;
     expect(await written(guy(), "mark_transfer_sent", { tripId, transferId: mine.transferId, version: view.version })).toEqual(
       one("settlement_transfer_sent"),
@@ -392,7 +395,7 @@ describe("SUC-61's six history actions, written through Claude (security conditi
     expect(await written(prae(), "reject_slip", { tripId, slipId: slipRow().$id, reason: "ยอดไม่ตรง" })).toEqual(one("slip_rejected"));
 
     const read = async (ctx: MutationContext) =>
-      JSON.stringify(dataOf(await callTool(TOOLS, "get_change_history", { tripId }, { ctx, grantId: randomUUID(), scopes: ["trips:read"] })));
+      JSON.stringify(dataOf(await callTool(TOOLS, "get_change_history", { tripId }, { ctx, grantId: randomUUID(), scopes: ["trips:read"], app: CLAUDE })));
     expect(await read(guy())).toContain('"kind":"slip"');
     expect(await read(prae())).toContain('"kind":"slip"');
     expect(await read(ton())).not.toContain('"kind":"slip"');

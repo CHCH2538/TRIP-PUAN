@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
-import { checkLimit, deleteOldLimitWindows, IMAGE_UPLOAD_MAX_BYTES, readImageUpload } from "./index";
+import { checkLimit, countedToday, deleteOldLimitWindows, IMAGE_UPLOAD_MAX_BYTES, readImageUpload } from "./index";
 
 // Obviously fake LINE user IDs.
 const ANN = "U0123456789abcdef0123456789abcdef";
@@ -85,6 +85,36 @@ describe("checkLimit per day (SUC-60)", () => {
     expect(await checkLimit(db, "slip-images", "trip-2", { perDay: 1 }, AT)).toBe(true);
     expect(await checkLimit(db, "slip-images", "trip-1", { perMinute: 1 }, AT)).toBe(true);
     expect(await checkLimit(db, "slip-images", "trip-1", { perDay: 1 }, later(60 * 60_000))).toBe(false);
+  });
+});
+
+describe("countedToday (SUC-90)", () => {
+  it("says whether a key has a hit today in Bangkok, and never counts one itself", async () => {
+    const { db, tables } = fakeTablesDb();
+    expect(await countedToday(db, "once", ANN, AT)).toBe(false);
+    expect(await countedToday(db, "once", ANN, AT)).toBe(false);
+    expect(tables("rate_limits")).toEqual([]);
+    await checkLimit(db, "once", ANN, { perDay: 1 }, AT);
+    expect(await countedToday(db, "once", ANN, later(60 * 60_000))).toBe(true);
+    expect(tables("rate_limits")[0]!.count).toBe(1);
+    // Another key, another scope, a minute counter of the same name, and the next day: not counted.
+    expect(await countedToday(db, "once", BEN, AT)).toBe(false);
+    expect(await countedToday(db, "twice", ANN, AT)).toBe(false);
+    await checkLimit(db, "minute", ANN, { perMinute: 1 }, AT);
+    expect(await countedToday(db, "minute", ANN, AT)).toBe(false);
+    expect(await countedToday(db, "once", ANN, later(24 * 60 * 60_000))).toBe(false);
+  });
+
+  it("is false, and logs the error name only, when the counter can't be read: the caller goes on to count", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { db } = fakeTablesDb();
+    await checkLimit(db, "once", ANN, { perDay: 1 }, AT);
+    db.getRow = async () => {
+      throw new Error(`down for ${ANN}`);
+    };
+    expect(await countedToday(db, "once", ANN, AT)).toBe(false);
+    expect(error).toHaveBeenCalledWith("Rate limit once unavailable:", "Error");
+    error.mockRestore();
   });
 });
 

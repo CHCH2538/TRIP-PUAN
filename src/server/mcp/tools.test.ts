@@ -7,15 +7,18 @@ import { recordPayment } from "../data/payments";
 import { recordPoolExpense } from "../data/pool-expenses";
 import { startSettlement } from "../data/settlement";
 import type { Scope } from "../oauth/config";
-import { callTool, defineTool, type Tool, type ToolOutcome } from "./registry";
+import { callTool, defineTool, type CallerApp, type Tool, type ToolOutcome } from "./registry";
 import { TOOLS } from "./tools";
 import { z } from "zod";
 
 /** The read tools against real data in the fake DB: what Claude gets back, and what it never does. */
 
+/** The app behind the calls here: a known one, as /api/mcp names it from the stored grant. */
+const CLAUDE: CallerApp = { unverified: false, limitKey: "https://claude.ai/oauth/mcp-client-metadata" };
+
 /** A fresh grant per call, so the per-grant limit never gets in the way here (protocol.test covers it). */
 const run = (ctx: MutationContext, name: string, args: Record<string, unknown> = {}, scopes: Scope[] = ["trips:read"]) =>
-  callTool(TOOLS, name, args, { ctx, grantId: randomUUID(), scopes });
+  callTool(TOOLS, name, args, { ctx, grantId: randomUUID(), scopes, app: CLAUDE });
 
 const dataOf = (outcome: ToolOutcome) => {
   if (outcome.kind !== "ok") throw new Error(`expected ok, got ${JSON.stringify(outcome)}`);
@@ -65,16 +68,16 @@ describe("the registry", () => {
     const tools = new Map([
       ["write_thing", defineTool({ title: "w", description: "w", scope: "trips:write", hints: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }, args: z.object({}).strict(), handler: async () => ((ran = true), {}) })],
     ]);
-    const outcome = await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read"] });
+    const outcome = await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read"], app: CLAUDE });
     expect(outcome).toEqual({ kind: "insufficient_scope" });
     expect(ran).toBe(false);
-    expect(await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read", "trips:write"] })).toEqual({ kind: "ok", data: {} });
+    expect(await callTool(tools, "write_thing", {}, { ctx: ton(), grantId: "g", scopes: ["trips:read", "trips:write"], app: CLAUDE })).toEqual({ kind: "ok", data: {} });
   });
 
   it("fails closed: when the limiter can't count, the call is refused as rate_limited and nothing is read", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { db } = fakeTablesDb({ failOnCreate: (tableId) => tableId === "rate_limits" });
-    const outcome = await callTool(TOOLS, "list_trips", {}, { ctx: { actor: ton().actor, db }, grantId: "g", scopes: ["trips:read"] });
+    const outcome = await callTool(TOOLS, "list_trips", {}, { ctx: { actor: ton().actor, db }, grantId: "g", scopes: ["trips:read"], app: CLAUDE });
     expect(outcome).toEqual({ kind: "tool_error", code: "rate_limited" });
   });
 
@@ -90,12 +93,13 @@ describe("the registry", () => {
       });
     const countersFor = async (t: Tool) => {
       const { db, tables } = fakeTablesDb();
-      await callTool(new Map([["t", t]]), "t", {}, { ctx: { actor: ton().actor, db }, grantId: "g", scopes: ["trips:read", "trips:write"] });
-      return tables("rate_limits").length;
+      await callTool(new Map([["t", t]]), "t", {}, { ctx: { actor: ton().actor, db }, grantId: "g", scopes: ["trips:read", "trips:write"], app: CLAUDE });
+      return tables("rate_limits").map((row) => row.scope).sort();
     };
-    // A write tool mislabelled read-only still gets the minute and the day counter; a read tool, one.
-    expect(await countersFor(tool("trips:write", true))).toBe(2);
-    expect(await countersFor(tool("trips:read", false))).toBe(1);
+    // A write tool mislabelled read-only still gets the minute and the day counter; a read tool, its
+    // own minute and the app's.
+    expect(await countersFor(tool("trips:write", true))).toEqual(["mcp-write", "mcp-write-day"]);
+    expect(await countersFor(tool("trips:read", false))).toEqual(["mcp-known-app-read", "mcp-read"]);
   });
 
   it("looks names up in the fixed map only: prototype keys are unknown tools", async () => {
