@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { as, guy, moveOf, newTrip, payOf, prae, resetWorld, sideExpenseOf, startTheSettlement, stranger, ton } from "@/test/side-payment-trip";
+import { listItemRowsOfSideExpense } from "./side-payment-rows";
 import { getSidePaymentChoicesFor, getSidePaymentFor, getSideExpensePaymentStateFor } from "./side-payment-views";
 import { cancelSideExpensePayment, confirmSideExpensePayment, markSideExpensePaymentSent } from "./side-payments";
 
@@ -145,6 +146,16 @@ describe("getSidePaymentFor", () => {
     await confirmSideExpensePayment.execute(prae(), moveOf(tripId, paymentId));
     await startTheSettlement(tripId);
     expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ status: "confirmed", cancelledBySettlement: false });
+  });
+});
+
+describe("listItemRowsOfSideExpense", () => {
+  it("returns only this Trip's rows: the same Side expense ID asked under another Trip finds nothing", async () => {
+    const { tripId, a } = await world();
+    await payOf(guy(), tripId, [a]);
+    const { db } = guy();
+    expect((await listItemRowsOfSideExpense(db, tripId, a)).map((r) => r.sideExpenseId)).toEqual([a]);
+    expect(await listItemRowsOfSideExpense(db, "another-trip", a)).toEqual([]);
   });
 });
 

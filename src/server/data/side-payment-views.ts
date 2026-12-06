@@ -137,7 +137,7 @@ export type SideExpensePaymentState = {
 export async function getSideExpensePaymentStateFor(ctx: Ctx, tripId: string, sideExpenseId: string): Promise<SideExpensePaymentState | null> {
   if (!ctx.actor || !rowId.safeParse(tripId).success || !rowId.safeParse(sideExpenseId).success) return null;
   const { db } = ctx;
-  const [me, trip, items] = await Promise.all([actorMemberRow(ctx, tripId), getTripRecord(db, tripId), listItemRowsOfSideExpense(db, sideExpenseId)]);
+  const [me, trip, items] = await Promise.all([actorMemberRow(ctx, tripId), getTripRecord(db, tripId), listItemRowsOfSideExpense(db, tripId, sideExpenseId)]);
   if (!me || !trip) return null;
   if (items.length === 0) return { lock: null, shares: [], cancels: [] };
   const [members, payments, settlement] = await Promise.all([listMemberRows(db, tripId), listSidePaymentRows(db, tripId), getSettlementRow(db, tripId)]);
