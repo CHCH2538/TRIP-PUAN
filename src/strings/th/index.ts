@@ -43,6 +43,7 @@ import { tripHome } from "./trip-home";
 import { tripLifecycle } from "./trip-lifecycle";
 import { receivingAccount } from "./receiving-account";
 import { moneyHolder } from "./money-holder";
+import { noTripAccount } from "./no-trip-account";
 import { settlement } from "./settlement";
 import { receipts } from "./receipts";
 import { receiverDetails } from "./receiver-details";
@@ -80,6 +81,7 @@ export const th = {
   closeTrip,
   receivingAccount,
   moneyHolder,
+  noTripAccount,
   settlement,
   receiverDetails,
   receipts,

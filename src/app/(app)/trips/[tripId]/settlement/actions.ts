@@ -3,10 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ActionResult } from "@/lib/action-result";
+import { revealAccount } from "@/server/account-reveal";
 import { getDataContext, runAction } from "@/server/data";
 import { revealPayeeAccount, type RevealedPayeeAccount } from "@/server/data/account-promptpay";
 import { ACCOUNT_REVEALS_PER_MINUTE, checkLimit } from "@/server/limits";
-import { getSettlementFor, isTryAgain, markTransferReceived, markTransferSent, startSettlement, undoTransferSent } from "@/server/data/settlement";
+import {
+  getSettlementFor,
+  isTryAgain,
+  markTransferReceived,
+  markTransferSent,
+  revealTripAccountInSettlement,
+  startSettlement,
+  undoTransferSent,
+} from "@/server/data/settlement";
 import type { SettlementActionResult } from "./_components/types";
 import { qrOf, transferHref } from "./view-data";
 
@@ -78,24 +87,24 @@ export async function receiveTransferAction(tripId: string, _state: SettlementAc
  * bank account's whole name) leaves the server. A Server Action, so a POST that Next.js answers with
  * `no-store`; never a GET route, never a URL, never a tool of an AI app.
  *
- * Counted per person before anything is read, and refused when the counter can't be reached. The gate
- * runs again on every call, inside revealPayeeAccount: the caller must owe that Member in this Trip's
- * started Settlement right now. Both arguments come back from the browser, so the data layer checks
- * them like any other input. The answer is not logged, stored or cached here.
+ * Counted per person before anything is read, and refused when the counter can't be reached
+ * (revealAccount, shared by every show / copy action). The gate runs again on every call, inside
+ * revealPayeeAccount: the caller must owe that Member in this Trip's started Settlement right now. Both
+ * arguments come back from the browser, so the data layer checks them like any other input. The answer
+ * is not logged, stored or cached here.
  */
 export async function revealPayeeAccountAction(tripId: string, payeeMemberId: string): Promise<ActionResult<RevealedPayeeAccount>> {
-  try {
-    const ctx = await getDataContext();
-    if (!ctx.actor) return { ok: false, error: "forbidden" };
-    if (!(await checkLimit(ctx.db, "account-reveal", ctx.actor.userId, { perMinute: ACCOUNT_REVEALS_PER_MINUTE, failClosed: true }))) {
-      return { ok: false, error: "rate_limited" };
-    }
-    const account = await revealPayeeAccount(ctx, tripId, payeeMemberId);
-    return account ? { ok: true, data: account } : { ok: false, error: "forbidden" };
-  } catch (error) {
-    console.error("revealPayeeAccount failed:", error instanceof Error ? error.name : "unknown error");
-    return { ok: false, error: "failed" };
-  }
+  return revealAccount("revealPayeeAccount", (ctx) => revealPayeeAccount(ctx, tripId, payeeMemberId));
+}
+
+/**
+ * SUC-86: the same for a transfer into the Pool wallet, when the Trip account is a bank account (a
+ * PromptPay Trip account is paid by its QR and is never handed out here). The gate runs again on every
+ * call, inside revealTripAccountInSettlement: the caller must still owe the Pool wallet in this Trip's
+ * started Settlement right now, with no new Money holder being asked.
+ */
+export async function revealPoolAccountAction(tripId: string): Promise<ActionResult<NonNullable<Awaited<ReturnType<typeof revealTripAccountInSettlement>>>>> {
+  return revealAccount("revealTripAccountInSettlement", (ctx) => revealTripAccountInSettlement(ctx, tripId));
 }
 
 /**

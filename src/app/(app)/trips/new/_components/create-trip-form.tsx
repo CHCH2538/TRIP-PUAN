@@ -17,6 +17,7 @@ import {
   checkStep,
   errorsFromIssues,
   isCollectionField,
+  moneySent,
   STEPS,
   type CreateTripDraft,
   type FieldErrors,
@@ -33,6 +34,8 @@ import { useLocale, useStrings } from "@/strings/client";
 const EMPTY: CreateTripDraft = {
   details: { name: "", destination: "", startDate: "", endDate: "" },
   look: { code: "", typed: false, theme: { kind: "preset", id: "tomato" }, sticker: "airplane" },
+  holder: "me",
+  account: "separate",
   promptPay: emptyPromptPayEntry,
   collections: [],
 };
@@ -44,24 +47,34 @@ type Problem = { kind: "fields" } | { kind: "failed" } | { kind: TripRefusal };
  * S03 Create trip: details, look, money. Saves once, at the end, through createTripAction. `readQr`
  * reads a QR picture on the device; only the design preview swaps it for a stand-in, and only it sets
  * `initialDates`, to walk to a later step without opening the date range sheet.
+ *
+ * `personalAccount` (SUC-86): the creator's own Personal account in a few words, masked ("พร้อมเพย์ ····
+ * 5678"), when they have one in use. Only then is "use my Personal account" offered, and chosen first.
+ * The form never holds its number: choosing it sends the choice, and the server copies the account.
  */
 export function CreateTripForm({
   creatorName,
   maxOpenTrips,
+  personalAccount,
   readQr = readQrInBrowser,
   initialDates,
 }: {
   creatorName: string;
   maxOpenTrips: number;
+  personalAccount?: string;
   readQr?: ReadQr;
   initialDates?: DateRange;
 }) {
   const locale = useLocale();
   const strings = useStrings();
   const t = strings.createTrip;
-  const [draft, setDraft] = useState(() =>
-    initialDates ? { ...EMPTY, details: { ...EMPTY.details, startDate: initialDates.start, endDate: initialDates.end } } : EMPTY,
-  );
+  const [draft, setDraft] = useState((): CreateTripDraft => ({
+    ...EMPTY,
+    account: personalAccount ? "personal" : "separate",
+    ...(initialDates && { details: { ...EMPTY.details, startDate: initialDates.start, endDate: initialDates.end } }),
+  }));
+  // Gone once the server says there is none to copy any more (removed since this page loaded).
+  const [personal, setPersonal] = useState(personalAccount);
   const [stepIndex, setStepIndex] = useState(0);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -153,9 +166,7 @@ export function CreateTripForm({
       const result = await createTripAction({
         details: draft.details,
         look: toTripLook(draft.look),
-        // One or the other, never both: the server reads the QR's text itself.
-        ...(draft.promptPay.kind === "qr" ? { promptPayQr: draft.promptPay.payload } : { promptPayId: draft.promptPay.text }),
-        collections: draft.collections.map(({ amount, dueDate }) => ({ amount, dueDate })),
+        ...moneySent(draft),
       });
       if (result.ok) return; // createTripAction redirects to the new Trip.
       if (result.error !== "invalid") return setProblem({ kind: "failed" });
@@ -163,6 +174,11 @@ export function CreateTripForm({
       showErrors(found.errors);
       // The server would not read the QR: the picture is gone, so the typed field comes back with the message.
       if (found.errors.promptPayId === "qr") setDraft((d) => ({ ...d, promptPay: emptyPromptPayEntry }));
+      // No Personal account to copy any more: the option goes, and the separate account's field asks for a number.
+      if (found.noPersonal) {
+        setPersonal(undefined);
+        setDraft((d) => ({ ...d, account: "separate" }));
+      }
       if (found.tripRefusal) setProblem({ kind: found.tripRefusal });
       else if (Object.keys(found.errors).length === 0) setProblem({ kind: "failed" });
       stepHistory.back(stepIndex - STEPS.indexOf(found.step));
@@ -243,6 +259,11 @@ export function CreateTripForm({
         ) : (
           <MoneyStep
             creatorName={creatorName}
+            holder={draft.holder}
+            onHolderChange={(holder) => setDraft((d) => ({ ...d, holder }))}
+            account={draft.account}
+            onAccountChange={(account) => setDraft((d) => ({ ...d, account }))}
+            personalAccount={personal}
             promptPay={draft.promptPay}
             onPromptPayChange={(value) => update("promptPayId", (d) => ({ ...d, promptPay: value }))}
             readQr={readQr}

@@ -1,8 +1,8 @@
 // A server component (client leaves only: Avatar). Slots are rendered by the page.
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Clock, Handshake, Home, List as ListIcon, Lock, Plus, UserRoundCheck, Users, Wallet } from "lucide-react";
-import { Amount, Banner, buttonVariants, Icon, List, ListRow, RowIcon, Section, TabBar } from "@/components/tp";
+import { Clock, Handshake, Home, List as ListIcon, Lock, Plus, UserRoundCheck, UserRoundPlus, Users, Wallet } from "lucide-react";
+import { Amount, Avatar, Banner, buttonVariants, Icon, List, ListRow, RowIcon, Section, TabBar } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { format, getStrings } from "@/strings";
 import { BalanceRow } from "./balance-row";
@@ -110,8 +110,11 @@ export function TripHome(props: TripHomeProps) {
   const waiting = collections.some((c) => c.viewer.status === "waiting");
   const shortfall = phase === "trip" && pool.shortfallSatang > 0;
   const request = open ? props.moneyHolderRequest : undefined;
-  // One banner per screen: a Shortfall, then a Money holder request (the viewer's to answer), then a
-  // waiting Slip (its Collection's pill still says so).
+  // SUC-86: no Trip account yet. The Trip creator holds the Money holder role until a Member accepts it.
+  const none = open ? props.noTripAccount : undefined;
+  const n = strings.noTripAccount;
+  // One banner per screen: a Shortfall, then a Money holder request (the viewer's to answer), then "no
+  // Trip account yet" (by reader), then a waiting Slip (its Collection's pill still says so).
   // The Trip creator and the Money holder get a way to cover the Shortfall: a new Collection, prefilled
   // (`?topUp=1`). The action sits on the Banner's tomato, outside its status region.
   const banner = shortfall ? (
@@ -138,6 +141,33 @@ export function TripHome(props: TripHomeProps) {
       body={strings.members.request.tripHomeBody}
       className="mt-4"
     />
+  ) : none?.askedName ? (
+    <Banner
+      variant="info"
+      icon={Wallet}
+      title={format(n.banner.askedTitle, { name: none.askedName })}
+      body={format(n.banner.askedBody, { name: none.askedName })}
+      className="mt-4"
+    />
+  ) : none && viewer.isCreator ? (
+    // The action sits on the Banner's sun, outside its status region (as the Shortfall's).
+    <div className="mt-4 bg-sun text-on-sun">
+      <Banner variant="info" icon={Wallet} title={n.holdsForNow.creator} body={n.banner.creatorBody} />
+      <div className="px-4 pb-3.5 pl-12">
+        <Link href={hrefs.members} className={buttonVariants({ variant: "secondary", block: true })}>
+          <Icon icon={UserRoundPlus} size={18} />
+          <span>{n.banner.choose}</span>
+        </Link>
+      </div>
+    </div>
+  ) : none ? (
+    <Banner
+      variant="info"
+      icon={Wallet}
+      title={format(n.holdsForNow.member, { creator: none.creatorName })}
+      body={format(n.banner.memberBody, { creator: none.creatorName })}
+      className="mt-4"
+    />
   ) : waiting && (phase === "pre-trip" || phase === "trip") ? (
     <Banner
       variant="info"
@@ -159,6 +189,28 @@ export function TripHome(props: TripHomeProps) {
       viewOnly={viewer.isLeft}
     />
   );
+  // SUC-86: where the Collections would be. Only the Trip creator can do something about it: their row
+  // opens the Members screen. No Collection, payment or QR is offered anywhere on this screen meanwhile.
+  const holderRow = none ? (
+    <Section title={n.row.section}>
+      <List>
+        <ListRow
+          href={viewer.isCreator ? hrefs.members : undefined}
+          lead={
+            none.askedName ? (
+              <Avatar name={none.askedName} size="sm" />
+            ) : (
+              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center">
+                <Icon icon={Wallet} />
+              </span>
+            )
+          }
+          title={none.askedName ?? format(n.holdsForNow.short, { creator: none.creatorName })}
+          sub={none.askedName ? n.row.askedSub : viewer.isCreator ? n.row.creatorSub : n.row.memberSub}
+        />
+      </List>
+    </Section>
+  ) : null;
   const balanceRow = balance ? <BalanceRow balance={balance} displayName={viewer.displayName} href={hrefs.balance} /> : null;
   const poolLog = <PoolLogSection slot={props.recentPoolLog} href={hrefs.poolLog} phase={phase} t={t} />;
   const itineraryNext = itinerary ? (
@@ -177,7 +229,7 @@ export function TripHome(props: TripHomeProps) {
     case "pre-trip":
       body = (
         <>
-          {dues(collections)}
+          {none ? holderRow : dues(collections)}
           {balanceRow}
           {poolLog}
           {props.myAdvancesSlot}
@@ -190,7 +242,7 @@ export function TripHome(props: TripHomeProps) {
       body = (
         <>
           {balanceRow}
-          {owedOrNew(stillOwed)}
+          {none ? holderRow : owedOrNew(stillOwed)}
           {props.spendingSlot}
           {poolLog}
           {props.myAdvancesSlot}
@@ -203,7 +255,7 @@ export function TripHome(props: TripHomeProps) {
       body = (
         <>
           {props.settlementSlot}
-          {viewer.canCreateCollection ? owedOrNew(stillOwed) : null}
+          {none ? holderRow : viewer.canCreateCollection ? owedOrNew(stillOwed) : null}
           {poolLog}
           {props.myAdvancesSlot}
           {props.sideExpensesSlot}
@@ -230,7 +282,9 @@ export function TripHome(props: TripHomeProps) {
         closedUnsettled={props.closedSettlement ? props.closedSettlement.total - props.closedSettlement.received : 0}
         balance={balance}
         isCreator={viewer.isCreator}
-        isMoneyHolder={viewer.isMoneyHolder}
+        // SUC-86: with no Trip account the role is not chosen yet, so nobody wears its pill.
+        isMoneyHolder={viewer.isMoneyHolder && !none}
+        emptyPoolSub={none ? n.poolSub : undefined}
         tripsHref={hrefs.trips}
         settingsHref={hrefs.settings}
         archived={trip.archived ?? false}

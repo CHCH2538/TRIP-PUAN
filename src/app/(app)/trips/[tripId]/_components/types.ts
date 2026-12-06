@@ -194,6 +194,13 @@ export type TripHomeProps = {
    * the request (Members screen). It takes the place of the waiting-Slip Banner; a Shortfall still wins.
    */
   moneyHolderRequest?: HomeMoneyHolderRequest;
+  /**
+   * SUC-86: the Trip has no Trip account yet (TripHomeView.noTripAccount). The Trip creator holds the
+   * Money holder role meanwhile. One sun Banner says so, by reader, and the Money holder row stands
+   * where the Collections would be; nobody is offered a Collection, a payment or a QR. `askedName`: a
+   * Member asked to be Money holder who has not answered.
+   */
+  noTripAccount?: { creatorName: string; askedName?: string | null };
   /** SUC-13: the Money holder's "รออนุมัติ" block. Top of every phase but Closed. */
   approvalsSlot?: ReactNode;
   /** The number on the หน้าทริป tab. */

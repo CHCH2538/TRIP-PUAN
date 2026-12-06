@@ -26,6 +26,8 @@ export type TripHomeHeroProps = {
   closedUnsettled?: number;
   /** S11 "เพิ่มรายจ่าย" in the Pool wallet block. Only for the Trip creator or Money holder of an open Trip. */
   addExpenseHref?: string;
+  /** SUC-86: the line under an empty Pool wallet while the Trip has no Trip account, in place of "ยังไม่มีเงินเข้า". */
+  emptyPoolSub?: string;
 };
 
 type Strings = ReturnType<typeof getStrings>["tripHome"];
@@ -80,7 +82,7 @@ function withShortfall(sub: string, pool: HomePool, t: Strings): string {
 }
 
 /** The Pool part of the hero: label, big number, progress and the line under it, by phase. */
-function poolFigures(info: PhaseInfo, pool: HomePool, balance: HomeBalance | null, t: Strings, heroUnsettled: string, locale: Locale, closedUnsettled = 0): Figures {
+function poolFigures(info: PhaseInfo, pool: HomePool, balance: HomeBalance | null, t: Strings, heroUnsettled: string, locale: Locale, closedUnsettled = 0, emptySub = t.hero.noMoney): Figures {
   const b = formatBaht;
   if (info.phase === "closed") {
     return {
@@ -97,7 +99,7 @@ function poolFigures(info: PhaseInfo, pool: HomePool, balance: HomeBalance | nul
     return { label: t.hero.myBalance, satang: balance.satang, plus: true, sub: word };
   }
   if (info.phase === "pre-trip") {
-    if (pool.targetSatang <= 0) return { label: t.hero.pool, satang: pool.walletSatang, sub: withShortfall(t.hero.noMoney, pool, t) };
+    if (pool.targetSatang <= 0) return { label: t.hero.pool, satang: pool.walletSatang, sub: withShortfall(emptySub, pool, t) };
     const sub = withShortfall(format(t.hero.collected, { collected: b(pool.collectedSatang), target: b(pool.targetSatang) }), pool, t);
     return {
       label: t.hero.pool,
@@ -108,7 +110,7 @@ function poolFigures(info: PhaseInfo, pool: HomePool, balance: HomeBalance | nul
   }
   // Trip phase, and Settling before a Balance exists: what is left, and how much was spent of what came in.
   if (pool.collectedSatang <= 0 && pool.spentSatang <= 0) {
-    return { label: t.hero.poolLeft, satang: pool.walletSatang, sub: t.hero.noMoney };
+    return { label: t.hero.poolLeft, satang: pool.walletSatang, sub: emptySub };
   }
   const sub = withShortfall(format(t.hero.spent, { spent: b(pool.spentSatang), collected: b(pool.collectedSatang) }), pool, t);
   return {
@@ -139,11 +141,12 @@ export function TripHomeHero({
   settingsHref,
   addExpenseHref,
   closedUnsettled = 0,
+  emptyPoolSub,
 }: TripHomeHeroProps) {
   const locale = useLocale();
   const strings = useStrings();
   const t = strings.tripHome;
-  const figures = poolFigures(phaseInfo, pool, balance, t, strings.closeTrip.closed.heroUnsettled, locale, closedUnsettled);
+  const figures = poolFigures(phaseInfo, pool, balance, t, strings.closeTrip.closed.heroUnsettled, locale, closedUnsettled, emptyPoolSub);
   // The switcher's lens: white over light Trip colours, navy smoke over dark ones, in light and dark mode
   // alike, so it only ever adds contrast to the name on it (trip-theme.test.ts checks every colour).
   const lens = switcherLens(resolveTripColors(trip.look.theme));

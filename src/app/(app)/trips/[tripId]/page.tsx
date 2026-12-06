@@ -248,6 +248,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         settlementSlot={settlementSlot}
         closedSettlement={phase === "closed" ? closedSettlement : undefined}
         closedShareSlot={phase === "closed" ? shareButton : undefined}
+        noTripAccount={home.noTripAccount ?? undefined}
         moneyHolderRequest={
           holderRequest ? { requestedBy: holderRequest.requestedBy, href: `${tripPath}/members#holder-request` } : undefined
         }

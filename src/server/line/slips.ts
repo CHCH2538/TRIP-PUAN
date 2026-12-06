@@ -38,11 +38,11 @@ type Where = "dm" | "group";
 type ChatSource = { type: "user"; userId: string } | { type: "group"; groupId: string; userId?: string };
 /** The sender, placed as a Member of the Trip, and where the reply goes. */
 type Sender = { actor: Actor; home: TripHomeView; where: Where };
-type Refusal = "settling" | "holder_changing" | "already_waiting" | "nothing_owed" | "not_image" | "too_big" | "too_many_today";
+type Refusal = "settling" | "holder_changing" | "no_account" | "already_waiting" | "nothing_owed" | "not_image" | "too_big" | "too_many_today";
 /** A downloaded image, cleaned and its QR read once (receiveSlip reuses the check). */
 type Fetched = { ok: true; jpeg: Uint8Array; check: SlipCheck } | { ok: false; code: "not_image" | "too_big" };
 
-const REFUSALS = new Set<string>(["settling", "holder_changing", "already_waiting", "nothing_owed", "not_image", "too_big", "too_many_today"]);
+const REFUSALS = new Set<string>(["settling", "holder_changing", "no_account", "already_waiting", "nothing_owed", "not_image", "too_big", "too_many_today"]);
 
 // ---------------------------------------------------------------- an image arrives
 
@@ -98,6 +98,9 @@ const owedCollections = (home: TripHomeView) =>
 
 async function memberImage(deps: BotDeps, sender: Sender, fetch: () => Promise<Fetched>): Promise<LineMessage | null> {
   const { home } = sender;
+  // SUC-86: no Trip account yet, so there was nowhere to pay and there is no Slip to take. Said in one
+  // line, before anything more is read or kept (in 1:1 the image is never even downloaded).
+  if (home.noTripAccount) return refusalReply("no_account");
   const owed = owedCollections(home);
   const memberId = home.viewer.memberId;
   const waiting = await findSlipPick(deps.db, deps.slips.images, memberId);
@@ -229,7 +232,9 @@ function refusalReply(code: Refusal): LineMessage {
       ? s.botSlip.refusal.settling
       : code === "holder_changing"
         ? s.botSlip.refusal.holderChanging
-        : code === "not_image"
+        : code === "no_account"
+          ? s.noTripAccount.bot
+          : code === "not_image"
           ? s.botSlip.refusal.notImage
           : code === "nothing_owed"
             ? s.slip.issues.other
