@@ -165,4 +165,13 @@ describe("the 1:1 notices after a cancel or a remove (SUC-96)", () => {
     later[0]!();
     expect(afterOwnAccountRemoved).toHaveBeenCalledWith("U-me");
   });
+
+  it("one remove that also cancels a waiting change sends only the removed notice, never both", async () => {
+    runAction.mockResolvedValueOnce({ ok: true, data: "removed" });
+    await expect(removeMyPromptPayAction("t1")).rejects.toThrow("redirect");
+    expect(later).toHaveLength(1);
+    later[0]!();
+    expect(afterOwnAccountRemoved).toHaveBeenCalledTimes(1);
+    expect(afterOwnAccountCancelled).not.toHaveBeenCalled();
+  });
 });

@@ -196,6 +196,7 @@ async function ownAccountNotice(deps: NoticeDeps, lineUserId: string, which: "ca
         kicker: t.app.name,
         themeKey: "",
         ...n.ownAccount[which],
+        altTextIsTitle: true,
         button: { label: n.open, uri: deps.links.myPromptPay() },
       });
     }),

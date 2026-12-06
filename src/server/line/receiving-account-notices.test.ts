@@ -327,7 +327,7 @@ describe("cancelling a waiting change, and removing the Personal account (SUC-96
       expect(sent.map((s) => [s.to, s.result])).toEqual([["me", { sent: true }]]);
       expect(pushed.map((p) => p.to)).toEqual([PRAE]);
       expect(pushed.some((p) => p.to === GROUP)).toBe(false);
-      expect(read(PRAE)).toContain("TODO(designer) th: cancelled");
+      expect(read(PRAE)).toContain("ยกเลิกการเปลี่ยนบัญชีส่วนตัวของคุณแล้ว");
       expectContentRules();
     });
 
@@ -350,7 +350,10 @@ describe("cancelling a waiting change, and removing the Personal account (SUC-96
       await cancelled();
       locales[PRAE] = "en";
       await noticeOwnAccountCancelled(deps(), PRAE);
-      expect(read(PRAE)).toContain("TODO(designer) en: cancelled");
+      expect(read(PRAE)).toContain("Your Personal account change was cancelled");
+      expect(read(PRAE)).toContain("The new account you asked for won't start.");
+      expect(read(PRAE)).toContain("If you didn't cancel it, open the app and add the new account again.");
+      expect(read(PRAE)).not.toMatch(/\d/);
     });
 
     it("a push LINE refuses is skipped quietly and never throws", async () => {
@@ -364,7 +367,15 @@ describe("cancelling a waiting change, and removing the Personal account (SUC-96
     it("names no account: no digits, no bank", async () => {
       await cancelled();
       await noticeOwnAccountCancelled(deps(), PRAE);
-      expect(read(PRAE)).not.toMatch(/\d{4}/);
+      expect(read(PRAE)).not.toMatch(/\d/);
+      expect(read(PRAE)).toContain("บัญชีใหม่ที่ขอไว้จะไม่เริ่มใช้");
+      expect(read(PRAE)).toContain("ถ้าไม่ได้ยกเลิกเอง เปิดแอปแล้วใส่บัญชีใหม่อีกครั้ง");
+    });
+
+    it("the preview text (altText) is the title alone", async () => {
+      await cancelled();
+      await noticeOwnAccountCancelled(deps(), PRAE);
+      expect(pushed[0]!.messages.map((m) => (m as unknown as { altText: string }).altText)).toEqual(["ยกเลิกการเปลี่ยนบัญชีส่วนตัวของคุณแล้ว"]);
     });
   });
 
@@ -380,7 +391,7 @@ describe("cancelling a waiting change, and removing the Personal account (SUC-96
       expect(sent.map((s) => [s.to, s.result])).toEqual([["me", { sent: true }]]);
       expect(pushed.map((p) => p.to)).toEqual([PRAE]);
       expect(pushed.some((p) => p.to === GROUP)).toBe(false);
-      expect(read(PRAE)).toContain("TODO(designer) th: removed");
+      expect(read(PRAE)).toContain("ลบบัญชีส่วนตัวของคุณแล้ว");
       expectContentRules();
     });
 
@@ -403,7 +414,19 @@ describe("cancelling a waiting change, and removing the Personal account (SUC-96
       await removed();
       locales[PRAE] = "en";
       await noticeOwnAccountRemoved(deps(), PRAE);
-      expect(read(PRAE)).toContain("TODO(designer) en: removed");
+      expect(read(PRAE)).toContain("Your Personal account was removed");
+      expect(read(PRAE)).toContain("People who owe you won't see an account and will have to ask you.");
+      expect(read(PRAE)).toContain("If you didn't remove it, open the app and add it again. A new account waits before it starts.");
+      expect(read(PRAE)).not.toMatch(/\d/);
+    });
+
+    it("says in Thai what people paying them will see, and no digits", async () => {
+      await removed();
+      await noticeOwnAccountRemoved(deps(), PRAE);
+      expect(read(PRAE)).toContain("คนที่ต้องโอนให้คุณจะไม่เห็นบัญชีของคุณ ต้องถามคุณเอง");
+      expect(read(PRAE)).toContain("ถ้าไม่ได้ลบเอง เปิดแอปแล้วใส่บัญชีอีกครั้ง บัญชีที่ใส่ใหม่ต้องรอก่อนจะเริ่มใช้");
+      expect(read(PRAE)).not.toMatch(/\d/);
+      expect(pushed[0]!.messages.map((m) => (m as unknown as { altText: string }).altText)).toEqual(["ลบบัญชีส่วนตัวของคุณแล้ว"]);
     });
 
     it("is not sent when the LINE user ID is a group's", async () => {
