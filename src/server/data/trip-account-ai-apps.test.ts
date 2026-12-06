@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signedInJustNow as fresh } from "@/test/fresh-sign-in";
 import { at, fake, guy, memberIdOf, prae, resetSlipTrip, ton } from "@/test/slip-trip";
-import { callTool } from "../mcp/registry";
+import { callTool, type CallerApp } from "../mcp/registry";
 import { TOOLS } from "../mcp/tools";
 import { createCollection } from "./collections";
 import { joinTrip } from "./members";
@@ -21,6 +21,9 @@ import { createTrip } from "./trips";
 
 // Obviously fake test values only (the repo is public).
 const BANK = { receivingMethod: "bank", bankCode: "004", bankAccountNumber: "1234567890", bankAccountName: "บุญมา สมใจ" } as const;
+/** A known app (the most any app gets), and an unverified one (ADR 0007), as /api/mcp names them from the grant. */
+const KNOWN_APP: CallerApp = { unverified: false, limitKey: "https://known-app.example/client-metadata" };
+const UNVERIFIED_APP: CallerApp = { unverified: true, limitKey: "https://unverified-app.example/client-metadata" };
 const NEXT_BANK = { receivingMethod: "bank", bankCode: "014", bankAccountNumber: "5550001112", bankAccountName: "Somchai Testname" } as const;
 
 beforeEach(resetSlipTrip);
@@ -47,15 +50,18 @@ describe("AI apps and a bank Trip account", () => {
 
     const out: string[] = [];
     let answered = 0;
-    for (const ctx of [ton(), prae(), guy()]) {
-      for (const [name, tool] of TOOLS) {
-        if (!tool.hints.readOnlyHint) continue;
-        const args = { tripId, collectionId, expenseId, memberId: memberIdOf("กาย") };
-        const allowed = Object.keys(tool.args.shape);
-        const outcome = await callTool(TOOLS, name, Object.fromEntries(Object.entries(args).filter(([key]) => allowed.includes(key))), { ctx, grantId: randomUUID(), scopes: ["trips:read"] });
-        // A tool that isn't this Member's to call answers with an error; what it says is checked too.
-        if (outcome.kind === "ok") answered += 1;
-        out.push(JSON.stringify(outcome));
+    for (const app of [KNOWN_APP, UNVERIFIED_APP]) {
+      for (const ctx of [ton(), prae(), guy()]) {
+        for (const [name, tool] of TOOLS) {
+          if (!tool.hints.readOnlyHint) continue;
+          const args = { tripId, collectionId, expenseId, memberId: memberIdOf("กาย") };
+          const allowed = Object.keys(tool.args.shape);
+          const sent = Object.fromEntries(Object.entries(args).filter(([key]) => allowed.includes(key)));
+          const outcome = await callTool(TOOLS, name, sent, { ctx, grantId: randomUUID(), scopes: ["trips:read"], app });
+          // A tool that isn't this Member's or this app's to call answers with an error; what it says is checked too.
+          if (outcome.kind === "ok") answered += 1;
+          out.push(JSON.stringify(outcome));
+        }
       }
     }
     const all = out.join("\n");
