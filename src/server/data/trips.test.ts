@@ -37,7 +37,7 @@ describe("createTripInput", () => {
   it("trims names and normalizes the PromptPay ID", () => {
     const parsed = createTripInput.parse(newTrip());
     expect(parsed.details.name).toBe("ญี่ปุ่นหน้าหนาว");
-    expect(parsed.promptPayId).toBe("0812345678");
+    expect(parsed.account).toEqual({ source: "separate", method: { kind: "promptpay", id: { kind: "phone", value: "0812345678" } } });
   });
 
   it("refuses an end date before the start, a bad code, a bad mixed colour or a bad PromptPay ID", () => {

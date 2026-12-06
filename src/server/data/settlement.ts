@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import { getStrings } from "@/strings";
+import { maskBankAccount, type BankAccount, type MaskedBankAccount } from "@/domain/bank-account";
 import type { Satang } from "@/domain/money";
 import { maskPromptPayId, type MaskedPromptPayId } from "@/domain/promptpay-id";
 import { promptPayPayload } from "@/domain/promptpay-qr";
@@ -350,7 +351,11 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
   // except while a new Money holder is asked, when nobody knows yet whose account to pay (S09).
   // SUC-62: the account in use, never one still waiting to take effect.
   const wallet = holderIsPool ? await getEffectiveReceivingAccount(db, tripId) : null;
-  const poolId = wallet && !wallet.pendingHolderMemberId ? wallet.account : null;
+  // SUC-86: null too while the Trip has no Trip account (no QR, no number, nothing in its place), and
+  // when it is a bank account: that has no QR, and its details are not part of this view (an AI app's
+  // tool returns it). The payer's page reads them through tripBankAccountInSettlementOf.
+  const poolAccount = wallet && !wallet.pendingHolderMemberId ? wallet.account : null;
+  const poolId = poolAccount?.kind === "promptpay" ? poolAccount.id : null;
   /**
    * The QR for a transfer the viewer pays, once started and while Settling. Into the Pool wallet: its
    * receiving account. To a Member: their own PromptPay, only through SUC-38's gate (getPayeePromptPayFor).
@@ -372,7 +377,8 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
       ...withSentAt(sentAtOf(t.$id, t.amountSatang)),
       receivedAt: t.receivedAt,
       ...(t.receivedByMemberId !== t.toMemberId && { receivedOnBehalf: { by: nameOf(t.receivedByMemberId), sole: t.receivedByMemberId === t.fromMemberId } }),
-      receiverHasPromptPay: t.toMemberId === holderId && holderIsPool,
+      // A Pool transfer has one only when the Trip account is a PromptPay ID (not none, not a bank account).
+      receiverHasPromptPay: t.toMemberId === holderId && holderIsPool && poolId !== null,
     }),
   );
   const todo = await Promise.all(
@@ -397,7 +403,7 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
           },
         }),
         // Whether a Member has one is only the payer's to know, through the gate.
-        receiverHasPromptPay: isPool || Boolean(qr),
+        receiverHasPromptPay: isPool ? poolId !== null : Boolean(qr),
         ...(qr && { qr }),
       };
     }),
@@ -417,6 +423,51 @@ export async function getSettlementFor(ctx: Ctx, tripId: string, { today = bangk
 }
 
 const withSentAt = (sentAt: string | undefined) => (sentAt ? { sentAt } : {});
+
+/**
+ * SUC-86: THE gate of a bank Trip account in the Settlement, opened. Null unless, right now: the caller
+ * is a Member with a transfer still to make into the Pool wallet, the Settlement has started, the Trip
+ * is Settling and takes changes, and no new Money holder is being asked: the conditions getSettlementFor
+ * puts on a Pool `qr`, read again on every call. Never leaves this file whole except through
+ * revealTripAccountInSettlement.
+ */
+async function bankTripAccountInSettlement(ctx: Ctx, tripId: string, today: string): Promise<BankAccount | null> {
+  if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
+  const { db } = ctx;
+  const [me, trip] = await Promise.all([actorMemberRow(ctx, tripId), getTripRecord(db, tripId)]);
+  if (!me || !trip || !acceptsChanges(trip) || tripPhaseInfo(trip, today).phase !== "settling") return null;
+  const state = await readSettlement(db, tripId);
+  if (state === null || isTryAgain(state) || state.settlement === null || !state.holderIsPool) return null;
+  if (!state.remaining.some((t) => t.fromMemberId === me.$id && t.toMemberId === state.holderId)) return null;
+  const wallet = await getEffectiveReceivingAccount(db, tripId);
+  if (!wallet || wallet.pendingHolderMemberId || wallet.account?.kind !== "bank") return null;
+  return wallet.account.account;
+}
+
+/**
+ * SUC-86, ADR 0008 section 7.1: a bank Trip account as the payer of a transfer into the Pool wallet
+ * sees it on a page: the bank, the last 4 digits and the shortened account name. Its own read, through
+ * the gate above, and not a field of getSettlementFor's view: that view is also what an AI app's tool
+ * returns, and an account's details never go there (ADR 0008 section 8).
+ */
+export async function tripBankAccountInSettlementOf(ctx: Ctx, tripId: string, today: string = bangkokToday()): Promise<MaskedBankAccount | null> {
+  const account = await bankTripAccountInSettlement(ctx, tripId, today);
+  return account && maskBankAccount(account);
+}
+
+/**
+ * SUC-86, ADR 0008 section 7.3: a bank Trip account's whole number and account name, for the Settlement's
+ * show / copy action only (a POST server action, rate-limited per person, never a tool of an AI app).
+ * The same gate, read again on every call.
+ */
+export async function revealTripAccountInSettlement(
+  ctx: Ctx,
+  tripId: string,
+  today: string = bangkokToday(),
+): Promise<({ kind: "bank" } & Pick<BankAccount, "number" | "name">) | null> {
+  const account = await bankTripAccountInSettlement(ctx, tripId, today);
+  return account && { kind: "bank", number: account.number, name: account.name };
+}
 
 // ---------------------------------------------------------------- mutations
 

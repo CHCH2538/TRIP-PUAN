@@ -11,15 +11,15 @@ import {
   sealBankAccountName,
   sealBankAccountNumber,
 } from "../crypto/promptpay-cipher";
-import type { BankAccountNameColumn, BankAccountNumberColumn, PromptPayColumn } from "../crypto/promptpay-envelope";
+import { TRIP_ACCOUNT_IS_BANK, TRIP_ACCOUNT_NOT_SET, type BankAccountNameColumn, type BankAccountNumberColumn, type PromptPayColumn } from "../crypto/promptpay-envelope";
 import { InvalidInputError } from "./mutation";
-import { receivingAccountFields, receivingAccountOf, sealedReceivingAccount } from "./receiving-account";
+import { hasTripAccount, isBankTripAccount, receivingAccountFields, receivingAccountOf, sealedReceivingAccount, tripPromptPayIdOf } from "./receiving-account";
 
 /**
  * A Receiving method (ADR 0008) as a form sends it and as a row keeps it: PromptPay or a bank account,
  * one at a time. The one place that validates a sent one, writes one (every field together, the other
- * method's fields blanked) and reads one back. A Personal account uses it now (account-promptpay.ts);
- * a Trip account will, with its own columns (SUC-86).
+ * method's fields blanked) and reads one back. A Personal account uses it (account-promptpay.ts), and
+ * since SUC-86 a Trip account, with its own columns (pool-wallets.ts, trips.ts).
  */
 
 /**
@@ -169,5 +169,55 @@ export function openReceivingMethod(columns: ReceivingMethodColumns, row: Record
   }
   const stored = text(columns.promptPayId.key);
   const id = stored ? parseStoredPromptPayId(openPromptPayId(columns.promptPayId.column, stored)) : null;
+  return id ? { kind: "promptpay", id } : null;
+}
+
+// ---------------------------------------------------------------- the Trip account (SUC-86, ADR 0008)
+
+/** `pool_wallets`: the Trip account's Receiving method in use. */
+export const TRIP_ACCOUNT_COLUMNS: ReceivingMethodColumns = {
+  method: "receivingMethod",
+  promptPayId: { key: "promptPayId", column: "pool_wallets.promptPayId" },
+  bankCode: "bankCode",
+  bankAccountNumber: { key: "bankAccountNumber", column: "pool_wallets.bankAccountNumber" },
+  bankAccountName: { key: "bankAccountName", column: "pool_wallets.bankAccountName" },
+};
+
+/** `pool_wallets`: a replaced Trip account waiting to take effect (SUC-62). */
+export const TRIP_ACCOUNT_WAITING_COLUMNS: ReceivingMethodColumns = {
+  method: "pendingReceivingMethod",
+  promptPayId: { key: "pendingPromptPayId", column: "pool_wallets.pendingPromptPayId" },
+  bankCode: "pendingBankCode",
+  bankAccountNumber: { key: "pendingBankAccountNumber", column: "pool_wallets.pendingBankAccountNumber" },
+  bankAccountName: { key: "pendingBankAccountName", column: "pool_wallets.pendingBankAccountName" },
+};
+
+/**
+ * The row data for a Trip with no Trip account yet (ADR 0008 section 5): the marker in the required
+ * `promptPayId` column, no method, no bank field. Only createTrip writes it: a set account is replaced,
+ * never removed.
+ */
+export const NO_TRIP_ACCOUNT_YET: Record<string, string | null> = { ...noReceivingMethod(TRIP_ACCOUNT_COLUMNS), promptPayId: TRIP_ACCOUNT_NOT_SET };
+
+/**
+ * The row data that puts `method` in use as a Trip account: sealedReceivingMethod's, with the bank
+ * marker in the required `promptPayId` column when it is a bank account. Call it before the first write.
+ */
+export function sealedTripAccount(mutation: string, method: ReceivingMethod): Record<string, string | null> {
+  const data = sealedReceivingMethod(mutation, TRIP_ACCOUNT_COLUMNS, method);
+  return method.kind === "bank" ? { ...data, promptPayId: TRIP_ACCOUNT_IS_BANK } : data;
+}
+
+/**
+ * The Trip account a `pool_wallets` row holds in use, opened, or null when there is none to pay into:
+ * not set yet, removed, or a bank account that can't be read whole. What `promptPayId` holds decides
+ * (receiving-account.ts): a PromptPay ID there is the account, whatever else the row says, so a row
+ * saved before SUC-86 reads exactly as it did. Throws as the cipher does for a value that can't be read.
+ */
+export function openTripAccount(row: Record<string, unknown>): ReceivingMethod | null {
+  const stored = row.promptPayId;
+  if (typeof stored !== "string" || !hasTripAccount(stored)) return null;
+  if (isBankTripAccount(stored)) return row.receivingMethod === "bank" ? openReceivingMethod(TRIP_ACCOUNT_COLUMNS, row) : null;
+  const id = tripPromptPayIdOf(stored);
   return id ? { kind: "promptpay", id } : null;
 }

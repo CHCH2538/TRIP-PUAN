@@ -256,6 +256,41 @@ describe("deleteAccount in a Closed Trip", () => {
     expect(everyTable()).not.toContain("sealed-waiting-account");
   });
 
+  it("blanks a Trip account that is a bank account (SUC-86): no number or name stays behind, in use or waiting", async () => {
+    await guyPaid();
+    const praeId = memberIdOf("แพร");
+    Object.assign(fake.tables("pool_wallets")[0]!, {
+      promptPayId: "bank",
+      receivingMethod: "bank",
+      bankCode: "004",
+      bankAccountNumber: "sealed-number-in-use",
+      bankAccountName: "sealed-name-in-use",
+      pendingReceivingMethod: "bank",
+      pendingBankCode: "014",
+      pendingBankAccountNumber: "sealed-number-waiting",
+      pendingBankAccountName: "sealed-name-waiting",
+      pendingPromptPayEffectiveAt: "2027-05-02T00:00:00.000Z",
+      pendingPromptPayRequestedBy: praeId,
+    });
+    trip().closedAt = "2027-05-01T00:00:00.000Z";
+
+    await deleteAccount.execute(fresh(prae()), CONFIRM);
+
+    expect(fake.tables("pool_wallets")[0]).toMatchObject({
+      promptPayId: REMOVED_PROMPTPAY_ID,
+      receivingMethod: null,
+      bankCode: null,
+      bankAccountNumber: null,
+      bankAccountName: null,
+      pendingReceivingMethod: null,
+      pendingBankCode: null,
+      pendingBankAccountNumber: null,
+      pendingBankAccountName: null,
+      pendingPromptPayEffectiveAt: null,
+    });
+    expect(everyTable()).not.toMatch(/sealed-(number|name)/);
+  });
+
   it("lets its Trip creator go: the Trip no longer carries their LINE ID", async () => {
     const { tripId } = await guyPaid();
     const tonId = memberIdOf("ต้น");
@@ -310,7 +345,8 @@ describe("REMOVED_PROMPTPAY_ID: a Closed Trip's receiving account once its Money
     const { tripId, collectionId } = await setup();
     expect(await getPayFor(guy(), tripId, collectionId)).toEqual(expect.objectContaining({ state: "owes", payload: expect.any(String) }));
     fake.tables("pool_wallets")[0]!.promptPayId = REMOVED_PROMPTPAY_ID;
-    await expect(getPayFor(guy(), tripId, collectionId)).rejects.toThrow("no usable PromptPay ID");
+    // SUC-86: an account that isn't there is its own state, with no QR and no number in it.
+    expect(await getPayFor(guy(), tripId, collectionId)).toEqual({ state: "no_account", isCreator: false, creatorName: expect.any(String) });
     trip().closedAt = "2027-05-01T00:00:00.000Z";
     expect(await getPayFor(guy(), tripId, collectionId)).toEqual({ state: "trip_ended" });
   });

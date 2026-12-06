@@ -14,6 +14,7 @@ import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext
 import { DATABASE_ID, TABLES } from "./schema";
 import { acceptsSlips } from "./settlement";
 import type { SlipImages } from "./slip-images";
+import { hasTripAccount } from "./receiving-account";
 import { acceptsChanges, getTripRecord, rowId } from "./trips";
 
 /**
@@ -50,7 +51,7 @@ export type SlipRow = Models.Row & {
   rejectReason: string | null;
 };
 export type PaymentRow = Models.Row & { memberId: string; amountSatang: number; status: "waiting" | "confirmed" };
-type WalletRow = Models.Row & { moneyHolderMemberId: string; pendingHolderMemberId?: string | null; holderSince?: string | null };
+type WalletRow = Models.Row & { moneyHolderMemberId: string; promptPayId: string; pendingHolderMemberId?: string | null; holderSince?: string | null };
 
 /** A draft (unreadable, not sent) lives this long before the daily cleanup deletes it and its image. */
 export const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -148,6 +149,8 @@ async function sendingFacts(db: Db, mutation: string, { tripId, collectionId, me
   if (!isAccepting) throw invalid(mutation, "slip", "settling");
   // Whose account the QR paid is unknown while a new Money holder is asked (security, SUC-9).
   if (wallet.pendingHolderMemberId) throw invalid(mutation, "slip", "holder_changing");
+  // SUC-86: with no Trip account there was nowhere to pay, so there is no Slip to take (ADR 0008 section 5).
+  if (!hasTripAccount(wallet.promptPayId)) throw invalid(mutation, "slip", "no_account");
   if (!collection) {
     const waiting = await listSlipRows(db, [Query.equal("tripId", tripId), Query.equal("memberId", me.$id), Query.equal("status", "waiting")]);
     if (waiting.some((s) => !s.collectionId)) throw invalid(mutation, "slip", "already_waiting");

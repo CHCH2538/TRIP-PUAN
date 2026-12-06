@@ -17,8 +17,10 @@ const revealPayeeAccount = vi.fn();
 vi.mock("@/server/data/account-promptpay", () => ({ revealPayeeAccount: (...args: unknown[]) => revealPayeeAccount(...args) }));
 const getSettlementFor = vi.fn();
 vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => `<svg data-for="${payload}"/>` }));
+const revealTripAccountInSettlement = vi.fn();
 vi.mock("@/server/data/settlement", () => ({
   getSettlementFor: (...args: unknown[]) => getSettlementFor(...args),
+  revealTripAccountInSettlement: (...args: unknown[]) => revealTripAccountInSettlement(...args),
   isTryAgain: (state: object | null) => state !== null && "tryAgain" in state,
   startSettlement: { name: "startSettlement" },
   markTransferSent: { name: "markTransferSent" },
@@ -26,7 +28,7 @@ vi.mock("@/server/data/settlement", () => ({
   undoTransferSent: { name: "undoTransferSent" },
 }));
 
-const { loadPayQrAction, markTransferSentAction, receiveTransferAction, revealPayeeAccountAction, startSettlementAction, undoTransferSentAction } = await import("./actions");
+const { loadPayQrAction, markTransferSentAction, receiveTransferAction, revealPayeeAccountAction, revealPoolAccountAction, startSettlementAction, undoTransferSentAction } = await import("./actions");
 
 const T = "0123456789abcdef01234567";
 const V = "0123456789abcdef";
@@ -44,6 +46,7 @@ beforeEach(() => {
   getDataContext.mockReset();
   checkLimit.mockReset();
   revealPayeeAccount.mockReset();
+  revealTripAccountInSettlement.mockReset();
   getSettlementFor.mockReset();
 });
 
@@ -187,6 +190,62 @@ describe("revealPayeeAccountAction (SUC-87, ADR 0008 §7.3: the show / copy acti
     const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
     const callers = files.filter((f) => readFileSync(join(src, f), "utf8").includes("revealPayeeAccount(")).sort();
     expect(callers).toEqual(["app/(app)/trips/[tripId]/settlement/actions.ts", "server/data/account-promptpay.ts"]);
+  });
+});
+
+describe("revealPoolAccountAction (SUC-86: the show / copy action for a bank Trip account, into the Pool wallet)", () => {
+  const DB = { name: "db" };
+  // An obviously fake number.
+  const BANK = { kind: "bank", number: "0000000000", name: "ชื่อ ทดสอบ" };
+  const signedIn = () => getDataContext.mockResolvedValue({ actor: { userId: "U1" }, db: DB });
+
+  it("counts the tap per person first, on the same counter as every show / copy action, then asks the gate for this Trip", async () => {
+    signedIn();
+    checkLimit.mockResolvedValue(true);
+    revealTripAccountInSettlement.mockResolvedValue(BANK);
+    expect(await revealPoolAccountAction("trip1")).toEqual({ ok: true, data: BANK });
+    expect(checkLimit).toHaveBeenCalledWith(DB, "account-reveal", "U1", { perMinute: 10, failClosed: true });
+    expect(revealTripAccountInSettlement).toHaveBeenCalledWith({ actor: { userId: "U1" }, db: DB }, "trip1");
+    expect(checkLimit.mock.invocationCallOrder[0]!).toBeLessThan(revealTripAccountInSettlement.mock.invocationCallOrder[0]!);
+  });
+
+  it("runs the gate again on every call, and its null is one plain refusal", async () => {
+    signedIn();
+    checkLimit.mockResolvedValue(true);
+    revealTripAccountInSettlement.mockResolvedValueOnce(BANK).mockResolvedValueOnce(null);
+    expect((await revealPoolAccountAction("trip1")).ok).toBe(true);
+    expect(await revealPoolAccountAction("trip1")).toEqual({ ok: false, error: "forbidden" });
+    expect(revealTripAccountInSettlement).toHaveBeenCalledTimes(2);
+  });
+
+  it("past the limit, or signed out: refused before anything is read", async () => {
+    signedIn();
+    checkLimit.mockResolvedValue(false);
+    expect(await revealPoolAccountAction("trip1")).toEqual({ ok: false, error: "rate_limited" });
+    getDataContext.mockResolvedValue({ actor: null, db: DB });
+    expect(await revealPoolAccountAction("trip1")).toEqual({ ok: false, error: "forbidden" });
+    expect(revealTripAccountInSettlement).not.toHaveBeenCalled();
+  });
+
+  it("an error is logged by name only and comes back as failed", async () => {
+    signedIn();
+    checkLimit.mockResolvedValue(true);
+    revealTripAccountInSettlement.mockRejectedValue(new Error("0000000000"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await revealPoolAccountAction("trip1")).toEqual({ ok: false, error: "failed" });
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("0000000000");
+    logged.mockRestore();
+  });
+
+  it("the Trip account's whole number is read by two actions only: no page, route, bot or AI app tool", () => {
+    const src = join(process.cwd(), "src");
+    const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
+    const callersOf = (name: string) => files.filter((f) => readFileSync(join(src, f), "utf8").includes(`${name}(`)).sort();
+    expect(callersOf("revealTripAccountInSettlement")).toEqual(["app/(app)/trips/[tripId]/settlement/actions.ts", "server/data/settlement.ts"]);
+    expect(callersOf("revealTripAccountForCollection")).toEqual(["app/(app)/trips/[tripId]/collections/actions.ts", "server/data/payments.ts"]);
+    // And the limit every show / copy action shares has one body: nothing else counts on that counter.
+    expect(callersOf("revealAccount")).toEqual(["app/(app)/trips/[tripId]/collections/actions.ts", "app/(app)/trips/[tripId]/settlement/actions.ts"]);
+    expect(files.filter((f) => readFileSync(join(src, f), "utf8").includes('"account-reveal"'))).toEqual(["server/account-reveal.ts"]);
   });
 });
 

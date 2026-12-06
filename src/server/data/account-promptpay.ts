@@ -39,7 +39,8 @@ import { getTripRecord, rowId } from "./trips";
  *   the gate (payeeReceivingMethodOf);
  * - in full, only to a Member who owes them right now: inside a PromptPay QR, and from the show / copy
  *   action (revealPayeeAccount), both through the gate; and to the person, in their own data export
- *   (personalAccountForExport);
+ *   (personalAccountForExport), and as the copy they choose to make their Trip's account
+ *   (personalAccountToCopy, SUC-86);
  * - that it changed, for 7 days, to a Member who owes them (getPayeeAccountChangedFor).
  * Nobody else, nothing else (no other read, no log, no group message) ever gets any of it.
  */
@@ -265,6 +266,17 @@ export async function getMyPersonalAccountFor(ctx: Ctx): Promise<MyPersonalAccou
 export async function personalAccountForExport(db: Ctx["db"], userId: string): Promise<{ inUse: ReceivingMethod | null; waiting: { method: ReceivingMethod; effectiveAt: string } | null } | null> {
   const row = await rowNow(db, userId);
   return row ? { inUse: inUseOf(row), waiting: waitingOf(row) } : null;
+}
+
+/**
+ * SUC-86, ADR 0008 section 1: the person's own Receiving method in use, opened, for the one copy made
+ * when they choose "use my Personal account" as a Trip account (trip-account.ts passes the signed-in
+ * person's ID, never one from a request). Never a waiting one. Null when they have none. The caller
+ * encrypts it again under the Trip's own columns; after that the two are separate.
+ */
+export async function personalAccountToCopy(db: Ctx["db"], userId: string): Promise<ReceivingMethod | null> {
+  const row = await rowNow(db, userId);
+  return row ? inUseOf(row) : null;
 }
 
 // ---------------------------------------------------------------- what a Member who owes them gets

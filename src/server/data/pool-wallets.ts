@@ -1,10 +1,11 @@
 import "server-only";
 import { Query, type Models } from "node-appwrite";
 import { z } from "zod";
-import { maskPromptPayId, parsePromptPayId, parseStoredPromptPayId, type MaskedPromptPayId, type PromptPayId } from "@/domain/promptpay-id";
+import type { MaskedPromptPayId, PromptPayId } from "@/domain/promptpay-id";
+import { last4Of, maskReceivingMethod, sameReceivingMethod, type MaskedReceivingMethod, type ReceivingMethod } from "@/domain/receiving-method";
 import { bangkokDay } from "@/domain/thai-date";
 import { requireFreshSignIn } from "../auth/fresh-sign-in";
-import { openPromptPayId } from "../crypto/promptpay-cipher";
+import { REMOVED_PROMPTPAY_ID } from "../crypto/promptpay-cipher";
 import { hashedRowId } from "../limits";
 import { listRepaymentRows } from "./advance-repayments";
 import { addChange } from "./change-history";
@@ -14,17 +15,30 @@ import { shownName } from "./member-name";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { hasConfirmedPayment } from "./payments";
 import { inTransaction, listExpenseRows } from "./pool-expenses";
-import { maskedAccountOf, receivingAccountFields, receivingAccountOf, sealedReceivingAccount, tripPromptPayIdOf } from "./receiving-account";
+import { isTripAccountNeverSet } from "./receiving-account";
 import { TRIP_ACCOUNT_DELAY_MS, receivingAccountDelay } from "./receiving-account-delay";
+import {
+  noReceivingMethod,
+  openReceivingMethod,
+  openTripAccount,
+  receivingMethodPath,
+  sealedReceivingMethod,
+  sealedTripAccount,
+  TRIP_ACCOUNT_COLUMNS,
+  TRIP_ACCOUNT_WAITING_COLUMNS,
+  type ReceivingMethodColumns,
+} from "./receiving-method";
 import { DATABASE_ID, TABLES } from "./schema";
+import { maskedTripAccount, tripAccountChoiceOf, tripAccountFields, tripAccountOfChoice } from "./trip-account";
 import { acceptsChanges, creatorOfOpenTrip, getTripRecord, rowId, type TripRecord } from "./trips";
 
 /**
- * Pool wallets (SUC-9): who the Money holder is, and the PromptPay ID every QR pays into.
- * The PromptPay ID is never logged and never sent to the browser here.
+ * Pool wallets (SUC-9): who the Money holder is, and the Trip account every payment into the Pool wallet
+ * goes to (GLOSSARY, ADR 0008): a PromptPay ID or, since SUC-86, a bank account, or none yet on a Trip
+ * created with "decide later". No number is ever logged or sent to the browser here.
  *
  * Changing the Money holder takes two people: the Trip creator asks a Member (propose), and only
- * that Member, signed in, enters their own PromptPay ID and accepts. Until then nothing changes.
+ * that Member, signed in, chooses the Trip account and accepts. Until then nothing changes.
  */
 
 type Ctx = Pick<MutationContext, "actor" | "db">;
@@ -44,6 +58,8 @@ type PoolWalletRow = Models.Row & {
   pendingPromptPayId?: string | null;
   pendingPromptPayEffectiveAt?: string | null;
   pendingPromptPayRequestedBy?: string | null;
+  // SUC-86: the bank columns of the Trip account, in use and waiting, are read and written only through
+  // receiving-method.ts (openTripAccount, sealedTripAccount, TRIP_ACCOUNT_WAITING_COLUMNS).
 };
 type MemberRow = Models.Row & { tripId: string; userId: string | null; name: string; leftAt?: string | null };
 
@@ -160,14 +176,9 @@ export async function clearPendingHolderIf(db: Ctx["db"], tripId: string, member
   if (wallet && pendingOf(wallet) === memberId) await setPending(db, wallet, null);
 }
 
-const promptPayId = z.string().transform((value, ctx) => {
-  const parsed = parsePromptPayId(value);
-  if (!parsed) {
-    ctx.addIssue({ code: "custom", message: "not a PromptPay ID" });
-    return z.NEVER;
-  }
-  return parsed.value;
-});
+/** What a set of Receiving method columns holds on a row, as stored: to put a write back exactly. */
+const storedIn = (columns: ReceivingMethodColumns, row: PoolWalletRow): Record<string, unknown> =>
+  Object.fromEntries(Object.keys(noReceivingMethod(columns)).map((key) => [key, (row as Record<string, unknown>)[key] ?? null]));
 
 const tripInput = z.object({ tripId: rowId });
 
@@ -198,12 +209,14 @@ export const proposeMoneyHolder = defineMutation({
 });
 
 /**
- * The asked Member accepts with their own PromptPay ID. The holder, the PromptPay ID and the
- * cleared request are one row update, so they change together or not at all.
+ * The asked Member accepts and chooses the Trip account (SUC-86, trip-account.ts): a copy of their own
+ * Personal account, read on the server, or a separate account for this Trip. The holder, the Trip
+ * account and the cleared request are one row update, so they change together or not at all. A new
+ * Money holder's account is a first set: it never waits (receiving-account-delay.ts).
  */
 export const acceptMoneyHolder = defineMutation({
   name: "acceptMoneyHolder",
-  input: z.object({ tripId: rowId, promptPayId }),
+  input: z.object({ tripId: rowId, ...tripAccountFields }).transform((sent, ctx) => ({ tripId: sent.tripId, account: tripAccountChoiceOf(sent, ctx) })),
   // Accepting sets where Pool money goes, so it needs a LINE sign-in in the last 10 minutes (SUC-48),
   // `reauth` otherwise. Anyone who wasn't asked is just "not allowed".
   authorize: async (ctx, input) => {
@@ -217,9 +230,10 @@ export const acceptMoneyHolder = defineMutation({
     const request = await openRequestFor(ctx, input.tripId);
     if (!request || (await moneyHolderLock.hasMoneyMoved(ctx.db, input.tripId))) throw new ForbiddenError("acceptMoneyHolder");
     requireFreshSignIn(ctx.actor, "acceptMoneyHolder");
-    const { moneyHolderMemberId, promptPayId: oldPromptPayId, holderSince = null } = request.wallet;
-    const { pendingPromptPayId = null, pendingPromptPayEffectiveAt = null, pendingPromptPayRequestedBy = null } = request.wallet;
-    const sealedId = sealedReceivingAccount("acceptMoneyHolder", "pool_wallets.promptPayId", input.promptPayId);
+    const { moneyHolderMemberId, holderSince = null } = request.wallet;
+    const { pendingPromptPayEffectiveAt = null, pendingPromptPayRequestedBy = null } = request.wallet;
+    // Only now, after every check: "use my Personal account" is read for the acceptor themselves.
+    const account = sealedTripAccount("acceptMoneyHolder", await tripAccountOfChoice(ctx, input.account, "acceptMoneyHolder"));
     // holderSince changes in the same write as the holder: a Slip check never sees one without the other.
     await ctx.db.updateRow({
       databaseId: DATABASE_ID,
@@ -227,7 +241,7 @@ export const acceptMoneyHolder = defineMutation({
       rowId: request.wallet.$id,
       data: {
         moneyHolderMemberId: request.me.$id,
-        promptPayId: sealedId,
+        ...account,
         pendingHolderMemberId: null,
         holderSince: new Date().toISOString(),
         // SUC-62: the old Money holder's waiting account is dropped with them.
@@ -243,10 +257,10 @@ export const acceptMoneyHolder = defineMutation({
         rowId: request.wallet.$id,
         data: {
           moneyHolderMemberId,
-          promptPayId: oldPromptPayId,
+          ...storedIn(TRIP_ACCOUNT_COLUMNS, request.wallet),
           pendingHolderMemberId: null,
           holderSince,
-          pendingPromptPayId,
+          ...storedIn(TRIP_ACCOUNT_WAITING_COLUMNS, request.wallet),
           pendingPromptPayEffectiveAt,
           pendingPromptPayRequestedBy,
         },
@@ -284,20 +298,37 @@ export const declineMoneyHolderRequest = defineMutation({
 
 // ---------------------------------------------------------------- SUC-62: the receiving account in use
 
-/** Clears a waiting account (SUC-62). Every write that blanks the receiving account spreads it too. */
-export const NO_WAITING_ACCOUNT = { pendingPromptPayId: null, pendingPromptPayEffectiveAt: null, pendingPromptPayRequestedBy: null } as const;
-
-type WaitingAccount = { sealed: string; effectiveAt: string; requestedBy: string };
+/** Clears a waiting account (SUC-62), of either Receiving method. Every write that blanks the receiving account spreads it too. */
+export const NO_WAITING_ACCOUNT: Record<string, null> = {
+  ...noReceivingMethod(TRIP_ACCOUNT_WAITING_COLUMNS),
+  pendingPromptPayEffectiveAt: null,
+  pendingPromptPayRequestedBy: null,
+};
 
 /**
- * The wallet's waiting account while it still stands. Dropped (null, and never applied) once the Trip is
- * Closed or the Money holder who asked for it is no longer the Money holder.
+ * SUC-54, ADR 0008 section 9: what a Closed Trip's wallet holds once its Money holder deleted their
+ * account: the removed marker, with the bank fields and any waiting account cleared. The one "removed"
+ * state: no mutation removes a Trip account (it is only ever replaced).
+ */
+export const REMOVED_TRIP_ACCOUNT: Record<string, string | null> = {
+  ...noReceivingMethod(TRIP_ACCOUNT_COLUMNS),
+  promptPayId: REMOVED_PROMPTPAY_ID,
+  ...NO_WAITING_ACCOUNT,
+};
+
+type WaitingAccount = { method: ReceivingMethod; effectiveAt: string; requestedBy: string };
+
+/**
+ * The wallet's waiting account while it still stands, opened from its own columns. Dropped (null, and
+ * never applied) once the Trip is Closed or the Money holder who asked for it is no longer the Money
+ * holder, or when it can't be read whole.
  */
 function waitingAccountOf(wallet: PoolWalletRow, trip: Pick<TripRecord, "closedAt"> | null): WaitingAccount | null {
-  const { pendingPromptPayId: sealed, pendingPromptPayEffectiveAt: effectiveAt, pendingPromptPayRequestedBy: requestedBy } = wallet;
-  if (!sealed || !effectiveAt || !requestedBy) return null;
+  const { pendingPromptPayEffectiveAt: effectiveAt, pendingPromptPayRequestedBy: requestedBy } = wallet;
+  if (!effectiveAt || !requestedBy) return null;
   if (!trip || trip.closedAt !== null || requestedBy !== wallet.moneyHolderMemberId) return null;
-  return { sealed, effectiveAt, requestedBy };
+  const method = openReceivingMethod(TRIP_ACCOUNT_WAITING_COLUMNS, wallet);
+  return method ? { method, effectiveAt, requestedBy } : null;
 }
 
 const isDue = (waiting: WaitingAccount, now = Date.now()) => Date.parse(waiting.effectiveAt) <= now;
@@ -317,9 +348,9 @@ async function walletNow(db: Ctx["db"], tripId: string, trip?: TripRecord | null
   const waiting = tripNow && acceptsChanges(tripNow) ? waitingAccountOf(wallet, tripNow) : null;
   if (!waiting || !isDue(waiting)) return wallet;
 
-  const before = openPromptPayId("pool_wallets.promptPayId", wallet.promptPayId);
-  const digits = openPromptPayId("pool_wallets.pendingPromptPayId", waiting.sealed);
-  const sealedId = sealedReceivingAccount("receivingAccountTakesEffect", "pool_wallets.promptPayId", digits);
+  const before = openTripAccount(wallet);
+  // Opened from the waiting columns and encrypted again under the in-use columns' names.
+  const inUse = sealedTripAccount("receivingAccountTakesEffect", waiting.method);
   try {
     await inTransaction(db, async (transactionId) => {
       await addChange(
@@ -330,7 +361,7 @@ async function walletNow(db: Ctx["db"], tripId: string, trip?: TripRecord | null
           rowId: hashedRowId("rac", [wallet.$id, waiting.effectiveAt, waiting.requestedBy]),
           action: "promptpay_changed",
           targetId: tripId,
-          fields: [{ field: "promptPayId", before: maskedAccountOf(before), after: maskedAccountOf(digits) }],
+          fields: [{ field: "promptPayId", before: before ? maskedTripAccount(before) : null, after: maskedTripAccount(waiting.method) }],
         },
         transactionId,
       );
@@ -338,7 +369,7 @@ async function walletNow(db: Ctx["db"], tripId: string, trip?: TripRecord | null
         databaseId: DATABASE_ID,
         tableId: TABLES.poolWallets,
         rowId: wallet.$id,
-        data: { promptPayId: sealedId, ...NO_WAITING_ACCOUNT },
+        data: { ...inUse, ...NO_WAITING_ACCOUNT },
         transactionId,
       });
     });
@@ -356,8 +387,12 @@ export type EffectiveReceivingAccount = {
   moneyHolderMemberId: string;
   /** The Member asked to become Money holder, while that request is open (SUC-9). */
   pendingHolderMemberId: string | null;
-  /** Null when there is none to pay into (SUC-54: REMOVED_PROMPTPAY_ID on a Closed Trip). */
-  account: PromptPayId | null;
+  /**
+   * The Trip account in use, opened: a PromptPay ID or a bank account. Null when there is none to pay
+   * into: not set yet (SUC-86: a Trip created with "decide later"), or removed (SUC-54, a Closed Trip).
+   * A caller with null shows no number, no QR and no placeholder (ADR 0008 section 5).
+   */
+  account: ReceivingMethod | null;
 };
 
 /**
@@ -368,7 +403,7 @@ export type EffectiveReceivingAccount = {
 export async function getEffectiveReceivingAccount(db: Ctx["db"], tripId: string): Promise<EffectiveReceivingAccount | null> {
   const wallet = await walletNow(db, tripId);
   if (!wallet) return null;
-  return { moneyHolderMemberId: wallet.moneyHolderMemberId, pendingHolderMemberId: pendingOf(wallet), account: tripPromptPayIdOf(wallet.promptPayId) };
+  return { moneyHolderMemberId: wallet.moneyHolderMemberId, pendingHolderMemberId: pendingOf(wallet), account: openTripAccount(wallet) };
 }
 
 // ---------------------------------------------------------------- SUC-48: the receiving account
@@ -377,30 +412,114 @@ export async function getEffectiveReceivingAccount(db: Ctx["db"], tripId: string
 async function currentHolderOf(ctx: Ctx, tripId: string) {
   if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
   const [trip, me] = await Promise.all([getTripRecord(ctx.db, tripId), getMemberByUser(ctx.db, tripId, ctx.actor.userId)]);
-  if (!trip || !acceptsChanges(trip) || !me) return null;
+  // A Left member is read-only (SUC-26): they never set or change where Pool money goes.
+  if (!trip || !acceptsChanges(trip) || !me || isLeftMember(me)) return null;
   const wallet = await walletNow(ctx.db, tripId, trip);
   if (!wallet || wallet.moneyHolderMemberId !== me.$id) return null;
   return { trip, wallet, me };
 }
 
+type ChangeInput = { tripId: string; account: ReturnType<typeof tripAccountChoiceOf> };
+
+async function changeNow(ctx: Ctx, input: ChangeInput): Promise<{ effectiveAt: string | null; firstSet?: true }> {
+  // Checked again just before the write, not only in authorize.
+  const holder = await currentHolderOf(ctx, input.tripId);
+  if (!holder) throw new ForbiddenError("changeReceivingAccount");
+  requireFreshSignIn(ctx.actor, "changeReceivingAccount");
+  const { trip, wallet, me } = holder;
+  // Only now, after every check: "use my Personal account" is read for the Money holder themselves.
+  const method = await tripAccountOfChoice(ctx, input.account, "changeReceivingAccount");
+  const current = openTripAccount(wallet);
+  const waiting = waitingAccountOf(wallet, trip);
+  if ((current && sameReceivingMethod(current, method)) || (waiting && sameReceivingMethod(waiting.method, method))) {
+    throw new InvalidInputError("changeReceivingAccount", [{ path: receivingMethodPath(method), code: "same" }]);
+  }
+  // Both sealed before any write, so "unavailable" (SUC-53) never leaves half a change.
+  const sealedInUse = sealedTripAccount("changeReceivingAccount", method);
+  const sealedWaiting = sealedReceivingMethod("changeReceivingAccount", TRIP_ACCOUNT_WAITING_COLUMNS, method);
+  const { db } = ctx;
+  const row = { tripId: input.tripId, memberId: me.$id, memberName: me.name, targetId: input.tripId };
+  const masked = { before: current ? maskedTripAccount(current) : null, after: maskedTripAccount(method) };
+  // A first set only on a Trip created with no Trip account, while none was ever set. Anything else on
+  // file makes this a replace, and the rule module alone says how long either waits.
+  const firstSet = isTripAccountNeverSet(wallet.promptPayId);
+  const delayNow = async () => (await receivingAccountDelay(db, input.tripId, { replacing: !firstSet })).delayMs;
+  const walletWrite = (data: Record<string, unknown>, transactionId: string) =>
+    db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.poolWallets, rowId: wallet.$id, data, transactionId });
+
+  let delayMs = await delayNow();
+  const switched = delayMs === 0;
+  if (switched) {
+    try {
+      await inTransaction(db, async (transactionId) => {
+        // A first set is written only while no Trip account was ever set, read again here, so two first sets
+        // racing can't both pass as "first" (and the later one skip the wait). The later one starts over as a replace.
+        if (firstSet) {
+          forgetReads(db);
+          const latest = await getPoolWalletRow(db, input.tripId);
+          if (!latest || !isTripAccountNeverSet(latest.promptPayId)) throw new FirstSetTaken();
+        }
+        await walletWrite({ ...sealedInUse, ...NO_WAITING_ACCOUNT }, transactionId);
+        await addChange(
+          db,
+          firstSet
+            ? { ...row, action: "promptpay_set", fields: [{ field: "promptPayId", after: masked.after }] }
+            : { ...row, action: "promptpay_changed", fields: [{ field: "promptPayId", ...masked }] },
+          transactionId,
+        );
+      });
+    } catch (error) {
+      if (!(error instanceof FirstSetTaken)) throw error;
+      forgetReads(db);
+      return changeNow(ctx, input);
+    }
+    // And once more after writing (security 12191): a Slip or payment that came in meanwhile means the
+    // change must wait after all, so it is put back and waits.
+    delayMs = await delayNow();
+    if (delayMs === 0) return { effectiveAt: null, ...(firstSet && { firstSet }) };
+  }
+  const effectiveAt = new Date(Date.now() + delayMs).toISOString();
+  await inTransaction(db, async (transactionId) => {
+    await walletWrite(
+      { ...storedIn(TRIP_ACCOUNT_COLUMNS, wallet), ...sealedWaiting, pendingPromptPayEffectiveAt: effectiveAt, pendingPromptPayRequestedBy: me.$id },
+      transactionId,
+    );
+    if (switched) {
+      await addChange(db, { ...row, action: "promptpay_changed", fields: [{ field: "promptPayId", before: masked.after, after: masked.before }] }, transactionId);
+    }
+    await addChange(
+      db,
+      { ...row, action: "promptpay_change_requested", fields: [{ field: "promptPayId", ...masked }, { field: "effectiveAt", after: effectiveAt }] },
+      transactionId,
+    );
+  });
+  return { effectiveAt };
+}
+
+/** A first set found the Trip account already set when it came to write: it is a replace now (security, #287 LOW 1). */
+class FirstSetTaken extends Error {}
+
 /**
- * The current Money holder changes the receiving account, typed or from their own bank QR, at any time
- * (SUC-48): before or after payments are confirmed. Who the Money holder is stays locked as before; the
- * Trip creator can't change someone else's account. Payments already confirmed are untouched. The same
- * account again is refused (`same`), comparing the whole ID, and so is the one already waiting. Change
- * history keeps the masked values.
+ * The current Money holder sets or replaces the Trip account (SUC-48, SUC-86), at any time: before or
+ * after payments are confirmed. Who the Money holder is stays locked as before; the Trip creator can't
+ * set or change someone else's account. Payments already confirmed are untouched. The account is chosen
+ * as trip-account.ts says: a copy of the holder's own Personal account (the request carries no number),
+ * or a separate one, typed or from their own bank QR. The same account again is refused (`same`),
+ * comparing the opened values, and so is the one already waiting. Change history keeps masked values.
  *
- * SUC-62: how long the new account waits is receiving-account-delay.ts's alone. With no wait it takes
+ * There is no way to remove a Trip account here or anywhere: once set it is only replaced (ADR 0008
+ * section 5), so remove-then-set can never skip the wait.
+ *
+ * SUC-62: how long the new account waits is receiving-account-delay.ts's alone. The first Trip account
+ * of a Trip created with none is a first set: never a wait (promptpay_set). With no wait a replace takes
  * effect at once (promptpay_changed in the same transaction). Asked again after the write: if anything was
  * paid in between, the change is put back and waits like any other. With a wait, the old account stays in
  * use; the new one waits (promptpay_change_requested), replacing any that waited before and restarting
- * the time. Returns when it takes effect: null for now.
+ * the time. Returns when it takes effect (null for now), and `firstSet` when it was the Trip's first.
  */
 export const changeReceivingAccount = defineMutation({
   name: "changeReceivingAccount",
-  input: z
-    .object({ tripId: rowId, ...receivingAccountFields })
-    .transform((sent, ctx) => ({ tripId: sent.tripId, promptPayId: receivingAccountOf(sent, ctx) })),
+  input: z.object({ tripId: rowId, ...tripAccountFields }).transform((sent, ctx) => ({ tripId: sent.tripId, account: tripAccountChoiceOf(sent, ctx) })),
   // Only the Money holder, signed in with LINE in the last 10 minutes (`reauth` otherwise, before `same`
   // can say anything about the number on file). Anyone else is just "not allowed".
   authorize: async (ctx, input) => {
@@ -408,56 +527,7 @@ export const changeReceivingAccount = defineMutation({
     requireFreshSignIn(ctx.actor, "changeReceivingAccount");
     return true;
   },
-  run: async (ctx, input): Promise<{ effectiveAt: string | null }> => {
-    // Checked again just before the write, not only in authorize.
-    const holder = await currentHolderOf(ctx, input.tripId);
-    if (!holder) throw new ForbiddenError("changeReceivingAccount");
-    requireFreshSignIn(ctx.actor, "changeReceivingAccount");
-    const { trip, wallet, me } = holder;
-    const current = openPromptPayId("pool_wallets.promptPayId", wallet.promptPayId);
-    const waiting = waitingAccountOf(wallet, trip);
-    if (current === input.promptPayId || (waiting && openPromptPayId("pool_wallets.pendingPromptPayId", waiting.sealed) === input.promptPayId)) {
-      throw new InvalidInputError("changeReceivingAccount", [{ path: "promptPayId", code: "same" }]);
-    }
-    // Both sealed before any write, so "unavailable" (SUC-53) never leaves half a change.
-    const sealedId = sealedReceivingAccount("changeReceivingAccount", "pool_wallets.promptPayId", input.promptPayId);
-    const sealedWaiting = sealedReceivingAccount("changeReceivingAccount", "pool_wallets.pendingPromptPayId", input.promptPayId);
-    const { db } = ctx;
-    const row = { tripId: input.tripId, memberId: me.$id, memberName: me.name, targetId: input.tripId };
-    const masked = { before: maskedAccountOf(current), after: maskedAccountOf(input.promptPayId) };
-    const delayNow = async () => (await receivingAccountDelay(db, input.tripId, { replacing: true })).delayMs;
-    const walletWrite = (data: Record<string, unknown>, transactionId: string) =>
-      db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.poolWallets, rowId: wallet.$id, data, transactionId });
-
-    let delayMs = await delayNow();
-    const switched = delayMs === 0;
-    if (switched) {
-      await inTransaction(db, async (transactionId) => {
-        await walletWrite({ promptPayId: sealedId, ...NO_WAITING_ACCOUNT }, transactionId);
-        await addChange(db, { ...row, action: "promptpay_changed", fields: [{ field: "promptPayId", ...masked }] }, transactionId);
-      });
-      // And once more after writing (security 12191): a Slip or payment that came in meanwhile means the
-      // change must wait after all, so it is put back and waits.
-      delayMs = await delayNow();
-      if (delayMs === 0) return { effectiveAt: null };
-    }
-    const effectiveAt = new Date(Date.now() + delayMs).toISOString();
-    await inTransaction(db, async (transactionId) => {
-      await walletWrite(
-        { promptPayId: wallet.promptPayId, pendingPromptPayId: sealedWaiting, pendingPromptPayEffectiveAt: effectiveAt, pendingPromptPayRequestedBy: me.$id },
-        transactionId,
-      );
-      if (switched) {
-        await addChange(db, { ...row, action: "promptpay_changed", fields: [{ field: "promptPayId", before: masked.after, after: masked.before }] }, transactionId);
-      }
-      await addChange(
-        db,
-        { ...row, action: "promptpay_change_requested", fields: [{ field: "promptPayId", ...masked }, { field: "effectiveAt", after: effectiveAt }] },
-        transactionId,
-      );
-    });
-    return { effectiveAt };
-  },
+  run: (ctx, input) => changeNow(ctx, input),
 });
 
 /** The Money holder or the Trip creator of an open Trip with a waiting account (SUC-62), with what they need to cancel it. */
@@ -487,7 +557,7 @@ export const cancelReceivingAccountChange = defineMutation({
     const canceller = await cancellerOf(ctx, input.tripId);
     if (!canceller) throw new ForbiddenError("cancelReceivingAccountChange");
     const { wallet, waiting, me } = canceller;
-    const masked = maskedAccountOf(openPromptPayId("pool_wallets.pendingPromptPayId", waiting.sealed));
+    const masked = maskedTripAccount(waiting.method);
     await inTransaction(ctx.db, async (transactionId) => {
       await ctx.db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.poolWallets, rowId: wallet.$id, data: NO_WAITING_ACCOUNT, transactionId });
       await addChange(
@@ -536,17 +606,16 @@ export async function getWaitingReceivingAccountFor(ctx: Ctx, tripId: string): P
   const wallet = await walletNow(ctx.db, tripId, trip);
   const waiting = wallet && waitingAccountOf(wallet, trip);
   if (!wallet || !waiting || isDue(waiting)) return null;
-  const old = tripPromptPayIdOf(wallet.promptPayId);
-  const next = parseStoredPromptPayId(openPromptPayId("pool_wallets.pendingPromptPayId", waiting.sealed));
-  if (!old || !next) return null;
+  const old = openTripAccount(wallet);
+  if (!old) return null;
   const [requester, holder, creator] = await Promise.all([
     getMemberOfTrip(ctx.db, tripId, waiting.requestedBy),
     wallet.moneyHolderMemberId ? getMemberOfTrip(ctx.db, tripId, wallet.moneyHolderMemberId) : null,
     getMemberByUser(ctx.db, tripId, trip.creatorUserId),
   ]);
   return {
-    last4: next.value.slice(-4),
-    oldLast4: old.value.slice(-4),
+    last4: last4Of(maskReceivingMethod(waiting.method)),
+    oldLast4: last4Of(maskReceivingMethod(old)),
     effectiveAt: new Date(waiting.effectiveAt).toISOString(),
     // A waiting account always waited the whole delay from when it was asked (receiving-account-delay.ts).
     requestedAt: new Date(Date.parse(waiting.effectiveAt) - TRIP_ACCOUNT_DELAY_MS).toISOString(),
@@ -558,20 +627,37 @@ export async function getWaitingReceivingAccountFor(ctx: Ctx, tripId: string): P
   };
 }
 
-/** For the change screen's sheet (SUC-62): whether a new account would wait now. The Money holder only; false for anyone else. */
+/**
+ * For the change screen's sheet (SUC-62): whether a new account would wait now. The Money holder only;
+ * false for anyone else, and for the first Trip account of a Trip created with none (SUC-86).
+ */
 export async function receivingAccountChangeWaitsFor(ctx: Ctx, tripId: string): Promise<boolean> {
-  if (!(await currentHolderOf(ctx, tripId))) return false;
-  return (await receivingAccountDelay(ctx.db, tripId, { replacing: true })).delayMs > 0;
+  const holder = await currentHolderOf(ctx, tripId);
+  if (!holder) return false;
+  return (await receivingAccountDelay(ctx.db, tripId, { replacing: !isTripAccountNeverSet(holder.wallet.promptPayId) })).delayMs > 0;
 }
 
-/** The receiving account as its Money holder sees it on the change screen: masked. Null for anyone else. */
+/**
+ * The Trip account as its Money holder sees it (SUC-86): masked, as for everyone (ADR 0008 section 7).
+ * `method` null while none is set. Null for anyone else: nobody but the Money holder sets or replaces it.
+ */
+export async function getTripAccountFor(ctx: Ctx, tripId: string): Promise<{ method: MaskedReceivingMethod | null } | null> {
+  const holder = await currentHolderOf(ctx, tripId);
+  if (!holder) return null;
+  const account = openTripAccount(holder.wallet);
+  return { method: account ? maskReceivingMethod(account) : null };
+}
+
+/**
+ * The Trip account as its Money holder sees it on the change screen, when it is a PromptPay ID: masked.
+ * Null for anyone else, and when it is a bank account or not set (getTripAccountFor has those).
+ */
 export async function getReceivingAccountFor(
   ctx: Ctx,
   tripId: string,
 ): Promise<{ kind: PromptPayId["kind"]; masked: MaskedPromptPayId; last4: string } | null> {
-  const holder = await currentHolderOf(ctx, tripId);
-  const id = holder && tripPromptPayIdOf(holder.wallet.promptPayId);
-  return id ? { kind: id.kind, masked: maskPromptPayId(id), last4: id.value.slice(-4) } : null;
+  const method = (await getTripAccountFor(ctx, tripId))?.method;
+  return method?.kind === "promptpay" ? { kind: method.idKind, masked: method.masked, last4: method.last4 } : null;
 }
 
 /** How long Members see that the receiving account changed (S09 pay, the Collection screen). */
@@ -667,15 +753,15 @@ export async function receivingAccountNoticeFacts(db: Ctx["db"], tripId: string)
   const wallet = await walletNow(db, tripId, trip);
   if (!wallet) return null;
   const [holder, creator] = await Promise.all([getMemberOfTrip(db, tripId, wallet.moneyHolderMemberId), getMemberByUser(db, tripId, trip.creatorUserId)]);
-  const inUse = tripPromptPayIdOf(wallet.promptPayId);
+  const account = openTripAccount(wallet);
+  const inUse = account && last4Of(maskReceivingMethod(account));
   const waiting = waitingAccountOf(wallet, trip);
-  const next = waiting && !isDue(waiting) ? parseStoredPromptPayId(openPromptPayId("pool_wallets.pendingPromptPayId", waiting.sealed)) : null;
+  const next = waiting && !isDue(waiting) ? last4Of(maskReceivingMethod(waiting.method)) : null;
   return {
     trip,
     holder: { memberId: wallet.moneyHolderMemberId, name: holder ? shownName(holder.name) : "", userId: holder?.userId ?? null },
     creator: { name: creator ? shownName(creator.name) : "", userId: trip.creatorUserId },
-    last4: inUse ? inUse.value.slice(-4) : null,
-    waiting:
-      waiting && next && inUse ? { last4: next.value.slice(-4), oldLast4: inUse.value.slice(-4), effectiveAt: new Date(waiting.effectiveAt).toISOString() } : null,
+    last4: inUse,
+    waiting: waiting && next && inUse ? { last4: next, oldLast4: inUse, effectiveAt: new Date(waiting.effectiveAt).toISOString() } : null,
   };
 }

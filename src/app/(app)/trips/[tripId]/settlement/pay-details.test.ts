@@ -9,11 +9,16 @@ const payeeMethod = vi.fn<(ctx: unknown, tripId: string, payeeMemberId: string, 
 vi.mock("@/server/data/account-promptpay", () => ({
   payeeReceivingMethodOf: (ctx: unknown, tripId: string, payeeMemberId: string, today: string) => payeeMethod(ctx, tripId, payeeMemberId, today),
 }));
+type PoolBank = Awaited<ReturnType<typeof import("@/server/data/settlement").tripBankAccountInSettlementOf>>;
+const poolBank = vi.fn<(ctx: unknown, tripId: string, today: string) => Promise<PoolBank>>(async () => null);
+vi.mock("@/server/data/settlement", () => ({ tripBankAccountInSettlementOf: (ctx: unknown, tripId: string, today: string) => poolBank(ctx, tripId, today) }));
+const revealPool = vi.fn(async (tripId: string) => ({ ok: false as const, error: "forbidden" as const, tripId }));
 const revealAction = vi.fn(async (tripId: string, payeeMemberId: string) => ({ ok: false as const, error: "forbidden" as const, tripId, payeeMemberId }));
 const loadQr = vi.fn(async (tripId: string, transferId: string) => ({ ok: false as const, error: "forbidden" as const, tripId, transferId }));
 vi.mock("./actions", () => ({
   revealPayeeAccountAction: (tripId: string, payeeMemberId: string) => revealAction(tripId, payeeMemberId),
   loadPayQrAction: (tripId: string, transferId: string) => loadQr(tripId, transferId),
+  revealPoolAccountAction: (tripId: string) => revealPool(tripId),
 }));
 // Were a QR made for a page's first render, it would hold the payload: nothing here may make one.
 const qrSvg = vi.fn((payload: string) => `<svg data-for="${payload}"/>`);
@@ -46,6 +51,9 @@ beforeEach(() => {
   payeeMethod.mockReset();
   payeeMethod.mockResolvedValue(null);
   revealAction.mockClear();
+  revealPool.mockClear();
+  poolBank.mockReset();
+  poolBank.mockResolvedValue(null);
   loadQr.mockClear();
   qrSvg.mockClear();
 });
@@ -149,5 +157,43 @@ describe("payDetailsFor", () => {
     );
     expect(Object.keys(all)).toEqual(["mine"]);
     expect(payeeMethod).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("payDetailsOf into the Pool wallet when the Trip account is a bank account (SUC-86)", () => {
+  const POOL_BANK = { bankCode: "004", last4: "0000", shortName: "ชื่อ ท." } as NonNullable<PoolBank>;
+
+  it("the masked details read through the payer's own gate, no QR, and the show / copy action bound to this Trip", async () => {
+    poolBank.mockResolvedValue(POOL_BANK);
+    const details = await payDetailsOf(CTX, "t1", transfer({ to: pool(false) }), TODAY);
+    expect(poolBank).toHaveBeenCalledExactlyOnceWith(CTX, "t1", TODAY);
+    expect(details?.account).toEqual({ kind: "bank", bankCode: "004", last4: "0000", shortName: "ชื่อ ท." });
+    expect(details?.qrAction).toBeUndefined();
+    expect(dataOf(details)).toBe(JSON.stringify({ account: { kind: "bank", bankCode: "004", last4: "0000", shortName: "ชื่อ ท." } }));
+    expect(revealPool).not.toHaveBeenCalled();
+    await details?.revealAction?.();
+    expect(revealPool).toHaveBeenCalledExactlyOnceWith("t1");
+    expect(payeeMethod).not.toHaveBeenCalled();
+    expect(qrSvg).not.toHaveBeenCalled();
+  });
+
+  it("nothing when the gate gives nothing (no Trip account, or not this payer's to see)", async () => {
+    expect(await payDetailsOf(CTX, "t1", transfer({ to: pool(false) }), TODAY)).toBeUndefined();
+    expect(poolBank).toHaveBeenCalledExactlyOnceWith(CTX, "t1", TODAY);
+  });
+
+  it("a PromptPay Trip account keeps its QR only: the bank read is not even asked", async () => {
+    poolBank.mockResolvedValue(POOL_BANK);
+    const details = await payDetailsOf(CTX, "t1", transfer({ to: pool(false), qr: QR }), TODAY);
+    expect(details?.account).toEqual({ kind: "promptpay", last4: "0001" });
+    expect(details?.revealAction).toBeUndefined();
+    expect(poolBank).not.toHaveBeenCalled();
+  });
+
+  it("never for a transfer the viewer doesn't pay, or one already received", async () => {
+    poolBank.mockResolvedValue(POOL_BANK);
+    expect(await payDetailsOf(CTX, "t1", transfer({ from: member("m3"), to: pool(true) }), TODAY)).toBeUndefined();
+    expect(await payDetailsOf(CTX, "t1", transfer({ to: pool(false), status: "received", receivedAt: "2027-04-10T02:30:00Z" }), TODAY)).toBeUndefined();
+    expect(poolBank).not.toHaveBeenCalled();
   });
 });

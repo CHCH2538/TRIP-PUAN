@@ -94,6 +94,7 @@ const home = (overrides: Partial<TripHomeView> = {}): TripHomeView => ({
   phaseInfo: { phase: "pre-trip", daysToStart: 83 },
   viewer: { memberId: "m1", displayName: "ต้น", isCreator: true, isMoneyHolder: false, canCreateCollection: true },
   moneyHolderName: "แพร",
+  noTripAccount: null,
   pool: { walletSatang: 1_000_000, collectedSatang: 1_000_000, targetSatang: 3_000_000, spentSatang: 0, shortfallSatang: 0 },
   collections: [
     {
@@ -248,6 +249,32 @@ describe("Trip home page (S06)", () => {
     expect(screen.getByText("บัญชีรับเงินกำลังจะเปลี่ยน")).toBeTruthy();
     expect(document.body.textContent).toContain("บอกแพรหรือต้นให้กดยกเลิก");
     expect(screen.getByRole("link", { name: /ต้นขอให้คุณเป็นคนถือเงิน/ })).toBeTruthy();
+  });
+
+  it("a Trip with no Trip account yet (SUC-86): says who holds the money for now, and offers no Collection, payment or QR", async () => {
+    const n = strings.noTripAccount;
+    const none = {
+      collections: [],
+      recentPoolLog: [],
+      pool: { walletSatang: 0, collectedSatang: 0, targetSatang: 0, spentSatang: 0, shortfallSatang: 0 },
+      noTripAccount: { creatorName: "ต้น", askedName: null },
+    };
+    getTripHomeFor.mockResolvedValueOnce(home({ ...none, viewer: { memberId: "m1", displayName: "ต้น", isCreator: true, isMoneyHolder: true, canCreateCollection: false } }));
+    render(await TripPage(props()));
+    expect(screen.getByText(n.holdsForNow.creator)).toBeTruthy();
+    expect(screen.getByRole("link", { name: n.banner.choose }).getAttribute("href")).toBe("/trips/t1/members");
+    const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href") ?? "");
+    expect(hrefs.filter((href) => /\/pay$|\/collections\/new|\/slip/.test(href))).toEqual([]);
+    expect(screen.queryByRole("button", { name: strings.pay.saveQr })).toBeNull();
+    cleanup();
+
+    // A Member who was asked sees their own request; everyone else waits for them by name.
+    getTripHomeFor.mockResolvedValueOnce(
+      home({ ...none, noTripAccount: { creatorName: "ต้น", askedName: "แพร" }, viewer: { memberId: "m3", displayName: "กาย", isCreator: false, isMoneyHolder: false, canCreateCollection: false } }),
+    );
+    render(await TripPage(props()));
+    expect(screen.getByText(format(n.banner.askedTitle, { name: "แพร" }))).toBeTruthy();
+    expect(screen.queryByRole("link", { name: n.banner.choose })).toBeNull();
   });
 
   it("links the Member asked to become Money holder to the request", async () => {

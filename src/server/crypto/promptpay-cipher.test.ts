@@ -81,6 +81,22 @@ describe("sealPromptPayId / openPromptPayId (SUC-53)", () => {
     }
   });
 
+  it("passes the Trip account's markers (SUC-86: not set yet, a bank account) through unchanged, like the removed one", async () => {
+    for (const [env, key] of [["production", hex], ["production", ""], ["preview", ""], ["", hex]] as const) {
+      vi.resetModules();
+      vi.stubEnv("VERCEL_ENV", env);
+      vi.stubEnv("PROMPTPAY_KEY", key);
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const { sealPromptPayId, openPromptPayId, TRIP_ACCOUNT_NOT_SET, TRIP_ACCOUNT_IS_BANK } = await load();
+      // Neither is digits: no reader can take one for a PromptPay ID.
+      expect([TRIP_ACCOUNT_NOT_SET, TRIP_ACCOUNT_IS_BANK]).toEqual(["not-set", "bank"]);
+      for (const marker of [TRIP_ACCOUNT_NOT_SET, TRIP_ACCOUNT_IS_BANK]) {
+        expect(sealPromptPayId("pool_wallets.promptPayId", marker)).toBe(marker);
+        expect(openPromptPayId("pool_wallets.promptPayId", marker)).toBe(marker);
+      }
+    }
+  });
+
   it("with no key, still writes nothing but a whole plain ID", async () => {
     vi.stubEnv("PROMPTPAY_KEY", "");
     vi.spyOn(console, "warn").mockImplementation(() => undefined);

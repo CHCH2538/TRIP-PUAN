@@ -12,6 +12,8 @@ import {
   SEALED_PROMPTPAY_ID_MAX_LENGTH,
   SEALED_TEXT_MAX_BYTES,
   SEALED_TEXT_MAX_LENGTH,
+  TRIP_ACCOUNT_IS_BANK,
+  TRIP_ACCOUNT_NOT_SET,
   type BankAccountNameColumn,
   type DigitsColumn,
 } from "./promptpay-envelope";
@@ -105,8 +107,8 @@ describe("the bank account columns (ADR 0008 §10.1)", () => {
   const textColumns = PROMPTPAY_COLUMNS.filter((c) => c.holds === "text").map((c) => c.column as BankAccountNameColumn);
 
   it("seals and opens a value in every column, under that column's own name", () => {
-    expect(digitsColumns).toHaveLength(6);
-    expect(textColumns).toHaveLength(2);
+    expect(digitsColumns).toHaveLength(8);
+    expect(textColumns).toHaveLength(4);
     for (const column of digitsColumns) {
       const sealed = encryptPromptPayId(key, column, NUMBER);
       expect(sealed).not.toContain(NUMBER);
@@ -241,6 +243,13 @@ describe("convertPlainPromptPayIds: scripts/encrypt-promptpay-ids.mjs (SUC-53)",
     const [poolCounts] = await run(true);
     expect(poolCounts).toMatchObject({ rows: 122, empty: 1, unreadable: 0, converted: 120 });
     expect(pool().at(-1)!.promptPayId).toBe(REMOVED_PROMPTPAY_ID);
+  });
+
+  it("counts the Trip account's markers (SUC-86: not set yet, a bank account) as empty, never unreadable, and leaves them", async () => {
+    pool().push({ $id: "w-not-set", promptPayId: TRIP_ACCOUNT_NOT_SET }, { $id: "w-bank", promptPayId: TRIP_ACCOUNT_IS_BANK });
+    const [poolCounts] = await run(true);
+    expect(poolCounts).toMatchObject({ rows: 123, empty: 2, unreadable: 0, converted: 120 });
+    expect(pool().slice(-2).map((row) => row.promptPayId)).toEqual([TRIP_ACCOUNT_NOT_SET, TRIP_ACCOUNT_IS_BANK]);
   });
 
   it("encrypts a waiting account (SUC-62) under its own column, so it never opens as the account in use", async () => {

@@ -54,4 +54,21 @@ describe("schema", () => {
     expect(added).toHaveLength(10);
     for (const c of added) expect(c.required).toBe(false);
   });
+
+  it("every column SUC-86 adds to pool_wallets is optional, and promptPayId stays required: additive only, older rows stay valid", () => {
+    const table = SCHEMA.find((t) => t.id === "pool_wallets")!;
+    const added = table.columns.filter((c) => /^(pendingB|b)ank|^(pendingR|r)eceivingMethod$/.test(c.key));
+    expect(added.map((c) => c.key).toSorted()).toEqual([
+      "bankAccountName",
+      "bankAccountNumber",
+      "bankCode",
+      "pendingBankAccountName",
+      "pendingBankAccountNumber",
+      "pendingBankCode",
+      "pendingReceivingMethod",
+      "receivingMethod",
+    ]);
+    for (const c of added) expect(c.required).toBe(false);
+    expect(table.columns.find((c) => c.key === "promptPayId")!.required).toBe(true);
+  });
 });

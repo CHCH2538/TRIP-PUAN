@@ -97,6 +97,15 @@ export function TripHomeDemos() {
       <State id="none-member" label="no Collection yet · Member">
         {Home({ pool: NONE, collections: [] })}
       </State>
+      <State id="no-account-creator" label="SUC-86 no Trip account yet · Trip creator: holds the money for now, the way to choose a Money holder">
+        {Home({ viewer: { ...CREATOR, isMoneyHolder: true, canCreateCollection: false }, pool: NONE, collections: [], noTripAccount: { creatorName: "ต้น" } })}
+      </State>
+      <State id="no-account-member" label="SUC-86 no Trip account yet · Member: nothing to pay">
+        {Home({ pool: NONE, collections: [], noTripAccount: { creatorName: "ต้น" } })}
+      </State>
+      <State id="no-account-asked" label="SUC-86 no Trip account yet · แพร was asked and has not answered">
+        {Home({ pool: NONE, collections: [], noTripAccount: { creatorName: "ต้น", askedName: "แพร" } })}
+      </State>
       <State id="owe" label="you owe · Collection 2 payable early · recent Pool log · Itinerary">
         {Home({ recentPoolLog: RECENT_IN, itinerary: ITINERARY_TODAY.map((i) => ({ ...i, date: "2027-04-03", isToday: false })), hrefs: { ...homeProps().hrefs, itinerary: "#" } })}
       </State>

@@ -616,3 +616,69 @@ it("never logs an image, a QR or an amount (errors by name only)", async () => {
   }
   expect(JSON.stringify(logged)).not.toMatch(/REF9999|฿/);
 });
+
+// SUC-86 rule 6: a Trip with no Trip account yet has nowhere to pay, so the bot takes no Slip and shows
+// no number. One line, the same in 1:1 and in the group: it names no person and no account (SUC-77).
+describe("a Trip with no Trip account yet (SUC-86)", () => {
+  const NO_ACCOUNT = "ทริปนี้ยังไม่มีคนถือเงิน ยังจ่ายไม่ได้";
+
+  async function laterTrip() {
+    at("2026-12-01T03:00:00.000Z");
+    const { tripId } = await createTrip.execute(ton(), {
+      details: { name: "ญี่ปุ่น", destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07" },
+      look: { code: "HND", theme: { kind: "preset", id: "tomato" }, sticker: "tokyo_tower" },
+      tripAccount: "later",
+    });
+    await joinTrip.execute(guy(), { token: fake.tables("invites")[0]!.token as string });
+    return tripId;
+  }
+
+  it("in 1:1: says so in one line, and the image is never downloaded or kept", async () => {
+    await laterTrip();
+    for (const userId of [GUY, TON]) {
+      await sendImage(await slipImage("REF8601"), { userId });
+      expect(last().messages).toEqual([{ type: "text", text: NO_ACCOUNT }]);
+    }
+    expect(downloaded).toHaveLength(0);
+    expect(slips()).toEqual([]);
+    expect(picks()).toEqual([]);
+    expect(fake.tables("payments")).toEqual([]);
+    expect(bucket.files.size).toBe(0);
+  });
+
+  it("in the linked group: the same line to a Member's Slip, naming nobody; a photo that is no Slip still gets silence", async () => {
+    const tripId = await laterTrip();
+    await linkTo(tripId);
+    await sendImage(await slipImage("REF8602"), { userId: GUY, groupId: GROUP });
+    expect(last().messages).toEqual([{ type: "text", text: NO_ACCOUNT }]);
+    expect(json()).not.toMatch(/ต้น|กาย/);
+    expect(slips()).toEqual([]);
+    expect(bucket.files.size).toBe(0);
+
+    const before = replies.length;
+    await sendImage(new TextEncoder().encode("not a picture"), { userId: GUY, groupId: GROUP });
+    expect(replies).toHaveLength(before);
+  });
+
+  it("the data layer's own refusal is answered with the same line, were the home read ever out of date", async () => {
+    await setup();
+    // The bot read the Trip while it still had an account; by the write it has none. Only the data
+    // layer's gate (sendSlip's `no_account`) sees that, and the bot must answer it, not crash on it.
+    const wallet = fake.tables("pool_wallets")[0]!;
+    const stale = deps();
+    const download = stale.line.content;
+    stale.line.content = async (messageId, max) => {
+      wallet.promptPayId = "not-set";
+      return download(messageId, max);
+    };
+    const id = String(100000 + nextMessage++);
+    content.set(id, await slipImage("REF8603"));
+    await handleLineEvents(stale, [
+      { type: "message", replyToken: `reply-${id}`, source: sourceOf({ userId: GUY }), message: { type: "image", id, contentProvider: { type: "line" } } },
+    ]);
+    expect(downloaded).toEqual([id]);
+    expect(last().messages).toEqual([{ type: "text", text: NO_ACCOUNT }]);
+    expect(slips()).toEqual([]);
+    expect(bucket.files.size).toBe(0);
+  });
+});

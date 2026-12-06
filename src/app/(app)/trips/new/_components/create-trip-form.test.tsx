@@ -235,12 +235,19 @@ describe("CreateTripForm", () => {
     expect(screen.getByRole("radio", { name: "เงินบิน" }).getAttribute("aria-checked")).toBe("true");
   });
 
-  it("says the creator is the Money holder, and masks the PromptPay ID once entered", async () => {
+  it("asks who holds the Pool money; with no Personal account saved only a separate account is offered, masked once entered", async () => {
     render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
     await fillDetails();
     press(t.next);
     press(t.next);
-    expect(screen.getByText("ต้น (ฉัน)")).toBeTruthy();
+    const holder = screen.getByRole("radiogroup", { name: t.money.holder.question });
+    expect(within(holder).getByRole("radio", { name: new RegExp(`^${t.money.holder.me}`) }).getAttribute("aria-checked")).toBe("true");
+    expect(within(holder).getByRole("radio", { name: new RegExp(`^${t.money.holder.later}`) }).getAttribute("aria-checked")).toBe("false");
+    const account = screen.getByRole("radiogroup", { name: t.money.account.label });
+    expect(within(account).getAllByRole("radio")).toHaveLength(1);
+    expect(within(account).getByRole("radio", { name: new RegExp(`^${t.money.account.separate}`) }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByText(t.money.account.personal)).toBeNull();
+    expect(screen.getByText(t.money.account.help)).toBeTruthy();
 
     const promptPay = field(t.money.promptPay);
     fireEvent.focus(promptPay);
@@ -266,6 +273,7 @@ describe("CreateTripForm", () => {
     expect(createTripAction).toHaveBeenCalledWith({
       details: { name: "โตเกียว 5 วัน", destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07" },
       look: { code: "HND", theme: { kind: "preset", id: "tomato" }, sticker: "airplane" },
+      tripAccount: "separate",
       promptPayId: "0812345678",
       collections: [],
     });
@@ -429,6 +437,7 @@ describe("CreateTripForm", () => {
     expect(createTripAction).toHaveBeenLastCalledWith({
       details: { name: "โตเกียว 5 วัน", destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07" },
       look: { code: "HND", theme: { kind: "preset", id: "tomato" }, sticker: "airplane" },
+      tripAccount: "separate",
       promptPayQr: "example-qr-text",
       collections: [],
     });
@@ -436,6 +445,86 @@ describe("CreateTripForm", () => {
     await settle();
     expect(field(t.money.promptPay).value).toBe("");
     expect(screen.getByText(t.errors.promptPayQr)).toBeTruthy();
+  });
+});
+
+describe("CreateTripForm money step (SUC-86)", () => {
+  const m = t.money;
+  const none = getStrings().noTripAccount.create;
+  const radio = (label: string) => screen.getByRole("radio", { name: new RegExp(`^${label}`) });
+  const toMoney = async () => {
+    await fillDetails();
+    press(t.next);
+    press(t.next);
+  };
+  const TRIP = {
+    details: { name: "โตเกียว 5 วัน", destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07" },
+    look: { code: "HND", theme: { kind: "preset", id: "tomato" }, sticker: "airplane" },
+  };
+
+  it("offers 'use my Personal account' when one is saved, chosen first, and sends the choice with no number", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} personalAccount="พร้อมเพย์ ···· 5678" />);
+    await toMoney();
+    expect(radio(m.account.personal).getAttribute("aria-checked")).toBe("true");
+    // Its second line is the masked account the page was given: the form has no number to show or send.
+    expect(radio(m.account.personal).textContent).toContain("พร้อมเพย์ ···· 5678");
+    expect(screen.queryByLabelText(m.promptPay)).toBeNull();
+
+    await submit();
+    expect(createTripAction).toHaveBeenLastCalledWith({ ...TRIP, tripAccount: "personal", collections: [] });
+  });
+
+  it("a separate account opens the PromptPay field; going back to the Personal account sends no number typed meanwhile", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} personalAccount="พร้อมเพย์ ···· 5678" />);
+    await toMoney();
+    fireEvent.click(radio(m.account.separate));
+    press(t.submit);
+    expect(screen.getByText(t.errors.promptPayRequired)).toBeTruthy();
+    expect(createTripAction).not.toHaveBeenCalled();
+    type(m.promptPay, "0898765432");
+
+    fireEvent.click(radio(m.account.personal));
+    await submit();
+    expect(createTripAction).toHaveBeenLastCalledWith({ ...TRIP, tripAccount: "personal", collections: [] });
+    expect(JSON.stringify(createTripAction.mock.calls.at(-1))).not.toContain("0898765432");
+  });
+
+  it("'someone else' hides the account and the Collections, says what it means, and sends 'later' with no Collection", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} personalAccount="พร้อมเพย์ ···· 5678" />);
+    await toMoney();
+    // A Collection planned before the choice is not sent: no Collection can start without a Trip account.
+    press(m.addCollection);
+    fireEvent.change(screen.getByLabelText(m.collectionAmount), { target: { value: "500" } });
+    fireEvent.change(screen.getByLabelText(m.collectionDue), { target: { value: "2027-01-15" } });
+
+    fireEvent.click(radio(m.holder.later));
+    expect(screen.queryByRole("radiogroup", { name: m.account.label })).toBeNull();
+    expect(screen.queryByLabelText(m.promptPay)).toBeNull();
+    expect(screen.queryByRole("button", { name: m.addCollection })).toBeNull();
+    expect(screen.queryByText(m.collections)).toBeNull();
+    expect(screen.getByRole("heading", { name: none.title })).toBeTruthy();
+    expect(screen.getByText(none.body)).toBeTruthy();
+
+    await submit();
+    expect(createTripAction).toHaveBeenLastCalledWith({ ...TRIP, tripAccount: "later", collections: [] });
+
+    // Changing their mind brings everything back as it was.
+    fireEvent.click(radio(m.holder.me));
+    expect(radio(m.account.personal).getAttribute("aria-checked")).toBe("true");
+    expect((screen.getByLabelText(m.collectionAmount) as HTMLInputElement).value).toBe("500");
+    expect(screen.queryByText(none.title)).toBeNull();
+  });
+
+  it("the Personal account is gone on the server: the option goes, and the separate account's field asks for a number", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} personalAccount="พร้อมเพย์ ···· 5678" />);
+    await toMoney();
+    createTripAction.mockResolvedValueOnce({ ok: false, error: "invalid", issues: [{ path: "tripAccount", code: "no_personal" }] });
+    await submit();
+    await settle();
+    expect(screen.queryByText(m.account.personal)).toBeNull();
+    expect(radio(m.account.separate).getAttribute("aria-checked")).toBe("true");
+    expect(field(m.promptPay).value).toBe("");
+    expect(screen.getByText(t.errors.promptPayRequired)).toBeTruthy();
   });
 });
 

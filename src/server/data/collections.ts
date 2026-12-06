@@ -9,6 +9,7 @@ import { addChange } from "./change-history";
 import { bahtAmount, dueDate, memberBahtAmount, optionalName } from "./fields";
 import { shownName } from "./member-name";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
+import { hasTripAccount } from "./receiving-account";
 import { mayEditRecord, originOf, type RecordOrigin } from "./record-origin";
 import { DATABASE_ID, MAX_COLLECTION_NUMBER, TABLES } from "./schema";
 import { acceptsChanges, getTripRecord, rowId, type TripRecord } from "./trips";
@@ -168,17 +169,31 @@ export async function writerMemberRow(ctx: Ctx, tripId: string): Promise<MemberR
   return me && !isLeftMember(me) ? me : null;
 }
 
-type WalletRoles = { holderId: string | null; pendingHolderId: string | null };
+type WalletRoles = {
+  holderId: string | null;
+  pendingHolderId: string | null;
+  /**
+   * SUC-86: the Trip has a Trip account to pay into (receiving-account.ts hasTripAccount: nothing is
+   * opened). False on a Trip created with "decide later" until its Money holder sets one. While false,
+   * the Trip creator holds the role in the data and the screens say no Money holder is chosen yet.
+   */
+  hasTripAccount: boolean;
+};
 
-/** The Money holder, and the Member asked to take over while that request is open. */
+/** The Money holder, the Member asked to take over while that request is open, and whether a Trip account is set. */
 export async function poolWalletRoles(db: Ctx["db"], tripId: string): Promise<WalletRoles> {
-  const { rows } = await db.listRows<Models.Row & { moneyHolderMemberId: string; pendingHolderMemberId?: string | null }>({
+  const { rows } = await db.listRows<Models.Row & { moneyHolderMemberId: string; pendingHolderMemberId?: string | null; promptPayId: string }>({
     databaseId: DATABASE_ID,
     tableId: TABLES.poolWallets,
     queries: [Query.equal("tripId", tripId), Query.limit(1)],
     total: false,
   });
-  return { holderId: rows[0]?.moneyHolderMemberId ?? null, pendingHolderId: rows[0]?.pendingHolderMemberId ?? null };
+  const wallet = rows[0];
+  return {
+    holderId: wallet?.moneyHolderMemberId ?? null,
+    pendingHolderId: wallet?.pendingHolderMemberId ?? null,
+    hasTripAccount: wallet !== undefined && hasTripAccount(wallet.promptPayId),
+  };
 }
 
 const moneyHolderMemberId = async (db: Ctx["db"], tripId: string) => (await poolWalletRoles(db, tripId)).holderId;
@@ -232,6 +247,8 @@ export async function getNewCollectionFor(
   tripId: string,
 ): Promise<{ members: NewCollectionMember[]; leftMembers: NewCollectionMember[]; collectionNumber: number } | null> {
   if (!(await creatorOrMoneyHolderOfOpenTrip(ctx, tripId))) return null;
+  // SUC-86: no form for a Collection that can't be started (createCollection's gate).
+  if (!(await poolWalletRoles(ctx.db, tripId)).hasTripAccount) return null;
   const [members, collections] = await Promise.all([listMemberRows(ctx.db, tripId), listCollectionRows(ctx.db, tripId)]);
   const toView = (m: MemberRow): NewCollectionMember => ({ memberId: m.$id, displayName: m.name });
   return {
@@ -357,6 +374,9 @@ const collectionFields = {
  * S07: the Trip creator or Money holder asks every Member for an amount by a due date. Members can
  * each have their own amount (0 = exempt). Numbered after the Trip's last Collection. A Left member
  * (SUC-26) is exempt, whatever was sent for them.
+ *
+ * SUC-86 (the owner, ADR 0008 section 5): a Trip with no Trip account can't start a Collection, since
+ * there is nowhere to pay it into. Refused as `trip` / `no_account`, read just before the write.
  */
 export const createCollection = defineMutation({
   name: "createCollection",
@@ -364,11 +384,13 @@ export const createCollection = defineMutation({
   authorize: async (ctx, input) => (await creatorOrMoneyHolderOfOpenTrip(ctx, input.tripId)) !== null,
   run: async (ctx, input): Promise<{ collectionId: string }> => {
     const { db } = ctx;
-    const [me, members, collections] = await Promise.all([
+    const [me, members, collections, roles] = await Promise.all([
       actorMemberRow(ctx, input.tripId),
       listMemberRows(db, input.tripId),
       listCollectionRows(db, input.tripId),
+      poolWalletRoles(db, input.tripId),
     ]);
+    if (!roles.hasTripAccount) throw new InvalidInputError("createCollection", [{ path: "trip", code: "no_account" }]);
     const memberIds = new Set(members.map((m) => m.$id));
     const strangers = Object.keys(input.amounts).filter((id) => !memberIds.has(id));
     if (strangers.length > 0) {
