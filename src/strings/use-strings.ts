@@ -10,6 +10,7 @@
 // from the provider (browser) or from getLocale() (server).
 import * as React from "react";
 import type { Strings } from ".";
+import { keepCatalogueTogether } from "./keep-together";
 import { defaultLocale, type Locale } from "./locale";
 import { th } from "./th";
 
@@ -26,7 +27,7 @@ const requestCell = React.cache((): Current => ({ locale: defaultLocale, strings
 
 /** Server only, from getLocale(): the language and catalogue for the rest of this render. */
 export function setRequestLocale(locale: Locale, strings: Strings): void {
-  Object.assign(requestCell(), { locale, strings });
+  Object.assign(requestCell(), { locale, strings: keepCatalogueTogether(strings) }); // SUC-99: glossary terms never wrap
 }
 
 /** The person's language, in any component. */

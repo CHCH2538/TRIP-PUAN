@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLineClient, LineApiError } from "./client";
+import { createLineClient, keepCardTermsTogether, LineApiError } from "./client";
 
 const TOKEN = "fake-access-token";
 
@@ -46,5 +46,58 @@ describe("content: a user's image, from LINE's data host (SUC-17)", () => {
     const error = await line.content("100001", 10).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(LineApiError);
     expect((error as LineApiError).message).not.toContain("gone");
+  });
+});
+
+describe("Flex cards keep glossary terms whole across a line wrap (SUC-99)", () => {
+  const pool = "กอง\u2060กลาง";
+  const card = {
+    type: "flex",
+    altText: "เงินออกจากกองกลาง",
+    contents: {
+      type: "bubble",
+      header: { type: "box", layout: "vertical", contents: [{ type: "text", text: "เงินออกจากกองกลาง", wrap: true }] },
+      body: {
+        type: "box",
+        layout: "vertical",
+        contents: [{ type: "text", text: "", contents: [{ type: "span", text: "จ่ายจากกองกลาง" }] }],
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        contents: [{ type: "button", action: { type: "message", label: "กองกลาง", text: "กองกลาง" } }],
+      },
+    },
+  };
+
+  it("joins the words of every text and span on the card, and nothing else", () => {
+    const sent = keepCardTermsTogether(card) as typeof card;
+    expect(sent.contents.header.contents[0]!.text).toBe(`เงินออกจาก${pool}`);
+    expect(JSON.stringify(sent.contents.body)).toContain(`จ่ายจาก${pool}`);
+    expect(sent.altText).toBe("เงินออกจากกองกลาง");
+    expect(sent.contents.footer).toEqual(card.contents.footer);
+  });
+
+  it("does not change the card it was given, nor a plain text message", () => {
+    const before = JSON.stringify(card);
+    keepCardTermsTogether(card);
+    expect(JSON.stringify(card)).toBe(before);
+    const text = { type: "text", text: "กองกลาง" };
+    expect(keepCardTermsTogether(text)).toBe(text);
+  });
+
+  it("reply and push send the joined card", async () => {
+    const bodies: Array<{ messages: Array<typeof card> }> = [];
+    const line = createLineClient({
+      channelAccessToken: TOKEN,
+      fetch: async (_url, init) => {
+        bodies.push(JSON.parse(init.body as string));
+        return new Response("{}");
+      },
+    });
+    await line.reply("token", [card]);
+    await line.push("U1", [card]);
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) expect(body.messages[0]!.contents.header.contents[0]!.text).toBe(`เงินออกจาก${pool}`);
   });
 });

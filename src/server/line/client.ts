@@ -1,4 +1,5 @@
 import "server-only";
+import { keepTogether } from "@/strings/keep-together";
 
 /**
  * The Messaging API calls the bot makes, with fetch and the channel access token.
@@ -11,6 +12,24 @@ const DATA_API = "https://api-data.line.me/v2/bot/message";
 
 /** A Messaging API message object (text or flex), as plain JSON. */
 export type LineMessage = { type: string } & Record<string, unknown>;
+
+/**
+ * SUC-99: a Flex card is built in Thai or English and sent once, here. Every text a person reads on it has its
+ * glossary terms kept whole across a line wrap (the Pool wallet must not break into two words), with U+2060
+ * WORD JOINER. altText, button labels, links and the text a message action sends are left as built.
+ * Plain text messages are not cards and are left alone.
+ */
+export function keepCardTermsTogether(message: LineMessage): LineMessage {
+  if (message.type !== "flex") return message;
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (node === null || typeof node !== "object") return node;
+    const o = node as Record<string, unknown>;
+    const readable = (o.type === "text" || o.type === "span") && typeof o.text === "string";
+    return Object.fromEntries(Object.entries(o).map(([key, value]) => [key, readable && key === "text" ? keepTogether(value as string) : walk(value)]));
+  };
+  return { ...message, contents: walk(message.contents) };
+}
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -77,8 +96,8 @@ export function createLineClient(options: { channelAccessToken: string; fetch?: 
     if (!response.ok) throw new LineApiError(response.status);
   };
   return {
-    reply: (replyToken, messages) => call("reply", { replyToken, messages }),
-    push: (to, messages) => call("push", { to, messages }),
+    reply: (replyToken, messages) => call("reply", { replyToken, messages: messages.map(keepCardTermsTogether) }),
+    push: (to, messages) => call("push", { to, messages: messages.map(keepCardTermsTogether) }),
     async content(messageId, maxBytes) {
       const response = await (options.fetch ?? fetch)(`${DATA_API}/${encodeURIComponent(messageId)}/content`, {
         method: "GET",
