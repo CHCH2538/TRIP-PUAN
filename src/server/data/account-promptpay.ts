@@ -26,7 +26,8 @@ import {
 } from "./receiving-method";
 import { DATABASE_ID, TABLES } from "./schema";
 import { isTryAgain, readSettlement } from "./settlement";
-import { getTripRecord, rowId } from "./trips";
+import { hasOpenSidePayment } from "./side-payment-rows";
+import { acceptsChanges, getTripRecord, rowId } from "./trips";
 
 /**
  * A person's Personal account (GLOSSARY, ADR 0008; SUC-38's "own PromptPay"): where other Members pay
@@ -374,7 +375,7 @@ export type RevealedPayeeAccount = { kind: "promptpay"; number: string } | ({ ki
  */
 export async function revealPayeeAccount(ctx: Ctx, tripId: string, payeeMemberId: string, today: string = bangkokToday()): Promise<RevealedPayeeAccount | null> {
   const gated = await payeeRowFor(ctx, tripId, payeeMemberId, today);
-  if (!gated?.started) return null;
+  if (!gated?.mayReveal) return null;
   const { method } = gated;
   if (method.kind === "bank") return { kind: "bank", number: method.account.number, name: method.account.name };
   return method.id.kind === "national-id" ? null : { kind: "promptpay", number: method.id.value };
@@ -402,12 +403,14 @@ export async function getPayeeAccountChangedFor(
 /**
  * The gate every read above shares. The payee's Member row and their Receiving method in use, opened,
  * with when it changed, when all hold: the actor is a Member of the Trip (a Left member too: their
- * Balance still counts); the Trip is in its Settling phase (not Closed, not archived); the payee is
- * another Member of the same Trip, with an account; the actor owes the payee themselves (a transfer
- * still to make, and not one into the Pool wallet the payee holds as Money holder: see `owing`); and
+ * Balance still counts); the payee is another Member of the same Trip, with an account; and the actor
+ * owes the payee themselves, one of two ways: in the Settlement (the Trip is in its Settling phase, not
+ * Closed, not archived, and a transfer is still to make, and not one into the Pool wallet the payee
+ * holds as Money holder: see `owing`), or in a Side payment (SUC-85, ADR 0010: to_pay or sent, the Trip
+ * takes changes, the Settlement has not started; the Personal account, even for a Money holder); and
  * the payee has a method set (a removed one is none; a waiting one is not
- * it). The row is read, and its values opened, only after every check. `started`: whether the Trip's
- * Settlement has started.
+ * it). The row is read, and its values opened, only after every check. `mayReveal`: the show / copy action
+ * may answer: the Settlement has started, or the way in is a Side payment (SUC-85).
  */
 async function payeeRowFor(ctx: Ctx, tripId: string, payeeMemberId: string, today: string) {
   if (!ctx.actor || !rowId.safeParse(tripId).success || !rowId.safeParse(payeeMemberId).success) return null;
@@ -415,13 +418,17 @@ async function payeeRowFor(ctx: Ctx, tripId: string, payeeMemberId: string, toda
   const me = await actorMemberRow(ctx, tripId);
   if (!me || me.$id === payeeMemberId) return null;
   const [trip, members] = await Promise.all([getTripRecord(db, tripId), listMemberRows(db, tripId)]);
-  if (!trip || trip.archivedAt !== null || tripPhaseInfo(trip, today).phase !== "settling") return null;
+  if (!trip) return null;
   const payee = members.find((m) => m.$id === payeeMemberId);
   if (!payee?.userId) return null;
-  const owes = await owing(db, tripId, me.$id, payee.$id);
-  if (!owes) return null;
+  // Two ways in. The Settlement's: the Settling phase and a transfer still to make. SUC-85's (ADR 0010
+  // section 3): a Side payment to this payee that is to_pay or sent, while the Trip takes changes and
+  // the Settlement has not started; effectiveStatusOf decides that, so it never needs the Settling phase.
+  const owes = trip.archivedAt === null && tripPhaseInfo(trip, today).phase === "settling" ? await owing(db, tripId, me.$id, payee.$id) : null;
+  const sidePayment = acceptsChanges(trip) && (await hasOpenSidePayment(db, tripId, me.$id, payee.$id));
+  if (!owes && !sidePayment) return null;
 
   const row = await rowNow(db, payee.userId);
   const method = row && inUseOf(row);
-  return row && method ? { payee, method, changedAt: row.changedAt ?? null, started: owes.started } : null;
+  return row && method ? { payee, method, changedAt: row.changedAt ?? null, mayReveal: sidePayment || owes!.started } : null;
 }

@@ -81,6 +81,35 @@ describe("schema", () => {
       expect.arrayContaining(["advance_recorded", "advance_repaid", "own_money_cost_added", "own_money_cost_edited", "own_money_cost_deleted"]),
     );
     // After every older action (additive only: 48 before).
-    expect(action.type === "enum" && action.elements.slice(48)).toEqual(["own_money_cost_added", "own_money_cost_edited", "own_money_cost_deleted"]);
+    expect(action.type === "enum" && action.elements.slice(48, 51)).toEqual(["own_money_cost_added", "own_money_cost_edited", "own_money_cost_deleted"]);
+  });
+
+  // SUC-85, ADR 0010 section 8 and test 34: two new tables, every new column optional where the ADR says
+  // so, and the Change history enum only gains its eight actions, at the end.
+  it("has the two Side payment tables and the Change history enum only gains eight actions at the end", () => {
+    const payments = SCHEMA.find((t) => t.id === "side_expense_payments")!;
+    const items = SCHEMA.find((t) => t.id === "side_expense_payment_items")!;
+    const byKey = (t: typeof payments) => Object.fromEntries(t.columns.map((c) => [c.key, c]));
+    expect(Object.keys(byKey(payments)).toSorted()).toEqual(
+      ["amountSatang", "confirmedAt", "confirmedByMemberId", "fromMemberId", "itemCount", "notReceivedAt", "sentAt", "status", "step", "toMemberId", "tripId"].toSorted(),
+    );
+    for (const key of ["sentAt", "notReceivedAt", "confirmedAt", "confirmedByMemberId"]) expect(byKey(payments)[key]!.required).toBe(false);
+    for (const key of ["tripId", "fromMemberId", "toMemberId", "amountSatang", "itemCount", "status", "step"]) expect(byKey(payments)[key]!.required).toBe(true);
+    expect(byKey(payments).status).toEqual({ key: "status", type: "enum", required: true, elements: ["to_pay", "sent", "confirmed", "cancelled"] });
+    expect(byKey(payments).itemCount).toMatchObject({ min: 1, max: 49 });
+    expect(Object.keys(byKey(items)).toSorted()).toEqual(["amountSatang", "fromMemberId", "paymentId", "sideExpenseId", "tripId"]);
+    expect(items.indexes.map((i) => i.key).toSorted()).toEqual(["payment", "side_expense", "trip"]);
+    expect(payments.indexes).toEqual([{ key: "trip", type: "key", columns: ["tripId"] }]);
+    const action = SCHEMA.find((t) => t.id === "change_history")!.columns.find((c) => c.key === "action")!;
+    expect(action.type === "enum" && action.elements.slice(51)).toEqual([
+      "side_payment_created",
+      "side_payment_sent",
+      "side_payment_sent_undone",
+      "side_payment_not_received",
+      "side_payment_confirmed",
+      "side_payment_confirmed_on_behalf",
+      "side_payment_cancelled",
+      "side_payments_cancelled",
+    ]);
   });
 });
