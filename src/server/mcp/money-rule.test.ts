@@ -327,6 +327,10 @@ describe("a retried add stores one record", () => {
     expect(await claude("record_pool_expense", inFirstTrip)).toEqual({ kind: "ok", data: { expenseId: first.expenseId, alreadyAdded: true } });
     expect(await claude("record_pool_expense", inOtherTrip)).toEqual({ kind: "ok", data: { expenseId: second.expenseId, alreadyAdded: true } });
     expect(fake.tables("pool_expenses")).toHaveLength(2);
+    // The Trip alone is enough to make it another call.
+    const third = dataOf(await claude("record_pool_expense", { ...expense(otherTripId), idempotencyKey }));
+    expect([third.alreadyAdded, fake.tables("pool_expenses").length]).toEqual([undefined, 3]);
+    expect(row("pool_expenses", third.expenseId as string)).toMatchObject({ tripId: otherTripId, amountSatang: 90_000 });
   });
 
   it("the same key with any one argument changed is a new add: every argument of every add tool counts", async () => {
