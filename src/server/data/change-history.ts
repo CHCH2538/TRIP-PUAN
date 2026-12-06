@@ -32,6 +32,13 @@ export type ChangeAction =
   | "advance_approved"
   | "advance_rejected"
   | "advance_repaid"
+  /**
+   * SUC-84: an own-money cost's life (ADR 0009 section 3). targetId is the cost. Every row keeps a field
+   * `payer` with the payer's Member ID, so a screen can name the payer when someone else edited or deleted it.
+   */
+  | "own_money_cost_added"
+  | "own_money_cost_edited"
+  | "own_money_cost_deleted"
   /** SUC-21: a Pool expense's Receipt attached (or replaced), or waived. No fields; the target is the expense. */
   | "receipt_attached"
   | "receipt_waived"

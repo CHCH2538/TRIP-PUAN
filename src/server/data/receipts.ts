@@ -37,13 +37,17 @@ type ReceiptRow = Models.Row & {
   /** SUC-22: set on an Advance; its payer and status. */
   paidByMemberId?: string | null;
   advanceStatus?: "pending" | "approved" | "rejected" | null;
+  /** SUC-84: an own-money cost (an Advance the Money holder paid), saved approved. */
+  ownMoney?: boolean | null;
 };
 
 /**
  * An approved Advance's Receipt is what it was approved on: nobody replaces or waives it after (SUC-22).
  * Nor does an Advance's payer waive their own Receipt: approval needs a Receipt or someone else's waiver.
+ * An own-money cost is the exception for attaching: nobody approved its Receipt, so one is attached or
+ * replaced after it counts (ADR 0009 section 2). Nobody waives it either way.
  */
-const isLockedAdvance = (row: ReceiptRow) => row.advanceStatus === "approved";
+const isLockedAdvance = (row: ReceiptRow) => row.advanceStatus === "approved" && !row.ownMoney;
 
 export const receiptImageSrc = (tripId: string, expenseId: string) =>
   `/api/trips/${encodeURIComponent(tripId)}/expenses/${encodeURIComponent(expenseId)}/receipt`;
@@ -153,7 +157,8 @@ export const waiveReceipt = defineMutation({
       creatorOrMoneyHolderOfOpenTrip(ctx, input.tripId),
       getReceiptRow(ctx.db, input.tripId, input.expenseId),
     ]);
-    if (!me || managerId === null || !row || isLockedAdvance(row) || row.paidByMemberId === me.$id) throw new ForbiddenError("waiveReceipt");
+    // An approved Advance, own-money cost or not, is never waived: its Receipt, or the lack of one, stands.
+    if (!me || managerId === null || !row || row.advanceStatus === "approved" || row.paidByMemberId === me.$id) throw new ForbiddenError("waiveReceipt");
     if (row.receiptFileId) throw invalid("waiveReceipt", "attached");
     if (row.receiptWaivedAt) return;
     await inTransaction(ctx.db, async (transactionId) => {

@@ -140,8 +140,16 @@ const isPayer = (s: StandingOn) => s.advance.paidByMemberId === s.me.$id;
 /**
  * Edit or delete: the payer until it is approved; after that the Money holder only, never the payer
  * (PM, Jira SUC-84 12352 point 12). An edit can raise an amount that counts, so it is the approver's right.
+ * An own-money cost (ADR 0009 section 3) is changed by its payer alone while the payer holds the money;
+ * once someone else does, by the Trip creator or the Money holder, never the payer: "never the payer"
+ * wins over "the Trip creator".
  */
-const mayChange = (s: StandingOn) => (s.advance.advanceStatus === "approved" ? s.isHolder && !isPayer(s) : isPayer(s));
+const mayChange = (s: StandingOn) => {
+  const { advance } = s;
+  if (advance.advanceStatus !== "approved") return isPayer(s);
+  if (!advance.ownMoney) return s.isHolder && !isPayer(s);
+  return advance.paidByMemberId === s.roles.holderId ? isPayer(s) : s.isManager && !isPayer(s);
+};
 /** Approve or reject: a waiting Advance, by its approver (the Money holder, never the payer). */
 const mayDecide = (s: StandingOn) => s.advance.advanceStatus === "pending" && s.isApprover;
 /**
@@ -150,8 +158,12 @@ const mayDecide = (s: StandingOn) => s.advance.advanceStatus === "pending" && s.
  * `authorize` of edit, delete, approve and reject.
  */
 const mayEditHere = (ctx: Ctx, s: StandingOn) => mayEditRecord(ctx, s.advance, s.me.$id);
-/** Pay back early: an approved Advance, by the Money holder, never their own (the Settlement settles that one). */
-const mayRepay = (s: StandingOn) => s.advance.advanceStatus === "approved" && s.isHolder && !isPayer(s);
+/**
+ * Pay back early: an approved Advance, by the Money holder, never their own (the Settlement settles that
+ * one). Never an own-money cost either: its payer takes it back from the Pool, and what is left settles
+ * at the end (ADR 0009 section 2).
+ */
+const mayRepay = (s: StandingOn) => s.advance.advanceStatus === "approved" && !s.advance.ownMoney && s.isHolder && !isPayer(s);
 
 /**
  * What a viewer saw of an Advance: its fields, split, status, Receipt and what was paid back. The page
@@ -203,6 +215,8 @@ const storedFields = (fields: ReturnType<typeof recordFields>, side: "before" | 
 // ---------------------------------------------------------------- mutations
 
 const advanceInput = z.object({ tripId: rowId, ...expenseFields }).refine(someoneChosen, noOneChosen());
+/** The same fields, and nothing else: no payer, status or flag can be named (ADR 0009 section 2). */
+const ownMoneyInput = z.strictObject({ tripId: rowId, ...expenseFields }).refine(someoneChosen, noOneChosen());
 /** advanceVersionOf, as the viewer's screen had it. */
 const version = z.string().regex(/^[0-9a-f]{16}$/);
 const advanceUpdateInput = z.object({ tripId: rowId, expenseId: rowId, version, ...expenseFields }).refine(someoneChosen, noOneChosen());
@@ -210,46 +224,99 @@ const oneAdvance = z.object({ tripId: rowId, expenseId: rowId });
 /** An action on an Advance someone is looking at: approve, reject, edit, delete, pay back. */
 const seenAdvance = oneAdvance.extend({ version });
 
-/** S11 "I paid with my own money": any Member of an open Trip records an Advance they paid. It waits for approval. */
+/** What one saved Advance or own-money cost starts as, and the Change history row it writes. */
+const RECORD_KINDS = {
+  advance: { status: { advanceStatus: "pending" }, action: "advance_recorded" },
+  // Counts at once: approved from the start, with no decision values, because nobody decided it.
+  ownMoney: { status: { advanceStatus: "approved", ownMoney: true }, action: "own_money_cost_added" },
+} as const;
+
+/** The payer, named in every own-money cost row, so a screen can say whose cost someone else changed. */
+const payerField = (advance: Pick<AdvanceRow, "paidByMemberId">): FieldChange => ({ field: "payer", memberId: advance.paidByMemberId });
+
+/** The Advance, one row per share and the Change history row, in one transaction. `now` is the actor as read just before. */
+async function saveAdvance(
+  ctx: Ctx,
+  mutation: string,
+  kind: keyof typeof RECORD_KINDS,
+  input: z.output<typeof advanceInput>,
+  now: Standing,
+): Promise<{ expenseId: string }> {
+  const { db } = ctx;
+  const members = inTripOrder(await listMemberRows(db, input.tripId));
+  await checkCategory(mutation, db, input.tripId, input.categoryId);
+  const shares = splitEqually(input.amount, chargedMemberIds(mutation, input, members));
+  // The Advance, one row per share, and the Change history row.
+  mustFitOneTransaction(mutation, 1 + shares.length + 1);
+
+  const expenseId = ID.unique();
+  const data = {
+    tripId: input.tripId,
+    title: input.title,
+    amountSatang: input.amount,
+    spentOn: input.spentOn,
+    categoryId: input.categoryId,
+    note: input.note,
+    recordedByMemberId: now.me.$id,
+    paidByMemberId: now.me.$id,
+    ...RECORD_KINDS[kind].status,
+  };
+  // The Receipt is attached afterwards, on the expense, through SUC-21's attachReceipt.
+  await inTransaction(db, async (transactionId) => {
+    // SUC-89: through an AI app, the row also keeps where it came from (record-origin.ts).
+    await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.poolExpenses, rowId: expenseId, data: { ...data, ...originOf(ctx, now.me.$id) }, transactionId });
+    await stageShares(db, { tripId: input.tripId, expenseId }, shares, [], transactionId);
+    const fields = storedFields(recordFields(data, shares.map((s) => s.memberId)), "after");
+    await addChange(
+      db,
+      {
+        tripId: input.tripId,
+        memberId: now.me.$id,
+        memberName: now.me.name,
+        action: RECORD_KINDS[kind].action,
+        targetId: expenseId,
+        fields: kind === "ownMoney" ? [...fields, payerField(data)] : fields,
+      },
+      transactionId,
+    );
+  });
+  return { expenseId };
+}
+
+/**
+ * S11 "I paid with my own money": any Member of an open Trip records an Advance they paid. It waits for
+ * approval. Not the Money holder: nobody approves their own, so theirs is an own-money cost
+ * (recordOwnMoneyCost), and this refuses with `paidBy` / `money_holder` for the screen to say so.
+ */
 export const recordAdvance = defineMutation({
   name: "recordAdvance",
   input: advanceInput,
   authorize: async (ctx, input) => (await standingIn(ctx, input.tripId)) !== null,
   run: async (ctx, input): Promise<{ expenseId: string }> => {
-    const { db } = ctx;
     const now = await standingIn(ctx, input.tripId);
     if (!now) throw new ForbiddenError(recordAdvance.name);
-    const members = inTripOrder(await listMemberRows(db, input.tripId));
-    await checkCategory(recordAdvance.name, db, input.tripId, input.categoryId);
-    const shares = splitEqually(input.amount, chargedMemberIds(recordAdvance.name, input, members));
-    // The Advance, one row per share, and the Change history row.
-    mustFitOneTransaction(recordAdvance.name, 1 + shares.length + 1);
+    if (now.isHolder) throw invalid(recordAdvance.name, "paidBy", "money_holder");
+    return saveAdvance(ctx, recordAdvance.name, "advance", input, now);
+  },
+});
 
-    const expenseId = ID.unique();
-    const data = {
-      tripId: input.tripId,
-      title: input.title,
-      amountSatang: input.amount,
-      spentOn: input.spentOn,
-      categoryId: input.categoryId,
-      note: input.note,
-      recordedByMemberId: now.me.$id,
-      paidByMemberId: now.me.$id,
-      advanceStatus: "pending",
-    };
-    // The Receipt is attached afterwards, on the expense, through SUC-21's attachReceipt.
-    await inTransaction(db, async (transactionId) => {
-      // SUC-89: through an AI app, the row also keeps where it came from (record-origin.ts).
-      await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.poolExpenses, rowId: expenseId, data: { ...data, ...originOf(ctx, now.me.$id) }, transactionId });
-      await stageShares(db, { tripId: input.tripId, expenseId }, shares, [], transactionId);
-      const fields = storedFields(recordFields(data, shares.map((s) => s.memberId)), "after");
-      await addChange(
-        db,
-        { tripId: input.tripId, memberId: now.me.$id, memberName: now.me.name, action: "advance_recorded", targetId: expenseId, fields },
-        transactionId,
-      );
-    });
-    return { expenseId };
+/**
+ * The Money holder records a cost they paid with their own money (ADR 0009 sections 1 and 2). It is an
+ * approved Advance with `ownMoney` set, so it counts at once with nobody to approve it, and every Member
+ * sees it. Only this mutation sets the flag. The input names no payer, status or flag (an input that does
+ * is refused): the payer is the signed-in Member. A Trip creator who holds the money for now (no Trip
+ * account yet) is the Money holder here. The Receipt is optional and attached afterwards. Comes under the
+ * write limit runAction puts on every Server Action write, per person.
+ */
+export const recordOwnMoneyCost = defineMutation({
+  name: "recordOwnMoneyCost",
+  input: ownMoneyInput,
+  authorize: async (ctx, input) => (await standingIn(ctx, input.tripId))?.isHolder === true,
+  run: async (ctx, input): Promise<{ expenseId: string }> => {
+    // Read again, just before writing: the role may have moved since authorize.
+    const now = await standingIn(ctx, input.tripId);
+    if (!now?.isHolder) throw new ForbiddenError(recordOwnMoneyCost.name);
+    return saveAdvance(ctx, recordOwnMoneyCost.name, "ownMoney", input, now);
   },
 });
 
@@ -282,6 +349,7 @@ export const updateAdvance = defineMutation({
     const resubmit = advance.advanceStatus === "rejected";
     const status = resubmit ? { advanceStatus: "pending", decidedByMemberId: null, decidedByName: null, decidedAt: null, rejectReason: null } : {};
     const changed: FieldChange[] = resubmit ? [...fields, { field: "advanceStatus", before: "rejected", after: "pending" }] : fields;
+    const own = Boolean(advance.ownMoney);
     mustFitOneTransaction(updateAdvance.name, 1 + shareWrites(shares, stored) + 1);
 
     await inTransaction(db, async (transactionId) => {
@@ -289,7 +357,14 @@ export const updateAdvance = defineMutation({
       await stageShares(db, { tripId: input.tripId, expenseId: input.expenseId }, shares, stored, transactionId);
       await addChange(
         db,
-        { tripId: input.tripId, memberId: me.$id, memberName: me.name, action: "advance_updated", targetId: input.expenseId, fields: changed },
+        {
+          tripId: input.tripId,
+          memberId: me.$id,
+          memberName: me.name,
+          action: own ? "own_money_cost_edited" : "advance_updated",
+          targetId: input.expenseId,
+          fields: own ? [...changed, payerField(advance)] : changed,
+        },
         transactionId,
       );
     });
@@ -320,9 +395,11 @@ export const deleteAdvance = defineMutation({
     ]);
     mustBeAsSeen(deleteAdvance.name, input.version, advanceVersionOf(advance, stored, repayments));
     if (repayments.length > 0) throw invalid(deleteAdvance.name, "expenseId", "repaid");
+    const own = Boolean(advance.ownMoney);
     const fields = [
       ...storedFields(recordFields(advance, splitMemberIds(stored, inTripOrder(memberRows))), "before"),
       { field: "advanceStatus", before: advance.advanceStatus },
+      ...(own ? [payerField(advance)] : []),
     ];
     // Fits whenever saving it did: its shares, the Advance and the Change history row.
     mustFitOneTransaction(deleteAdvance.name, stored.length + 2);
@@ -334,7 +411,7 @@ export const deleteAdvance = defineMutation({
       await db.deleteRow({ databaseId: DATABASE_ID, tableId: TABLES.poolExpenses, rowId: input.expenseId, transactionId });
       await addChange(
         db,
-        { tripId: input.tripId, memberId: me.$id, memberName: me.name, action: "advance_deleted", targetId: input.expenseId, fields },
+        { tripId: input.tripId, memberId: me.$id, memberName: me.name, action: own ? "own_money_cost_deleted" : "advance_deleted", targetId: input.expenseId, fields },
         transactionId,
       );
     });
@@ -669,6 +746,8 @@ export type MyAdvance = {
   recordedAt: string;
   shareCount: number;
   status: AdvanceStatus;
+  /** SUC-84: an own-money cost. */
+  ownMoney?: boolean;
   /** Paid back early by the Money holder so far: 0 unless approved. */
   repaidSatang: Satang;
 };
@@ -710,6 +789,7 @@ export async function listMyAdvancesFor(ctx: Ctx, tripId: string): Promise<MyAdv
     recordedAt: a.$createdAt,
     shareCount: shares[i]!.length,
     status: a.advanceStatus,
+    ownMoney: Boolean(a.ownMoney),
     repaidSatang: repaidSatangOf(repayments.filter((r) => r.expenseId === a.$id)),
   }));
 }
@@ -725,6 +805,8 @@ export type AdvanceView = {
     paidBy: ExpenseMember;
     recordedAt: string;
     status: AdvanceStatus;
+    /** SUC-84: the Money holder's own-money cost: counts at once, nobody approved it. */
+    ownMoney?: boolean;
     /** Current Members in Trip order, then any Left member in the split. */
     shares: Array<{ member: ExpenseMember; satang: Satang }>;
     chargedToAll: boolean;
@@ -845,6 +927,7 @@ export async function getAdvanceFor(ctx: Ctx, tripId: string, expenseId: string)
       paidBy: memberRef(advance.paidByMemberId, members, me.$id),
       recordedAt: advance.$createdAt,
       status: advance.advanceStatus,
+      ownMoney: Boolean(advance.ownMoney),
       shares: order.map((memberId) => ({ member: memberRef(memberId, members, me.$id), satang: satangOf.get(memberId)! })),
       chargedToAll,
       ...(decided && {

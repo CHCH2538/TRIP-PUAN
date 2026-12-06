@@ -71,4 +71,14 @@ describe("schema", () => {
     for (const c of added) expect(c.required).toBe(false);
     expect(table.columns.find((c) => c.key === "promptPayId")!.required).toBe(true);
   });
+
+  // SUC-84, ADR 0009 section 9 and test 33: additive only.
+  it("the own-money flag is an optional boolean, and the Change history enum only gains its three actions", () => {
+    const flag = SCHEMA.find((t) => t.id === "pool_expenses")!.columns.find((c) => c.key === "ownMoney")!;
+    expect(flag).toEqual({ key: "ownMoney", type: "boolean", required: false });
+    const action = SCHEMA.find((t) => t.id === "change_history")!.columns.find((c) => c.key === "action")!;
+    expect(action.type === "enum" && action.elements).toEqual(
+      expect.arrayContaining(["advance_recorded", "advance_repaid", "own_money_cost_added", "own_money_cost_edited", "own_money_cost_deleted"]),
+    );
+  });
 });

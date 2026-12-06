@@ -52,6 +52,8 @@ export type ExpenseRow = Models.Row & {
   recordedByMemberId: string;
   /** SUC-22: set on an Advance (advances.ts), which the Pool wallet reads below skip. */
   paidByMemberId?: string | null;
+  /** SUC-84: true on an own-money cost, an Advance the Money holder paid (recordOwnMoneyCost sets it; nothing else does). Empty: not one. */
+  ownMoney?: boolean | null;
   // SUC-21 Receipts (receipts.ts). Missing on rows from before the columns existed.
   receiptFileId?: string | null;
   receiptWaivedByMemberId?: string | null;
