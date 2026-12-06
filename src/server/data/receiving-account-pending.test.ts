@@ -17,7 +17,7 @@ import {
   receivingAccountChangeWaitsFor,
   proposeMoneyHolder,
 } from "./pool-wallets";
-import { RECEIVING_ACCOUNT_DELAY_MS } from "./receiving-account-delay";
+import { TRIP_ACCOUNT_DELAY_MS } from "./receiving-account-delay";
 import { archiveTrip, unarchiveTrip } from "./trip-lifecycle";
 import { createTrip } from "./trips";
 import { dedupeReads } from "./dedupe-reads";
@@ -36,7 +36,7 @@ const OLD = "0812345678";
 const NEW = "0898765432";
 const NOW = "2027-01-01T03:00:00.000Z";
 const later = (ms: number) => new Date(Date.parse(NOW) + ms).toISOString();
-const DUE = later(RECEIVING_ACCOUNT_DELAY_MS);
+const DUE = later(TRIP_ACCOUNT_DELAY_MS);
 
 let fake = fakeTablesDb();
 const as = (actor: MutationContext["actor"]): MutationContext => ({ actor, db: fake.db });
@@ -121,7 +121,7 @@ describe("changing it once something was paid: a 12-hour wait", () => {
     someSlip(tripId);
     expect(await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW })).toEqual({ effectiveAt: DUE });
 
-    at(later(RECEIVING_ACCOUNT_DELAY_MS - 1));
+    at(later(TRIP_ACCOUNT_DELAY_MS - 1));
     expect(await effective(tripId)).toBe(OLD);
     expect(await getPayFor(guy(), tripId, collectionId, "2027-01-01")).toMatchObject({
       payload: promptPayPayload({ kind: "phone", value: OLD }, 500_000),
@@ -170,7 +170,7 @@ describe("changing it once something was paid: a 12-hour wait", () => {
     await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
     at(later(6 * 60 * 60_000));
     const second = await changeReceivingAccount.execute(ton(), { tripId, promptPayId: "0811111111" });
-    expect(second).toEqual({ effectiveAt: later(6 * 60 * 60_000 + RECEIVING_ACCOUNT_DELAY_MS) });
+    expect(second).toEqual({ effectiveAt: later(6 * 60 * 60_000 + TRIP_ACCOUNT_DELAY_MS) });
     at(DUE);
     expect(await effective(tripId)).toBe(OLD);
     at(second.effectiveAt!);

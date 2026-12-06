@@ -4,12 +4,15 @@
 // The QR reader here is fake: pick what the next upload returns, then upload any picture.
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/tp";
+import type { MaskedBankAccount } from "@/domain/bank-account";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
+import { PersonalAccountWaiting } from "@/app/(app)/account/promptpay/_components/personal-account-waiting";
 import type { FormAction } from "@/app/(app)/trips/[tripId]/collections/_components/types";
 import { ChangePromptPayForm } from "@/app/(app)/trips/_components/change-promptpay-form";
 import { emptyPromptPayEntry, type PromptPayEntry, type QrReadResult, type ReadQr } from "@/app/(app)/trips/_components/promptpay-entry";
 import { PromptPayField } from "@/app/(app)/trips/_components/promptpay-field";
-import { MyPromptPayForm, MyPromptPayRow, type MyPromptPayCurrent } from "@/app/(app)/trips/_components/my-promptpay";
+import { MyPromptPayForm, MyPromptPayRow, PersonalAccountOnFile } from "@/app/(app)/trips/_components/my-promptpay";
 import { AccountChangedNotice, ReceivingAccountRow } from "@/app/(app)/trips/_components/receiving-account";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -37,7 +40,13 @@ const failedAction: FormAction = async () => {
 };
 
 // Example value only.
-const MINE: MyPromptPayCurrent = { kind: "phone", masked: "xxx-xxx-4321" as MaskedPromptPayId, last4: "4321" };
+const MINE: MaskedReceivingMethod = { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-4321" as MaskedPromptPayId, last4: "4321" };
+const MY_BANK: MaskedReceivingMethod = { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } as MaskedBankAccount };
+/** The server refuses the bank fields (type anything valid, confirm the sheet). */
+const bankRefusedAction: FormAction = async () => {
+  await wait(900);
+  return { ok: false, error: "invalid", issues: [{ path: "bankAccountNumber", code: "same" }] };
+};
 
 const okAction: FormAction = async () => {
   await wait(1500);
@@ -123,22 +132,64 @@ export function MyPromptPayDemos() {
       <State label="the way in (S16, Settlement, S18): nothing on file / on file">
         <MyPromptPayRow current={null} href="#my-promptpay" />
         <MyPromptPayRow current={MINE} href="#my-promptpay" className="mt-3" />
+        <MyPromptPayRow current={MY_BANK} href="#my-promptpay" className="mt-3" />
       </State>
 
       <div id="my-promptpay-empty">
         <State label="screen, nothing on file: who sees it, then the field (save goes straight in)">
-          <MyPromptPayForm current={null} saveAction={okAction} readQr={readQr} cancelHref="#my-promptpay" />
+          <MyPromptPayForm current={null} saveAction={okAction} readQr={readQr} cancelHref="#my-promptpay" waitHours={1} />
         </State>
       </div>
 
       <div id="my-promptpay-set">
         <State label="screen, on file: เปลี่ยน opens the field and a sheet; ลบ opens a sheet">
-          <MyPromptPayForm current={MINE} saveAction={okAction} removeAction={okAction} readQr={readQr} cancelHref="#my-promptpay" />
+          <MyPromptPayForm current={MINE} saveAction={okAction} removeAction={okAction} readQr={readQr} cancelHref="#my-promptpay" waitHours={1} />
         </State>
       </div>
 
       <State label="server says it's the same account (type any other valid number, press เปลี่ยนบัญชี)">
-        <MyPromptPayForm current={MINE} saveAction={sameAction} removeAction={failedAction} readQr={readQr} cancelHref="#my-promptpay" />
+        <MyPromptPayForm current={MINE} saveAction={sameAction} removeAction={failedAction} readQr={readQr} cancelHref="#my-promptpay" waitHours={1} />
+      </State>
+
+      <div id="my-account-bank">
+        <State label="SUC-87 bank account, nothing on file: choose บัญชีธนาคาร, fill in, save opens the confirm sheet (เช็กบัญชีก่อนบันทึก)">
+          <MyPromptPayForm current={null} saveAction={okAction} readQr={readQr} cancelHref="#my-account-bank" waitHours={1} />
+        </State>
+      </div>
+
+      <State label="SUC-87 bank account on file: bank, last 4 and short name; เปลี่ยน (either method) and ลบบัญชีธนาคาร">
+        <MyPromptPayForm current={MY_BANK} saveAction={okAction} removeAction={okAction} readQr={readQr} cancelHref="#my-account-bank" waitHours={1} />
+      </State>
+
+      <State label="SUC-87 server says it's the same bank account (the sheet steps aside, the message is under เลขบัญชี)">
+        <MyPromptPayForm current={MY_BANK} saveAction={bankRefusedAction} readQr={readQr} cancelHref="#my-account-bank" waitHours={1} />
+      </State>
+
+      <div id="my-account-waiting">
+        <State label="SUC-87 personal wait: PromptPay in use, a bank account waiting 1 hour (ยกเลิกการเปลี่ยน opens the sheet)">
+          <PersonalAccountWaiting
+            waiting={{ method: MY_BANK, effectiveAt: "2026-12-06T10:40:00.000Z" }}
+            current={MINE}
+            waitHours={1}
+            cancelAction={async () => {
+              await wait(900);
+              return { ok: true, data: "cancelled" };
+            }}
+          />
+          <PersonalAccountOnFile method={MINE} />
+        </State>
+      </div>
+
+      <State label="SUC-87 personal wait: nothing in use meanwhile (removed, then set); cancel answers that it already started">
+        <PersonalAccountWaiting
+          waiting={{ method: MINE, effectiveAt: "2026-12-06T10:40:00.000Z" }}
+          current={null}
+          waitHours={1}
+          cancelAction={async () => {
+            await wait(900);
+            return { ok: true, data: "nothing" };
+          }}
+        />
       </State>
     </>
   );

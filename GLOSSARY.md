@@ -69,6 +69,18 @@ _Avoid_: Pool, kitty, fund
 The dated list of every movement of money into and out of the Pool wallet.
 _Avoid_: Ledger, transactions, history
 
+**Trip account**:
+The receiving account stored on a Trip, where Payments into the Pool wallet are sent. The Money holder sets it, as a copy of their Personal account or as a separate account; from then on it belongs to the Trip and can only be replaced, never removed.
+_Avoid_: Pool account, group account, the Money holder's PromptPay
+
+**Personal account**:
+A Member's own receiving account, where other Members pay them directly: Settlement transfers and Side expense bills.
+_Avoid_: My PromptPay, wallet
+
+**Receiving method**:
+The kind of a Trip account or Personal account: PromptPay or bank account. An account has exactly one at a time.
+_Avoid_: Payment method, payout method
+
 **Change history**:
 The read-only record of every create, edit and delete of a money record, with who made it, when, and the values before and after. Every Member of the Trip can see it.
 _Avoid_: Audit log, activity, edit log

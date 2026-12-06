@@ -3,7 +3,7 @@ import { openPromptPayId, REMOVED_PROMPTPAY_ID } from "@/server/crypto/promptpay
 import { signedInJustNow } from "@/test/fresh-sign-in";
 import { as, at, fake, GUY, guy, memberIdOf, MINT, mint, PRAE, prae, resetSlipTrip, setup, TON, ton } from "@/test/slip-trip";
 import { accountDeletion, deleteAccount, getDeleteBlockersFor } from "./account-delete";
-import { setMyPromptPay } from "./account-promptpay";
+import { setMyPersonalAccount } from "./account-promptpay";
 import { listBalancesFor } from "./balance";
 import { joinTrip } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
@@ -186,9 +186,23 @@ describe("deleteAccount never changes anyone's money", () => {
 
   it("removes their own PromptPay", async () => {
     await setup();
-    await setMyPromptPay.execute(guy(), { promptPayId: "0811111111" });
+    await setMyPersonalAccount.execute(fresh(guy()), { promptPayId: "0811111111" });
     await deleteAccount.execute(fresh(guy()), CONFIRM);
     expect(fake.tables("account_promptpay")).toEqual([]);
+  });
+
+  it("ADR 0008 §9: removes their Personal account's bank account, and one still waiting with it", async () => {
+    await setup();
+    // Obviously fake values only: the repo is public.
+    await setMyPersonalAccount.execute(fresh(guy()), { receivingMethod: "bank", bankCode: "004", bankAccountNumber: "1234567890", bankAccountName: "บุญมา สมใจ" });
+    Object.assign(fake.tables("account_promptpay")[0]!, {
+      pendingReceivingMethod: "promptpay",
+      pendingPromptPayId: "0822222222",
+      pendingEffectiveAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+    });
+    await deleteAccount.execute(fresh(guy()), CONFIRM);
+    expect(fake.tables("account_promptpay")).toEqual([]);
+    expect(everyTable()).not.toMatch(/1234567890|บุญมา สมใจ|0822222222/);
   });
 
   it("keeps a deleted Member from being claimed by the Invite link", async () => {

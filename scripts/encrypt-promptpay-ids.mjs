@@ -17,6 +17,7 @@ import {
   PROMPTPAY_COLUMNS,
   PROMPTPAY_KEY_FORMAT,
   SEALED_PROMPTPAY_ID_MAX_LENGTH,
+  SEALED_TEXT_MAX_LENGTH,
 } from "../src/server/crypto/promptpay-envelope.ts";
 import { DATABASE_ID } from "../src/server/data/schema.ts";
 
@@ -33,9 +34,11 @@ if (write && !key) throw new Error("--write needs PROMPTPAY_KEY");
 const db = new TablesDB(new Client().setEndpoint(endpoint).setProject(project).setKey(apiKey));
 
 if (write) {
-  for (const { tableId, key: field } of PROMPTPAY_COLUMNS) {
+  for (const { tableId, key: field, holds } of PROMPTPAY_COLUMNS) {
     const column = await db.getColumn({ databaseId: DATABASE_ID, tableId, key: field });
-    if (typeof column.size !== "number" || column.size < SEALED_PROMPTPAY_ID_MAX_LENGTH) {
+    // ADR 0008: a column of text (a bank account name) holds a longer encrypted value than one of digits.
+    const longest = holds === "text" ? SEALED_TEXT_MAX_LENGTH : SEALED_PROMPTPAY_ID_MAX_LENGTH;
+    if (typeof column.size !== "number" || column.size < longest) {
       throw new Error(`${tableId}.${field} is too short for an encrypted value: widen it first (scripts/setup-appwrite.mjs)`);
     }
   }
