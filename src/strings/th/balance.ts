@@ -87,6 +87,7 @@ export const balance = {
     sidePaymentSent: "โอนจ่ายแยกให้{name}",
     sidePaymentReceived: "{name}โอนจ่ายแยกให้คุณ",
     sidePaymentSub: "จ่ายแยก {count} รายการ",
+    sidePaymentWord: "โอนจ่ายแยก",
   },
 
   empty: {
