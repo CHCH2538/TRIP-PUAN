@@ -29,6 +29,8 @@ export const poolLog = {
     member: { chip: "สมาชิก", title: "กรองตามสมาชิก", all: "ทุกคน" },
     collection: { chip: "รอบเก็บเงิน", title: "กรองตามรอบเก็บเงิน", all: "ทุกรอบ" },
     date: { chip: "วันที่", title: "กรองตามวันที่", all: "ทุกวัน" },
+    /** SUC-84: the digest card's window, 20:00 to 20:00 Bangkok. A link chip that is on; one tap clears it. */
+    window: { label: "ช่วงเวลา", chip: "{from} 20:00 – {to} 20:00", clear: "ช่วงเวลา: {value} กดเพื่อล้าง" },
     /** Stage 2: a row of three link chips; the one that is on is filled and ticked. */
     dir: { label: "เงินเข้าหรือออก", all: "ทั้งหมด", in: "เงินเข้า", out: "เงินออก" },
     category: { chip: "หมวด", title: "กรองตามหมวด", all: "ทุกหมวด" },

@@ -17,7 +17,7 @@ const input: PoolDigestInput = {
   tripName: "โตเกียว 5 วัน",
   themeKey: "tomato",
   outflowCount: 3,
-  poolLogUrl: "https://liff.line.me/1234567890-AbCdEfGh/trips/t1/pool-log?window=2027-01-15",
+  poolLogUrl: "https://liff.line.me/1234567890-AbCdEfGh/trips/t1/pool-log?window=2027-01-15&dir=out",
 };
 const card = (over: Partial<PoolDigestInput> = {}) => poolDigestCard({ ...input, ...over });
 

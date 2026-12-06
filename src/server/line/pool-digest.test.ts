@@ -120,7 +120,7 @@ describe("the counts (test 26)", () => {
     await poolExpense(tripId);
     await run();
     const uris = JSON.stringify(pushes[0]!.messages).match(/"uri":"[^"]*"/g);
-    expect(uris).toEqual([`"uri":"https://liff.line.me/1234567890-AbCdEfGh/trips/${tripId}/pool-log?window=${DAY}"`]);
+    expect(uris).toEqual([`"uri":"https://liff.line.me/1234567890-AbCdEfGh/trips/${tripId}/pool-log?window=${DAY}&dir=out"`]);
   });
 });
 

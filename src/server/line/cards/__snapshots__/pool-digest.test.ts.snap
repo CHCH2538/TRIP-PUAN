@@ -42,7 +42,7 @@ exports[`poolDigestCard > matches the agreed card 1`] = `
           "action": {
             "label": "ดูในแอป",
             "type": "uri",
-            "uri": "https://liff.line.me/1234567890-AbCdEfGh/trips/t1/pool-log?window=2027-01-15",
+            "uri": "https://liff.line.me/1234567890-AbCdEfGh/trips/t1/pool-log?window=2027-01-15&dir=out",
           },
           "color": "#0A0F2C",
           "height": "md",

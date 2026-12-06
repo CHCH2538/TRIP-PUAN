@@ -21,7 +21,7 @@ export type AppLinks = {
   pay(tripId: string, collectionId: string): string;
   /** S10 the Member's Slip for a Collection. */
   slip(tripId: string, collectionId: string): string;
-  /** S12 Pool log. With a day (SUC-84), opened on that day's digest window, 20:00 Bangkok the day before to 20:00 on it; nothing else. */
+  /** S12 Pool log. With a day (SUC-84), opened on that day's digest window, 20:00 Bangkok the day before to 20:00 on it, money out only (what the digest counts); nothing else. */
   poolLog(tripId: string, window?: string): string;
   /** S14 Approvals, the Money holder's queue. */
   approvals(tripId: string): string;
@@ -42,7 +42,7 @@ export function appLinks(options: { liffId: string | undefined; origin: string }
     collection,
     pay: (tripId, collectionId) => `${collection(tripId, collectionId)}/pay`,
     slip: (tripId, collectionId) => `${collection(tripId, collectionId)}/slip`,
-    poolLog: (tripId, window) => `${trip(tripId)}/pool-log${window ? `?window=${encodeURIComponent(window)}` : ""}`,
+    poolLog: (tripId, window) => `${trip(tripId)}/pool-log${window ? `?window=${encodeURIComponent(window)}&dir=out` : ""}`,
     approvals: (tripId) => `${trip(tripId)}/approvals`,
     myPromptPay: () => `${base}/account/promptpay`,
   };
