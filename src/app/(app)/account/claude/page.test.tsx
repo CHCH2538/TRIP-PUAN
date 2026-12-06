@@ -30,8 +30,8 @@ describe("/account/claude (SUC-29)", () => {
 
   it("lists each connection by name and host, its access, and a Disconnect for it", async () => {
     list.mockResolvedValueOnce([
-      { id: "a".repeat(32), name: "Claude", host: "claude.ai", canWrite: false, connectedAt: "2026-12-01T03:00:00.000Z", lastUsedAt: "2026-12-04T03:00:00.000Z" },
-      { id: "b".repeat(32), name: "ChatGPT", host: "chatgpt.com", canWrite: true, connectedAt: "2026-12-02T03:00:00.000Z", lastUsedAt: "2026-12-02T03:00:00.000Z" },
+      { id: "a".repeat(32), name: "Claude", host: "claude.ai", canWrite: false, connectedAt: "2026-12-01T03:00:00.000Z", lastUsedAt: "2026-12-04T03:00:00.000Z", unverified: false, endsAt: null },
+      { id: "b".repeat(32), name: "ChatGPT", host: "chatgpt.com", canWrite: true, connectedAt: "2026-12-02T03:00:00.000Z", lastUsedAt: "2026-12-02T03:00:00.000Z", unverified: false, endsAt: null },
     ]);
     render(await ClaudeConnectionsPage());
     expect(screen.getByText("Claude · claude.ai")).toBeTruthy();
@@ -41,5 +41,18 @@ describe("/account/claude (SUC-29)", () => {
     expect(screen.getAllByRole("button", { name: new RegExp(t.disconnect) })).toHaveLength(2);
     const ids = [...document.querySelectorAll<HTMLInputElement>('input[name="grantId"]')].map((i) => i.value);
     expect(ids).toEqual(["a".repeat(32), "b".repeat(32)]);
+    expect(screen.queryByText(t.unverified)).toBeNull();
+  });
+
+  it("an unverified app shows by its host alone, marked unverified, read only, with the day it ends (SUC-90)", async () => {
+    list.mockResolvedValueOnce([
+      { id: "c".repeat(32), name: null, host: "tripbot.example", canWrite: false, connectedAt: "2026-12-01T03:00:00.000Z", lastUsedAt: "2026-12-04T03:00:00.000Z", unverified: true, endsAt: "2026-12-31T03:00:00.000Z" },
+    ]);
+    const { container } = render(await ClaudeConnectionsPage());
+    expect(screen.getByText("tripbot.example")).toBeTruthy();
+    expect(screen.getByText(t.unverified)).toBeTruthy();
+    expect(screen.getByText(/ดูอย่างเดียว/)).toBeTruthy();
+    expect(container.textContent).toContain("หมดอายุ 31 ธ.ค.");
+    expect(screen.getByRole("button", { name: `${t.disconnect} tripbot.example` })).toBeTruthy();
   });
 });

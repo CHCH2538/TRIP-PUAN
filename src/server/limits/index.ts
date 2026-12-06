@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { TablesDB } from "node-appwrite";
 import { bangkokToday } from "@/domain/trip-phase";
-import { countRateLimitHit, deleteRateLimitRowsBefore } from "../data/rate-limits";
+import { countRateLimitHit, deleteRateLimitRowsBefore, readRateLimitCount } from "../data/rate-limits";
 
 /**
  * Abuse limits (SUC-40, SUC-52, SUC-60): every number that stops one person or one script from filling
@@ -87,6 +87,9 @@ const MINUTE_MS = 60_000;
 /** How many hits a window takes: per clock minute, or per Bangkok day (SUC-60). */
 export type Limit = { perMinute: number } | { perDay: number };
 
+const dayWindow = (now: Date) => `day-${bangkokToday(now)}`;
+const windowRowId = (scope: string, key: string, window: string | number) => hashedRowId("rl", [scope, key, window]);
+
 /**
  * Counts one hit for `key` (a person's ID, a grant's ID, a Trip's ID) in `scope` and says whether it is
  * within the limit for the current window: the minute, or the day in Bangkok. True: go on. False: refuse.
@@ -104,12 +107,26 @@ export async function checkLimit(
   limit: Limit & { failClosed?: boolean },
   now: Date = new Date(),
 ): Promise<boolean> {
-  const [window, max] = "perDay" in limit ? [`day-${bangkokToday(now)}`, limit.perDay] : [Math.floor(now.getTime() / MINUTE_MS), limit.perMinute];
+  const [window, max] = "perDay" in limit ? [dayWindow(now), limit.perDay] : [Math.floor(now.getTime() / MINUTE_MS), limit.perMinute];
   try {
-    return (await countRateLimitHit(db, scope, hashedRowId("rl", [scope, key, window]))) <= max;
+    return (await countRateLimitHit(db, scope, windowRowId(scope, key, window))) <= max;
   } catch (error) {
     console.error(`Rate limit ${scope} unavailable:`, error instanceof Error ? error.name : "unknown error");
     return !limit.failClosed;
+  }
+}
+
+/**
+ * Whether `key` already has a hit in `scope` today (Bangkok), without counting one: for a rule that
+ * counts something once a day (SUC-90). The hit itself is a `perDay` checkLimit with the same scope and
+ * key. False when the counter can't be read (logged by name), so the caller goes on to count.
+ */
+export async function countedToday(db: TablesDB, scope: string, key: string, now: Date = new Date()): Promise<boolean> {
+  try {
+    return (await readRateLimitCount(db, windowRowId(scope, key, dayWindow(now)))) > 0;
+  } catch (error) {
+    console.error(`Rate limit ${scope} unavailable:`, error instanceof Error ? error.name : "unknown error");
+    return false;
   }
 }
 

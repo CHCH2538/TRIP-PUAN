@@ -365,3 +365,59 @@ describe("tools", () => {
     expect(JSON.stringify(error.mock.calls)).not.toContain("SECRET");
   });
 });
+
+describe("an unverified app (SUC-90, ADR 0007 section 3)", () => {
+  /** A live grant of an app on no list, and its access token. `scope` is what the row says. */
+  function connectUnverified(scope = "trips:read", row: Record<string, unknown> = { tier: "unknown" }) {
+    const secret = newSecret();
+    const grantId = `u${fake.tables("claude_grants").length}`.padEnd(32, "0");
+    fake.tables("claude_grants").push({ $id: grantId, $createdAt: new Date().toISOString(), userId: ME, clientId: "https://tripbot.example/oauth/client.json", scope, resource: URL_, lastUsedAt: null, ...row });
+    fake.tables("oauth_tokens").push({ $id: tokenRowId(secret), grantId, kind: "access", expiresAt: new Date(Date.now() + 900_000).toISOString() });
+    return secret;
+  }
+  const TEN = ["list_trips", "get_trip", "list_members", "list_collections", "get_collection", "get_balance", "get_pool_log", "list_side_expenses", "get_pool_expense", "get_settlement"];
+
+  it("tools/list shows only its ten reads, decided from the stored grant: no Change history, no Slips to review, no write", async () => {
+    // Whatever the row's scope says, and with the tier column missing (the client ID is on no list).
+    for (const [scope, row] of [["trips:read", { tier: "unknown" }], ["trips:read trips:write", { tier: "unknown" }], ["trips:read trips:write", {}]] as const) {
+      token = connectUnverified(scope, row);
+      const { status, body } = await call(modern("tools/list"));
+      expect(status).toBe(200);
+      const tools = body.result.tools as Array<{ name: string; annotations: Record<string, unknown> }>;
+      expect(tools.map((t) => t.name)).toEqual(TEN);
+      for (const tool of tools) expect(tool.annotations.readOnlyHint).toBe(true);
+    }
+  });
+
+  it("tools/call: a tool it doesn't have is an unknown tool, the same answer as a made-up name, and nothing is written", async () => {
+    token = connectUnverified("trips:read trips:write");
+    const tripId = "t".repeat(20);
+    const made = await call(modern("tools/call", { name: "no_such_tool", arguments: {} }));
+    for (const [name, args] of [
+      ["get_change_history", { tripId }],
+      ["list_slips_to_review", { tripId }],
+      ["add_member", { tripId, name: "x" }],
+      ["start_settlement", { tripId }],
+      ["mark_transfer_sent", { tripId, transferId: "x" }],
+    ] as const) {
+      const { status, body } = await call(modern("tools/call", { name, arguments: args }));
+      expect([name, status, body.error]).toEqual([name, made.status, made.body.error]);
+    }
+    expect(made.body.error.message).toBe("Unknown tool");
+    expect(fake.tables("members")).toEqual([]);
+    expect(fake.tables("change_history")).toEqual([]);
+  });
+
+  it("tools/call: one of its ten reads answers", async () => {
+    token = connectUnverified();
+    const { status, body } = await call(modern("tools/call", { name: "list_trips", arguments: {} }));
+    expect(status).toBe(200);
+    expect(body.result.isError).not.toBe(true);
+  });
+
+  it("is refused once its 30 days are over, though its token row has not expired", async () => {
+    token = connectUnverified();
+    fake.tables("claude_grants").at(-1)!.$createdAt = new Date(Date.now() - 30 * 24 * 60 * 60_000 - 1).toISOString();
+    expect((await call(modern("tools/list"))).status).toBe(401);
+  });
+});

@@ -187,6 +187,8 @@ describe("delete", () => {
     // account delete (deleteClaudeGrantsOf) remove them. Fresh-session markers (SUC-59) are a hashed
     // session ID and a user ID, swept by the daily cron after 10 minutes. Used LIFF tokens (SUC-44) are a
     // hashed token and its expiry, nothing else, swept by the daily cron once the token has expired.
+    // A stored authorization request (SUC-90) is a user ID and an AI app's own request, no Trip data:
+    // swept by the daily cron after 15 minutes, and removed with the account (deleteClaudeGrantsOf).
     const rest = SCHEMA.map((t) => t.id).filter((id) => !TRIP_TABLES.includes(id));
     expect(rest.sort()).toEqual(
       [
@@ -195,6 +197,7 @@ describe("delete", () => {
         TABLES.deletedTrips,
         TABLES.freshSessions,
         TABLES.loginRequests,
+        TABLES.oauthRequests,
         TABLES.oauthTokens,
         TABLES.pendingSignIns,
         TABLES.pushLog,

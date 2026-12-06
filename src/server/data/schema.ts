@@ -46,6 +46,7 @@ export const TABLES = {
   rateLimits: "rate_limits",
   claudeGrants: "claude_grants",
   oauthTokens: "oauth_tokens",
+  oauthRequests: "oauth_requests",
 } as const;
 
 /**
@@ -859,12 +860,18 @@ export const SCHEMA: TableSpec[] = [
       { key: "resource", type: "varchar", size: 256, required: true },
       // Set when the code is exchanged and at every refresh. Null: Allowed but never connected.
       { key: "lastUsedAt", type: "datetime", required: false },
+      // SUC-90: "unknown" when the connection was Allowed on the unverified-app consent page (read only,
+      // short tokens, ends 30 days after $createdAt). Null: a known app's, or a row from before SUC-90;
+      // isUnknownAppGrant (oauth-tokens.ts) is the one rule that reads it.
+      { key: "tier", type: "enum", required: false, elements: ["unknown"] },
     ],
     indexes: [
       // The person's connections (the settings page and the per-person limits).
       { key: "user", type: "key", columns: ["userId"] },
       // The daily cleanup of connections that never connected or ran out.
       { key: "lastUsed", type: "key", columns: ["lastUsedAt"] },
+      // SUC-90: the daily cleanup of unknown apps' connections past their 30 days.
+      { key: "tier", type: "key", columns: ["tier"] },
     ],
   },
   {
@@ -887,6 +894,23 @@ export const SCHEMA: TableSpec[] = [
     ],
     indexes: [
       { key: "grant", type: "key", columns: ["grantId"] },
+      { key: "expires", type: "key", columns: ["expiresAt"] },
+    ],
+  },
+  {
+    // SUC-90: an unverified app's authorization request, kept while the person signs in to LINE again
+    // (oauth-requests.ts). The row ID is a hash of the person and the request. 15 minutes; the daily
+    // cleanup deletes rows past expiresAt, and an account delete deletes the person's.
+    id: TABLES.oauthRequests,
+    name: "OAuth requests",
+    columns: [
+      { key: "userId", type: "varchar", size: ID_SIZE, required: true },
+      // The request's own parameters (client_id, redirect_uri, state, PKCE challenge, scope, resource) as JSON.
+      { key: "params", type: "varchar", size: 4096, required: true },
+      { key: "expiresAt", type: "datetime", required: true },
+    ],
+    indexes: [
+      { key: "user", type: "key", columns: ["userId"] },
       { key: "expires", type: "key", columns: ["expiresAt"] },
     ],
   },
