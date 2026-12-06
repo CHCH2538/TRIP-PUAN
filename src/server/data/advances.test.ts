@@ -591,6 +591,17 @@ describe("recordAdvanceRepayment", () => {
     expect(old).not.toHaveProperty("note");
   });
 
+  it("cancels a Money holder request still waiting, with one row (SUC-86)", async () => {
+    const { tripId } = await newTrip();
+    const expenseId = await approvedAdvance(tripId);
+    fake.tables("pool_wallets")[0]!.pendingHolderMemberId = memberIdOf("Guy");
+    await recordAdvanceRepayment.execute(prae(), repay(tripId, expenseId, "100"));
+    expect(fake.tables("pool_wallets")[0]!.pendingHolderMemberId).toBeNull();
+    expect(fake.tables("change_history").filter((c) => c.action === "holder_request_cancelled")).toEqual([
+      expect.objectContaining({ tripId, targetId: memberIdOf("Guy"), memberId: memberIdOf("Guy") }),
+    ]);
+  });
+
   it("needs how it was paid, and a note of at most 200 characters", async () => {
     const { tripId } = await newTrip();
     const expenseId = await approvedAdvance(tripId);

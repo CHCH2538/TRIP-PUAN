@@ -7,8 +7,8 @@ import type { Strings } from "@/strings";
 export const noTripAccount = {
   /** 12353: the Trip creator, and every other Member. {creator}: the Trip creator's name. */
   holdsForNow: {
-    creator: "No money holder is chosen yet. You hold the money for now, until someone accepts.",
-    member: "No money holder is chosen yet. {creator} (the trip creator) holds the money for now.",
+    creator: "No Money holder is chosen yet. You hold the money for now, until someone accepts.",
+    member: "No Money holder is chosen yet. {creator} (the Trip creator) holds the money for now.",
     /** A sub line or a row: the short form. */
     short: "{creator} holds the money for now",
   },
@@ -34,6 +34,16 @@ export const noTripAccount = {
     askedSub: "Waiting for them to accept",
   },
 
+  /** Trip home, after a Pool expense on a Trip with no Trip account (see the Thai file). */
+  locked: {
+    creatorTitle: "You're this Trip's Money holder",
+    creatorBody: "A Pool expense is recorded, so the Money holder can't change.",
+    memberTitle: "{creator} (the Trip creator) is this Trip's Money holder",
+    memberBody: "A Pool expense is recorded, so the Money holder can't change. You don't have to pay anything yet.",
+    rowTitle: "{creator} holds the money",
+    rowSub: "Can't change now",
+  },
+
   /** Trip home: under the Pool wallet's amount. */
   poolSub: "No Collections yet",
 
@@ -42,6 +52,11 @@ export const noTripAccount = {
 
   /** The bot, to a Slip sent on such a Trip. One line; may be read in a LINE group, so it names nobody (SUC-77). */
   bot: "This Trip has no Money holder yet, so nobody can pay.",
+
+  poolExpense: {
+    note: "If someone else will hold the money, set the Money holder first. Once money moves through the Pool, the Money holder can't change.",
+    link: "Set the Money holder",
+  },
 
   /** Create Trip, under "someone else, or not sure yet": said before the Trip exists. */
   create: {

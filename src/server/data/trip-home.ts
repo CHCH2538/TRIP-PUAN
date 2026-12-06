@@ -9,6 +9,7 @@ import type { BalanceFigures } from "@/server/line/cards/money";
 import { balancesOf, listBalanceRows } from "./balance";
 import { actorMemberRow, isLeftMember, listAmountRowsOfTrip, listCollectionRows, listMemberRows, poolWalletRoles, standingOf } from "./collections";
 import type { MutationContext } from "./mutation";
+import { moneyHolderLock } from "./pool-wallets";
 import { listRepaymentRows, repaidSatangOf } from "./advance-repayments";
 import { isAdvanceRow, listAllExpenseRows, listCategories, listShareRowsOfTrip } from "./pool-expenses";
 import {
@@ -95,10 +96,11 @@ export type TripHomeView = {
   /**
    * SUC-86: set while the Trip has no Trip account yet and still takes changes. The Trip creator holds
    * the Money holder role meanwhile (`moneyHolderName` is theirs); no Collection can start and nobody
-   * can pay. `askedName`: a Member asked to be Money holder who has not answered. Null once a Trip
+   * can pay. `askedName`: a Member asked to be Money holder who has not answered. `locked`: a Pool expense is
+   * recorded, so the Money holder (the Trip creator) can no longer change. Null once a Trip
    * account is set. Names only: nothing of an account is ever in this view (an AI app's tool returns it).
    */
-  noTripAccount: { creatorName: string; askedName: string | null } | null;
+  noTripAccount: { creatorName: string; askedName: string | null; locked: boolean } | null;
   pool: { walletSatang: Satang; collectedSatang: Satang; targetSatang: Satang; spentSatang: Satang; shortfallSatang: Satang };
   /** By due date, then number. */
   collections: HomeCollectionView[];
@@ -212,7 +214,11 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
   // SUC-86: the same gate as createCollection's (rule 4): with no Trip account, nobody is offered a Collection.
   const noTripAccount =
     !hasTripAccount && acceptsChanges(trip)
-      ? { creatorName: members.find((m) => m.userId === trip.creatorUserId)?.name ?? "", askedName: nameOf(pendingHolderId) ?? null }
+      ? {
+          creatorName: members.find((m) => m.userId === trip.creatorUserId)?.name ?? "",
+          askedName: nameOf(pendingHolderId) ?? null,
+          locked: await moneyHolderLock.hasMoneyMoved(db, tripId),
+        }
       : null;
   // The same rule as createCollection's authorize: nobody adds a Collection to a Closed Trip.
 

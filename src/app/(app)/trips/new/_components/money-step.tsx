@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { Landmark, Plus, UserRound, UsersRound, Wallet, X } from "lucide-react";
+import { Plus, UsersRound, Wallet, X } from "lucide-react";
 import { Amount, AmountField, Avatar, Button, Field, Icon, IconButton, RadioChoices } from "@/components/tp";
 import { parseBaht } from "@/domain/money";
-import { parsePromptPayId } from "@/domain/promptpay-id";
 import { dateLabel } from "@/domain/dates";
 import { format } from "@/strings/format";
 import type { PromptPayEntry, ReadQr } from "../../_components/promptpay-entry";
-import { PromptPayField } from "../../_components/promptpay-field";
+import { TripAccountChoice } from "../../_components/trip-account-choice";
 import type { AccountChoice, CollectionDraft, HolderChoice } from "./create-trip-steps";
 import { useLocale, useStrings } from "@/strings/client";
 
@@ -79,8 +78,7 @@ export function MoneyStep({
   const strings = useStrings();
   const t = strings.createTrip.money;
   const none = strings.noTripAccount.create;
-  const ids = { holder: useId(), account: useId(), accountHelp: useId(), note: useId() };
-  const typedId = promptPay.kind === "typed" ? parsePromptPayId(promptPay.text) : null;
+  const ids = { holder: useId(), note: useId() };
   const total = collections.length > 0 ? perPersonTotal(collections) : null;
 
   const listRef = useRef<HTMLFieldSetElement>(null);
@@ -148,37 +146,16 @@ export function MoneyStep({
   return (
     <>
       {holderChoice}
-      <div className="mt-6 grid gap-1.5">
-        <span id={ids.account} className="text-label">
-          {t.account.label}
-        </span>
-        <RadioChoices
-          layout="list"
-          labelledBy={ids.account}
-          describedBy={ids.accountHelp}
-          value={account}
-          onValueChange={(value) => onAccountChange(value as AccountChoice)}
-          options={[
-            // Offered only when a Personal account is saved; its second line is the masked account.
-            ...(personalAccount ? [{ value: "personal", label: t.account.personal, sub: personalAccount, lead: <Icon icon={UserRound} /> }] : []),
-            { value: "separate", label: t.account.separate, sub: t.account.separateSub, lead: <Icon icon={Landmark} /> },
-          ]}
-        />
-        <p id={ids.accountHelp} className="m-0 text-small text-ink-muted">
-          {t.account.help}
-        </p>
-      </div>
-      {account === "separate" ? (
-        <PromptPayField
-          value={promptPay}
-          onChange={onPromptPayChange}
-          readQr={readQr}
-          label={t.promptPay}
-          placeholder={t.promptPayPlaceholder}
-          help={typedId?.kind === "national-id" ? t.promptPayNationalId : t.promptPayHelp}
-          error={error}
-        />
-      ) : null}
+      <TripAccountChoice
+        className="mt-6"
+        account={account}
+        onAccountChange={onAccountChange}
+        personalAccount={personalAccount}
+        promptPay={promptPay}
+        onPromptPayChange={onPromptPayChange}
+        readQr={readQr}
+        error={error}
+      />
 
       <fieldset ref={listRef} className="m-0 mt-6 min-w-0 border-0 p-0">
         <legend className="p-0 text-label">{t.collections}</legend>

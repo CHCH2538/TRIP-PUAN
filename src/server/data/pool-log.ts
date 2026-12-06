@@ -539,6 +539,8 @@ export type ChangeSubject =
   | { kind: "member"; recordId: string; member: PoolLogMemberRef }
   /** SUC-61: someone joined by the Invite link (create); they are also the row's actor. */
   | { kind: "memberJoined"; recordId: string; member: PoolLogMemberRef }
+  /** SUC-86: a Money holder request cancelled by the lock (create). No actor: the app did it. */
+  | { kind: "holderRequest"; recordId: string; member: PoolLogMemberRef }
   /** SUC-61: the Invite link made (create) or turned off (edit). recordId: the Trip. */
   | { kind: "inviteLink"; recordId: string }
   /** SUC-61: a Slip rejected (edit), by its sender. recordId: the sender; no Slip ID, no reason. */
@@ -627,6 +629,7 @@ const ACTIONS: Partial<Record<StoredAction, ChangeEntry["action"]>> = {
   settlement_transfer_sent_undone: "edit",
   settlement_transfer_received_on_behalf: "create",
   member_joined: "create",
+  holder_request_cancelled: "create",
   // SUC-79: the Trip's own details, so every Member sees who changed them.
   trip_renamed: "edit",
   trip_destination_changed: "edit",
@@ -858,6 +861,8 @@ export async function getChangeHistoryFor(
       subject = { kind: "member", recordId: row.targetId, member: memberRef(row.targetId) };
     } else if (row.action === "member_joined") {
       subject = { kind: "memberJoined", recordId: row.targetId, member: memberRef(row.targetId) };
+    } else if (row.action === "holder_request_cancelled") {
+      subject = { kind: "holderRequest", recordId: row.targetId, member: memberRef(row.targetId) };
     } else if (row.action === "invite_link_created" || row.action === "invite_link_turned_off") {
       subject = { kind: "inviteLink", recordId: row.targetId };
     } else if (row.action === "slip_rejected") {

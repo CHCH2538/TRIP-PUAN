@@ -28,6 +28,9 @@ export async function changeReceivingAccountAction(
 ): Promise<ActionResult> {
   const result = await runAction(changeReceivingAccount, {
     tripId,
+    // SUC-86: "personal" comes alone (the server copies the Money holder's own Personal account); the
+    // data layer refuses it with any account field (trip-account.ts).
+    tripAccount: field(formData, "tripAccount"),
     promptPayId: field(formData, "promptPayId"),
     promptPayQr: field(formData, "promptPayQr"),
   });
@@ -39,5 +42,6 @@ export async function changeReceivingAccountAction(
   // the page has gone back. A notice that can't go out never undoes or fails the change.
   after(() => afterReceivingAccountChange(tripId));
   // SUC-62: `waiting` when the new account waits 12 hours; the page reads when from the Trip itself.
-  redirect(`${backHrefOf(tripId, from)}?accountChanged=${result.data.effectiveAt ? "waiting" : "1"}`);
+  // SUC-86: `set` for the Trip's first Trip account, which never waits.
+  redirect(`${backHrefOf(tripId, from)}?accountChanged=${result.data.effectiveAt ? "waiting" : result.data.firstSet ? "set" : "1"}`);
 }

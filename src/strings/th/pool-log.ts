@@ -141,6 +141,11 @@ export const poolLog = {
       /** No actor: the person who joined is the subject. */
       joined: "{member} เข้าร่วมทริปด้วยลิงก์เชิญ",
     },
+    /** No actor: the app cancelled it, like `member.joined`. No fields. */
+    holderRequest: {
+      cancelled: "คำขอให้{member}เป็นคนถือเงินถูกยกเลิก เพราะมีเงินผ่านกองกลางแล้ว",
+      subject: "คนถือเงิน",
+    },
     inviteLink: {
       create: "{actor} สร้างลิงก์เชิญใหม่",
       turnOff: "{actor} ปิดลิงก์เชิญ",

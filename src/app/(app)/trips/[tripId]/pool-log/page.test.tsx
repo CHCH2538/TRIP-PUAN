@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PoolExpenseForm } from "@/server/data/pool-expenses";
 import type { PoolLogQuery, PoolLogView } from "@/server/data/pool-log";
@@ -194,6 +194,7 @@ describe("Pool log page (S12)", () => {
       poolSatang: 300_000,
       moneyHolderName: "แพร",
       canAddCategory: false,
+      askToSetHolder: false,
     });
     render(await PoolLogPage(props({ expense: "new" })));
     expect(screen.getByRole("dialog", { name: "เพิ่มรายจ่าย" })).toBeTruthy();
@@ -259,6 +260,7 @@ describe("Pool log page (S12)", () => {
       poolSatang: 300_000,
       moneyHolderName: "แพร",
       canAddCategory: false,
+      askToSetHolder: false,
     });
     render(await PoolLogPage(props({ expense: "new" })));
     expect(screen.queryByRole("link", { name: "บันทึกสำรองจ่าย" })).toBeNull();
@@ -305,10 +307,37 @@ describe("Pool log page (S12)", () => {
       poolSatang: 300_000,
       moneyHolderName: "แพร",
       canAddCategory: false,
+      askToSetHolder: false,
     });
     getNewAdvanceFor.mockResolvedValueOnce(holderForm);
     render(await PoolLogPage(props({ expense: "new" })));
     expect(screen.getByRole("link", { name: "เงินตัวเอง" }).getAttribute("href")).toBe("/trips/t1/pool-log?advance=new");
+    canRecord.mockResolvedValue(false);
+    getPoolLogFor.mockReset();
+  });
+
+  it("tells the Trip creator, above the save button, to set the Money holder first while no Trip account is set (SUC-86, designer 12322)", async () => {
+    getPoolLogFor.mockResolvedValue(view());
+    canRecord.mockResolvedValue(true);
+    const form = {
+      members: [{ memberId: "m1", displayName: "ต้น" }],
+      categories: [{ categoryId: "food", name: "อาหาร", defaultKey: "food" as const }],
+      defaultCategoryId: "food",
+      today: "2027-01-03",
+      poolSatang: 0,
+      moneyHolderName: "ต้น",
+      canAddCategory: true,
+    };
+    getNewPoolExpenseFor.mockResolvedValueOnce({ ...form, askToSetHolder: true });
+    render(await PoolLogPage(props({ expense: "new" })));
+    const sheet = screen.getByRole("dialog", { name: "เพิ่มรายจ่าย" });
+    expect(sheet.textContent).toContain("ถ้าจะให้คนอื่นถือเงิน ตั้งคนถือเงินก่อนบันทึก หลังมีเงินเข้าออกกองกลางแล้วจะเปลี่ยนคนถือเงินไม่ได้");
+    expect(within(sheet).getByRole("link", { name: "ตั้งคนถือเงิน" }).getAttribute("href")).toBe("/trips/t1/members/holder");
+    cleanup();
+
+    getNewPoolExpenseFor.mockResolvedValueOnce({ ...form, askToSetHolder: false });
+    render(await PoolLogPage(props({ expense: "new" })));
+    expect(screen.queryByRole("link", { name: "ตั้งคนถือเงิน" })).toBeNull();
     canRecord.mockResolvedValue(false);
     getPoolLogFor.mockReset();
   });

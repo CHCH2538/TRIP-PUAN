@@ -107,6 +107,7 @@ export function AccountDemos() {
             me={{ name: "นุ่น" }}
             language={language}
             promptPayHref={HERE}
+            personalAccount={null}
             claudeHref={HERE}
             exportHref="data:application/json,%7B%7D"
             deleteHref={sheetHref("confirm")}

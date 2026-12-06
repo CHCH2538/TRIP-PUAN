@@ -34,6 +34,20 @@ export const noTripAccount = {
     askedSub: "รอตอบรับเป็นคนถือเงิน",
   },
 
+  /**
+   * Trip home, after a Pool expense on a Trip with no Trip account: the role is locked with the Trip
+   * creator, so the Banner changes and has no button. Words: designer, SUC-86 (PM's ruling). The creator
+   * body has no second sentence ("add the Trip account to start collecting"): Trip home has no way to it.
+   */
+  locked: {
+    creatorTitle: "คุณเป็นคนถือเงินของทริปนี้",
+    creatorBody: "มีรายจ่ายกองกลางแล้ว คนถือเงินเลยเปลี่ยนไม่ได้",
+    memberTitle: "{creator} (คนสร้างทริป) เป็นคนถือเงินของทริปนี้",
+    memberBody: "มีรายจ่ายกองกลางแล้ว คนถือเงินเลยเปลี่ยนไม่ได้ ตอนนี้ยังไม่ต้องจ่ายอะไร",
+    rowTitle: "{creator} ถือเงิน",
+    rowSub: "เปลี่ยนไม่ได้แล้ว",
+  },
+
   /** Trip home: under the Pool wallet's amount. */
   poolSub: "ยังไม่มีรอบเก็บเงิน",
 
@@ -42,6 +56,16 @@ export const noTripAccount = {
 
   /** The bot, to a Slip sent on such a Trip. One line; may be read in a LINE group, so it names nobody (SUC-77). */
   bot: "ทริปนี้ยังไม่มีคนถือเงิน ยังจ่ายไม่ได้",
+
+  /**
+   * The "add Pool expense" form, above its save button: the Trip creator only (designer 12322 point 4).
+   * The first Pool expense locks who the Money holder is, so it is said before. `link` opens the screen
+   * where the Money holder is chosen.
+   */
+  poolExpense: {
+    note: "ถ้าจะให้คนอื่นถือเงิน ตั้งคนถือเงินก่อนบันทึก หลังมีเงินเข้าออกกองกลางแล้วจะเปลี่ยนคนถือเงินไม่ได้",
+    link: "ตั้งคนถือเงิน",
+  },
 
   /** Create Trip, under "someone else, or not sure yet": said before the Trip exists. */
   create: {

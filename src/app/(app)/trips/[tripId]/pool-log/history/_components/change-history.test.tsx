@@ -447,6 +447,22 @@ describe("ChangeHistory: Members, Invite links, rejected Slips and sent marks (S
   });
 });
 
+describe("ChangeHistory: a Money holder request cancelled by the lock (SUC-86)", () => {
+  const titles = () => items().map((li) => li.querySelector("p")?.textContent);
+  it("has no actor in its title: the asked Member is the subject, and there are no fields", () => {
+    const entry: ChangeEntry = { at: "2027-04-08T03:00:00Z", fields: [], changeId: "h1", actor: TON, action: "create", subject: { kind: "holderRequest", recordId: GUY.memberId, member: GUY } };
+    render(<ChangeHistory changes={[entry]} />);
+    expect(titles()).toEqual(["คำขอให้กายเป็นคนถือเงินถูกยกเลิก เพราะมีเงินผ่านกองกลางแล้ว"]);
+    cleanup();
+    render(
+      <StringsProvider locale="en" strings={en}>
+        <ChangeHistory changes={[entry]} />
+      </StringsProvider>,
+    );
+    expect(titles()).toEqual(["The request for กาย to be Money holder was cancelled: money has gone through the Pool wallet"]);
+  });
+});
+
 describe("ChangeHistory: confirming for a Name-only Member, and \"sent\" taken back (SUC-82)", () => {
   const NONG = { memberId: "m9", displayName: "น้อง" };
   const base = { at: "2027-04-08T03:00:00Z", fields: [] as ChangeEntry["fields"], action: "create" as const };

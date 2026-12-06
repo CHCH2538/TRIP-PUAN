@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RadioGroup } from "radix-ui";
 import { Check, History, Plus, TriangleAlert, Wallet, X } from "lucide-react";
@@ -72,6 +73,11 @@ export type PoolExpenseFormProps = {
   paidBySlot?: ReactNode;
   /** Reserved for SUC-21: the Receipt photo. */
   receiptSlot?: ReactNode;
+  /**
+   * SUC-86 (designer 12322 point 4): the Trip creator on a Trip with no Trip account yet. Says, above the
+   * save button, that the Money holder can't change once money moves, and links to `href`, where it is set.
+   */
+  setHolder?: { href: string };
 };
 
 type Strings = ReturnType<typeof getStrings>["expenses"];
@@ -170,7 +176,7 @@ export function PoolExpenseForm(props: PoolExpenseFormProps) {
 
 /** The S11 sheet itself. `PoolExpenseForm` and the Advance form (SUC-22) are its two uses. */
 export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
-  const { members, categories, defaultCategoryId, today, initial, addCategory, action, closeHref, paidBySlot, receiptSlot } = props;
+  const { members, categories, defaultCategoryId, today, initial, addCategory, action, closeHref, paidBySlot, receiptSlot, setHolder } = props;
   const copy = props.kind === "advance" ? props.copy : null;
   const strings = useStrings();
   const t = strings.expenses;
@@ -275,6 +281,14 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
       title={copy?.title ?? (isEdit ? t.form.titleEdit : t.form.titleNew)}
       footer={
         <>
+          {setHolder ? (
+            <p className="m-0 border-l-4 border-sun pl-3 text-small text-pretty">
+              {strings.noTripAccount.poolExpense.note}{" "}
+              <Link href={setHolder.href} className="font-semibold text-ink underline underline-offset-3">
+                {strings.noTripAccount.poolExpense.link}
+              </Link>
+            </p>
+          ) : null}
           <Button type="submit" form={formId} block busy={isPending} busyLabel={t.form.saving}>
             {copy?.submit ?? (isEdit ? t.form.submitEdit : t.form.submitNew)}
           </Button>

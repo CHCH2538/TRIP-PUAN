@@ -39,17 +39,20 @@ export const receivingAccount = {
   fromQr: "From your QR",
   clear: "Change",
   row: {
-    title: "Receiving PromptPay",
-    sub: "{kind} {masked}",
+    title: "Trip account",
+    sub: "{account} · Members pay Pool money into this account",
   },
   change: {
-    title: "Change receiving PromptPay",
+    title: "Change Trip account",
+    setTitle: "Trip account",
+    screenLine: "{tripName} · Pool money is paid into this account",
+    save: "Save Trip account",
     current: "Receiving into",
     lead: "New account",
     help: "Change it any time. Every pay QR will go to the new account.",
     submit: "Change account",
     same: "That's the same account. Enter the new one you want to use.",
-    sheetTitle: "Switch to this account?",
+    sheetTitle: "Change the Trip account to this one?",
     from: "From {masked}",
     to: "To {masked}",
     points: [
@@ -64,11 +67,12 @@ export const receivingAccount = {
     confirm: "Change account",
     pending: "Changing…",
     cancel: "Cancel",
-    forbidden: "Only the Money holder can change the receiving account.",
+    forbidden: "Only the Money holder can change the Trip account.",
     failed: "Couldn't change it. Try again.",
     invalid: "Use a 10-digit mobile number or 13-digit national ID number linked to PromptPay",
     /** SUC-62 (designer 12208 §4f): changed with no wait (nothing paid yet). */
-    toast: "Changed. Every Member has been told.",
+    toast: "Trip account changed",
+    toastSet: "Trip account saved",
     /** SUC-62 (designer 12208 §4f): saved, and it waits. `{when}`: the day and Bangkok time. */
     toastWaiting: "Saved. The new account starts {when}. Every Member has been told.",
   },
@@ -115,5 +119,7 @@ export const receivingAccount = {
   notice: {
     title: "{name} changed the receiving account on {date}",
     body: "The QR on this page is for the new account. If you saved the old QR, use this one instead.",
+    /** The bank pay sheet has no QR. */
+    bodyBank: "The account on this page is the new one. If you noted or copied the old number, use this one instead.",
   },
 } as const satisfies Strings["receivingAccount"];

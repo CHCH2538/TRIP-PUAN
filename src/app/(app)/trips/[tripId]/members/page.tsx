@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Link as LinkIcon } from "lucide-react";
-import { buttonVariants, Icon, TopBar } from "@/components/tp";
+import { Link as LinkIcon, Lock, UserRoundPlus } from "lucide-react";
+import { Banner, buttonVariants, Icon, List, ListRow, RowIcon, Section, TopBar } from "@/components/tp";
 import { freshSignInHref } from "@/server/auth/fresh-sign-in";
 import { freshSignInRetryFor } from "@/server/auth/fresh-sign-in-retry";
 import { requireActor } from "@/server/auth/session";
@@ -9,11 +9,12 @@ import { getDataContext } from "@/server/data";
 import { getMyPersonalAccountFor } from "@/server/data/account-promptpay";
 import { listBalancesFor } from "@/server/data/balance";
 import { listMembersFor } from "@/server/data/members";
-import { getMoneyHolderRequestFor, getReceivingAccountFor } from "@/server/data/pool-wallets";
+import { getHolderRequestCancelledFor, getMoneyHolderRequestFor, getTripAccountFor } from "@/server/data/pool-wallets";
 import { format } from "@/strings";
 import { toastOf } from "../../../account/promptpay/hrefs";
 import { MyPromptPayRow } from "../../_components/my-promptpay";
 import { ReceivingAccountRow } from "../../_components/receiving-account";
+import { accountRowText } from "../../_components/receiving-method-text";
 import { accountChangedToast } from "../promptpay/account-changed-toast";
 import { SavedToast } from "../collections/[collectionId]/_components/saved-toast";
 import { bringBackMemberAction, markMemberLeftAction } from "./actions";
@@ -27,7 +28,9 @@ import { getLocale, getRequestStrings } from "@/server/locale";
 // S16 Members. Everyone sees every Member's Balance and opens its breakdown; the Trip creator also adds
 // name-only Members, manages the invite link, approves waiting claims, and opens each Member's sheet
 // (?member=<id>, with &step=remove, &step=holder or &step=leave). A Member the Trip creator asked to be Money holder
-// answers here. The current Money holder changes the receiving account from here (SUC-48).
+// answers here. The current Money holder opens the Trip account from here (SUC-48). SUC-86 (designer 12326):
+// the Trip account's row sits at the top under "เงินกองกลาง" and the viewer's Personal account's at the
+// bottom under "ของฉัน", with different lead marks, so the two are never taken for each other.
 export default async function MembersPage({ params, searchParams }: PageProps<"/trips/[tripId]/members">) {
   const locale = await getLocale();
   const { tripId } = await params;
@@ -36,13 +39,15 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   const base = `${tripPath}/members`;
   await requireActor(base);
   const ctx = await getDataContext();
-  const [page, balances, holderRequest, account, myAccount] = await Promise.all([
+  const [page, balances, holderRequest, cancelledRequest, account, myAccount] = await Promise.all([
     listMembersFor(ctx, tripId),
     listBalancesFor(ctx, tripId),
     getMoneyHolderRequestFor(ctx, tripId),
-    // The current Money holder's way in to change where money goes (SUC-48). Null for anyone else.
-    getReceivingAccountFor(ctx, tripId),
-    // The viewer's own PromptPay for the Settlement (SUC-38), masked: only ever their own.
+    // SUC-86: the request was cancelled by the lock; shown in place of the accept prompt.
+    getHolderRequestCancelledFor(ctx, tripId),
+    // The current Money holder's way in to the Trip account (SUC-48, SUC-86). Null for anyone else.
+    getTripAccountFor(ctx, tripId),
+    // The viewer's own Personal account, masked: only ever their own.
     getMyPersonalAccountFor(ctx),
   ]);
   if (!page || !balances) notFound();
@@ -52,6 +57,10 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   const selected = canManage ? page.members.find((m) => m.id === query.member) : undefined;
   const step: SheetStep = query.step === "remove" || query.step === "holder" || query.step === "leave" ? query.step : "actions";
   const holder = page.members.find((m) => m.isMoneyHolder);
+  const me = page.members.find((m) => m.isMe);
+  // SUC-86: the Trip creator who still holds the role and has no Trip account yet chooses who holds the money.
+  const noAccountYet = canManage && account !== null && account.method === null;
+  const canPickHolder = noAccountYet && !page.isMoneyHolderLocked;
   const promptPayToast = toastOf(query.promptPay);
   const accountToast = await accountChangedToast(ctx, tripId, query.accountChanged, getRequestStrings(), locale);
   const rows = page.members.map(
@@ -75,13 +84,31 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
       <HolderRequest
         tripId={tripId}
         request={holderRequest}
+        personalAccount={holderRequest && myAccount?.method ? accountRowText(myAccount.method, getRequestStrings()) : undefined}
         reauthHref={freshSignInHref(base)}
         notProven={holderRequest ? await freshSignInRetryFor(base) : undefined}
       />
-      {account ? (
+      {cancelledRequest && !holderRequest ? (
         <div className="mb-space-4">
-          <ReceivingAccountRow kind={account.kind} masked={account.masked} href={`${tripPath}/promptpay`} />
+          <Banner variant="info" title={t.request.cancelled.title} body={format(t.request.cancelled.body, { holder: cancelledRequest.holder })} />
+          <Link href={tripPath} className={buttonVariants({ variant: "secondary", block: true, className: "mt-3" })}>
+            {t.request.cancelled.close}
+          </Link>
         </div>
+      ) : null}
+      {account ? (
+        <Section title={t.list.poolSection} className="mt-0 mb-space-4">
+          <ReceivingAccountRow method={account.method} href={`${tripPath}/promptpay`} />
+          {canPickHolder ? (
+            <List>
+              <ListRow href={`${base}/holder`} lead={<RowIcon icon={UserRoundPlus} direction="in" />} title={t.pick.open} chevron />
+            </List>
+          ) : noAccountYet ? (
+            <List>
+              <ListRow lead={<RowIcon icon={Lock} />} title={t.sheet.holderLockedReason} />
+            </List>
+          ) : null}
+        </Section>
       ) : null}
       {canManage ? <PendingClaims tripId={tripId} claims={page.pendingClaims} /> : null}
       {canManage ? (
@@ -93,13 +120,15 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
           </Link>
         </div>
       ) : null}
-      <MyPromptPayRow current={myAccount?.method ?? null} href={`/account/promptpay?from=${encodeURIComponent(tripId)}`} className="mb-space-4" />
       <BalanceSummary
         rows={rows}
         poolSatang={balances.poolSatang}
         shortfallSatang={balances.shortfallSatang}
         rowAction={canManage ? (memberId) => `${base}?member=${encodeURIComponent(memberId)}` : undefined}
       />
+      <Section title={t.list.mineSection}>
+        <MyPromptPayRow current={myAccount?.method ?? null} name={me?.name} href={`/account/promptpay?from=${encodeURIComponent(tripId)}`} />
+      </Section>
       {canManage ? (
         <MemberSheet
           tripId={tripId}

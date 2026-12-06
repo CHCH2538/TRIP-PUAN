@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Satang } from "@/domain/money";
 import { bangkokToday } from "@/domain/trip-phase";
 import { addChange } from "./change-history";
+import { cancelHolderRequestOnLock } from "./holder-request-lock";
 import { actorMemberRow, getCollectionFor, listCollectionRows, listMemberRows, writerMemberRow } from "./collections";
 import { bahtAmount } from "./fields";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
@@ -115,6 +116,7 @@ export const confirmSlip = defineMutation({
         data: { status: "confirmed", paymentId, decidedByMemberId: me.$id, decidedByName: me.name.slice(0, 80), decidedAt },
         transactionId,
       });
+      await cancelHolderRequestOnLock(db, input.tripId, transactionId);
       await db.updateTransaction({ transactionId, commit: true });
     } catch (error) {
       await db.updateTransaction({ transactionId, rollback: true }).catch(() => undefined);

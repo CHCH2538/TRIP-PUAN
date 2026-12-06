@@ -50,6 +50,8 @@ export default async function MyPromptPayPage({ searchParams }: PageProps<"/acco
   return (
     <main className="flex flex-1 flex-col">
       <TopBar title={t.title} backHref={back} />
+      {/* SUC-86 (designer 12326): so nobody takes this screen for the Trip account's. */}
+      <p className="m-0 mt-1 text-small text-ink-muted">{t.screenLine}</p>
       <PersonalAccountWaiting
         waiting={account?.waiting ?? null}
         current={current}

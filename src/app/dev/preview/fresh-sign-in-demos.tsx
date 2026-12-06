@@ -5,9 +5,12 @@
 import type { ReactNode } from "react";
 import { FreshSignIn, FreshSignInDone } from "@/components/tp";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import type { FormAction } from "@/app/(app)/trips/[tripId]/collections/_components/types";
 import { ChangePromptPayForm } from "@/app/(app)/trips/_components/change-promptpay-form";
 import type { ReadQr } from "@/app/(app)/trips/_components/promptpay-entry";
+
+const TRIP_ACCOUNT: MaskedReceivingMethod = { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" };
 
 const START = "#fresh-sign-in";
 const CANCEL = "#fresh-sign-in";
@@ -75,8 +78,7 @@ export function FreshSignInDemos() {
           <FreshSignInDone reason="promptpay" />
           <ChangePromptPayForm
             tripId="t1"
-            current={"xxx-xxx-5678" as MaskedPromptPayId}
-            currentLast4="5678"
+            current={TRIP_ACCOUNT}
             action={okAction}
             readQr={noQr}
             cancelHref={CANCEL}

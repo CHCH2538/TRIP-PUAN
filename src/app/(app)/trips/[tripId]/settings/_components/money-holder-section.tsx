@@ -1,10 +1,11 @@
-import { Lock, Wallet } from "lucide-react";
+import { Landmark, Lock } from "lucide-react";
 import { Avatar, Icon, List, ListRow, Section, type AvatarHead } from "@/components/tp";
-import type { MaskedPromptPayId, PromptPayId } from "@/domain/promptpay-id";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { formatDate } from "@/domain/dates";
 import { format } from "@/strings";
 import { useLocale, useStrings } from "@/strings/use-strings";
 import { ReceivingAccountRow } from "../../../_components/receiving-account";
+import { accountRowText } from "../../../_components/receiving-method-text";
 
 export type MoneyHolderSectionProps = {
   /** The Trip's Money holder. `isMe` when the viewer is that Member (adds "(ฉัน)"). */
@@ -14,8 +15,8 @@ export type MoneyHolderSectionProps = {
    * the Money holder is. Leave out while it can still change.
    */
   lockedOn?: string;
-  /** The receiving account, masked. `null` while no PromptPay is set yet. */
-  promptPay: { kind: PromptPayId["kind"]; masked: MaskedPromptPayId } | null;
+  /** The Trip account, masked. `null` while none is set yet. */
+  account: MaskedReceivingMethod | null;
   /**
    * The existing change flow (SUC-48), e.g. `/trips/{id}/promptpay?from=settings`. Pass it only when the
    * viewer IS the Money holder: without it the account row has no link and says who can change it.
@@ -30,8 +31,8 @@ export type MoneyHolderSectionProps = {
 /** Same tile as ReceivingAccountRow, for the account row that doesn't link anywhere. */
 function WalletTile() {
   return (
-    <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink">
-      <Icon icon={Wallet} size={20} />
+    <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center border-2 border-ink">
+      <Icon icon={Landmark} size={20} />
     </span>
   );
 }
@@ -42,15 +43,13 @@ function WalletTile() {
  * locked. Account: only the Money holder gets a way into the change flow; anyone else (the Trip
  * creator, when someone else holds the money) is told who can change it. No second change flow here.
  */
-export function MoneyHolderSection({ holder, lockedOn, promptPay, changeHref, closed = false, membersHref }: MoneyHolderSectionProps) {
+export function MoneyHolderSection({ holder, lockedOn, account: method, changeHref, closed = false, membersHref }: MoneyHolderSectionProps) {
   const locale = useLocale();
   const strings = useStrings();
   const t = strings.moneyHolder;
-  const account = strings.receivingAccount;
+  const receiving = strings.receivingAccount;
   const name = holder.isMe ? format(strings.members.list.me, { name: holder.name }) : holder.name;
-  const accountSub = promptPay
-    ? format(account.row.sub, { kind: account.kind[promptPay.kind], masked: promptPay.masked })
-    : t.notSet;
+  const accountSub = method ? format(receiving.row.sub, { account: accountRowText(method, strings) }) : t.notSet;
 
   return (
     <Section title={t.title}>
@@ -73,13 +72,13 @@ export function MoneyHolderSection({ holder, lockedOn, promptPay, changeHref, cl
           chevron={!lockedOn}
         />
       </List>
-      {changeHref && promptPay ? (
-        <ReceivingAccountRow kind={promptPay.kind} masked={promptPay.masked} href={changeHref} />
+      {changeHref ? (
+        <ReceivingAccountRow method={method} href={changeHref} />
       ) : (
         <List>
           <ListRow
             lead={<WalletTile />}
-            title={account.row.title}
+            title={receiving.row.title}
             sub={accountSub}
           />
         </List>

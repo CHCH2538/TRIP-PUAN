@@ -80,5 +80,7 @@ describe("schema", () => {
     expect(action.type === "enum" && action.elements).toEqual(
       expect.arrayContaining(["advance_recorded", "advance_repaid", "own_money_cost_added", "own_money_cost_edited", "own_money_cost_deleted"]),
     );
+    // After every older action (additive only: 48 before).
+    expect(action.type === "enum" && action.elements.slice(48)).toEqual(["own_money_cost_added", "own_money_cost_edited", "own_money_cost_deleted"]);
   });
 });

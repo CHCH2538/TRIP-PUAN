@@ -9,6 +9,7 @@ import { getStrings } from "@/strings";
 import { advanceApproversOf, seesUnapprovedAdvance, type ApproverRoles } from "./advance-approvers";
 import { listRepaymentRows, repaidSatangOf, type RepaymentRow } from "./advance-repayments";
 import { addChange, type FieldChange } from "./change-history";
+import { cancelHolderRequestOnLock } from "./holder-request-lock";
 import { actorMemberRow, isLeftMember, listMemberRows, poolWalletRoles, writerMemberRow } from "./collections";
 import { bahtAmount, choice, requiredText, spentOn } from "./fields";
 import { shownName } from "./member-name";
@@ -587,6 +588,7 @@ export const recordAdvanceRepayment = defineMutation({
           },
           transactionId,
         });
+        await cancelHolderRequestOnLock(db, input.tripId, transactionId);
       }),
     );
     return { repaymentId, owedSatang: owed - input.amount };

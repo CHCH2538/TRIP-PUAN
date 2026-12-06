@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Plug, QrCode, Trash2 } from "lucide-react";
+import { Plug, Trash2 } from "lucide-react";
 import { Avatar, Icon, List, ListRow, RowIcon, Section, buttonVariants, type AvatarHead } from "@/components/tp";
+import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { useStrings } from "@/strings/use-strings";
+import { MyPromptPayRow } from "../../trips/_components/my-promptpay";
 import { DownloadMyData } from "./download-my-data";
 
 /** IDs of the links that open a sheet, so focus goes back to them when it closes (useReturnFocus). */
@@ -13,8 +15,10 @@ export type AccountOverviewProps = {
   me: { name: string; head?: AvatarHead };
   /** The language control, placed by dev: `<LanguageSwitch current={locale} action={setLocaleAction} />`. */
   language: ReactNode;
-  /** My PromptPay (`/account/promptpay`). */
+  /** My personal account (`/account/promptpay`). */
   promptPayHref: string;
+  /** The person's own Personal account, masked. null: none on file yet. */
+  personalAccount: MaskedReceivingMethod | null;
   /** Claude connections (`/account/claude`, SUC-29). */
   claudeHref: string;
   /**
@@ -33,7 +37,7 @@ export type AccountOverviewProps = {
  * language, My PromptPay, Claude connections, a download of the person's own data, and at the foot, set apart and quiet,
  * the way to delete the account: its danger style waits for the confirm sheet.
  */
-export function AccountOverview({ me, language, promptPayHref, claudeHref, exportHref, deleteHref }: AccountOverviewProps) {
+export function AccountOverview({ me, language, promptPayHref, personalAccount, claudeHref, exportHref, deleteHref }: AccountOverviewProps) {
   const strings = useStrings();
   const t = strings.account;
   return (
@@ -52,15 +56,8 @@ export function AccountOverview({ me, language, promptPayHref, claudeHref, expor
       </Section>
 
       <Section title={t.settlement}>
-        <List className="mt-1">
-          <ListRow
-            href={promptPayHref}
-            lead={<RowIcon icon={QrCode} direction="in" />}
-            title={strings.myPromptPay.row.title}
-            sub={t.promptPaySub}
-            chevron
-          />
-        </List>
+        {/* SUC-86 (designer 12326): the same row and sub-line as on Members. */}
+        <MyPromptPayRow current={personalAccount} name={me.name} href={promptPayHref} className="mt-1" />
       </Section>
 
       {/* SUC-63: designer to review (section, icon and its RowIcon style). Shown in LINE and on the website. */}
