@@ -108,6 +108,12 @@ export const myPromptPay = {
     waitingPill: "Change waiting",
   },
 
+  homeWaiting: {
+    title: "You asked to change your Personal account",
+    body: "The new account starts {when}. If you didn't ask for this, cancel before then.",
+    action: "See or cancel",
+  },
+
   toast: {
     saved: "Personal account saved",
     changed: "Personal account changed",

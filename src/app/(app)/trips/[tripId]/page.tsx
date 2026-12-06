@@ -36,6 +36,7 @@ import { SideExpensesSection } from "./side-expenses/_components/side-expense-li
 import { sideExpenseRowData, sideExpensesPath } from "./side-expenses/row-data";
 import { SpendingSection } from "./_components/spending/spending-section";
 import { CloseTripSection, CloseTripSheet } from "./_components/close-trip";
+import { PersonalAccountWaitingBanner } from "./_components/personal-account-waiting-banner";
 import { TripHome } from "./_components/trip-home";
 import { ReceivingAccountStatus } from "../_components/receiving-account-status";
 import { getLocale, getRequestStrings } from "@/server/locale";
@@ -65,7 +66,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const ctx = await getReadContext();
   const today = bangkokToday();
   // The queue is the Money holder's only (null for anyone else); rejections are the viewer's own only.
-  const [home, holderRequest, queue, rejections, side, pendingAdvances, myAdvances, canRecordAdvance, plan, accountStatus] = await Promise.all([
+  const [home, holderRequest, queue, rejections, side, pendingAdvances, myAdvances, canRecordAdvance, plan, accountStatus, myAccount] = await Promise.all([
     getTripHomeFor(ctx, tripId, today),
     getMoneyHolderRequestFor(ctx, tripId),
     listSlipsToReviewFor(ctx, tripId),
@@ -79,12 +80,13 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     getItineraryFor(ctx, tripId, today),
     // SUC-62 §4: a new receiving account waiting, or one changed in the last 24 hours.
     getReceivingAccountStatusFor(ctx, tripId),
+    // SUC-95: the viewer's own Personal account, for a change that waits (and the Settlement's cards, SUC-87).
+    getMyPersonalAccountFor(ctx),
   ]);
   if (!home) notFound();
   // SUC-27: the Settlement, in the Settling phase (TripHome places it there); SUC-28: a Closed Trip's, read-only.
   const phase = home.phaseInfo.phase;
-  const [settlement, myAccount] =
-    phase === "settling" || phase === "closed" ? await Promise.all([getSettlementFor(ctx, tripId, { today }), getMyPersonalAccountFor(ctx)]) : [null, null];
+  const settlement = phase === "settling" || phase === "closed" ? await getSettlementFor(ctx, tripId, { today }) : null;
 
   const strings = getRequestStrings();
   const collectionPath = (collectionId: string) => `${tripPath}/collections/${encodeURIComponent(collectionId)}`;
@@ -221,6 +223,9 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
       />
     );
   }
+  // SUC-95: only to the person whose change it is (myAccount is the signed-in person's own, read for this request).
+  // One banner per screen: not on a Closed or Archived Trip, and the Left-member banner wins. /account still shows it.
+  const personalWaiting = myAccount?.waiting && phase !== "closed" && !home.trip.archived && !home.viewer.isLeft ? myAccount.waiting : null;
   const duringTrip = plan !== null && plan.today >= plan.startDate && plan.today <= plan.endDate;
 
   return (
@@ -259,7 +264,12 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           waitingCount > 0 ? <ApprovalsBlock slips={waiting} advances={advancesWaiting} today={today} href={`${tripPath}/approvals`} /> : undefined
         }
         approvalsCount={waitingCount > 0 ? waitingCount : undefined}
-        receivingAccountSlot={<ReceivingAccountStatus tripId={tripId} waiting={accountStatus.waiting} recent={accountStatus.recent} aboveTabBar className="mt-4" />}
+        receivingAccountSlot={
+          <>
+            {personalWaiting ? <PersonalAccountWaitingBanner effectiveAt={personalWaiting.effectiveAt} className="mt-4" /> : null}
+            <ReceivingAccountStatus tripId={tripId} waiting={accountStatus.waiting} recent={accountStatus.recent} aboveTabBar className="mt-4" />
+          </>
+        }
         hrefs={{
           trips: "/",
           settings: `${tripPath}/settings`,

@@ -140,6 +140,16 @@ export const myPromptPay = {
     waitingPill: "รอเปลี่ยนบัญชี",
   },
 
+  /**
+   * SUC-95 (designer 7455160405): the Trip home, to the person whose Personal account change waits, and
+   * nobody else. No account digits (it gets screenshotted into the group); `{when}` is the day and time.
+   */
+  homeWaiting: {
+    title: "คุณขอเปลี่ยนบัญชีส่วนตัว",
+    body: "บัญชีใหม่จะเริ่มใช้ {when} ถ้าไม่ได้ขอเปลี่ยน กดยกเลิกก่อนเวลานั้น",
+    action: "ดูหรือยกเลิก",
+  },
+
   /** Either Receiving method (SUC-87). */
   toast: {
     saved: "บันทึกบัญชีส่วนตัวแล้ว",
