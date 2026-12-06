@@ -11,7 +11,7 @@ import { format } from "@/strings";
 import { TripLookCover } from "../../../_components/trip-look-cover";
 import { themeKey } from "../../_components/look-draft";
 import { InvitePanel } from "./_components/invite-panel";
-import { getLocale, getRequestStrings } from "@/server/locale";
+import { getLocale, getRawRequestStrings, getRequestStrings } from "@/server/locale";
 
 // S04 Invite: the Trip creator copies or shares the link, turns it off, or makes a new one.
 // Anyone else gets "not found": the link is a bearer secret. `?created=1` is the first view after S03.
@@ -31,7 +31,7 @@ export default async function InvitePage({ params, searchParams }: PageProps<"/t
   let link = null;
   if (invite.state === "on") {
     const url = inviteLinkUrl(invite.token);
-    const text = `${format(t.shareText, { name: trip.name })}\n${url}`;
+    const text = `${format(getRawRequestStrings().members.invite.shareText, { name: trip.name })}\n${url}`;
     const card = tripInviteCard({
       tripName: trip.name,
       themeKey: themeKey(trip.look.theme),

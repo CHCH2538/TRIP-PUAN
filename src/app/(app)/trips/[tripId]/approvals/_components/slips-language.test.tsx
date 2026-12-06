@@ -14,6 +14,10 @@ import { RejectSlipSheet } from "./reject-slip-sheet";
 import { SlipCard } from "./slip-card";
 import { slipSenderName } from "./slip-blocker";
 
+// SUC-99: this test asserts the wording on screen, so it reads the catalogue as written; the joined text is
+// covered by src/strings/keep-together.test.tsx.
+vi.mock("@/strings/keep-together", async (original) => ({ ...(await original<typeof import("@/strings/keep-together")>()), keepCatalogueTogether: <T,>(catalogue: T) => catalogue }));
+
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
 
 beforeAll(() => {

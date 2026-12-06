@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BalanceBreakdown } from "./balance-breakdown";
 import { advance, breakdownProps, ITEMS, payback, payment, share, takeBack } from "./balance-fixtures";
 import { StringsProvider } from "@/strings/client";
 import { getStrings } from "@/strings";
 import { balanceWord } from "./balance-word";
 import { BALANCE_EFFECT, type BalanceBreakdownProps, type BalanceItem } from "./types";
+
+// SUC-99: these tests assert the wording on screen, so they read the catalogue as written; the joined text
+// is covered by src/strings/keep-together.test.tsx.
+vi.mock("@/strings/keep-together", async (original) => ({ ...(await original<typeof import("@/strings/keep-together")>()), keepCatalogueTogether: <T,>(catalogue: T) => catalogue }));
 
 afterEach(cleanup);
 

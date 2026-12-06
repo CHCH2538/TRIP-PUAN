@@ -2,7 +2,7 @@ import { collectionName } from "@/domain/collection-name";
 import { groupCollectionName } from "@/domain/group-disclosure";
 import { formatThaiDate } from "@/domain/thai-date";
 import { format } from "@/strings";
-import { getRequestStrings } from "@/server/locale";
+import { getRawRequestStrings } from "@/server/locale";
 
 type CollectionShareTextInput = {
   /** The name as typed, or null for the default one. */
@@ -20,7 +20,7 @@ type CollectionShareTextInput = {
  * (SUC-64): with one Member owing it is the default name, decided here and not by the caller.
  */
 export function collectionShareText({ name, number, owingCount, dueDate, payUrl }: CollectionShareTextInput): string {
-  const strings = getRequestStrings();
+  const strings = getRawRequestStrings();
   const shown = collectionName(groupCollectionName(name, owingCount), number, strings);
   return format(strings.collections.share.text, { name: shown, date: formatThaiDate(dueDate), url: payUrl });
 }

@@ -9,7 +9,7 @@ import { setRequestLocale } from "@/strings/use-strings";
 // mirrored in the tp_locale cookie, so a page knows it without asking Appwrite. No URL carries it:
 // LINE, LIFF and invite links stay as they are. Anything but "th" or "en" is Thai.
 
-export { getRequestStrings } from "@/strings/use-strings";
+export { getRawRequestStrings, getRequestStrings } from "@/strings/use-strings";
 
 /** The catalogue for a language; Thai for one whose catalogue isn't in `locales` (yet). */
 export function stringsFor(locale: Locale): Strings {

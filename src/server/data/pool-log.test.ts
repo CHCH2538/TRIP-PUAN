@@ -159,6 +159,14 @@ describe("getPoolLogFor", () => {
     expect(await ids("บอล")).toEqual([]);
   });
 
+  it("finds a row by a protected term pasted from the screen, which carries a word joiner (SUC-99)", async () => {
+    const { tripId } = await newTrip();
+    const expenseId = await ownCost(tripId, { title: "กองกลาง" });
+    const found = (await getPoolLogFor(guy(), tripId, { q: "กอง\u2060กลาง" }))!.entries.filter((e) => e.kind === "ownMoneyCost");
+    expect(found.map((e) => e.entryId)).toContain(expenseId);
+    expect((await getPoolLogFor(guy(), tripId, { q: "กองกลาง" }))!.entries.some((e) => e.kind === "ownMoneyCost")).toBe(true);
+  });
+
   it("matches a search typed in decomposed form (NFC)", async () => {
     const { tripId } = await newTrip();
     fake.tables("members").find((m) => m.name === "Guy")!.name = "Zoé";
