@@ -152,6 +152,50 @@ describe("a receiving-account change with no wait (nothing paid yet)", () => {
   });
 });
 
+describe("a Trip created with no Trip account, and a Trip account that is a bank account (SUC-86)", () => {
+  const BANK = { receivingMethod: "bank", bankCode: "004", bankAccountNumber: "1234567890", bankAccountName: "บุญมา สมใจ" } as const;
+  async function laterTrip() {
+    const { tripId } = await createTrip.execute(ton(), {
+      details: { name: "ญี่ปุ่น", destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07" },
+      look: { code: "HND", theme: { kind: "preset", id: "tomato" }, sticker: "tokyo_tower" },
+      tripAccount: "later",
+    });
+    fake.tables("members").push({ $id: "m-prae", tripId, userId: PRAE, name: "แพร" });
+    fake.tables("group_links").push({ $id: "gl", tripId, groupId: GROUP });
+    return tripId;
+  }
+
+  it("says nothing while there is no Trip account: no notice can name one", async () => {
+    const tripId = await laterTrip();
+    expect(await noticeReceivingAccountChange(deps(), tripId)).toEqual([]);
+    expect(await noticeMoneyHolderAccepted(deps(), tripId)).toEqual([]);
+    expect(pushed).toEqual([]);
+  });
+
+  it("the first Trip account takes effect at once and its notice still goes out; the group gets no bank, digits or name", async () => {
+    const tripId = await laterTrip();
+    someSlip(tripId);
+    expect(await changeReceivingAccount.execute(ton(), { tripId, ...BANK })).toEqual({ effectiveAt: null, firstSet: true });
+    await noticeReceivingAccountChange(deps(), tripId);
+    expect(pushed.map((p) => p.to)).toEqual([TON, GROUP]);
+    expect(read(TON)).toContain("7890");
+    expect(read(GROUP)).not.toMatch(/\d{3,}|บุญมา|สมใจ|กสิกร|KBANK|ต้น/i);
+    expect(JSON.stringify(pushed)).not.toMatch(/1234567890|บุญมา|สมใจ/);
+    expectContentRules();
+  });
+
+  it("a new Money holder accepting with a bank account: the group gets no bank, digits or name", async () => {
+    const tripId = await laterTrip();
+    await proposeMoneyHolder.execute(ton(), { tripId, memberId: "m-prae" });
+    await acceptMoneyHolder.execute(prae(), { tripId, ...BANK });
+    await noticeMoneyHolderAccepted(deps(), tripId);
+    expect(pushed.map((p) => p.to)).toEqual([PRAE, TON, GROUP]);
+    expect(read(GROUP)).not.toMatch(/\d{3,}|บุญมา|สมใจ|กสิกร|KBANK|แพร/i);
+    expect(JSON.stringify(pushed)).not.toMatch(/1234567890|บุญมา|สมใจ/);
+    expectContentRules();
+  });
+});
+
 describe("a new Money holder accepting: the same notice, no wait", () => {
   it("tells the new holder ('you'), the Trip creator, and the group with no digits", async () => {
     const tripId = await trip();

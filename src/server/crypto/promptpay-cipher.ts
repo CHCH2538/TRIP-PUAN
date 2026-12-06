@@ -8,8 +8,11 @@ import {
   isAlwaysSealedColumn,
   isPlainPromptPayId,
   isSealedValue,
+  isTripAccountMarker,
   PromptPayCipherError,
   REMOVED_PROMPTPAY_ID,
+  TRIP_ACCOUNT_IS_BANK,
+  TRIP_ACCOUNT_NOT_SET,
   type BankAccountNameColumn,
   type BankAccountNumberColumn,
   type DigitsColumn,
@@ -36,10 +39,11 @@ import {
  * the waiting PromptPay ID of a Personal account, were added with encryption already on: in Production
  * a plain value in one of them is refused whatever PROMPTPAY_STRICT says (`isAlwaysSealedColumn`).
  *
- * REMOVED_PROMPTPAY_ID (SUC-54) is not a number: the PromptPay functions pass it through unchanged.
+ * REMOVED_PROMPTPAY_ID (SUC-54) is not a number: the PromptPay functions pass it through unchanged. So
+ * are the Trip account's two other markers (SUC-86: TRIP_ACCOUNT_NOT_SET, TRIP_ACCOUNT_IS_BANK).
  */
 
-export { REMOVED_PROMPTPAY_ID };
+export { REMOVED_PROMPTPAY_ID, TRIP_ACCOUNT_IS_BANK, TRIP_ACCOUNT_NOT_SET };
 
 /** In Production with no PROMPTPAY_KEY: saving is refused. Writers show it as a message (sealedReceivingAccount). */
 export class PromptPayKeyMissingError extends PromptPayCipherError {
@@ -92,7 +96,7 @@ function openDigits(column: DigitsColumn, stored: string, what: string): string 
 
 /** The value to store for a PromptPay ID (digits): encrypted when a key is set, else (not in Production) the digits. */
 export function sealPromptPayId(column: PromptPayColumn, digits: string): string {
-  if (digits === REMOVED_PROMPTPAY_ID) return digits;
+  if (isTripAccountMarker(digits)) return digits;
   return sealDigits(column, digits, "PromptPay ID");
 }
 
@@ -102,7 +106,7 @@ export function sealPromptPayId(column: PromptPayColumn, digits: string): string
  * refused with PromptPayCipherError, and logged once per column with the column's name only.
  */
 export function openPromptPayId(column: PromptPayColumn, stored: string): string {
-  if (stored === REMOVED_PROMPTPAY_ID) return stored;
+  if (isTripAccountMarker(stored)) return stored;
   return openDigits(column, stored, "PromptPay ID");
 }
 

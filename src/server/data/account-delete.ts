@@ -4,7 +4,6 @@ import { Query, Users, type Models } from "node-appwrite";
 import { z } from "zod";
 import { matchesDeletePhrase } from "@/app/(app)/account/_components/delete-phrase";
 import { bangkokToday, tripPhaseInfo } from "@/domain/trip-phase";
-import { REMOVED_PROMPTPAY_ID } from "@/server/crypto/promptpay-cipher";
 import { createAdminClient } from "../appwrite";
 import { requireFreshSignIn } from "../auth/fresh-sign-in";
 import { savedAccountRefsOf } from "./account-ref";
@@ -16,7 +15,7 @@ import { DELETED_ACCOUNT_ID_PREFIX, FORMER_MEMBER } from "./member-name";
 import { moneyRecords } from "./members";
 import { defineMutation, ForbiddenError, type MutationContext } from "./mutation";
 import { inTransaction } from "./pool-expenses";
-import { clearPendingHolderIf, getPoolWalletRow, moneyHolderLock, NO_WAITING_ACCOUNT } from "./pool-wallets";
+import { clearPendingHolderIf, getPoolWalletRow, moneyHolderLock, REMOVED_TRIP_ACCOUNT } from "./pool-wallets";
 import { DATABASE_ID, TABLES } from "./schema";
 import { getTripRecord, type TripRecord } from "./trips";
 
@@ -152,9 +151,9 @@ async function leaveTrip(db: Db, userId: string, member: MembershipRow, ghostId:
     // The same stand-in ID, so the Trip still shows who created it, as a former member.
     if (isCreator) await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.trips, rowId: tripId, data: { creatorUserId: ghostId }, transactionId });
     // Only in a Closed Trip (blockers): nobody pays into it any more. Every reader takes it as no account.
-    // A waiting account (SUC-62) is their PromptPay too, so it goes as well.
+    // A waiting account (SUC-62) is theirs too, and so are a bank account's fields (ADR 0008 section 9): all go.
     if (isHolder) {
-      await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.poolWallets, rowId: wallet.$id, data: { promptPayId: REMOVED_PROMPTPAY_ID, ...NO_WAITING_ACCOUNT }, transactionId });
+      await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.poolWallets, rowId: wallet.$id, data: REMOVED_TRIP_ACCOUNT, transactionId });
     }
     await addChange(db, { tripId, memberId, memberName: FORMER_MEMBER, action: "account_deleted", targetId: memberId }, transactionId);
   });

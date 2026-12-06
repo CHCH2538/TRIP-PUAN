@@ -52,6 +52,8 @@ export type MyTripData = {
   me: { memberId: string; name: string; joinedAt: string; leftAt: string | null; isTripCreator: boolean; isMoneyHolder: boolean };
   /** The PromptPay this Trip's Members pay into: only when it is theirs (they are the Money holder). */
   receivingPromptPayId?: string;
+  /** SUC-86: the same, when the Trip account they set is a bank account. Never both. */
+  receivingBankAccount?: NonNullable<AccountData["bankAccount"]>;
   /** Payments they made, and those they recorded as Trip creator or Money holder (whose: not named). */
   payments: Array<{
     id: string;
@@ -121,7 +123,9 @@ async function tripData(ctx: Ctx, me: MembershipRow): Promise<MyTripData | null>
     listEvery<SideExpenseRow>(db, TABLES.sideExpenses, [Query.equal("tripId", tripId), Query.equal("paidByMemberId", memberId)]),
   ]);
   const isMoneyHolder = wallet?.moneyHolderMemberId === memberId;
-  const receivingId = isMoneyHolder ? wallet.account : null;
+  // The Trip account they set as its Money holder, in full (ADR 0008 section 9): a PromptPay ID as
+  // before SUC-86, or a bank account.
+  const tripAccount = isMoneyHolder ? wallet.account : null;
   return {
     id: trip.id,
     name: trip.name,
@@ -138,7 +142,8 @@ async function tripData(ctx: Ctx, me: MembershipRow): Promise<MyTripData | null>
       isTripCreator: trip.creatorUserId === ctx.actor!.userId,
       isMoneyHolder,
     },
-    ...(receivingId ? { receivingPromptPayId: receivingId.value } : {}),
+    ...(tripAccount?.kind === "promptpay" ? { receivingPromptPayId: tripAccount.id.value } : {}),
+    ...(tripAccount?.kind === "bank" ? { receivingBankAccount: accountData(tripAccount).bankAccount! } : {}),
     payments: payments
       .filter((p) => p.memberId === memberId || p.recordedByMemberId === memberId)
       .map((p) => ({
