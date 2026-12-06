@@ -59,6 +59,9 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   const step: SheetStep = query.step === "remove" || query.step === "holder" || query.step === "leave" ? query.step : "actions";
   const holder = page.members.find((m) => m.isMoneyHolder);
   const me = page.members.find((m) => m.isMe);
+  // SUC-104: what waits on the viewer: the claims (the Trip creator's) and a Money holder request, from reads this page makes already.
+  // Nothing on a Closed or archived Trip, nor for a Left member.
+  const tabBadge = page.closed || me?.isLeft ? 0 : page.pendingClaims.length + (holderRequest ? 1 : 0);
   // SUC-86: the Trip creator who still holds the role and has no Trip account yet chooses who holds the money.
   const noAccountYet = canManage && account !== null && account.method === null;
   const canPickHolder = noAccountYet && !page.isMoneyHolderLocked;
@@ -144,7 +147,7 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
       ) : null}
       {accountToast ? <SavedToast message={accountToast} clearHref={base} aboveTabBar /> : null}
       {promptPayToast ? <SavedToast message={getRequestStrings().myPromptPay.toast[promptPayToast]} clearHref={base} aboveTabBar /> : null}
-      <TripTabs tripId={tripId} phase={page.phase} current="members" />
+      <TripTabs tripId={tripId} phase={page.phase} current="members" badges={{ members: tabBadge }} />
     </main>
   );
 }

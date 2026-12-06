@@ -122,7 +122,7 @@ export function TripHomeDemos() {
         {Home({ collections: [collection(1), collection(2, { status: "exempt", owedSatang: 0, remainingSatang: 0 }, { paidCount: 2, memberCount: 5 })] })}
       </State>
       <State id="holder" label="Money holder: badge, approvals slot and tab count · dark Trip colour (navy)">
-        {Home({ trip: { ...homeProps().trip, look: { code: "HND", theme: "navy", sticker: "tokyo_tower" } }, viewer: HOLDER, approvalsSlot: APPROVALS, approvalsCount: 1, collections: [collection(1, { status: "paid", paidSatang: 1_000_000, remainingSatang: 0, paidVia: "manual", confirmedByName: "แพร", confirmedOn: "2027-01-03" }), C2_EARLY] })}
+        {Home({ trip: { ...homeProps().trip, look: { code: "HND", theme: "navy", sticker: "tokyo_tower" } }, viewer: HOLDER, approvalsSlot: APPROVALS, tabBadges: { mine: 1 }, collections: [collection(1, { status: "paid", paidSatang: 1_000_000, remainingSatang: 0, paidVia: "manual", confirmedByName: "แพร", confirmedOn: "2027-01-03" }), C2_EARLY] })}
       </State>
       <State id="twenty" label="20 Members, long names (stress)">
         {Home({

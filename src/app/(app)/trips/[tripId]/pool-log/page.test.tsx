@@ -19,6 +19,8 @@ vi.mock("@/server/data", () => ({ getReadContext: async () => ({}) }));
 vi.mock("@/domain/trip-phase", async (original) => ({ ...(await original<typeof import("@/domain/trip-phase")>()), bangkokToday: () => "2027-01-05" }));
 type TripHome = Awaited<ReturnType<typeof import("@/server/data/trip-home").getTripHomeFor>>;
 const getTripHomeFor = vi.fn<(ctx: unknown, tripId: string, today: string) => Promise<TripHome>>(async () => homeView());
+const tabBadges = vi.fn(async () => ({ mine: 0, members: 0 }));
+vi.mock("@/server/data/trip-tab-badges", () => ({ getTripTabBadgesFor: () => tabBadges() }));
 vi.mock("@/server/data/trip-home", () => ({ getTripHomeFor: (ctx: unknown, tripId: string, today: string) => getTripHomeFor(ctx, tripId, today) }));
 type SideList = Awaited<ReturnType<typeof import("@/server/data/side-expenses").listSideExpensesFor>>;
 const listSideExpensesFor = vi.fn<() => Promise<SideList>>(async () => ({ sideExpenses: [], canRecord: true }));
@@ -169,6 +171,18 @@ describe("Pool log page (S12)", () => {
     getPoolLogFor.mockResolvedValueOnce(view({ phase: "settling" }));
     render(await PoolLogPage(props()));
     expect(tabLinks().map(([href]) => href)).toEqual(["/trips/t1", "/trips/t1/pool-log", "/trips/t1/members"]);
+  });
+
+  it("shows what waits on the viewer on สมาชิก, and never a badge on กองกลาง (SUC-104)", async () => {
+    tabBadges.mockResolvedValueOnce({ mine: 5, members: 2 });
+    getPoolLogFor.mockResolvedValueOnce(view());
+    render(await PoolLogPage(props()));
+    const links = within(screen.getByRole("navigation", { name: "เมนูทริป" })).getAllByRole("link");
+    const text = (name: string) => links.find((a) => a.textContent?.startsWith(name))!.textContent;
+    expect(text("สมาชิก")).toContain("2 รายการรอคุณตอบ");
+    expect(text("กองกลาง")).not.toMatch(/รอ/);
+    // This page does not read the approvals queue, so it shows no count on ของฉัน.
+    expect(text("ของฉัน")).not.toMatch(/รอ/);
   });
 
   it("reads the filters from the URL, shape-checked", async () => {

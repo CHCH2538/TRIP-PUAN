@@ -202,8 +202,8 @@ export type TripHomeProps = {
   noTripAccount?: { creatorName: string; askedName?: string | null; locked?: boolean };
   /** SUC-13: the Money holder's "รออนุมัติ" block. Top of every phase but Closed. */
   approvalsSlot?: ReactNode;
-  /** The number on the ของฉัน tab. */
-  approvalsCount?: number;
+  /** The numbers on the bar: ของฉัน (waiting Slips and Advances), สมาชิก (a Money holder request). */
+  tabBadges?: { mine?: number; members?: number };
   /**
    * SUC-62 §4: the receiving account is changing, or just changed (ReceivingAccountStatus). Shown above
    * the screen's one banner: where Pool money goes matters more than any of those.

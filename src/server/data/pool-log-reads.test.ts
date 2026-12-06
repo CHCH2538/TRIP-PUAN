@@ -15,6 +15,7 @@ import { listSideExpensesFor, recordSideExpense } from "./side-expenses";
 import { dedupeReads } from "./dedupe-reads";
 import { getTripHomeFor } from "./trip-home";
 import { getPoolLogFor } from "./pool-log";
+import { getTripTabBadgesFor } from "./trip-tab-badges";
 import { createTrip, getTripFor, tripNameFor } from "./trips";
 
 const TON = "U0123456789abcdef0123456789abcdef";
@@ -93,7 +94,7 @@ async function poolLogBefore(ctx: MutationContext, tripId: string) {
 
 /** The same page now: one deduped request context, plus what the กองกลาง tab shows above the log. */
 async function poolLogAfter(ctx: MutationContext, tripId: string, today: string) {
-  return Promise.all([poolLogBefore(ctx, tripId), getTripHomeFor(ctx, tripId, today), listSideExpensesFor(ctx, tripId)]);
+  return Promise.all([poolLogBefore(ctx, tripId), getTripHomeFor(ctx, tripId, today), listSideExpensesFor(ctx, tripId), getTripTabBadgesFor(ctx, tripId)]);
 }
 
 /**

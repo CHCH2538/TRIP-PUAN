@@ -3,6 +3,7 @@ import { TopBar } from "@/components/tp";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getItineraryFor } from "@/server/data/itinerary";
+import { getTripTabBadgesFor } from "@/server/data/trip-tab-badges";
 import { deleteItineraryItemAction, moveItineraryItemAction, saveItineraryItemAction } from "./actions";
 import { DeleteItinerarySheet } from "./_components/delete-itinerary-sheet";
 import { TripTabs } from "../_components/trip-tabs";
@@ -21,7 +22,9 @@ export default async function ItineraryPage({ params, searchParams }: PageProps<
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
   const basePath = `${tripPath}/itinerary`;
   await requireActor(basePath);
-  const view = await getItineraryFor(await getDataContext(), tripId);
+  const ctx = await getDataContext();
+  // SUC-104: สมาชิก on the bar: a Money holder request waiting for the viewer.
+  const [view, badges] = await Promise.all([getItineraryFor(ctx, tripId), getTripTabBadgesFor(ctx, tripId)]);
   if (!view) notFound();
 
   const { startDate, endDate, today, items, canEdit } = view;
@@ -76,7 +79,7 @@ export default async function ItineraryPage({ params, searchParams }: PageProps<
           listHref={basePath}
         />
       ) : null}
-      <TripTabs tripId={tripId} phase={view.phase} current="plan" />
+      <TripTabs tripId={tripId} phase={view.phase} current="plan" badges={{ members: badges.members }} />
     </main>
   );
 }
