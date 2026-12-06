@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { DeleteSideExpenseSheet } from "@/app/(app)/trips/[tripId]/side-expenses/_components/delete-side-expense-sheet";
 import { SideExpenseDetail } from "@/app/(app)/trips/[tripId]/side-expenses/_components/side-expense-detail";
 import { SideExpenseForm, type SideExpenseFormProps } from "@/app/(app)/trips/[tripId]/side-expenses/_components/side-expense-form";
-import { SideExpensesScreen, SideExpensesSection } from "@/app/(app)/trips/[tripId]/side-expenses/_components/side-expense-list";
+import { SideExpensesScreen } from "@/app/(app)/trips/[tripId]/side-expenses/_components/side-expense-list";
 import type {
   ExpenseCategory,
   ExpenseMember,
@@ -349,22 +349,6 @@ export function SideExpensesDemos() {
       <State label="List screen, Trip Closed and empty">
         <Screen>
           <SideExpensesScreen rows={[]} backHref={CLOSE} closed />
-        </Screen>
-      </State>
-
-      <State label="Trip home section (sideExpensesSlot): empty, open">
-        <Screen>
-          <SideExpensesSection rows={[]} listHref="#side-expenses" addHref={sheetHref("new")} />
-        </Screen>
-      </State>
-      <State label="Trip home section: latest 3, day on each row">
-        <Screen>
-          <SideExpensesSection rows={ROWS} listHref="#side-expenses" addHref={sheetHref("massage")} />
-        </Screen>
-      </State>
-      <State label="Trip home section: Trip Closed (no add)">
-        <Screen>
-          <SideExpensesSection rows={ROWS.slice(0, 1)} listHref="#side-expenses" />
         </Screen>
       </State>
 

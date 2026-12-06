@@ -1,29 +1,12 @@
-import { Wallet } from "lucide-react";
-import { Amount, Avatar, List, ListRow, RowIcon, Section } from "@/components/tp";
-import { formatBaht, type Satang } from "@/domain/money";
+import { Amount, Avatar, List, ListRow, Section } from "@/components/tp";
+import type { Satang } from "@/domain/money";
 import { format } from "@/strings";
 import { useStrings } from "@/strings/use-strings";
 
 /**
- * SUC-85 on the Trip home (before the Settlement starts): the row into the choose screen, and the sections
- * for payments waiting on the viewer's confirm. Both are plain links; the screens do the moves.
+ * SUC-85 on the Trip home: the sections for payments waiting on the viewer's confirm (plain links; the
+ * screens do the moves). What the viewer owes is a row of the pay box (SUC-102).
  */
-
-/** "จ่ายแยกที่ฉันต้องคืน": how many bills the viewer owes and the total. */
-export function SidePaymentsOweRow({ count, satang, href }: { count: number; satang: Satang; href: string }) {
-  const t = useStrings().sidePayments;
-  return (
-    <List className="mt-space-4">
-      <ListRow
-        href={href}
-        chevron
-        lead={<RowIcon icon={Wallet} />}
-        title={t.title}
-        sub={format(t.rowSub, { n: count, amount: formatBaht(satang) })}
-      />
-    </List>
-  );
-}
 
 export type AwaitingRow = {
   paymentId: string;

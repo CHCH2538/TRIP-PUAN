@@ -58,14 +58,13 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const ctx = await getReadContext();
   const today = bangkokToday();
   // The queue is the Money holder's only (null for anyone else); rejections are the viewer's own only.
-  const [home, holderRequest, queue, rejections, pendingAdvances, plan, accountStatus, myAccount, sidePayments] = await Promise.all([
+  const [home, holderRequest, queue, rejections, pendingAdvances, accountStatus, myAccount, sidePayments] = await Promise.all([
     getTripHomeFor(ctx, tripId, today),
     getMoneyHolderRequestFor(ctx, tripId),
     listSlipsToReviewFor(ctx, tripId),
     myRejectionsFor(ctx, tripId),
     // SUC-22: the waiting Advances S14 shows the viewer (canDecide: theirs to decide); null when none ever are.
     listPendingAdvancesFor(ctx, tripId),
-    getItineraryFor(ctx, tripId, today),
     // SUC-62 §4: a new receiving account waiting, or one changed in the last 24 hours.
     getReceivingAccountStatusFor(ctx, tripId),
     // SUC-95: the viewer's own Personal account, for a change that waits (and the Settlement's cards, SUC-87).
@@ -76,6 +75,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   if (!home) notFound();
   // SUC-27: the Settlement, in the Settling phase (TripHome places it there); SUC-28: a Closed Trip's, read-only.
   const phase = home.phaseInfo.phase;
+  // SUC-102: only today's Itinerary items, only in the Trip phase (the "วันนี้" row): no other phase reads the Itinerary.
+  const plan = phase === "trip" ? await getItineraryFor(ctx, tripId, today) : null;
   const settlement = phase === "settling" || phase === "closed" ? await getSettlementFor(ctx, tripId, { today }) : null;
 
   const strings = getRequestStrings();

@@ -45,7 +45,7 @@ describe("PayBox", () => {
     expect(within(box()).getByRole("heading", { level: 2, name: "ที่ต้องจ่าย" })).toBeTruthy();
     expect(box().textContent).toContain("฿10,000");
     const row = screen.getByRole("link", { name: /เก็บเงินรอบที่\s*1/ });
-    expect(row.textContent).toContain("ให้แพร (คนถือเงิน) · ภายใน 15 ม.ค.");
+    expect(row.textContent).toContain("ให้แพร (คนถือเงิน) · ภายใน 15\u00a0ม.ค.");
     const pay = button("จ่าย ฿10,000")!;
     expect(pay.getAttribute("href")).toBe("/trips/t1/collections/c1/pay");
     expect(pay.className).toContain("shadow-offset");

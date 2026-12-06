@@ -14,7 +14,7 @@ import { AdvanceForm } from "./advance-form";
 import { approversLine, payerLabel } from "./advance-format";
 import { AdvanceRow, AdvanceStatusPill, PaidBySwitch } from "./advance-row";
 import { DeleteAdvanceSheet } from "./delete-advance-sheet";
-import { MyAdvancesScreen, MyAdvancesSection } from "./my-advances";
+import { MyAdvancesScreen } from "./my-advances";
 import { PayBackAdvanceSheet } from "./pay-back-advance-sheet";
 import { RejectAdvanceSheet } from "./reject-advance-sheet";
 import type { Advance, AdvanceFormAction } from "./types";
@@ -339,19 +339,9 @@ describe("AdvanceCard and its approve and decline buttons", () => {
 
 describe("My Advances", () => {
   const rows = [{ advanceId: "a1", title: "Ice", satang: 80_000, paidBy: { ...BEAM, isViewer: true }, category: DRINKS, shareCount: 3, state: "pending" as const }];
-  it("English: the section and the full list", () => {
-    inLocale("en", <MyAdvancesSection rows={rows} hrefFor={(id) => `/a/${id}`} listHref="/mine" addHref="?advance=new" />);
-    expect(bodyText()).toContain("My Advances");
-    expect(bodyText()).toContain("Record Advance");
-    expect(bodyText()).not.toMatch(THAI);
-    cleanup();
+  it("English: the full list", () => {
     inLocale("en", <MyAdvancesScreen rows={[]} hrefFor={(id) => id} backHref="/t" addHref="?advance=new" />);
     expect(bodyText()).toContain("Paid for a Trip cost with your own money?");
     expect(bodyText()).not.toMatch(THAI);
-  });
-  it("Thai", () => {
-    inLocale("th", <MyAdvancesSection rows={rows} hrefFor={(id) => `/a/${id}`} addHref="?advance=new" />);
-    expect(bodyText()).toContain(locales.th.advances.mine.title);
-    expect(bodyText()).toContain(locales.th.advances.mine.add);
   });
 });

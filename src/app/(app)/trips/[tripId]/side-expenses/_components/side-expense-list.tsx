@@ -1,7 +1,7 @@
 // Server-safe (no "use client"). The Side expense rows, the list screen and the Trip home section.
 import Link from "next/link";
 import { HandCoins, Lock, Plus } from "lucide-react";
-import { Amount, Icon, List, ListRow, Section, TopBar, buttonVariants } from "@/components/tp";
+import { Amount, Icon, List, ListRow, TopBar, buttonVariants } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";
@@ -148,43 +148,5 @@ export function SideExpensesScreen({ rows, backHref, addHref, closed, moreHref }
         </>
       )}
     </div>
-  );
-}
-
-export type SideExpensesSectionProps = {
-  /** Up to 3, newest first, chosen by the server. */
-  rows: SideExpenseRowData[];
-  /** The list screen. */
-  listHref: string;
-  /** Any Member, while the Trip isn't Closed: the list screen with the form open (`?side=new`). */
-  addHref?: string;
-};
-
-/**
- * The Trip home's "จ่ายแยก" section (pass it as TripHome's `sideExpensesSlot`). The head links to the
- * list; the latest rows carry their day; one round "บันทึกจ่ายแยก" under them while the Trip is open.
- */
-export function SideExpensesSection({ rows, listHref, addHref }: SideExpensesSectionProps) {
-  const t = useStrings().sideExpenses.section;
-  return (
-    <Section title={t.title} link={{ href: listHref, label: t.all }}>
-      {rows.length === 0 ? (
-        <p className="m-0 mt-3 text-[15px] leading-[1.5] text-ink-muted">{t.empty}</p>
-      ) : (
-        <List>
-          {rows.map((row) => (
-            <SideExpenseRow key={row.sideExpenseId} row={row} showDay />
-          ))}
-        </List>
-      )}
-      {addHref ? (
-        <p className="m-0 mt-3">
-          <Link href={addHref} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-            <Icon icon={Plus} />
-            <span>{t.add}</span>
-          </Link>
-        </p>
-      ) : null}
-    </Section>
   );
 }
