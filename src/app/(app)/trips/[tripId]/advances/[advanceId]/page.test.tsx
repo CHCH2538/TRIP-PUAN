@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOAST_ANNOUNCE_DELAY } from "@/components/tp/toast";
 import type { AdvanceView } from "@/server/data/advances";
+import { locales } from "@/strings";
+import { StringsProvider } from "@/strings/client";
 
 class NotFound extends Error {}
 vi.mock("next/navigation", () => ({
@@ -11,6 +13,13 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
+// The session's language. A page sets it with getLocale(); React's server-only cache that holds it
+// for the helpers doesn't exist in jsdom, so this stands in for both: unset is Thai.
+let sessionLocale: "th" | "en" | undefined;
+vi.mock("@/server/locale", async () => {
+  const { locales } = await import("@/strings");
+  return { getLocale: async () => sessionLocale ?? "th", getRequestStrings: () => locales[sessionLocale ?? "th"] };
+});
 const requireActor = vi.fn(async (returnTo: string) => ({ userId: "U1", name: returnTo }));
 vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => requireActor(returnTo) }));
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
@@ -124,7 +133,10 @@ beforeEach(() => {
   answer = { ok: false, error: "failed" };
   for (const action of Object.values(actions)) action.mockClear();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  sessionLocale = undefined;
+});
 
 describe("Advance page (SUC-22)", () => {
   it("asks for sign-in back to the Advance, and is not found for anyone not allowed to see it (a waiting one included)", async () => {
@@ -281,5 +293,19 @@ describe("Advance page (SUC-22)", () => {
       expect(screen.getByText("แก้หรือลบได้เฉพาะคนถือเงินตอนนี้")).toBeTruthy();
       expect(screen.queryByText(/และคนสร้างทริป/)).toBeNull();
     });
+  });
+});
+
+describe("in an English session (SUC-98)", () => {
+  it("the one-time toast and the locked line are English", async () => {
+    sessionLocale = "en";
+    getAdvanceFor.mockResolvedValue(
+      view(TON, { status: "approved", ownMoney: true, ownMoneyChange: "payer", decision: undefined, receipt: null, receiptWaiver: null }),
+    );
+    const page = await AdvancePage(props({ sent: "1" }));
+    render(<StringsProvider locale="en" strings={locales.en}>{page}</StringsProvider>);
+    expect(screen.getByText("Only Guy, who holds the Trip's money, can edit or delete this.")).toBeTruthy();
+    await act(() => new Promise((resolve) => setTimeout(resolve, TOAST_ANNOUNCE_DELAY + 50)));
+    expect(screen.getByRole("status").textContent).toBe("Sent for approval");
   });
 });

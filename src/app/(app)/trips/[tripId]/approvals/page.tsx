@@ -7,6 +7,7 @@ import { formatThaiTime } from "@/domain/thai-date";
 import { bangkokToday } from "@/domain/trip-phase";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
+import { getLocale, getRequestStrings } from "@/server/locale";
 import { getAdvanceFor, listPendingAdvancesFor, type PendingAdvance } from "@/server/data/advances";
 import { getSlipDecisionFor, listSlipsToReviewFor } from "@/server/data/slip-review";
 import { format, getStrings } from "@/strings";
@@ -35,6 +36,7 @@ import { confirmSlipAction, rejectSlipAction } from "./actions";
 // After a confirm, `&payment=<paymentId>` offers the celebration card to share when the bot couldn't push it (SUC-45).
 // Advances: `?rejectAdvance=<id>` opens the reason sheet; `?approvedAdvance=<id>` / `?rejectedAdvance=<id>` the toast.
 export default async function ApprovalsPage({ params, searchParams }: PageProps<"/trips/[tripId]/approvals">) {
+  await getLocale();
   const { tripId } = await params;
   const query = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
@@ -164,7 +166,7 @@ function advanceToReview(a: PendingAdvance): AdvanceToReview {
     categoryName: a.category.name,
     paidBy: a.paidBy,
     recordedAt: a.recordedAt,
-    splitText: a.shares.length > 0 ? splitLine(a.shares) : "",
+    splitText: a.shares.length > 0 ? splitLine(a.shares, getRequestStrings().expenses) : "",
     hasReceipt: a.receipt !== null,
     receiptWaived: a.receiptWaived,
   };
@@ -179,7 +181,7 @@ async function decisionToast(ctx: Awaited<ReturnType<typeof getDataContext>>, tr
   const advanceId = typeof approvedAdvance === "string" ? approvedAdvance : typeof rejectedAdvance === "string" ? rejectedAdvance : null;
   if (advanceId) {
     const view = await getAdvanceFor(ctx, tripId, advanceId);
-    const a = getStrings().advances.toast;
+    const a = getRequestStrings().advances.toast;
     if (!view) return null;
     const name = view.advance.paidBy.displayName;
     if (typeof approvedAdvance === "string" && view.advance.status === "approved") return format(a.approved, { name, amount: formatBaht(view.advance.satang) });

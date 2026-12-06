@@ -115,6 +115,18 @@ All wait rules live in `receiving-account-delay.ts`. Nothing else decides a wait
   - the 1:1 notice with a cancel;
   - the 7-day "account changed" notice that payers see on the transfer. It must also cover a bank account and a switch of Receiving method.
 
+### 6a. The push reserve: 50 of 300 are for these notices (SUC-95, owner, 6 Dec 2026)
+
+The notices in section 6 are the controls that make the 1-hour wait safe, so they must not be starved by other pushes.
+
+- LINE's free plan gives 300 pushes a month, shared by all Trips. A push to a group counts once per Member.
+- **A reserve of 50.** Pushes 251 to 300 of the month are for the receiving-account notices only: the 1:1 Personal account notices and the Trip account notices (push type `receiving-account`).
+- **Everything else stops at 250 used:** reminders, celebrations, the daily Pool digest, and any push type added later. It is an allow-list: a new type is capped at 250 until this section names it.
+- **A group push that would pass 250 is refused whole,** never sent to part of the group. A notice is refused only when it would pass 300.
+- The rule lives in one place, the quota check in `src/server/line/push.ts` (`MONTHLY_PUSH_CAP`, `PUSH_RESERVE`), so no caller can skip it.
+- The app stays on the free plan (300).
+- **A per-person cap on own-account notices (SUC-95, security's MEDIUM on PR #297):** at most 5 a day and 20 a month per person, by the Bangkok calendar day and month (the month as the push quota counts it). Past either the change still saves and the wait still applies; only the notice is skipped. It covers every Personal account notice (they all go through `toPerson` with `to` "me"). Trip account notices are not under it, so one person's own-account notices can't use up the reserve. Counted from `push_log.ownAccountKey` (`<sha256 of the LINE user ID>:<day>`: the day is an equal query, the month a startsWith on `<sha256>:<YYYY-MM>`; no LINE ID stored).
+
 ### 7. Who sees what
 
 1. **Masked by default, for everyone, the owner of the account included.**
@@ -163,6 +175,7 @@ All wait rules live in `receiving-account-delay.ts`. Nothing else decides a wait
 7. A bank code off the list, and a malformed number, are refused on the server.
 8. Group cards, share cards and MCP results carry no account detail beyond what section 8 allows.
 9. Export and delete, as section 9.
+10. The push reserve (section 6a): at 250 used a reminder and a celebration are refused and a receiving-account notice is sent; the notice is refused only at 300; 249 plus 1 is sent and 250 plus 1 is refused for any other type; a group of 5 at 248 is refused.
 
 Security checks the live column sizes for the sealed values on the schema PR.
 

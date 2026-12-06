@@ -1,27 +1,29 @@
-// No hooks: the Trip home, a Member's list and S14 render these on the server.
+// No state or effects: the Trip home, a Member's list and S14 render these on the server. `useStrings` is the
+// session's language on either side (SUC-98); a page awaits getLocale() before it renders them.
 import Link from "next/link";
 import { Check, HandCoins } from "lucide-react";
 import { Amount, Avatar, Icon, ListRow, Pill } from "@/components/tp";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
+import { useStrings } from "@/strings/use-strings";
 import { ADVANCE_PILL, payerLabel } from "./advance-format";
 import type { AdvanceRowData, AdvanceState } from "./types";
 
 /** The state in a pill: "รออนุมัติ", "อนุมัติแล้ว", "คืนแล้วบางส่วน", "คืนเงินแล้ว", "ไม่อนุมัติ". */
 export function AdvanceStatusPill({ state, className, ownMoney }: { state: AdvanceState; className?: string; ownMoney?: boolean }) {
+  const t = useStrings().advances;
   const { variant, icon } = ADVANCE_PILL[state];
   // SUC-84: nobody approved an own-money cost, so no pill says "approved". It counts at once: "จ่ายเงินตัวเอง".
   if (ownMoney && state === "approved") {
     return (
       <Pill variant={variant} icon={HandCoins} className={className}>
-        {getStrings().advances.detail.ownMoneyPill}
+        {t.detail.ownMoneyPill}
       </Pill>
     );
   }
   return (
     <Pill variant={variant} icon={icon} className={className}>
-      {getStrings().advances.status[state]}
+      {t.status[state]}
     </Pill>
   );
 }
@@ -40,7 +42,7 @@ export type AdvanceRowProps = {
  * because it counts for nobody.
  */
 export function AdvanceRow({ advance, href, id }: AdvanceRowProps) {
-  const t = getStrings().advances;
+  const t = useStrings().advances;
   const rejected = advance.state === "rejected";
   return (
     <ListRow
@@ -51,7 +53,7 @@ export function AdvanceRow({ advance, href, id }: AdvanceRowProps) {
       title={advance.title}
       sub={
         <>
-          {format(t.row.paidBy, { name: payerLabel(advance.paidBy) })} · {format(t.row.split, { count: advance.shareCount })}
+          {format(t.row.paidBy, { name: payerLabel(t, advance.paidBy) })} · {format(t.row.split, { count: advance.shareCount })}
           {/* The state on its own line under the words, not beside the amount: at 375px a pill there
               squeezes the title into three lines. Ink, so the pill keeps its own colours. */}
           <span className="mt-1 block text-ink">
@@ -82,7 +84,7 @@ export function PaidBySwitch({
    */
   holder?: { settlementStarted: boolean };
 }) {
-  const s = getStrings().advances;
+  const s = useStrings().advances;
   const t = holder ? s.paidFrom : s.paidBySwitch;
   const chip =
     "inline-flex min-h-11 items-center justify-center gap-1.5 border-2 border-ink px-3 text-center text-[14px] leading-[1.25] font-semibold no-underline";

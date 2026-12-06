@@ -5,7 +5,7 @@ import { addNameOnlyMember } from "../data/members";
 import type { MutationContext } from "../data/mutation";
 import { createTrip } from "../data/trips";
 import { createLineClient } from "./client";
-import { MONTHLY_PUSH_QUOTA, sendDirectPush, sendPush } from "./push";
+import { MONTHLY_PUSH_CAP, MONTHLY_PUSH_QUOTA, PUSH_RESERVE, sendDirectPush, sendPush } from "./push";
 
 const CREATOR_ID = "U0123456789abcdef0123456789abcdef";
 const GROUP_ID = "C00000000000000000000000000000000";
@@ -78,19 +78,20 @@ describe("sendPush", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("counts a push to a 20-person Trip as 20, and refuses one that would pass 300 this month", async () => {
+  it("counts a push to a 20-person Trip as 20, and refuses a notice that would pass 300 this month", async () => {
     expect(MONTHLY_PUSH_QUOTA).toBe(300);
     const tripId = await linkedTrip(20);
+    const notice = () => sendPush({ db: fake.db, line: line() }, { tripId, type: "receiving-account", messages: MESSAGES });
     logged("2027-02", 281);
     logged("2027-01", 300); // last month doesn't count
 
-    expect(await sendPush({ db: fake.db, line: line() }, { tripId, type: "reminder", messages: MESSAGES })).toEqual({ sent: false, reason: "quota" });
+    expect(await notice()).toEqual({ sent: false, reason: "quota" });
     expect(calls).toHaveLength(0);
     expect(fake.tables("push_log")).toHaveLength(2);
 
     fake.tables("push_log")[0]!.recipientCount = 280;
-    expect(await sendPush({ db: fake.db, line: line() }, { tripId, type: "reminder", messages: MESSAGES })).toEqual({ sent: true });
-    expect(await sendPush({ db: fake.db, line: line() }, { tripId, type: "reminder", messages: MESSAGES })).toEqual({ sent: false, reason: "quota" });
+    expect(await notice()).toEqual({ sent: true });
+    expect(await notice()).toEqual({ sent: false, reason: "quota" });
     expect(calls).toHaveLength(1);
   });
 
@@ -105,16 +106,15 @@ describe("sendPush", () => {
 // SUC-84, ADR 0009 section 7 and test 39: the Pool digest is the first push type to stop, at 250 of the 300.
 describe("the Pool digest's cap at 250 (SUC-84)", () => {
   const digest = (tripId: string) => sendPush({ db: fake.db, line: line() }, { tripId, type: "pool-digest", messages: MESSAGES });
-  const reminder = (tripId: string) => sendPush({ db: fake.db, line: line() }, { tripId, type: "reminder", messages: MESSAGES });
 
-  it("is refused once the month has used 250, while a reminder is still sent", async () => {
+  it("is refused once the month has used 250, while a receiving-account notice is still sent", async () => {
     const tripId = await linkedTrip(1);
     logged("2027-02", 250);
     expect(await digest(tripId)).toEqual({ sent: false, reason: "quota" });
     expect(calls).toHaveLength(0);
     // The refused digest took its log entry back.
     expect(fake.tables("push_log")).toHaveLength(1);
-    expect(await reminder(tripId)).toEqual({ sent: true });
+    expect(await sendPush({ db: fake.db, line: line() }, { tripId, type: "receiving-account", messages: MESSAGES })).toEqual({ sent: true });
   });
 
   it("with 248 used, a digest to a group of 5 is refused; with 245 used, it is sent and the month stands at 250", async () => {
@@ -134,12 +134,56 @@ describe("the Pool digest's cap at 250 (SUC-84)", () => {
     await digest(tripId);
     expect(fake.tables("push_log")).toEqual([expect.objectContaining({ recipientCount: 3, messageType: "pool-digest" })]);
   });
+});
 
-  it("other push types still go to 300", async () => {
+// SUC-95 (owner, 6 Dec 2026; ADR 0008): 50 of the 300 are kept for receiving-account notices.
+describe("the reserve of 50 (SUC-95)", () => {
+  type Type = "reminder" | "celebration" | "pool-digest" | "receiving-account";
+  const group = (tripId: string, type: Type) => sendPush({ db: fake.db, line: line() }, { tripId, type, messages: MESSAGES });
+  const direct = (type: Type) => sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type, messages: MESSAGES });
+
+  it("is 50 of 300, one shared constant", () => {
+    expect(PUSH_RESERVE).toBe(50);
+    expect(MONTHLY_PUSH_CAP).toBe(250);
+  });
+
+  it("at 250 used, a reminder and a celebration are refused and a receiving-account notice is sent", async () => {
+    const tripId = await linkedTrip(1);
+    logged("2027-02", 250);
+    expect(await group(tripId, "reminder")).toEqual({ sent: false, reason: "quota" });
+    expect(await group(tripId, "celebration")).toEqual({ sent: false, reason: "quota" });
+    expect(calls).toHaveLength(0);
+    expect(fake.tables("push_log")).toHaveLength(1); // the refused ones took their entries back
+    expect(await group(tripId, "receiving-account")).toEqual({ sent: true });
+    expect(await direct("receiving-account")).toEqual({ sent: true });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("a 1:1 push of another type stops at 250 too", async () => {
+    logged("2027-02", 250);
+    expect(await direct("reminder")).toEqual({ sent: false, reason: "quota" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("249 used: a push of 1 is sent and the month stands at 250; then a non-notice of 1 is refused", async () => {
+    logged("2027-02", 249);
+    expect(await direct("reminder")).toEqual({ sent: true });
+    expect(await direct("reminder")).toEqual({ sent: false, reason: "quota" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("with 248 used, a reminder to a group of 5 is refused whole: nothing goes to part of the group", async () => {
     const tripId = await linkedTrip(5);
-    logged("2027-02", 291);
-    expect(await reminder(tripId)).toEqual({ sent: true });
-    expect(await reminder(tripId)).toEqual({ sent: false, reason: "quota" });
+    logged("2027-02", 248);
+    expect(await group(tripId, "reminder")).toEqual({ sent: false, reason: "quota" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("a receiving-account notice is refused only at 300: 299 used sends one, then it is refused", async () => {
+    logged("2027-02", 299);
+    expect(await direct("receiving-account")).toEqual({ sent: true });
+    expect(await direct("receiving-account")).toEqual({ sent: false, reason: "quota" });
+    expect(calls).toHaveLength(1);
   });
 });
 
