@@ -93,8 +93,9 @@ describe("Pay screen (SUC-102 จ่ายให้ใคร)", () => {
     getSidePaymentChoicesFor.mockResolvedValue(owed(["m3", "บอม", 30_000], ["m4", "ต้น", 5_000]));
     render(await PayScreen(props));
     const rows = screen.getAllByRole("listitem");
-    expect(rows[0]!.textContent).toContain(format(th.pay.collection, { number: 1 }));
-    expect(rows[0]!.textContent).toContain(format(t.row.collectionSub, { holder: "แพร", date: formatDate("2027-01-15", "th") }));
+    // The Collection's own name, and its due date on one line (no break inside "15 ม.ค. 2027").
+    expect(rows[0]!.textContent).toContain("เก็บเงินรอบที่ 1");
+    expect(rows[0]!.textContent).toContain(format(t.row.collectionSub, { holder: "แพร", date: formatDate("2027-01-15", "th").replace(/ /g, "\u00a0") }));
     expect(rows[0]!.textContent).toContain("฿10,000");
     expect(rows[1]!.textContent).toContain(format(t.row.sideTitle, { name: "บอม" }));
     expect(rows[1]!.textContent).toContain(format(t.row.sideSub, { n: 1, name: "บอม" }));
@@ -132,6 +133,15 @@ describe("Pay screen (SUC-102 จ่ายให้ใคร)", () => {
     render(await PayScreen(props));
     expect(screen.getByText(th.tripHome.collections.pill.rejected)).toBeTruthy();
     expect(hrefs()).toContain("/trips/t1/collections/c1/slip?new=1&from=pay");
+    // The primary says what it does: it opens the Slip upload, not a payment.
+    expect(screen.getByRole("link", { name: th.tripHome.collections.resend }).getAttribute("href")).toBe("/trips/t1/collections/c1/slip?new=1&from=pay");
+    expect(screen.queryByRole("link", { name: format(t.pay, { name: "แพร", amount: "฿10,000" }) })).toBeNull();
+  });
+
+  it("a renamed Collection keeps its own name in the row", async () => {
+    getTripHomeFor.mockResolvedValue(home({ collections: [collection(1, {}, { name: "ค่าที่พัก" })] }));
+    render(await PayScreen(props));
+    expect(screen.getAllByRole("listitem")[0]!.textContent).toContain("ค่าที่พัก");
   });
 
   it("a Slip waiting for the Money holder is a waiting row: no link, and no primary for it", async () => {

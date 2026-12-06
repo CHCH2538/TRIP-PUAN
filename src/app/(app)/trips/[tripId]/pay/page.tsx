@@ -106,7 +106,9 @@ export default async function PayScreen({ params }: PageProps<"/trips/[tripId]/p
             href={fromPayHref(primary.href)}
             className={buttonVariants({ block: true })}
           >
-            {format(t.pay, { name: payRowName(primary, holder, strings.settlement.pool), amount: formatBaht(primary.satang) })}
+            {primary.kind === "collection" && primary.state === "rejected"
+              ? strings.tripHome.collections.resend
+              : format(t.pay, { name: payRowName(primary, holder, strings.settlement.pool), amount: formatBaht(primary.satang) })}
           </Link>
           <p className="m-0 mt-space-4 text-center text-small text-ink-muted text-pretty">{t.comeBack}</p>
         </div>
