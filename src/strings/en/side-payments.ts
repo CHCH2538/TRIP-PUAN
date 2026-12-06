@@ -1,23 +1,23 @@
 import type { Strings } from "..";
 
-// SUC-85: Side payment. See th/side-payments.ts. English from Jira SUC-85 comments 12290 and 12383; where
-// those give only Thai, the line below is a plain stand-in marked TODO(designer): English.
+// SUC-85: Side payment. See th/side-payments.ts. English from Jira SUC-85 comments 12290 and 12383 and the
+// designer's English review on PR #299.
 export const sidePayments = {
   title: "Side expenses I owe",
   rowSub: "{n} {n|bill|bills} · {amount}",
 
   choose: {
     lead: "Tick the bills to pay now, one transfer per person. You can pay until the Settlement starts. Unticked bills settle at the end.",
-    groupName: "Pay back {name}", // TODO(designer): English
-    groupSub: "{n} {n|bill|bills} · {amount} in all", // TODO(designer): English
-    selectAll: "Select all", // TODO(designer): English
-    clearSelected: "Clear selection", // TODO(designer): English
-    billSub: "{date} · split {n} ways", // TODO(designer): English
+    groupName: "Pay back {name}",
+    groupSub: "{n} {n|bill|bills} · {amount} in all",
+    selectAll: "Tick all",
+    clearSelected: "Untick all",
+    billSub: "{date} · split {n} ways",
     pay: "Pay {name} now {amount}",
-    payEmpty: "Tick a bill first", // TODO(designer): English
-    selected: "{k} of {n} {n|bill|bills} ticked", // TODO(designer): English
-    alsoOwesMe: "{name} also owes you {amount} from other side expenses. If you wait for settling, the app nets them into one transfer.",
-    inPayment: "Marked as sent", // TODO(designer): English
+    payEmpty: "Tick a bill first",
+    selected: "{k} of {n} {n|bill|bills} ticked",
+    alsoOwesMe: "{name} also owes you {amount} from other Side expenses. If you wait for the Settlement, the app nets them into one transfer.",
+    inPayment: "Sent",
     tooMany: "You can tick up to 49 bills in one payment. Pay the rest in another one.",
     tooBig: "That total is more than the app can take in one payment. Tick fewer bills and pay in more than one go.",
     settlementStarted: "The Settlement has started, so you can't pay Side expenses now. Anything unconfirmed is already in the Settlement transfers.",
@@ -25,17 +25,17 @@ export const sidePayments = {
 
   pay: {
     to: "Pay {name}",
-    notSent: "Not sent yet", // TODO(designer): English
-    sentPill: "Marked as sent", // TODO(designer): English
-    confirmedPill: "Paid", // TODO(designer): English
-    sent: "I paid {name}", // TODO(designer): English
-    sending: "Saving…", // TODO(designer): English
-    itemsTitle: "Bills in this payment", // TODO(designer): English
-    itemsLine: "The app works this total out from the bills you ticked. Unticked bills settle at the end.", // TODO(designer): English
-    waiting: "Waiting for {name} to confirm the money came in. Then these bills leave both your Balances.", // TODO(designer): English
-    itemsLineWaiting: "While waiting for confirmation, you can't change the amount or the split of these {n} {n|bill|bills}.", // TODO(designer): English
-    undo: "Undo “sent”", // TODO(designer): English
-    notReceived: "{name} says the money hasn't come in. Check, then pay again or mark it as sent again.", // TODO(designer): English
+    notSent: "Not sent yet",
+    sentPill: "Sent",
+    confirmedPill: "Paid",
+    sent: "I've paid {name}",
+    sending: "Letting them know…",
+    itemsTitle: "Bills in this payment",
+    itemsLine: "The app worked out this amount from the bills you ticked. Unticked bills go into the Settlement.",
+    waiting: "Waiting for {name} to confirm the money came in. Then these bills leave both your Balances.",
+    itemsLineWaiting: "Until it's confirmed, nobody can change the amount or the split of these {n} {n|bill|bills}.",
+    undo: "Undo “Sent”",
+    notReceived: "{name} says the money hasn't come in. Check your bank app, then pay again or mark it sent again.",
   },
 
   cancel: {
@@ -46,18 +46,18 @@ export const sidePayments = {
     toastSender: "Cancelled. {n} {n|bill is|bills are} back to pay.",
     toastReceiver: "Cancelled. You can edit this expense again.",
     refusedSent: "{name} says it's sent, so it can't be cancelled. Check it came in and confirm, or tap “Not received”.",
-    busy: "Cancelling…", // TODO(designer): English
+    busy: "Cancelling…",
   },
 
   confirm: {
-    section: "Waiting for you to confirm", // TODO(designer): English
-    rowTitle: "{name} says they paid you", // TODO(designer): English
-    rowSub: "Side payment · {n} {n|bill|bills}", // TODO(designer): English
-    title: "Did the money from {name} come in?", // TODO(designer): English
-    description: "Check your bank app first. Once confirmed, these {n} {n|bill|bills} leave your Balance and {name}'s.", // TODO(designer): English
-    yes: "It came in, confirm", // TODO(designer): English
-    no: "Not received", // TODO(designer): English
-    busy: "Confirming…", // TODO(designer): English
-    toast: "Confirmed. {n} {n|bill leaves|bills leave} your Balance and {name}'s.", // TODO(designer): English
+    section: "Waiting for you to confirm",
+    rowTitle: "{name} says they paid you",
+    rowSub: "{n} Side {n|expense|expenses}",
+    title: "Did the money from {name} come in?",
+    description: "Check your bank app first. Once confirmed, these {n} {n|bill|bills} leave your Balance and {name}'s.",
+    yes: "It came in, confirm",
+    no: "Not received",
+    busy: "Confirming…",
+    toast: "Confirmed. {n} {n|bill leaves|bills leave} your Balance and {name}'s.",
   },
 } as const satisfies Strings["sidePayments"];
