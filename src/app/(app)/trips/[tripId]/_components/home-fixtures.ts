@@ -70,7 +70,7 @@ export function homeProps(extra: Partial<TripHomeProps> = {}): TripHomeProps {
       poolLog: "/trips/t1/pool-log",
       newCollection: "/trips/t1/collections/new",
       invite: "/trips/t1/invite",
-      newExpense: "/trips/t1/pool-log?expense=new",
+      addExpense: "/trips/t1?add=1",
     },
     ...extra,
   };

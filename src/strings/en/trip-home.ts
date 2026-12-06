@@ -126,6 +126,18 @@ export const tripHome = {
     join: " · ",
   },
 
+  /** The "Add expense" button on Mine and its sheet (`?add=1`). Each option shows only when its own flag allows it. */
+  addExpense: {
+    button: "Add expense",
+    title: "Add expense",
+    pool: { title: "Paid from the Pool wallet", sub: "Pool wallet money, split with everyone or some" },
+    advance: { title: "I paid for the Pool wallet", sub: "Advance · the Pool wallet pays you back" },
+    side: { title: "Side expense, outside the Pool wallet", sub: "For example, I paid the taxi for 3 people" },
+    /** Shown when the Pool option is hidden. {holder}: the Money holder, or the Trip creator while there is no Trip account. */
+    poolByHolder: "Paid from the Pool wallet: {holder} (Money holder) adds these",
+    poolByCreator: "Paid from the Pool wallet: {creator} adds these",
+  },
+
   closed: {
     collected: "Collected",
     spent: "Total spent",

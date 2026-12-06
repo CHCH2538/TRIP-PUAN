@@ -628,6 +628,62 @@ describe("the Settlement (SUC-27, Settling phase)", () => {
     expect(screen.queryByText(strings.closeTrip.unsettled.title)).toBeNull();
   });
 
+  describe("SUC-102: `?add=1` opens the เพิ่มรายจ่าย sheet", () => {
+    const a = strings.tripHome.addExpense;
+    const member = { memberId: "m3", displayName: "กาย", isCreator: false, isMoneyHolder: false, canCreateCollection: false };
+
+    it("the Trip creator: all three options, each to its own form, and no Money holder line", async () => {
+      getTripHomeFor.mockResolvedValueOnce(home());
+      render(await TripPage(props({ add: "1" })));
+      expect(screen.getByRole("dialog", { name: a.title })).toBeTruthy();
+      const hrefOf = (title: string) => screen.getByRole("link", { name: new RegExp(title) }).getAttribute("href");
+      expect(hrefOf(a.pool.title)).toBe("/trips/t1/pool-log?expense=new");
+      expect(hrefOf(a.advance.title)).toBe("/trips/t1/pool-log?advance=new");
+      expect(hrefOf(a.side.title)).toBe("/trips/t1/side-expenses?side=new");
+      expect(screen.queryByText(format(a.poolByHolder, { holder: "แพร" }))).toBeNull();
+    });
+
+    it("a plain Member: no Pool option, and the line names the Money holder", async () => {
+      getTripHomeFor.mockResolvedValueOnce(home({ viewer: member }));
+      render(await TripPage(props({ add: "1" })));
+      expect(screen.queryByRole("link", { name: new RegExp(a.pool.title) })).toBeNull();
+      expect(screen.getByRole("link", { name: new RegExp(a.advance.title) })).toBeTruthy();
+      expect(screen.getByText(format(a.poolByHolder, { holder: "แพร" }))).toBeTruthy();
+    });
+
+    it("no Trip account: the line names the Trip creator, without the Money holder role (SUC-86)", async () => {
+      getTripHomeFor.mockResolvedValueOnce(
+        home({ viewer: member, noTripAccount: { creatorName: "ต้น", askedName: null, locked: false } }),
+      );
+      render(await TripPage(props({ add: "1" })));
+      expect(screen.getByText(format(a.poolByCreator, { creator: "ต้น" }))).toBeTruthy();
+      expect(screen.queryByText(format(a.poolByHolder, { holder: "ต้น" }))).toBeNull();
+    });
+
+    it("without ?add=1 there is no sheet, only the button", async () => {
+      getTripHomeFor.mockResolvedValueOnce(home());
+      render(await TripPage(props()));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByRole("link", { name: a.button }).getAttribute("href")).toBe("/trips/t1?add=1");
+    });
+
+    it("a Closed Trip, an archived Trip and a Left member get no sheet, even with ?add=1", async () => {
+      getTripHomeFor.mockResolvedValueOnce(home({ phaseInfo: { phase: "closed", closedOn: "2027-04-10" } }));
+      getSettlementFor.mockResolvedValueOnce(settlementView());
+      render(await TripPage(props({ add: "1" })));
+      expect(screen.queryByRole("dialog", { name: a.title })).toBeNull();
+      cleanup();
+      getTripHomeFor.mockResolvedValueOnce(home({ trip: { ...home().trip, archived: true } }));
+      render(await TripPage(props({ add: "1" })));
+      expect(screen.queryByRole("dialog", { name: a.title })).toBeNull();
+      cleanup();
+      getTripHomeFor.mockResolvedValueOnce(home({ viewer: { ...member, isLeft: true } }));
+      render(await TripPage(props({ add: "1" })));
+      expect(screen.queryByRole("dialog", { name: a.title })).toBeNull();
+      expect(screen.queryByRole("link", { name: a.button })).toBeNull();
+    });
+  });
+
   it("SUC-28: a Closed Trip's home has the row into its Settlement, with how many were received, and the one-time toast", async () => {
     getTripHomeFor.mockResolvedValueOnce(home({ phaseInfo: { phase: "closed", closedOn: "2027-04-10" } }));
     getSettlementFor.mockResolvedValueOnce(settlementView());

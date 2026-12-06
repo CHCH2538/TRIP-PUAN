@@ -4,6 +4,7 @@ import { buttonVariants, Icon, IconButton, LinkPendingTurn, Pill, Sticker, tripS
 import { formatDate, formatDateRange } from "@/domain/dates";
 import { resolveTripColors, switcherLens } from "@/domain/trip-theme";
 import { format, getStrings } from "@/strings";
+import { ADD_EXPENSE_OPENER_ID } from "./add-expense";
 import type { HomeTrip, PhaseInfo } from "./types";
 import { useLocale, useStrings } from "@/strings/use-strings";
 import type { Locale } from "@/strings/locale";
@@ -19,7 +20,7 @@ export type TripHomeHeroProps = {
   /** My Trips. */
   tripsHref: string;
   settingsHref: string;
-  /** S11 "เพิ่มรายจ่าย" under the header. Only for the Trip creator or Money holder of an open Trip. */
+  /** "เพิ่มรายจ่าย" under the header: a link to `?add=1`, which opens the sheet. Only when it has an option to offer. */
   addExpenseHref?: string;
 };
 
@@ -162,9 +163,9 @@ export function TripHomeHero({
       </div>
       {addExpenseHref ? (
         <div className="px-4 pt-3.5">
-          <Link href={addExpenseHref} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+          <Link id={ADD_EXPENSE_OPENER_ID} href={addExpenseHref} scroll={false} className={buttonVariants({ variant: "secondary", size: "sm" })}>
             <Icon icon={Plus} />
-            <span>{strings.expenses.form.titleNew}</span>
+            <span>{t.addExpense.button}</span>
           </Link>
         </div>
       ) : null}
