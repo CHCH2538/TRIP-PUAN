@@ -21,7 +21,8 @@ import { getLocale, getRequestStrings } from "@/server/locale";
 // S17 Trip settings: the Trip creator only. Anyone else gets "not found", the same as a Trip they can't
 // see. The look only while the Trip accepts changes; the LINE group link (SUC-16) on a Closed Trip too,
 // so it can let the group go (SUC-28), never on an archived one; archive, bring back and delete
-// (SUC-46) in every phase, Closed or archived too.
+// (SUC-46) in every phase, Closed or archived too. First, in every state: the Trip's name, destination
+// and dates, which open the edit screen (SUC-79). That screen says why a Closed or archived Trip can't change.
 export default async function TripSettingsPage({ params, searchParams }: PageProps<"/trips/[tripId]/settings">) {
   const locale = await getLocale();
   const { tripId } = await params;
@@ -48,16 +49,29 @@ export default async function TripSettingsPage({ params, searchParams }: PagePro
   const sheet = query.archive === "1" && !trip.archived ? "archive" : query.delete === "1" ? "delete" : null;
   const facts = sheet === "delete" ? await getDeleteTripFactsFor(ctx, trip.id) : null;
   const toast =
-    query.archived === "1"
-      ? strings.tripLifecycle.toast.archived
-      : query.unarchived === "1"
-        ? strings.tripLifecycle.toast.unarchived
-        : await accountChangedToast(ctx, trip.id, query.accountChanged, strings, locale);
+    query.detailsSaved === "1"
+      ? strings.trip.details.saved
+      : query.archived === "1"
+        ? strings.tripLifecycle.toast.archived
+        : query.unarchived === "1"
+          ? strings.tripLifecycle.toast.unarchived
+          : await accountChangedToast(ctx, trip.id, query.accountChanged, strings, locale);
 
   return (
     <main className="flex flex-1 flex-col">
       <TopBar title={strings.trip.settings.title} backHref={`/trips/${trip.id}`} />
       <ReceivingAccountStatus tripId={trip.id} waiting={waiting} recent={accountStatus.recent} className="mt-2 mb-4" />
+      <Section title={strings.trip.details.section}>
+        <List>
+          <ListRow
+            href={`/trips/${trip.id}/details`}
+            title={trip.name}
+            sub={format(strings.trip.details.rowSub, { destination: trip.destination, dates: formatDateRange(trip.startDate, trip.endDate, locale) })}
+            chevron
+          />
+        </List>
+        <p className="mt-2 mb-0 text-small text-ink-muted">{strings.trip.details.creatorOnly}</p>
+      </Section>
       {editable ? (
         <>
           <LookEditor

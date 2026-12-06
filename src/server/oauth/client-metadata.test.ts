@@ -1,8 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearClientMetadataCache, clientIdUrl, fetchClientMetadata, isLoopbackRedirect, redirectUriAllowed } from "./client-metadata";
+import { matchKnownClient } from "./known-clients";
 
 const CLAUDE_AI = "https://claude.ai/oauth/mcp-client-metadata";
 const CLAUDE_CODE = "https://claude.ai/oauth/claude-code-client-metadata";
+const CHATGPT = "https://chatgpt.com/oauth/client.json";
+const CHATGPT_REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect";
+/** ChatGPT's document as it is served (6 Dec 2026): private_key_jwt named first, none offered too. */
+const chatgptDocument = (overrides: Record<string, unknown> = {}) => ({
+  client_id: CHATGPT,
+  client_name: "ChatGPT",
+  redirect_uris: [CHATGPT_REDIRECT],
+  token_endpoint_auth_method: "private_key_jwt",
+  token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+  ...overrides,
+});
 
 const document = (overrides: Record<string, unknown> = {}) => ({
   client_id: CLAUDE_AI,
@@ -16,7 +28,7 @@ const jsonResponse = (body: unknown, init: ResponseInit = {}) => new Response(JS
 
 beforeEach(() => clearClientMetadataCache());
 
-describe("clientIdUrl: only a Claude host's https URL can be a client", () => {
+describe("clientIdUrl: only a known app's https URL can be a client", () => {
   it.each([
     CLAUDE_AI,
     CLAUDE_CODE,
@@ -24,6 +36,8 @@ describe("clientIdUrl: only a Claude host's https URL can be a client", () => {
     "https://anthropic.com/oauth/client",
     // A true subdomain.
     "https://api.anthropic.com/oauth/client",
+    CHATGPT,
+    "https://chatgpt.com/oauth/cb_1/client.json",
   ])("%s is a client ID", (value) => {
     expect(clientIdUrl(value)).not.toBeNull();
   });
@@ -33,6 +47,9 @@ describe("clientIdUrl: only a Claude host's https URL can be a client", () => {
     ["a look-alike host", "https://evilclaude.ai/oauth/client"],
     ["a Claude host as a subdomain of another", "https://claude.ai.evil.com/oauth/client"],
     ["another host", "https://example.com/oauth/client"],
+    ["a path on ChatGPT's host that is not its client ID", "https://chatgpt.com/oauth/other.json"],
+    ["a subdomain of ChatGPT's host", "https://evil.chatgpt.com/oauth/client.json"],
+    ["ChatGPT's client ID over http", "http://chatgpt.com/oauth/client.json"],
     ["user info", "https://user:pw@claude.ai/oauth/client"],
     ["a port", "https://claude.ai:8443/oauth/client"],
     ["no path", "https://claude.ai/"],
@@ -48,14 +65,37 @@ describe("clientIdUrl: only a Claude host's https URL can be a client", () => {
 });
 
 describe("fetchClientMetadata", () => {
-  it("reads the Claude document: name, host and redirect URIs", async () => {
+  it("reads the Claude document: host and redirect URIs, under our own name for the app", async () => {
     const fetcher = vi.fn(async () => jsonResponse(document()));
     await expect(fetchClientMetadata(CLAUDE_AI, fetcher)).resolves.toEqual({
       clientId: CLAUDE_AI,
-      clientName: "Claude",
+      appName: "Claude",
       host: "claude.ai",
       redirectUris: ["https://claude.ai/api/mcp/auth_callback"],
+      known: matchKnownClient(new URL(CLAUDE_AI)),
     });
+  });
+
+  it("reads the ChatGPT document, which names private_key_jwt and offers none", async () => {
+    await expect(fetchClientMetadata(CHATGPT, async () => jsonResponse(chatgptDocument()))).resolves.toMatchObject({
+      clientId: CHATGPT,
+      appName: "ChatGPT",
+      host: "chatgpt.com",
+      redirectUris: [CHATGPT_REDIRECT],
+    });
+  });
+
+  it("refuses a ChatGPT document that does not offer none, and a Claude one that only offers it", async () => {
+    const jwtOnly = chatgptDocument({ token_endpoint_auth_methods_supported: ["private_key_jwt"] });
+    await expect(fetchClientMetadata(CHATGPT, async () => jsonResponse(jwtOnly))).resolves.toBeNull();
+    const claudeOffering = document({ token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_methods_supported: ["none"] });
+    await expect(fetchClientMetadata(CLAUDE_AI, async () => jsonResponse(claudeOffering))).resolves.toBeNull();
+  });
+
+  it("never fetches a client ID on a known app's host that is not its own", async () => {
+    const fetcher = vi.fn(async () => jsonResponse(chatgptDocument({ client_id: "https://chatgpt.com/share/client.json" })));
+    await expect(fetchClientMetadata("https://chatgpt.com/share/client.json", fetcher)).resolves.toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("fetches https with no redirects and a timeout", async () => {
@@ -67,7 +107,7 @@ describe("fetchClientMetadata", () => {
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it("never fetches a client ID off the allowlist", async () => {
+  it("never fetches a client ID no known app owns", async () => {
     const fetcher = vi.fn(async () => jsonResponse(document({ client_id: "https://example.com/c" })));
     await expect(fetchClientMetadata("https://example.com/c", fetcher)).resolves.toBeNull();
     expect(fetcher).not.toHaveBeenCalled();
@@ -117,16 +157,18 @@ describe("fetchClientMetadata", () => {
     ).resolves.toBeNull();
   });
 
-  it("drops a blank or over-long client name rather than show it", async () => {
-    await expect(fetchClientMetadata(CLAUDE_AI, async () => jsonResponse(document({ client_name: "  " })))).resolves.toMatchObject({ clientName: null });
-    clearClientMetadataCache();
-    await expect(fetchClientMetadata(CLAUDE_AI, async () => jsonResponse(document({ client_name: "C".repeat(101) })))).resolves.toMatchObject({ clientName: null });
+  it("never takes the app's name from its document", async () => {
+    const metadata = await fetchClientMetadata(CLAUDE_AI, async () => jsonResponse(document({ client_name: "ChatGPT" })));
+    expect(metadata?.appName).toBe("Claude");
+    expect(JSON.stringify(metadata)).not.toContain("client_name");
+    expect(metadata).not.toHaveProperty("clientName");
   });
 });
 
 describe("redirectUriAllowed", () => {
-  const hosted = ["https://claude.ai/api/mcp/auth_callback"];
-  const loopback = ["http://localhost/callback", "http://127.0.0.1/callback"];
+  const claude = (redirectUris: string[]) => ({ redirectUris, known: matchKnownClient(new URL(CLAUDE_AI))! });
+  const hosted = claude(["https://claude.ai/api/mcp/auth_callback"]);
+  const loopback = claude(["http://localhost/callback", "http://127.0.0.1/callback"]);
 
   it("matches an https redirect URI exactly", () => {
     expect(redirectUriAllowed("https://claude.ai/api/mcp/auth_callback", hosted)).toBe(true);
@@ -151,6 +193,15 @@ describe("redirectUriAllowed", () => {
     expect(redirectUriAllowed("http://localhost:3118/callback", hosted)).toBe(false);
     expect(redirectUriAllowed("http://localhost.evil.com:3118/callback", loopback)).toBe(false);
     expect(redirectUriAllowed("http://user@localhost:3118/callback", loopback)).toBe(false);
+  });
+
+  it("ChatGPT gets no loopback redirect, and no https one its entry does not allow, even when its document lists them", () => {
+    const chatgpt = { redirectUris: [CHATGPT_REDIRECT, "http://localhost/callback", "https://chatgpt.com/other"], known: matchKnownClient(new URL(CHATGPT))! };
+    expect(redirectUriAllowed(CHATGPT_REDIRECT, chatgpt)).toBe(true);
+    expect(redirectUriAllowed("http://localhost:3118/callback", chatgpt)).toBe(false);
+    expect(redirectUriAllowed("https://chatgpt.com/other", chatgpt)).toBe(false);
+    // The entry allows it, the document does not list it.
+    expect(redirectUriAllowed(CHATGPT_REDIRECT, { ...chatgpt, redirectUris: ["https://chatgpt.com/other"] })).toBe(false);
   });
 
   it("knows a loopback redirect (shown as 'on this computer')", () => {

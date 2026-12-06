@@ -5,7 +5,7 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Avatar, TopBar, ViaClaudeLabel, buttonVariants } from "@/components/tp";
+import { Avatar, TopBar, ViaAppLabel, buttonVariants } from "@/components/tp";
 import type { FormAction } from "@/app/(app)/trips/[tripId]/collections/_components/types";
 import { ClaudeConsent, type ClaudeConsentProps } from "@/app/oauth/authorize/_components/claude-consent";
 import { ClaudeConsentError } from "@/app/oauth/authorize/_components/claude-consent-error";
@@ -61,7 +61,7 @@ function ConsentScreen(props: Partial<ClaudeConsentProps>) {
 
 const CONNECTIONS: ClaudeConnectionItem[] = [
   { id: "grant-a", name: "Claude", host: "claude.ai", connectedOn: "1 ธ.ค.", lastUsed: "4 ธ.ค.", scope: "read" },
-  { id: "grant-b", name: "Claude Code", host: "claude.com", connectedOn: "3 ธ.ค.", lastUsed: null, scope: "readWrite" },
+  { id: "grant-b", name: "ChatGPT", host: "chatgpt.com", connectedOn: "3 ธ.ค.", lastUsed: null, scope: "readWrite" },
 ];
 
 const HERE = "/dev/preview#claude";
@@ -91,7 +91,7 @@ function SampleChangeRow({ via }: { via: boolean }) {
         <p className="m-0 text-[16px] leading-[1.35] font-semibold">นุ่น เพิ่มรายจ่าย ข้าวเย็นวันแรก</p>
         <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink-muted">
           <span>19:42</span>
-          {via ? <ViaClaudeLabel /> : null}
+          {via ? <ViaAppLabel host="claude.ai" /> : null}
         </p>
         <ul className="m-0 mt-2 grid list-none gap-1 p-0 text-[14px] leading-[1.45]">
           <li className="flex flex-wrap gap-x-2">
@@ -110,11 +110,11 @@ export function ClaudeDemos() {
       <State label="consent: write asked (box unticked by default) · Allow and Don't allow hold busy for 1.5s">
         <ConsentScreen />
       </State>
-      <State label="consent: read only (no write box), client with no name: the host stands in">
-        <ConsentScreen asksWrite={false} client={{ name: null, host: "claude.ai" }} />
+      <State label="consent: ChatGPT, read only (no write box)">
+        <ConsentScreen asksWrite={false} client={{ name: "ChatGPT", host: "chatgpt.com" }} returnsToHost="chatgpt.com" />
       </State>
       <State label="consent: Claude Code, redirect to this computer (loopback)">
-        <ConsentScreen client={{ name: "Claude Code", host: "claude.ai" }} loopback returnsToHost="localhost:3118" asksWrite={false} />
+        <ConsentScreen loopback returnsToHost="localhost:3118" asksWrite={false} />
       </State>
       <State label="consent: Allow refused (tooMany, rateLimited, failed)">
         <div className="grid gap-6">
@@ -123,9 +123,9 @@ export function ClaudeDemos() {
           <ConsentScreen error="failed" asksWrite={false} />
         </div>
       </State>
-      <State label="error page: client isn't Claude's (never redirects)">
+      <State label="error page: a client we refuse (never redirects, names no host)">
         <Screen>
-          <ClaudeConsentError kind="notClaude" />
+          <ClaudeConsentError kind="refused" />
         </Screen>
       </State>
       <State label="error page: broken, changed or expired link">
@@ -138,7 +138,7 @@ export function ClaudeDemos() {
       </State>
       <State label="settings: Disconnect sheet open from the URL (?claude=grant-b)">
         <Link href={sheetHref} scroll={false} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-          Open the sheet for Claude Code
+          Open the sheet for ChatGPT
         </Link>
         <Suspense>
           <SettingsWithSheetWhenAsked />
@@ -150,13 +150,13 @@ export function ClaudeDemos() {
       <State label="settings: no connection">
         <SettingsScreen connections={[]} />
       </State>
-      <State label="ViaClaudeLabel on a Change history row (S08), next to a row made in the app">
+      <State label="ViaAppLabel on a Change history row (S08), next to a row made in the app">
         <ul className="m-0 max-w-[430px] list-none p-0">
           <SampleChangeRow via />
           <SampleChangeRow via={false} />
         </ul>
         <p className="mt-3 flex gap-2">
-          <ViaClaudeLabel />
+          <ViaAppLabel host="chatgpt.com" />
         </p>
       </State>
     </>

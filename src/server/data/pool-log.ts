@@ -10,7 +10,7 @@ import { bangkokDay } from "@/domain/thai-date";
 import { getStrings } from "@/strings";
 import { getRequestStrings } from "@/strings/use-strings";
 import { listRepaymentRows, repaidSatangOf, type RepaymentRow } from "./advance-repayments";
-import type { ChangeSource, ChangeAction as StoredAction } from "./change-history";
+import { changeViaHost, type ChangeAction as StoredAction } from "./change-history";
 import { keptName, shownName } from "./member-name";
 import { actorMemberRow, isLeftMember, listCollectionRows, listMemberRows, poolWalletRoles } from "./collections";
 import type { MutationContext } from "./mutation";
@@ -67,8 +67,10 @@ type ChangeRow = Models.Row & {
   targetId: string;
   fields: string | null;
   reason: string | null;
-  /** SUC-29: "claude" when made through a Claude connection; null or missing otherwise. */
-  via?: ChangeSource | null;
+  /** SUC-29: "claude" on a row made through Claude before SUC-90; null or missing otherwise. */
+  via?: string | null;
+  /** SUC-90: the host of the AI app the change was made through; null or missing for the app or the bot. */
+  viaHost?: string | null;
 };
 
 /** Enough for any Trip in v1. */
@@ -453,7 +455,16 @@ export type ChangeSubject =
    * row's actor (create). `sole`: its payer closed it, as nobody else could confirm. The title names the
    * payer and the amount, so the row has no fields.
    */
-  | { kind: "settlementReceivedOnBehalf"; recordId: string; member: PoolLogMemberRef; payer: PoolLogMemberRef; satang: Satang; sole: boolean };
+  | { kind: "settlementReceivedOnBehalf"; recordId: string; member: PoolLogMemberRef; payer: PoolLogMemberRef; satang: Satang; sole: boolean }
+  /** SUC-79: the Trip's name, destination or dates changed (edit). recordId: the Trip. The title says it all. */
+  | { kind: "tripDetails"; recordId: string; change: TripDetailsChange };
+
+type TripDates = { startDate: string; endDate: string };
+
+/** One changed detail of the Trip, from what to what. */
+export type TripDetailsChange =
+  | { detail: "name" | "destination"; before: string; after: string }
+  | { detail: "dates"; before: TripDates; after: TripDates };
 
 export type ChangeField =
   | { field: "amount"; before?: Satang; after?: Satang }
@@ -475,8 +486,8 @@ export type ChangeEntry = {
   subject: ChangeSubject;
   fields: ChangeField[];
   reason?: string;
-  /** SUC-29: made through a Claude connection ("ผ่าน Claude"). Absent: the app or the bot. */
-  via?: ChangeSource;
+  /** SUC-90: the host of the AI app the change was made through ("ผ่าน claude.ai"). Absent: the app or the bot. */
+  via?: string;
 };
 
 export type ChangeHistoryView = {
@@ -509,6 +520,10 @@ const ACTIONS: Partial<Record<StoredAction, ChangeEntry["action"]>> = {
   settlement_transfer_sent_undone: "edit",
   settlement_transfer_received_on_behalf: "create",
   member_joined: "create",
+  // SUC-79: the Trip's own details, so every Member sees who changed them.
+  trip_renamed: "edit",
+  trip_destination_changed: "edit",
+  trip_dates_changed: "edit",
 };
 
 const value = z.union([z.string(), z.number(), z.array(z.string()), z.null()]).optional();
@@ -541,6 +556,8 @@ type ExpenseNames = { memberIds: readonly string[]; categoryName: ReadonlyMap<st
 
 /** The stored per-field JSON as the screen shows it. A Collection's `number` is named by the subject. */
 function toChangeFields(json: string | null, subject: ChangeSubject, refs: Refs, names: ExpenseNames): ChangeField[] {
+  // The subject carries the before and after: the title reads them out, so no field lines.
+  if (subject.kind === "tripDetails") return [];
   const formerMember = getStrings().account.formerMember;
   // "all" while the stored list is exactly the Members now (the S13 rule); otherwise names.
   const charged = (ids: string[]): string[] | "all" =>
@@ -584,6 +601,23 @@ function toChangeFields(json: string | null, subject: ChangeSubject, refs: Refs,
         return [];
     }
   });
+}
+
+/** What a SUC-79 row changed, from its stored fields. Null when they can't be read: the row is left out. */
+function tripDetailsChangeOf(action: StoredAction, json: string | null): TripDetailsChange | null {
+  const fields = parseFields(json);
+  const sidesOf = (field: string) => {
+    const { before, after } = fields.find((f) => f.field === field) ?? {};
+    return isText(before) && isText(after) ? { before, after } : null;
+  };
+  if (action === "trip_dates_changed") {
+    const [start, end] = [sidesOf("startDate"), sidesOf("endDate")];
+    if (!start || !end) return null;
+    return { detail: "dates", before: { startDate: start.before, endDate: end.before }, after: { startDate: start.after, endDate: end.after } };
+  }
+  const detail = action === "trip_renamed" ? "name" : "destination";
+  const changed = sidesOf(detail);
+  return changed && { detail, ...changed };
 }
 
 /**
@@ -666,6 +700,10 @@ export async function getChangeHistoryFor(
       subject = { kind: "inviteLink", recordId: row.targetId };
     } else if (row.action === "slip_rejected") {
       subject = { kind: "slip", recordId: row.targetId, member: memberRef(row.targetId) };
+    } else if (row.action === "trip_renamed" || row.action === "trip_destination_changed" || row.action === "trip_dates_changed") {
+      const change = tripDetailsChangeOf(row.action, row.fields);
+      if (!change) return [];
+      subject = { kind: "tripDetails", recordId: row.targetId, change };
     } else if (row.action === "settlement_transfer_sent" || row.action === "settlement_transfer_sent_undone") {
       const to = counterpartOf(row);
       if (!to) return [];
@@ -715,7 +753,7 @@ export async function getChangeHistoryFor(
         // SUC-82: these two say everything in their title.
         fields: row.action === "settlement_transfer_sent_undone" || row.action === "settlement_transfer_received_on_behalf" ? [] : toChangeFields(row.fields, subject, refs, names),
         ...(row.reason ? { reason: row.reason } : {}),
-        ...(row.via === "claude" && { via: row.via }),
+        ...(changeViaHost(row) && { via: changeViaHost(row)! }),
       },
     ];
   });

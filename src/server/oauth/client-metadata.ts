@@ -1,17 +1,16 @@
 import "server-only";
 import { z } from "zod";
+import { isPublicClient, knownRedirectAllowed, matchKnownClient, type KnownMatch } from "./known-clients";
 
 /**
- * Who can be a client of the Claude connection (SUC-29). A client names itself with a Client ID
- * Metadata Document: its client_id is an https URL, and the document at that URL lists its name and
- * redirect URIs. There is no Dynamic Client Registration.
+ * Who can be a client of the AI connection (SUC-29, SUC-90). A client names itself with a Client ID
+ * Metadata Document: its client_id is an https URL, and the document at that URL lists its redirect
+ * URIs. There is no Dynamic Client Registration.
  *
- * Only URLs on Claude's hosts are ever fetched, so this is no open URL fetcher (SSRF): https only, no
- * redirects, 5 s, 10 KB. A good document is kept for a day. The document's body is never logged.
+ * Only the client IDs of known apps (KNOWN_CLIENTS) are ever fetched, so this is no open URL fetcher
+ * (SSRF): https only, no redirects, 5 s, 10 KB. A good document is kept for a day. The document's body
+ * is never logged.
  */
-
-/** Claude's hosts. A client ID's host is one of these or a true subdomain, never a substring match. */
-export const CLIENT_HOSTS = ["claude.ai", "claude.com", "anthropic.com"] as const;
 
 const MAX_CLIENT_ID_LENGTH = 512;
 const FETCH_TIMEOUT_MS = 5_000;
@@ -20,21 +19,20 @@ const CACHE_MS = 24 * 60 * 60_000;
 /** A failed fetch is remembered this long, so repeated requests can't make us fetch again and again. */
 const FAILURE_CACHE_MS = 60_000;
 const CACHE_MAX_ENTRIES = 50;
-const MAX_NAME_LENGTH = 100;
 
 export type ClientMetadata = {
   clientId: string;
-  /** Self-asserted by the document: shown beside the host, never instead of it. Null when blank or too long. */
-  clientName: string | null;
-  /** The client ID URL's host: what the consent screen names as the app asking. */
+  /** Our own name for the app, from KNOWN_CLIENTS. The document's `client_name` is never read. */
+  appName: string;
+  /** The client ID URL's host: shown with the name, as where the request comes from. */
   host: string;
   redirectUris: string[];
+  /** The KNOWN_CLIENTS entry the client ID matched: decides which redirect URIs it may use. */
+  known: KnownMatch;
 };
 
-const isClaudeHost = (host: string) => CLIENT_HOSTS.some((d) => host === d || host.endsWith(`.${d}`));
-
-/** The client ID as a URL, or null unless it is a plain https URL with a path on a Claude host. */
-export function clientIdUrl(value: string): URL | null {
+/** The client ID as a URL, or null unless it is a plain https URL with a path. */
+function plainHttpsUrl(value: string): URL | null {
   if (value.length > MAX_CLIENT_ID_LENGTH) return null;
   let url: URL;
   try {
@@ -45,15 +43,25 @@ export function clientIdUrl(value: string): URL | null {
   // href === value: already in normal form, so no dot segments, odd case or encodings slip past the checks.
   if (url.href !== value) return null;
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash) return null;
-  if (url.pathname === "/" || !isClaudeHost(url.hostname)) return null;
+  if (url.pathname === "/") return null;
   return url;
 }
 
+/** A client ID that may be fetched: a plain https URL that matches a known app's entry. Null otherwise. */
+function knownClient(value: string): { url: URL; known: KnownMatch } | null {
+  const url = plainHttpsUrl(value);
+  const known = url && matchKnownClient(url);
+  return url && known ? { url, known } : null;
+}
+
+/** The client ID as a URL, or null unless it is a known app's (see KNOWN_CLIENTS). */
+export const clientIdUrl = (value: string): URL | null => knownClient(value)?.url ?? null;
+
 const documentSchema = z.object({
   client_id: z.string(),
-  client_name: z.string().optional(),
   redirect_uris: z.array(z.string().max(MAX_CLIENT_ID_LENGTH)).min(1).max(20),
   token_endpoint_auth_method: z.string().optional(),
+  token_endpoint_auth_methods_supported: z.array(z.string().max(64)).max(20).optional(),
 });
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
@@ -85,7 +93,7 @@ async function readCapped(response: Response, max: number): Promise<string | nul
   return Buffer.concat(chunks).toString("utf8");
 }
 
-async function load(url: URL, fetcher: Fetcher): Promise<ClientMetadata | null> {
+async function load(url: URL, known: KnownMatch, fetcher: Fetcher): Promise<ClientMetadata | null> {
   const response = await fetcher(url.href, {
     redirect: "error",
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -106,25 +114,20 @@ async function load(url: URL, fetcher: Fetcher): Promise<ClientMetadata | null> 
   const doc = parsed.data;
   // The document must name itself, and be a public client (PKCE, no secret).
   if (doc.client_id !== url.href) return null;
-  if (doc.token_endpoint_auth_method !== undefined && doc.token_endpoint_auth_method !== "none") return null;
-  const name = doc.client_name?.trim() ?? "";
-  return {
-    clientId: url.href,
-    clientName: name && name.length <= MAX_NAME_LENGTH ? name : null,
-    host: url.hostname,
-    redirectUris: doc.redirect_uris,
-  };
+  if (!isPublicClient(known.app, doc)) return null;
+  return { clientId: url.href, appName: known.app.name, host: url.hostname, redirectUris: doc.redirect_uris, known };
 }
 
-/** The client's metadata, or null for anything but a good document from a Claude host. */
+/** The client's metadata, or null for anything but a good document of a known app. */
 export async function fetchClientMetadata(clientId: string, fetcher: Fetcher = fetch): Promise<ClientMetadata | null> {
-  const url = clientIdUrl(clientId);
-  if (!url) return null;
+  const client = knownClient(clientId);
+  if (!client) return null;
+  const { url, known } = client;
   const hit = cache.get(url.href);
   if (hit && Date.now() < hit.expiresAt) return hit.metadata;
   let metadata: ClientMetadata | null;
   try {
-    metadata = await load(url, fetcher);
+    metadata = await load(url, known, fetcher);
   } catch {
     // A redirect, a timeout or a network failure. Nothing about the response is logged.
     metadata = null;
@@ -153,14 +156,15 @@ export function isLoopbackRedirect(redirectUri: string): boolean {
 }
 
 /**
- * The requested redirect URI is one the document lists: exactly, or for a loopback URI (RFC 8252
- * 7.3, Claude Code) the same URI on any port. Nothing else, and never with a fragment or user info.
+ * The requested redirect URI is one the document lists and the app's KNOWN_CLIENTS entry allows:
+ * exactly, or for an app with a loopback redirect (RFC 8252 7.3, Claude Code) the same loopback URI on
+ * any port. Nothing else, and never with a fragment or user info.
  */
-export function redirectUriAllowed(requested: string, registered: readonly string[]): boolean {
+export function redirectUriAllowed(requested: string, { redirectUris: registered, known }: Pick<ClientMetadata, "redirectUris" | "known">): boolean {
   const url = parse(requested);
   if (!url || url.hash || url.username || url.password) return false;
-  if (url.protocol === "https:") return registered.includes(requested);
-  if (!isLoopbackUrl(url)) return false;
+  if (url.protocol === "https:") return registered.includes(requested) && knownRedirectAllowed(known, requested);
+  if (!known.app.loopbackRedirect || !isLoopbackUrl(url)) return false;
   const withoutPort = (u: URL) => `${u.protocol}//${u.hostname}${u.pathname}${u.search}`;
   return registered.some((r) => {
     const listed = parse(r);

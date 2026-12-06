@@ -174,7 +174,16 @@ export type ChangeSubject =
    * row's actor (create). `sole`: its payer closed it, as nobody else could confirm. The title names the
    * payer and the amount, so the row has no fields.
    */
-  | { kind: "settlementReceivedOnBehalf"; recordId: string; member: PoolLogMemberRef; payer: PoolLogMemberRef; satang: Satang; sole: boolean };
+  | { kind: "settlementReceivedOnBehalf"; recordId: string; member: PoolLogMemberRef; payer: PoolLogMemberRef; satang: Satang; sole: boolean }
+  /** SUC-79: the Trip's name, destination or dates changed (edit). The title says old and new; no fields. */
+  | { kind: "tripDetails"; recordId: string; change: TripDetailsChange };
+
+type TripDates = { startDate: string; endDate: string };
+
+/** One changed detail of the Trip, from what to what. Dates are YYYY-MM-DD. */
+export type TripDetailsChange =
+  | { detail: "name" | "destination"; before: string; after: string }
+  | { detail: "dates"; before: TripDates; after: TripDates };
 
 /**
  * One changed field. create: `after` only. delete: `before` only. edit: changed fields only, both
@@ -208,6 +217,6 @@ export type ChangeEntry = {
   fields: ChangeField[];
   /** The actor's reason, in their words. */
   reason?: string;
-  /** SUC-29: made through a Claude connection. Absent: the app or the bot. */
-  via?: "claude";
+  /** SUC-90: the host of the AI app the change was made through. Absent: the app or the bot. */
+  via?: string;
 };

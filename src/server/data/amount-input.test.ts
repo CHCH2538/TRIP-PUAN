@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import { InvalidInputError, type MutationContext } from "./mutation";
 import { createTrip } from "./trips";
@@ -9,19 +9,23 @@ import { createTrip } from "./trips";
 let fake = fakeTablesDb();
 const ton = (): MutationContext => ({ actor: { userId: "U0123456789abcdef0123456789abcdef", name: "ต้น" }, db: fake.db });
 
+// The clock is pinned: a Trip's dates must sit near today (SUC-93) and a due date must not be past.
 beforeEach(() => {
   fake = fakeTablesDb();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-06T03:00:00.000Z"));
 });
+afterEach(() => vi.useRealTimers());
 
 describe("a typed amount with letters", () => {
   it("is refused by createTrip's planned Collection, and nothing is written", async () => {
     for (const amount of ["aaa", "12a", "1e3", "๑๒ก"]) {
       const error = await createTrip
         .execute(ton(), {
-          details: { name: "ญี่ปุ่น", destination: "Tokyo", startDate: "2099-04-03", endDate: "2099-04-07" },
+          details: { name: "ญี่ปุ่น", destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07" },
           look: { code: "HND", theme: { kind: "preset", id: "tomato" }, sticker: "tokyo_tower" },
           promptPayId: "0812345678",
-          collections: [{ amount, dueDate: "2099-01-15" }],
+          collections: [{ amount, dueDate: "2027-01-15" }],
         })
         .catch((e: unknown) => e);
       expect(error, amount).toBeInstanceOf(InvalidInputError);

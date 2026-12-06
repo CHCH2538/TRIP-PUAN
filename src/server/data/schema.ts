@@ -324,6 +324,11 @@ export const SCHEMA: TableSpec[] = [
           // Name-only receiver. sent_undone: targetId the settlement_sent row the payer took back.
           "settlement_transfer_received_on_behalf",
           "settlement_transfer_sent_undone",
+          // SUC-79. The Trip creator changed the Trip's name, destination or dates. targetId: the Trip.
+          // Fields: name, destination, or startDate and endDate, before and after.
+          "trip_renamed",
+          "trip_destination_changed",
+          "trip_dates_changed",
         ],
       },
       // The Collection, payment, Pool expense or Side expense that changed; the Trip itself for trip_archived/unarchived.
@@ -332,8 +337,11 @@ export const SCHEMA: TableSpec[] = [
       { key: "fields", type: "varchar", size: 4000, required: false },
       // Why, when the person gave a reason (up to 200 characters).
       { key: "reason", type: "varchar", size: 200, required: false },
-      // SUC-29: made through a Claude connection. Null: the app or the bot. Set only by withChangeSource.
+      // SUC-29: made through a Claude connection, on rows written before SUC-90. No longer written.
       { key: "via", type: "enum", required: false, elements: ["claude"] },
+      // SUC-90: the host of the AI app the change was made through (its client ID's host: claude.ai,
+      // chatgpt.com). Null: the app or the bot. Set only by withChangeSource; read by changeViaHost.
+      { key: "viaHost", type: "varchar", size: 253, required: false },
       // SUC-54: set when the Member a row names (a member_removed row: the removed Member; any other row:
       // who made the change) is removed from the Trip while they have an account. A random ID kept as
       // an Appwrite label of theirs, never their user ID, so deleting the account finds the row and replaces the
@@ -840,9 +848,10 @@ export const SCHEMA: TableSpec[] = [
     name: "Claude grants",
     columns: [
       { key: "userId", type: "varchar", size: ID_SIZE, required: true },
-      // The client's Client ID Metadata Document URL, on a Claude host.
+      // The client's Client ID Metadata Document URL: a known app's (KNOWN_CLIENTS).
       { key: "clientId", type: "varchar", size: 512, required: true },
-      // Self-asserted by that document; shown beside the URL's host. Null when blank or over 100 characters.
+      // The document's own client_name, on rows written before SUC-90. No longer written or shown:
+      // a known app is named from KNOWN_CLIENTS.
       { key: "clientName", type: "varchar", size: 100, required: false },
       // Space-separated: "trips:read" or "trips:read trips:write".
       { key: "scope", type: "varchar", size: 64, required: true },

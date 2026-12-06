@@ -5,13 +5,19 @@ import { groupLeaks } from "@/domain/group-disclosure";
 import { collectionStartedCard, tripInviteCard } from "@/domain/share-cards";
 import { resolveTripColors } from "@/domain/trip-theme";
 import { signedInJustNow } from "@/test/fresh-sign-in";
-import { at, fake, GUY, guy, memberIdOf, MINT, PRAE, prae, resetSlipTrip, setup, slipDeps, slipImage, TON, ton } from "@/test/slip-trip";
+import { as, at, fake, GUY, guy, memberIdOf, MINT, PRAE, prae, resetSlipTrip, setup, slipDeps, slipImage, STRANGER, TON, ton } from "@/test/slip-trip";
 import { createCollection } from "../data/collections";
+import { closeTrip } from "../data/close-trip";
 import { createGroupLinkCode } from "../data/group-links";
-import type { Actor } from "../data/mutation";
+import type { Actor, MutationContext } from "../data/mutation";
 import { recordPayment } from "../data/payments";
 import { recordPoolExpense } from "../data/pool-expenses";
 import { acceptMoneyHolder, changeReceivingAccount, proposeMoneyHolder } from "../data/pool-wallets";
+import { getSettlementFor, startSettlement } from "../data/settlement";
+import { receiveSlip } from "../data/slips";
+import { archiveTrip } from "../data/trip-lifecycle";
+import { createTrip } from "../data/trips";
+import { checkLimit, SLIP_IMAGES_PER_TRIP_PER_DAY } from "../limits";
 import { celebrateConfirmation, celebrationCardFor } from "./celebrations";
 import type { LineClient } from "./client";
 import { appLinks } from "./links";
@@ -19,23 +25,55 @@ import { noticeMoneyHolderAccepted, noticeReceivingAccountChange } from "./recei
 import { sendCollectionReminders } from "./reminders";
 import { handleLineEvents, type BotDeps } from "./webhook";
 
+// SUC-91: the pages that build a share run for real on the same Trip. Only who is signed in, the
+// database and the navigation calls are stand-ins.
+const signedIn = vi.hoisted(() => ({ ctx: null as unknown }));
+const viewer = () => signedIn.ctx as MutationContext;
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("the page said: not found");
+  },
+  redirect: (to: string) => {
+    throw new Error(`the page redirected to ${to}`);
+  },
+}));
+vi.mock("@/server/auth/session", async (original) => ({
+  ...(await original<typeof import("@/server/auth/session")>()),
+  requireActor: async () => viewer().actor,
+  getActor: async () => viewer().actor,
+}));
+vi.mock("@/server/data", async (original) => ({
+  ...(await original<typeof import("@/server/data")>()),
+  getDataContext: async () => viewer(),
+  getReadContext: async () => viewer(),
+}));
+
 /**
  * SUC-77, the strict rule (src/domain/group-disclosure.ts): nothing a LINE group gets carries a Member's
  * name or a ฿ figure. This walks every way a message reaches a group (the bot's replies to a group, its
  * pushes to the linked group, and the share cards and share-link texts a person sends) on one real Trip
  * with money in it, and runs each message through `groupLeaks`.
  *
+ * SUC-91 added the paths the first sweep skipped: an unlinked group, the link command's refusals, an
+ * archived Trip, the Slip refusals, a Slip used in another Trip, the Settling phase, and the share
+ * payloads as the pages themselves build them (`sharedFrom`), share-link texts included.
+ *
  * The Slip trip (src/test/slip-trip.ts): ต้น's Trip "ญี่ปุ่น", แพร is the Money holder, กาย and มิ้นท์ are
  * Members, น้อง is name-only. Collection 1 is ฿10,000 each. Obviously fake LINE IDs.
  */
 const GROUP = "C00000000000000000000000000000000";
-const MEMBER_NAMES = ["ต้น", "แพร", "กาย", "มิ้นท์", "น้อง"];
+/** Someone in the group who never signed in: the bot has no account for them. */
+const NOBODY = "U44444444444444444444444444444444";
+/** โอ๊ต has an account and Trips of their own, and is no Member of ต้น's Trip. */
+const oat = () => as({ userId: STRANGER, name: "โอ๊ต" });
+const MEMBER_NAMES = ["ต้น", "แพร", "กาย", "มิ้นท์", "น้อง", "โอ๊ต"];
 const links = appLinks({ liffId: "1234567890-AbCdEfGh", origin: "https://trippuan.example" });
 const accounts = new Map<string, Actor>([
   [TON, { userId: TON, name: "ต้น" }],
   [PRAE, { userId: PRAE, name: "แพร" }],
   [GUY, { userId: GUY, name: "กาย" }],
   [MINT, { userId: MINT, name: "มิ้นท์" }],
+  [STRANGER, { userId: STRANGER, name: "โอ๊ต" }],
 ]);
 
 /** Every message that reached the group, with what sent it. */
@@ -87,6 +125,34 @@ function expectStrictRule(atLeast: number) {
   expect(toGroup.flatMap(({ from, message }) => readableWords(message).filter((w) => FIXTURE_AMOUNTS.test(w)).map((w) => `${from}: ${w}`))).toEqual([]);
 }
 
+const SHARE_LINK = "https://line.me/R/share?text=";
+const LINK = /https?:\/\/\S+/g;
+/**
+ * What a page hands to LINE, read from the element tree it returns: every `messages` list for the share
+ * picker, and the text of every LINE share link (the fallback where the picker can't open). A link inside
+ * that text is set apart as `uri`, as on a card's button: its IDs are random, and the rule reads words.
+ */
+function sharedBy(node: unknown, seen = new Set<unknown>()): unknown[] {
+  if (typeof node === "string") {
+    if (!node.startsWith(SHARE_LINK)) return [];
+    const text = decodeURIComponent(node.slice(SHARE_LINK.length));
+    return [{ type: "text", text: text.replace(LINK, ""), uri: text.match(LINK) ?? [] }];
+  }
+  if (!node || typeof node !== "object" || seen.has(node)) return [];
+  seen.add(node);
+  return Object.entries(node).flatMap(([key, value]) => (key === "messages" && Array.isArray(value) ? value : sharedBy(value, seen)));
+}
+
+type Page = (props: never) => Promise<unknown>;
+/** Opens a page as `ctx`'s person and puts what it would share into the group. */
+async function sharedFrom(from: string, ctx: MutationContext, page: { default: unknown }, params: Record<string, string>, query: Record<string, string> = {}) {
+  signedIn.ctx = ctx;
+  const tree = await (page.default as Page)({ params: Promise.resolve(params), searchParams: Promise.resolve(query) } as never);
+  const messages = sharedBy(tree);
+  shared(`page: ${from}`, ...messages);
+  return messages.length;
+}
+
 /** The Slip trip, linked to the group by ต้น's link command there. */
 async function linkedTrip() {
   const trip = await setup();
@@ -100,8 +166,12 @@ beforeEach(() => {
   toGroup = [];
   content = new Map();
   nextId = 1;
+  signedIn.ctx = null;
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 describe("the strict rule: no Member name and no ฿ figure in anything a LINE group gets (SUC-77)", () => {
   it("the bot's replies to keywords, with money collected, spent and waiting", async () => {
@@ -155,6 +225,105 @@ describe("the strict rule: no Member name and no ฿ figure in anything a LINE g
     expectStrictRule(6);
   });
 
+  // SUC-91: the paths the first sweep skipped, from here to the end of the file.
+  it("a group with no linked Trip, every way the link command is refused, and an archived Trip", async () => {
+    const { tripId } = await setup();
+    await say("กองกลาง"); // no linked Trip: the not-linked notice
+    await say("ยอดของฉัน"); // the same day: nothing more
+    expect(toGroup).toHaveLength(1);
+    await say("ทริปป่วน"); // the help word still gets the welcome card
+    await say("ผูกทริป 000000", NOBODY); // never signed in: sign in first
+    await say("ผูกทริป 000000", TON); // no such code
+    const { code } = await createGroupLinkCode.execute(ton(), { tripId });
+    await say(`ผูกทริป ${code}`, PRAE); // a Member who isn't the Trip creator: not the creator
+    const refused = toGroup.length;
+    await say(`ผูกทริป ${code}`, STRANGER); // not a Member: the plain "code doesn't work"
+    expect(toGroup).toHaveLength(refused + 1);
+    await say(`ผูกทริป ${code}`, TON);
+
+    // The group is taken: a Member of the linked Trip hears its name, anyone else doesn't.
+    const details = { destination: "Chiang Mai", startDate: "2027-05-01", endDate: "2027-05-03" };
+    const look = { code: "CNX", theme: { kind: "preset", id: "mint" }, sticker: "tokyo_tower" };
+    const mine = await createTrip.execute(ton(), { details: { ...details, name: "เชียงใหม่" }, look, promptPayId: "0812345678" });
+    await say(`ผูกทริป ${(await createGroupLinkCode.execute(ton(), { tripId: mine.tripId })).code}`, TON);
+    const theirs = await createTrip.execute(oat(), { details: { ...details, name: "ภูเก็ต" }, look, promptPayId: "0855556666" });
+    await say(`ผูกทริป ${(await createGroupLinkCode.execute(oat(), { tripId: theirs.tripId })).code}`, STRANGER);
+
+    // In the linked group: someone who never signed in is asked to; a signed-in stranger hears nothing.
+    await say("กองกลาง", NOBODY);
+    const answered = toGroup.length;
+    await say("กองกลาง", STRANGER);
+    await say("แอป", STRANGER);
+    expect(toGroup).toHaveLength(answered);
+
+    await archiveTrip.execute(ton(), { tripId });
+    await say("กองกลาง");
+    await say("ทริปป่วน");
+    await say("กองกลาง", STRANGER);
+    expect(toGroup).toHaveLength(answered + 2);
+
+    expect(words()).toContain("กลุ่มนี้ยังไม่ได้ผูกกับทริป");
+    expect(words()).toContain("เข้าสู่ระบบครั้งเดียว");
+    expect(words()).toContain("รหัสนี้ใช้ไม่ได้");
+    expect(words()).toContain("ให้คนสร้างทริป “ญี่ปุ่น” พิมพ์รหัสนี้ในกลุ่มเอง");
+    expect(words()).toContain("ตอนนี้ผูกกับทริป “ญี่ปุ่น” กลุ่มหนึ่งผูกได้ทริปเดียว");
+    expect(words()).toContain("ถ้าจะเปลี่ยน ให้คนสร้างทริปนั้นเลิกผูกในแอปก่อน");
+    // Another person's Trip is never named to the group.
+    expect(words()).not.toContain("ภูเก็ต");
+    expect(words()).toContain("ทริปนี้ถูกเก็บไว้แล้ว");
+    expectStrictRule(12);
+  });
+
+  it("the bot's replies to a Slip it can't take: an unknown sender, a Slip used in another Trip and the refusals", async () => {
+    const { tripId, collectionId } = await linkedTrip();
+    await sendSlip("REF8001", NOBODY); // a real Slip from someone who never signed in: sign in first
+    const linked = toGroup.length;
+    await sendSlip("REF8001", STRANGER); // signed in, not a Member: silent
+    expect(toGroup).toHaveLength(linked);
+
+    // "Send it anyway" for มิ้นท์'s own unreadable Slip, tapped from the group: the group card, no amount.
+    const draft = await receiveSlip(fake.db, { tripId, collectionId, memberId: memberIdOf("มิ้นท์"), bytes: await slipImage(null), now: new Date() }, slipDeps());
+    if (draft.outcome !== "unreadable") throw new Error("expected a draft");
+    await event(MINT, { type: "postback", postback: { data: `a=slip_send_unchecked&slip=${draft.slipId}` } });
+    expect(toGroup).toHaveLength(linked + 1);
+    expect(words()).toContain("ส่งสลิปให้คนถือเงินแล้ว");
+
+    // กาย's Slip already went to a Trip of his own: this group hears "used", and nothing about that Trip.
+    const own = await createTrip.execute(guy(), {
+      details: { name: "เกาะช้าง", destination: "Koh Chang", startDate: "2027-06-01", endDate: "2027-06-03" },
+      look: { code: "TDX", theme: { kind: "preset", id: "mint" }, sticker: "tokyo_tower" },
+      promptPayId: "0877778888",
+    });
+    const ownMemberId = fake.tables("members").find((m) => m.tripId === own.tripId)!.$id;
+    await receiveSlip(fake.db, { tripId: own.tripId, collectionId: null, memberId: ownMemberId, bytes: await slipImage("REF8002"), now: new Date() }, slipDeps());
+    await sendSlip("REF8002", GUY);
+    expect(words()).toContain("สลิปนี้ใช้ไปแล้ว");
+    expect(words()).not.toContain("เกาะช้าง");
+
+    // ต้น owes nothing: the first Slip waits with no Collection, a second is refused while it does.
+    await pay(tripId, collectionId, "ต้น");
+    await sendSlip("REF8003", TON);
+    await sendSlip("REF8004", TON);
+    expect(words()).toContain("มีสลิปรอคนถือเงินตรวจอยู่แล้ว");
+
+    // The Trip's daily cap on Slip images is reached.
+    for (let i = 0; i < SLIP_IMAGES_PER_TRIP_PER_DAY; i++) await checkLimit(fake.db, "slip-images", tripId, { perDay: SLIP_IMAGES_PER_TRIP_PER_DAY });
+    await sendSlip("REF8005", MINT);
+    expect(words()).toContain("วันนี้ทริปนี้ส่งสลิปครบจำนวนแล้ว");
+    expectStrictRule(linked + 5);
+  });
+
+  it("the bot's replies once the Trip is over and the Settlement has started", async () => {
+    const { tripId } = await linkedTrip();
+    await recordPoolExpense.execute(prae(), { tripId, note: "", chargedTo: "all", spentOn: "2026-12-03", title: "ที่พัก", amount: "3,000", categoryId: "stay" });
+    at("2027-04-09T03:00:00.000Z");
+    await startSettlement.execute(ton(), { tripId });
+    for (const word of ["กองกลาง", "ใครจ่ายแล้ว", "ยอดของฉัน", "แอป", "ทริปป่วน"]) await say(word);
+    await sendSlip("REF9001", GUY);
+    expect(words()).toContain("ตอนนี้กำลังเคลียร์เงินอยู่ ไม่ต้องส่งสลิปแล้ว");
+    expectStrictRule(7);
+  });
+
   it("the bot's pushes: the reminder, both celebration cards and the receiving-account notices", async () => {
     const { tripId, collectionId } = await linkedTrip();
     const pushDeps = { db: fake.db, line, links, heroImageUrl: "https://trippuan.example/cards/all-paid-v1.png", localeOf: async () => "th" as const };
@@ -186,13 +355,19 @@ describe("the strict rule: no Member name and no ฿ figure in anything a LINE g
     expectStrictRule(7);
   });
 
-  it("the notice when a new Money holder accepts", async () => {
+  it("the notices when the receiving account changes at once and when a new Money holder accepts, and a Slip sent while they are asked", async () => {
     const { tripId } = await linkedTrip();
+    // SUC-91: nothing is paid yet, so the change doesn't wait.
+    await changeReceivingAccount.execute(signedInJustNow(prae()), { tripId, promptPayId: "0811112222" });
+    await noticeReceivingAccountChange({ db: fake.db, line, links, localeOf: async () => "th" }, tripId);
+    expect(words()).toContain("คนถือเงินเปลี่ยนบัญชีรับเงินของทริปแล้ว");
     await proposeMoneyHolder.execute(ton(), { tripId, memberId: memberIdOf("กาย") });
+    await sendSlip("REF8006", MINT); // SUC-91: refused until the new Money holder answers
+    expect(words()).toContain("กำลังเปลี่ยนคนถือเงิน");
     await acceptMoneyHolder.execute(signedInJustNow(guy()), { tripId, promptPayId: "0833334444" });
     await noticeMoneyHolderAccepted({ db: fake.db, line, links, localeOf: async () => "th" }, tripId);
-    expect(words()).toContain("คนถือเงิน");
-    expectStrictRule(2);
+    expect(words()).toContain("ทริปนี้มีคนถือเงินคนใหม่แล้ว");
+    expectStrictRule(4);
   });
 
   it("the share cards and share-link texts a person sends with LINE's share picker", () => {
@@ -219,5 +394,63 @@ describe("the strict rule: no Member name and no ฿ figure in anything a LINE g
     expect(words()).toContain("ชวนเข้าทริป");
     expect(words()).toContain("ได้เวลาเคลียร์เงิน");
     expectStrictRule(11);
+  });
+
+  it("what the share pages build on a real Trip: the cards, and the share-link texts for where the picker can't open (SUC-91)", async () => {
+    // Not linked to a group, so the bot can't push a celebration card and the page offers it to share.
+    const { tripId, collectionId } = await setup();
+    vi.stubEnv("LINE_CHANNEL_SECRET", "fake-channel-secret");
+    vi.stubEnv("LINE_CHANNEL_ACCESS_TOKEN", "fake-access-token");
+    // A fixed Invite link token: a random one could spell anything.
+    fake.tables("invites").find((i) => i.tripId === tripId)!.token = "FakeInviteTokenFakeInviteToken_-";
+    const pushDeps = { db: fake.db, line, links, heroImageUrl: "https://trippuan.example/cards/all-paid-v1.png" };
+    const invitePage = await import("@/app/(app)/trips/[tripId]/invite/page");
+    const collectionPage = await import("@/app/(app)/trips/[tripId]/collections/[collectionId]/page");
+    const approvalsPage = await import("@/app/(app)/trips/[tripId]/approvals/page");
+    const settlementPage = await import("@/app/(app)/trips/[tripId]/settlement/page");
+    const tripPage = await import("@/app/(app)/trips/[tripId]/page");
+
+    // S04 Invite, the Trip creator: the C1 card and the invite text.
+    expect(await sharedFrom("invite", ton(), invitePage, { tripId })).toBe(2);
+    expect(words()).toContain("ชวนเข้าทริป “ญี่ปุ่น”");
+
+    // S08 Collection, the Money holder: the C2 card and text, for a Collection everyone owes and one only กาย owes.
+    const zero = Object.fromEntries(["ต้น", "แพร", "มิ้นท์", "น้อง"].map((name) => [memberIdOf(name), "0"]));
+    const single = await createCollection.execute(ton(), { tripId, name: "ค่าห้องเดี่ยวของกาย", amount: "1,800", dueDate: "2027-02-01", amounts: zero });
+    expect(await sharedFrom("Collection", prae(), collectionPage, { tripId, collectionId })).toBe(2);
+    expect(await sharedFrom("Collection, one Member", prae(), collectionPage, { tripId, collectionId: single.collectionId })).toBe(2);
+    expect(words()).toContain("กดจ่ายได้เลย");
+
+    // A Collection fully paid, then every Collection: the celebration the bot couldn't push, on both result screens.
+    for (const name of ["ต้น", "แพร", "กาย", "มิ้นท์"]) await pay(tripId, collectionId, name);
+    const last = await pay(tripId, collectionId, "น้อง");
+    expect(await celebrateConfirmation(pushDeps, { tripId, paymentId: last.paymentId })).toBe("no-group");
+    const recorded = { recorded: memberIdOf("น้อง"), payment: last.paymentId };
+    expect(await sharedFrom("Collection, with its celebration", prae(), collectionPage, { tripId, collectionId }, recorded)).toBe(4);
+    expect(await sharedFrom("Approvals, with its celebration", prae(), approvalsPage, { tripId }, { confirmed: "1", payment: last.paymentId })).toBe(2);
+    const all = await pay(tripId, single.collectionId, "กาย", "1,800");
+    expect(await celebrateConfirmation(pushDeps, { tripId, paymentId: all.paymentId })).toBe("no-group");
+    expect(await sharedFrom("Approvals, every Collection paid", prae(), approvalsPage, { tripId }, { confirmed: "1", payment: all.paymentId })).toBe(2);
+    expect(words()).toContain("เงินกองกลางครบแล้ว");
+
+    // Settling: the Trip home (C6, then C7a) and the Settlement screen (C7a and its text), with real transfers behind them.
+    await recordPoolExpense.execute(prae(), { tripId, note: "", chargedTo: "all", spentOn: "2026-12-03", title: "ที่พัก", amount: "50,000", categoryId: "stay" });
+    at("2027-04-09T03:00:00.000Z");
+    await startSettlement.execute(ton(), { tripId });
+    const settlement = async () => {
+      const view = await getSettlementFor(ton(), tripId, { today: "2027-04-09" });
+      if (!view || !("transfers" in view)) throw new Error("no Settlement to read");
+      return view;
+    };
+    expect((await settlement()).transfers.length).toBeGreaterThan(0);
+    expect(await sharedFrom("Trip home, Settling", guy(), tripPage, { tripId })).toBe(2);
+    expect(await sharedFrom("Settlement", guy(), settlementPage, { tripId })).toBe(2);
+    expect(words()).toContain("ได้เวลาเคลียร์เงิน");
+    expect(words()).toMatch(/เคลียร์เงินแล้ว 0 จาก \d รายการ/);
+
+    // Closed with transfers still open: the Trip home never says everyone settled.
+    await closeTrip.execute(ton(), { tripId, version: (await settlement()).version, confirmUnsettled: "1" });
+    expect(await sharedFrom("Trip home, Closed", guy(), tripPage, { tripId })).toBe(2);
+    expectStrictRule(20);
   });
 });

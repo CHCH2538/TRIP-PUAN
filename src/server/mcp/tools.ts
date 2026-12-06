@@ -18,10 +18,10 @@ import { listTripsFor } from "../data/trips";
 import { defineTool, type Tool } from "./registry";
 
 /**
- * Every tool Claude can call (SUC-29), in the order tools/list shows them. Reads (trips:read) are the
- * same gated read functions the screens call. Writes (trips:write, PR 3) are the same mutations the
- * Server Actions call, with their own permission rules; /api/mcp marks their Change history rows as
- * made through Claude. PromptPay and e-Wallet IDs never leave: where a screen gets one, the tool keeps
+ * Every tool a connected AI app can call (SUC-29, SUC-90), in the order tools/list shows them. Reads
+ * (trips:read) are the same gated read functions the screens call. Writes (trips:write) are the same
+ * mutations the Server Actions call, with their own permission rules; /api/mcp marks their Change
+ * history rows with the connected app's host. PromptPay and e-Wallet IDs never leave: where a screen gets one, the tool keeps
  * only the masked form. No Slip or Receipt image, and no link to one.
  *
  * Never here (PM decision, design note): recording a payment, marking a transfer received, creating a
@@ -44,7 +44,7 @@ const describe = (...parts: string[]) => [...parts, DATA_NOTE].join(" ");
 
 /** Said in every write's description. */
 const WRITE_NOTE =
-  "Changes the Trip for every Member, as the signed-in person, under the same rules as the app; the Change history shows it was made through Claude.";
+  "Changes the Trip for every Member, as the signed-in person, under the same rules as the app; the Change history shows it was made through the connected app.";
 const describeWrite = (...parts: string[]) => describe(...parts, WRITE_NOTE);
 
 /**

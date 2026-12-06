@@ -44,10 +44,31 @@ const BAHT_FIGURE = /฿|\d[\d,.]*\s*(?:บาท|baht|thb)|\d{1,3}(?:,\d{3})+/i
 /** Message fields that are addresses or button data, not words: never read for a name. */
 const NOT_WORDS = new Set(["uri", "url", "data"]);
 
+/** The fewest characters of a Member's name that, cut short with "…", still count as the name. One could end any word. */
+const CUT_NAME_MIN = 2;
+/** A no-break space reads as a space: the card code swaps one in to keep a name on one line. */
+const spaced = (value: string) => value.replace(/\u00A0/g, " ");
+
+/**
+ * How `name` shows in `words`: whole, cut short with "…" (as the card code clips a long label, dropping
+ * a space left at the cut), or not at all. A no-break space and a space are the same on both sides.
+ */
+function nameIn(words: string, name: string): "whole" | "cut" | null {
+  const text = spaced(words);
+  const plain = spaced(name);
+  if (text.includes(plain)) return "whole";
+  for (let length = plain.length - 1; length >= CUT_NAME_MIN; length--) {
+    const start = plain.slice(0, length).trimEnd();
+    if (start.length >= CUT_NAME_MIN && text.includes(`${start}…`)) return "cut";
+  }
+  return null;
+}
+
 /**
  * Every way `message` (a LINE message, or a list of them) breaks the strict rule, as short lines for a
  * test to print; empty when it is clean. Reads every string in it, alt text and button labels included.
- * `memberNames` are the Trip's Member display names.
+ * `memberNames` are the Trip's Member display names; one written with a no-break space, or cut short
+ * with "…", is still that name (SUC-91).
  */
 export function groupLeaks(message: unknown, memberNames: readonly string[]): string[] {
   const leaks: string[] = [];
@@ -55,7 +76,10 @@ export function groupLeaks(message: unknown, memberNames: readonly string[]): st
     if (typeof value === "string") {
       if (BAHT_FIGURE.test(value)) leaks.push(`฿ figure in ${key}: ${value}`);
       if (NOT_WORDS.has(key)) return;
-      for (const name of memberNames) if (name && value.includes(name)) leaks.push(`Member name “${name}” in ${key}: ${value}`);
+      for (const name of memberNames) {
+        const shown = name ? nameIn(value, name) : null;
+        if (shown) leaks.push(`Member name “${name}”${shown === "cut" ? " cut short" : ""} in ${key}: ${value}`);
+      }
     } else if (Array.isArray(value)) {
       for (const item of value) read(item, key);
     } else if (value && typeof value === "object") {

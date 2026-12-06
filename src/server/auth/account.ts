@@ -94,8 +94,8 @@ async function findOrCreateAccount(users: AccountUsersApi, userId: string, name:
   return { ...created, labels };
 }
 
-/** A LINE user ID: "U" and 32 hex characters. */
-const LINE_USER_ID = /^U[0-9a-f]{32}$/;
+/** A LINE user ID: "U" and 32 hex characters. A group ID starts with "C" and a room ID with "R". */
+export const LINE_USER_ID = /^U[0-9a-f]{32}$/;
 
 /**
  * The bot's account match: the person behind a LINE user ID from a signature-checked webhook event,
