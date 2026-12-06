@@ -101,7 +101,7 @@ describe("Pay screen (SUC-102 จ่ายให้ใคร)", () => {
     expect(rows[1]!.textContent).toContain(format(t.row.sideSub, { n: 1, name: "บอม" }));
     expect(rows[2]!.textContent).toContain(format(t.row.sideTitle, { name: "ต้น" }));
     expect(within(rows[0]!).getByRole("link").getAttribute("href")).toBe("/trips/t1/collections/c1/pay?from=pay");
-    expect(within(rows[1]!).getByRole("link").getAttribute("href")).toBe("/trips/t1/side-payments?from=pay");
+    expect(within(rows[1]!).getByRole("link").getAttribute("href")).toBe("/trips/t1/side-payments?payee=m3&from=pay");
   });
 
   it("the primary pays the first row, by name and amount, with the come-back line under it", async () => {
@@ -116,7 +116,7 @@ describe("Pay screen (SUC-102 จ่ายให้ใคร)", () => {
     getTripHomeFor.mockResolvedValue(home({ collections: [] }));
     getSidePaymentChoicesFor.mockResolvedValue(owed(["m3", "บอม", 30_000]));
     render(await PayScreen(props));
-    expect(screen.getByRole("link", { name: format(t.pay, { name: "บอม", amount: "฿300" }) }).getAttribute("href")).toBe("/trips/t1/side-payments?from=pay");
+    expect(screen.getByRole("link", { name: format(t.pay, { name: "บอม", amount: "฿300" }) }).getAttribute("href")).toBe("/trips/t1/side-payments?payee=m3&from=pay");
   });
 
   it("pay early: later Collections as rows, each with a round 'จ่าย' button to today's pay route", async () => {

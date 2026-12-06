@@ -69,7 +69,7 @@ describe("PayBox", () => {
     renderBox({ sidePayments: { canPay: true, groups: [side("m3", "บอม", [30_000, 20_000])] } });
     expect(within(box()).getByText("จ่ายแยกคืนบอม")).toBeTruthy();
     expect(within(box()).getByText("2 รายการ · จ่ายตรงให้บอม")).toBeTruthy();
-    expect(button("จ่าย ฿500")!.getAttribute("href")).toBe("/trips/t1/side-payments");
+    expect(button("จ่าย ฿500")!.getAttribute("href")).toBe("/trips/t1/side-payments?payee=m3");
   });
 
   it("two or more rows: the total of both, and the primary opens the pay screen", () => {
@@ -88,7 +88,7 @@ describe("PayBox", () => {
 
   it("a waiting Slip beside a Side payment: only the Side payment is in the total", () => {
     renderBox({ collections: [collection(1, { status: "waiting" })], sidePayments: { canPay: true, groups: [side("m3", "บอม", [30_000])] } });
-    expect(button("จ่าย ฿300")!.getAttribute("href")).toBe("/trips/t1/side-payments");
+    expect(button("จ่าย ฿300")!.getAttribute("href")).toBe("/trips/t1/side-payments?payee=m3");
   });
 
   it("later Collections: a muted line with their sum, linking to the pay screen", () => {
@@ -126,7 +126,7 @@ describe("PayBox", () => {
     expect(within(box()).getByRole("status").textContent).toContain("กำลังเปลี่ยนคนถือเงิน");
     expect(within(box()).queryByText(/เก็บเงินรอบที่/)).toBeNull();
     expect(within(box()).getByText("จ่ายแยกคืนบอม")).toBeTruthy();
-    expect(button("จ่าย ฿300")!.getAttribute("href")).toBe("/trips/t1/side-payments");
+    expect(button("จ่าย ฿300")!.getAttribute("href")).toBe("/trips/t1/side-payments?payee=m3");
   });
 
   it("no Collection yet, for anyone who cannot start one: the wait line inside the box, no button", () => {
