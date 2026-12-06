@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { Pencil, Wallet } from "lucide-react";
 import { Avatar, ChangedNotice, Icon, Reason } from "@/components/tp";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
 import { ExpenseSheetForm } from "../../expenses/_components/pool-expense-form";
 import type { AddCategoryAction, ExpenseCategory, ExpenseMember } from "../../expenses/_components/types";
 import { useStrings } from "@/strings/client";
@@ -82,10 +81,8 @@ export function AdvanceForm({
   ownMoney,
   ...form
 }: AdvanceFormProps) {
-  const t = getStrings().advances;
-  // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
-  const session = useStrings().advances;
-  const changed = session.changed;
+  const t = useStrings().advances;
+  const changed = t.changed;
   const f = t.form;
   const isEdit = form.initial !== undefined;
 
@@ -121,11 +118,11 @@ export function AdvanceForm({
         <div className="flex items-center gap-3">
           <Avatar name={payer.displayName} size="sm" still />
           <p className="m-0 min-w-0 text-[16px] leading-[1.35] font-semibold [overflow-wrap:anywhere]">
-            {payerLabel(session, payer)} <span className="font-medium text-ink-muted">· {f.ownMoney}</span>
+            {payerLabel(t, payer)} <span className="font-medium text-ink-muted">· {f.ownMoney}</span>
           </p>
         </div>
         {isEdit || ownMoney ? null : (
-          <p className="m-0 text-small text-ink-muted">{approversLine(session, approvers, { form: true })}</p>
+          <p className="m-0 text-small text-ink-muted">{approversLine(t, approvers, { form: true })}</p>
         )}
       </div>
       {editing?.status === "rejected" ? (

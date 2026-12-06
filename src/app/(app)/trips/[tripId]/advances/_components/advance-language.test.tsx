@@ -3,15 +3,23 @@
 // not the Thai catalogue directly. Each one is rendered in English and in Thai.
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { splitEqually } from "@/domain/split";
 import { locales, type Locale } from "@/strings";
 import { StringsProvider } from "@/strings/client";
+import { AdvanceCard, type AdvanceToReview } from "../../approvals/_components/advance-card";
 import type { ExpenseCategory, ExpenseMember } from "../../expenses/_components/types";
 import { AdvanceDetail } from "./advance-detail";
+import { AdvanceForm } from "./advance-form";
 import { approversLine, payerLabel } from "./advance-format";
 import { AdvanceRow, AdvanceStatusPill, PaidBySwitch } from "./advance-row";
-import type { Advance } from "./types";
+import { DeleteAdvanceSheet } from "./delete-advance-sheet";
+import { MyAdvancesScreen, MyAdvancesSection } from "./my-advances";
+import { PayBackAdvanceSheet } from "./pay-back-advance-sheet";
+import { RejectAdvanceSheet } from "./reject-advance-sheet";
+import type { Advance, AdvanceFormAction } from "./types";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
 
 beforeAll(() => {
   window.matchMedia ??= ((query: string) => ({
@@ -24,6 +32,11 @@ beforeAll(() => {
     removeEventListener: () => {},
     dispatchEvent: () => false,
   })) as typeof window.matchMedia;
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
 });
 afterEach(cleanup);
 
@@ -200,5 +213,141 @@ describe("AdvanceDetail", () => {
     expect(container.textContent).toContain("รออนุมัติ");
     expect(container.textContent).toContain("ยังไม่นับในยอดของใคร รอ Prae (คนถือเงิน) อนุมัติ");
     expect(container.textContent).toContain("4 เม.ย.");
+  });
+});
+
+// SUC-98, the rest of the Advance screens: the form, the sheets, the approver's card and "My Advances".
+const ok: AdvanceFormAction = async () => ({ ok: true, data: undefined });
+const bodyText = () => document.body.textContent!;
+const CATEGORIES: ExpenseCategory[] = [{ categoryId: "food", name: "Food", defaultKey: "food" }, DRINKS];
+
+describe("AdvanceForm", () => {
+  const base = {
+    tripId: "t1",
+    payer: { ...BEAM, isViewer: true },
+    members: MEMBERS,
+    categories: CATEGORIES,
+    defaultCategoryId: "drinks",
+    today: "2027-04-05",
+    approvers: { kind: "holder" as const, name: "Prae" },
+    closeHref: "/close",
+    action: ok,
+  };
+
+  it("English: no Thai, with the approver line and the viewer's label", () => {
+    inLocale("en", <AdvanceForm {...base} />);
+    expect(bodyText()).toContain("Record Advance");
+    expect(bodyText()).toContain("Beam (you)");
+    expect(bodyText()).toContain("Counts once Prae (Money holder) approves it.");
+    expect(bodyText()).toContain("Send for approval");
+    expect(bodyText()).not.toMatch(THAI);
+  });
+
+  it("English, own money for the Money holder", () => {
+    inLocale("en", <AdvanceForm {...base} ownMoney={{ settlementStarted: false }} poolExpenseHref="/pool" />);
+    expect(bodyText()).toContain("Add expense");
+    expect(bodyText()).not.toMatch(THAI);
+  });
+
+  it("Thai", () => {
+    inLocale("th", <AdvanceForm {...base} />);
+    expect(bodyText()).toContain(locales.th.advances.form.titleNew);
+    expect(bodyText()).toContain(locales.th.advances.form.submitNew);
+  });
+});
+
+describe("RejectAdvanceSheet", () => {
+  const sheet = <RejectAdvanceSheet tripId="t1" advance={ICE} deciderName="Prae" action={ok} closeHref="/c" />;
+  it("English", () => {
+    inLocale("en", sheet);
+    expect(bodyText()).toContain("Decline Advance");
+    expect(bodyText()).toContain("Common reasons");
+    expect(bodyText()).toContain("Decline and send reason");
+    expect(bodyText()).not.toMatch(THAI);
+  });
+  it("Thai", () => {
+    inLocale("th", sheet);
+    expect(bodyText()).toContain(locales.th.advances.reject.title);
+  });
+});
+
+describe("PayBackAdvanceSheet", () => {
+  const sheet = <PayBackAdvanceSheet tripId="t1" advance={approved()} owedSatang={80_000} today="2027-04-05" action={ok} closeHref="/c" />;
+  it("English: the title, the labels and the date under the field", () => {
+    inLocale("en", sheet);
+    expect(bodyText()).toContain("Pay Beam back");
+    expect(bodyText()).toContain("Pool wallet owes Beam");
+    expect(bodyText()).toContain("Date paid back");
+    expect(bodyText()).toContain("5 Apr 2027");
+    expect(bodyText()).not.toMatch(THAI);
+  });
+  it("Thai: the date keeps its Buddhist-era year", () => {
+    inLocale("th", sheet);
+    expect(bodyText()).toContain(locales.th.advances.payBack.dateLabel);
+    expect(bodyText()).toContain("2570");
+  });
+});
+
+describe("DeleteAdvanceSheet", () => {
+  it("English, counted", () => {
+    inLocale("en", <DeleteAdvanceSheet tripId="t1" advance={ICE} counted action={ok} closeHref="/c" />);
+    expect(bodyText()).toContain("Delete Advance “Ice”?");
+    expect(bodyText()).toContain("Beam's Balance drops by ฿800");
+    expect(bodyText()).not.toMatch(THAI);
+  });
+  it("Thai", () => {
+    inLocale("th", <DeleteAdvanceSheet tripId="t1" advance={ICE} counted={false} action={ok} closeHref="/c" />);
+    expect(bodyText()).toContain(locales.th.advances.delete.confirm);
+  });
+});
+
+describe("AdvanceCard and its approve and decline buttons", () => {
+  const advance: AdvanceToReview = {
+    advanceId: "a1",
+    title: "Ice",
+    satang: 80_000,
+    categoryName: "Drinks",
+    paidBy: BEAM,
+    recordedAt: "2027-04-04T02:00:00Z",
+    splitText: "Split 3 ways",
+    hasReceipt: true,
+  };
+  const card = (hasReceipt: boolean) => (
+    <AdvanceCard tripId="t1" advance={{ ...advance, hasReceipt }} today="2027-04-05" href="/a1" approveAction={ok} rejectHref="?reject=a1" canDecide />
+  );
+  it("English: the time, the buttons and the missing-Receipt line", () => {
+    inLocale("en", card(false));
+    expect(bodyText()).toContain("Recorded 4 Apr, 09:00");
+    expect(bodyText()).toContain("No Receipt attached");
+    expect(bodyText()).not.toMatch(THAI);
+    cleanup();
+    inLocale("en", card(true));
+    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Decline" })).toBeTruthy();
+    expect(bodyText()).not.toMatch(THAI);
+  });
+  it("Thai", () => {
+    inLocale("th", card(true));
+    expect(screen.getByRole("button", { name: locales.th.advances.approve.submit })).toBeTruthy();
+    expect(bodyText()).toContain("4 เม.ย.");
+  });
+});
+
+describe("My Advances", () => {
+  const rows = [{ advanceId: "a1", title: "Ice", satang: 80_000, paidBy: { ...BEAM, isViewer: true }, category: DRINKS, shareCount: 3, state: "pending" as const }];
+  it("English: the section and the full list", () => {
+    inLocale("en", <MyAdvancesSection rows={rows} hrefFor={(id) => `/a/${id}`} listHref="/mine" addHref="?advance=new" />);
+    expect(bodyText()).toContain("My Advances");
+    expect(bodyText()).toContain("Record Advance");
+    expect(bodyText()).not.toMatch(THAI);
+    cleanup();
+    inLocale("en", <MyAdvancesScreen rows={[]} hrefFor={(id) => id} backHref="/t" addHref="?advance=new" />);
+    expect(bodyText()).toContain("Paid for a Trip cost with your own money?");
+    expect(bodyText()).not.toMatch(THAI);
+  });
+  it("Thai", () => {
+    inLocale("th", <MyAdvancesSection rows={rows} hrefFor={(id) => `/a/${id}`} addHref="?advance=new" />);
+    expect(bodyText()).toContain(locales.th.advances.mine.title);
+    expect(bodyText()).toContain(locales.th.advances.mine.add);
   });
 });

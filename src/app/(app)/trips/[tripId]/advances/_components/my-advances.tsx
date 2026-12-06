@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { Icon, List, Section, TopBar, buttonVariants } from "@/components/tp";
-import { getStrings } from "@/strings";
+import { useStrings } from "@/strings/use-strings";
 import { AdvanceRow } from "./advance-row";
 import type { AdvanceRowData, AdvanceState } from "./types";
 
@@ -34,7 +34,7 @@ export type MyAdvancesSectionProps = {
  * one still waiting, what the Pool wallet owes them. Renders nothing on a Closed Trip with none.
  */
 export function MyAdvancesSection({ rows, hrefFor, listHref, addHref }: MyAdvancesSectionProps) {
-  const t = getStrings().advances.mine;
+  const t = useStrings().advances.mine;
   if (rows.length === 0 && !addHref) return null;
   const shown = byNeed(rows).slice(0, MY_ADVANCES_HOME_LIMIT);
   const more = rows.length > MY_ADVANCES_HOME_LIMIT && listHref ? { href: listHref, label: t.all } : undefined;
@@ -65,7 +65,7 @@ export type MyAdvancesScreenProps = {
 
 /** The full list behind "ดูทั้งหมด": the same rows, most in need first. */
 export function MyAdvancesScreen({ rows, hrefFor, backHref, addHref }: MyAdvancesScreenProps) {
-  const t = getStrings().advances.mine;
+  const t = useStrings().advances.mine;
   return (
     <div>
       <TopBar title={t.title} backHref={backHref} />
@@ -84,11 +84,12 @@ export function MyAdvancesScreen({ rows, hrefFor, backHref, addHref }: MyAdvance
 }
 
 function AddLink({ href }: { href: string }) {
+  const t = useStrings().advances.mine;
   return (
     <p className="m-0 mt-3">
       <Link href={href} scroll={false} className={buttonVariants({ variant: "secondary", size: "sm" })}>
         <Icon icon={Plus} />
-        <span>{getStrings().advances.mine.add}</span>
+        <span>{t.add}</span>
       </Link>
     </p>
   );

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Check, ReceiptText, TriangleAlert } from "lucide-react";
 import { Button, ChangedNotice, Icon, buttonVariants } from "@/components/tp";
 import { cn } from "@/lib/utils";
-import { getStrings } from "@/strings/thai";
+import type { Strings } from "@/strings";
 import { useStrings } from "@/strings/client";
 import { advanceBlock } from "./advance-format";
 import type { AdvanceFormAction } from "./types";
@@ -39,7 +39,7 @@ export type AdvanceDecisionProps = {
  * can't undo, so it has no confirm step; rejecting needs words for the payer.
  */
 export function AdvanceDecision({ tripId, advanceId, approveAction, hasReceiptOrWaiver, rejectHref, rejectId, size = "sm" }: AdvanceDecisionProps) {
-  const t = getStrings().advances;
+  const t = useStrings().advances;
   // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
   const changedCopy = useStrings().advances.changed;
   const [state, formAction, isPending] = useActionState(approveAction, null);
@@ -47,7 +47,7 @@ export function AdvanceDecision({ tripId, advanceId, approveAction, hasReceiptOr
   const [cleared, setCleared] = useState<typeof state>(null);
   const answer = state === cleared ? null : state;
   const changed = advanceBlock(answer) === "changed";
-  const error = answer && !answer.ok && !changed ? errorText(answer) : null;
+  const error = answer && !answer.ok && !changed ? errorText(t, answer) : null;
 
   return (
     <div className="mt-3.5">
@@ -86,8 +86,7 @@ export function AdvanceDecision({ tripId, advanceId, approveAction, hasReceiptOr
   );
 }
 
-function errorText(state: Exclude<Awaited<ReturnType<AdvanceFormAction>>, { ok: true }>): string {
-  const t = getStrings().advances;
+function errorText(t: Strings["advances"], state: Exclude<Awaited<ReturnType<AdvanceFormAction>>, { ok: true }>): string {
   if (state.error === "closed") return t.closed;
   if (state.error === "forbidden") return t.forbidden;
   if (state.error === "invalid" && state.issues.some((i) => i.path === "receipt")) return t.approve.receiptRequired;
