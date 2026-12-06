@@ -28,7 +28,17 @@ const waitingFor = vi.fn(async (): Promise<object | null> => null);
 const qrSvg = vi.fn((payload: string) => `<svg xmlns="http://www.w3.org/2000/svg" data-payload-length="${payload.length}"/>`);
 vi.mock("@/server/qr-svg", () => ({ qrSvg: (payload: string) => qrSvg(payload) }));
 const revealTripAccountAction = vi.fn(async (tripId: string, collectionId: string) => ({ ok: false as const, error: "forbidden" as const, tripId, collectionId }));
-vi.mock("../../actions", () => ({ revealTripAccountAction: (tripId: string, collectionId: string) => revealTripAccountAction(tripId, collectionId) }));
+const makePartPayQrAction = vi.fn(async (tripId: string, collectionId: string, _state: unknown, formData: FormData) => ({
+  ok: false as const,
+  text: String(formData.get("amount")),
+  error: "failed" as const,
+  tripId,
+  collectionId,
+}));
+vi.mock("../../actions", () => ({
+  revealTripAccountAction: (tripId: string, collectionId: string) => revealTripAccountAction(tripId, collectionId),
+  makePartPayQrAction: (tripId: string, collectionId: string, state: unknown, formData: FormData) => makePartPayQrAction(tripId, collectionId, state, formData),
+}));
 
 const { default: PayPage } = await import("./page");
 
@@ -112,6 +122,8 @@ describe("Pay page (S09)", () => {
     expect(qrSvg).not.toHaveBeenCalled();
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.queryByRole("button", { name: getStrings().pay.saveQr })).toBeNull();
+    // SUC-105: a bank account has no QR to make for a part amount.
+    expect(screen.queryByRole("button", { name: getStrings().pay.changeAmount })).toBeNull();
     expect(screen.getByRole("link", { name: getStrings().pay.sendSlip }).getAttribute("href")).toBe("/trips/t1/collections/c1/slip?new=1");
 
     // The whole number is asked of the server on the tap, for this Trip and this Collection only.
@@ -137,6 +149,28 @@ describe("Pay page (S09)", () => {
     expect(sheet.textContent).toContain("xxx-xxx-5432");
     expect(document.body.innerHTML).not.toContain(RAW_ID);
     expect(screen.getByRole("link", { name: "โอนแล้ว ส่งสลิป" }).getAttribute("href")).toBe("/trips/t1/collections/c1/slip?new=1");
+  });
+
+  it("SUC-105: 'เปลี่ยนจำนวน' makes its QR through an action bound to this Trip and Collection, and the amount stays off the URL", async () => {
+    const id = { kind: "phone", value: RAW_ID } as const;
+    getPayFor.mockResolvedValueOnce({
+      state: "owes",
+      satang: 750000,
+      payload: promptPayPayload(id, 750000),
+      holder: { displayName: "แพร", maskedPromptPayId: maskPromptPayId(id) },
+      collection: { number: 1, name: null, dueDate: "2027-01-15" },
+      isEarly: false,
+    });
+    render(await PayPage(props));
+    fireEvent.click(screen.getByRole("button", { name: getStrings().pay.changeAmount }));
+    fireEvent.change(screen.getByRole("textbox", { name: getStrings().pay.amountLabel }), { target: { value: "500" } });
+    fireEvent.click(screen.getByRole("button", { name: getStrings().pay.makeQr }));
+    await waitFor(() => expect(makePartPayQrAction).toHaveBeenCalledTimes(1));
+    expect(makePartPayQrAction.mock.calls[0]!.slice(0, 2)).toEqual(["t1", "c1"]);
+    expect((makePartPayQrAction.mock.calls[0]![3] as FormData).get("amount")).toBe("500");
+    // The page asked for the full amount only, once, and made one QR: the part QR is the action's.
+    expect(getPayFor).toHaveBeenCalledTimes(1);
+    expect(qrSvg).toHaveBeenCalledTimes(1);
   });
 
   it("says the Money holder changed the account lately, with no ID (SUC-48)", async () => {

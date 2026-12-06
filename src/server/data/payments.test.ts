@@ -4,7 +4,7 @@ import { fakeTablesDb } from "@/test/fake-tables-db";
 import { createCollection, getCollectionFor } from "./collections";
 import { addNameOnlyMember, joinTrip, moneyRecords } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
-import { getPayFor, hasConfirmedPayment, hasMoneyRecorded, recordPayment, voidPayment } from "./payments";
+import { getPartPayQrFor, getPayFor, hasConfirmedPayment, hasMoneyRecorded, recordPayment, voidPayment } from "./payments";
 import * as poolWallets from "./pool-wallets";
 import { createTrip } from "./trips";
 import { signedInJustNow } from "@/test/fresh-sign-in";
@@ -451,5 +451,95 @@ describe("getPayFor", () => {
       promptPayId: "0811111111",
     });
     expect(await getPayFor(stranger(), other, collectionId)).toBeNull();
+  });
+});
+
+// SUC-105: S09's "เปลี่ยนจำนวน". The same gate as getPayFor; the Member is always the viewer; the
+// amount is the only thing the request chooses, and it can only be less than or equal to what is owed.
+describe("getPartPayQrFor (SUC-105)", () => {
+  it("makes a QR for the part amount asked, and says what is owed", async () => {
+    const { tripId, collectionId } = await setup();
+    const part = await getPartPayQrFor(guy(), tripId, collectionId, 400_000, "2027-01-05");
+    expect(part).toEqual({ ok: true, payload: promptPayPayload({ kind: "phone", value: PRAE_PROMPTPAY }, 400_000), satang: 400_000, owedSatang: 1_000_000 });
+    // EMVCo tag 54 (amount), length 07: "4000.00". Not the full ฿10,000.
+    expect((part as { payload: string }).payload).toContain("54074000.00");
+    expect((part as { payload: string }).payload).not.toContain("10000.00");
+  });
+
+  it("works for the whole amount owed, and for one satang", async () => {
+    const { tripId, collectionId } = await setup();
+    expect(await getPartPayQrFor(guy(), tripId, collectionId, 1_000_000)).toMatchObject({ ok: true, satang: 1_000_000, owedSatang: 1_000_000 });
+    expect(await getPartPayQrFor(guy(), tripId, collectionId, 1)).toMatchObject({ ok: true, satang: 1 });
+  });
+
+  it("goes by what is still owed after a part was paid", async () => {
+    const { tripId, collectionId } = await setup();
+    await recordPayment.execute(prae(), payment(tripId, collectionId, { amount: "2,500" }));
+    expect(await getPartPayQrFor(guy(), tripId, collectionId, 750_000)).toMatchObject({ ok: true, owedSatang: 750_000 });
+    expect(await getPartPayQrFor(guy(), tripId, collectionId, 750_001)).toEqual({ ok: false, reason: "owed_changed", owedSatang: 750_000 });
+  });
+
+  it("refuses more than is owed, and tells the client what is owed now", async () => {
+    const { tripId, collectionId } = await setup();
+    const refusal = await getPartPayQrFor(guy(), tripId, collectionId, 1_000_001);
+    expect(refusal).toEqual({ ok: false, reason: "owed_changed", owedSatang: 1_000_000 });
+    expect(JSON.stringify(refusal)).not.toContain("payload");
+  });
+
+  it.each([0, -1, -500_000, 1.5, Number.NaN, Number.POSITIVE_INFINITY])("refuses %s: no QR", async (amount) => {
+    const { tripId, collectionId } = await setup();
+    const refusal = await getPartPayQrFor(guy(), tripId, collectionId, amount);
+    expect(refusal).toEqual({ ok: false, reason: "invalid" });
+    expect(JSON.stringify(refusal)).not.toContain("payload");
+  });
+
+  it("is always for the viewer: there is no member argument, and each Member gets their own owed", async () => {
+    const { tripId, collectionId } = await setup();
+    await recordPayment.execute(prae(), payment(tripId, collectionId, { amount: "9,000" })); // for กาย
+    // (ctx, tripId, collectionId, amountSatang, today?): nothing names another Member.
+    expect(getPartPayQrFor.length).toBeLessThanOrEqual(5);
+    expect(await getPartPayQrFor(guy(), tripId, collectionId, 100_000)).toMatchObject({ ok: true, owedSatang: 100_000 });
+    expect(await getPartPayQrFor(prae(), tripId, collectionId, 100_000)).toMatchObject({ ok: true, owedSatang: 1_000_000 });
+  });
+
+  it("refuses a non-member, a signed-out person, a bad ID and another Trip's Collection", async () => {
+    const { tripId, collectionId } = await setup();
+    expect(await getPartPayQrFor(stranger(), tripId, collectionId, 100)).toEqual({ ok: false, reason: "refused" });
+    expect(await getPartPayQrFor(as(null), tripId, collectionId, 100)).toEqual({ ok: false, reason: "refused" });
+    expect(await getPartPayQrFor(guy(), tripId, "../x", 100)).toEqual({ ok: false, reason: "refused" });
+    expect(await getPartPayQrFor(guy(), "../x", collectionId, 100)).toEqual({ ok: false, reason: "refused" });
+  });
+
+  it("refuses a Left member", async () => {
+    const { tripId, collectionId } = await setup();
+    fake.tables("members").find((m) => m.name === "กาย")!.leftAt = "2027-01-02T00:00:00.000Z";
+    expect(await getPartPayQrFor(guy(), tripId, collectionId, 100)).toEqual({ ok: false, reason: "refused" });
+  });
+
+  it.each([
+    ["Closed", { closedAt: "2027-05-01T00:00:00.000Z" }],
+    ["archived", { archivedAt: "2027-05-01T00:00:00.000Z" }],
+  ])("refuses on a %s Trip", async (_name, ended) => {
+    const { tripId, collectionId } = await setup();
+    Object.assign(fake.tables("trips")[0]!, ended);
+    expect(await getPartPayQrFor(guy(), tripId, collectionId, 100)).toEqual({ ok: false, reason: "refused" });
+  });
+
+  it("refuses while a Slip waits for the Money holder", async () => {
+    const { tripId, collectionId } = await setup();
+    fake.tables("payments").push({ $id: "p-waiting", tripId, collectionId, memberId: memberIdOf("กาย"), amountSatang: 100_000, status: "waiting", via: "slip" });
+    expect(await getPartPayQrFor(guy(), tripId, collectionId, 100)).toEqual({ ok: false, reason: "refused" });
+  });
+
+  it("refuses when nothing is owed", async () => {
+    const { tripId, collectionId } = await setup();
+    await recordPayment.execute(prae(), payment(tripId, collectionId, { amount: "10,000" }));
+    expect(await getPartPayQrFor(guy(), tripId, collectionId, 100)).toEqual({ ok: false, reason: "refused" });
+  });
+
+  it("refuses while a new Money holder is asked and hasn't answered", async () => {
+    const { tripId, collectionId } = await setup();
+    await proposeMoneyHolder.execute(ton(), { tripId, memberId: memberIdOf("กาย") });
+    expect(await getPartPayQrFor(guy(), tripId, collectionId, 100)).toEqual({ ok: false, reason: "refused" });
   });
 });

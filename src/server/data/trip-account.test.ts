@@ -8,7 +8,7 @@ import { getMyPersonalAccountFor, removeMyPersonalAccount, setMyPersonalAccount 
 import { createCollection, getNewCollectionFor } from "./collections";
 import { joinTrip } from "./members";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
-import { getPayFor, recordPayment, revealTripAccountForCollection, type PayView } from "./payments";
+import { getPartPayQrFor, getPayFor, recordPayment, revealTripAccountForCollection, type PayView } from "./payments";
 import { getNewPoolExpenseFor, recordPoolExpense } from "./pool-expenses";
 import * as poolWallets from "./pool-wallets";
 import { PERSONAL_ACCOUNT_DELAY_MS, TRIP_ACCOUNT_DELAY_MS } from "./receiving-account-delay";
@@ -478,6 +478,14 @@ describe("a Trip account that is a bank account (ADR 0008 sections 1 and 7)", ()
     expect(await revealTripAccountForCollection(prae(), tripId, collectionId)).toEqual(whole);
     await archiveTrip.execute(ton(), { tripId });
     expect(await revealTripAccountForCollection(prae(), tripId, collectionId)).toBeNull();
+  });
+
+  it("a bank Trip account has no part-pay QR: refused, and nothing of the account leaves (SUC-105)", async () => {
+    const tripId = await tripWith(BANK);
+    const collectionId = await collectionOf(tripId);
+    const refusal = await getPartPayQrFor(guy(), tripId, collectionId, 10_000);
+    expect(refusal).toEqual({ ok: false, reason: "refused" });
+    expect(JSON.stringify(refusal)).not.toMatch(/payload|1234567890|บุญมา/);
   });
 
   it("a PromptPay Trip account is never handed out by the show / copy read: it is paid by its QR", async () => {
