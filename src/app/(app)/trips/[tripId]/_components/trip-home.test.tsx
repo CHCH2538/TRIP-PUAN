@@ -212,7 +212,7 @@ describe("TripHome (ของฉัน)", () => {
   });
 
   it("puts the approvals slot first and its count on the ของฉัน tab", () => {
-    renderHome({ approvalsSlot: <p>approvals</p>, approvalsCount: 2 });
+    renderHome({ approvalsSlot: <p>approvals</p>, tabBadges: { mine: 2 } });
     expect(screen.getByText("approvals")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "เมนูทริป" });
     const mine = within(nav).getByRole("link", { name: /ของฉัน/ });

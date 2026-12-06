@@ -11,8 +11,10 @@ export type TabItem = {
   label: string;
   icon: LucideIcon;
   current?: boolean;
-  /** Items waiting for the viewer (approvals). Shown as a square sun badge. */
+  /** Items waiting for the viewer. Shown as a square sun badge. */
   count?: number;
+  /** What a screen reader says for the badge, with the count in it. Defaults to the approvals wording. */
+  countLabel?: string;
 };
 
 export type TabBarProps = {
@@ -53,7 +55,7 @@ export function TabBar({ items, label, className }: TabBarProps) {
               >
                 {item.count}
               </span>
-              <span className="sr-only">, {format(t.pendingCount, { count: item.count })}</span>
+              <span className="sr-only">, {item.countLabel ?? format(t.pendingCount, { count: item.count })}</span>
             </>
           ) : null}
         </Link>

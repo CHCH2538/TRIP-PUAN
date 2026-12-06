@@ -12,6 +12,7 @@ import { getPoolLogFor } from "@/server/data/pool-log";
 import { acceptsSlips } from "@/server/data/settlement";
 import { listSideExpensesFor } from "@/server/data/side-expenses";
 import { getTripHomeFor } from "@/server/data/trip-home";
+import { getTripTabBadgesFor } from "@/server/data/trip-tab-badges";
 import { recordAdvanceAction, recordOwnMoneyCostAction } from "../advances/actions";
 import { AdvanceForm } from "../advances/_components/advance-form";
 import { PaidBySwitch } from "../advances/_components/advance-row";
@@ -56,7 +57,7 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
   const isAddingAdvance = !isAdding && query.advance === "new";
   const voiding = !isAdding && !isAddingAdvance && typeof query.void === "string" ? query.void : null;
   const isTakingBack = !isAdding && !isAddingAdvance && !voiding && query.takeback === "1";
-  const [view, canRecord, form, advanceForm, canVoid, voidForm, take, home, side] = await Promise.all([
+  const [view, canRecord, form, advanceForm, canVoid, voidForm, take, home, side, badges] = await Promise.all([
     getPoolLogFor(ctx, tripId, readPoolLogFilters(query)),
     canRecordPoolExpenseFor(ctx, tripId),
     isAdding ? getNewPoolExpenseFor(ctx, tripId) : null,
@@ -69,6 +70,8 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
     // SUC-102: the figures, Collections and spending above the log are the Trip home's own, and the count of Side expenses.
     getTripHomeFor(ctx, tripId, today),
     listSideExpensesFor(ctx, tripId),
+    // SUC-104: สมาชิก on the bar: a Money holder request waiting for the viewer (no extra read: the wallet is read already).
+    getTripTabBadgesFor(ctx, tripId),
   ]);
   if (!view || !home) notFound();
   // SUC-84: once the Settlement has started, an own-money cost is paid back in it, not taken back.
@@ -241,7 +244,7 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
         <TakeBackSheet take={take} action={takeBackFromPoolAction.bind(null, tripId, take.version)} closeHref={here} />
       ) : null}
       {toast ? <SavedToast message={toast} clearHref={here} aboveTabBar /> : null}
-      <TripTabs tripId={tripId} phase={view.phase} current="pool" />
+      <TripTabs tripId={tripId} phase={view.phase} current="pool" badges={{ members: badges.members }} />
     </main>
   );
 }

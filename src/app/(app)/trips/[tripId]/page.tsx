@@ -245,7 +245,10 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         approvalsSlot={
           waitingCount > 0 ? <ApprovalsBlock slips={waiting} advances={advancesWaiting} today={today} href={`${tripPath}/approvals`} /> : undefined
         }
-        approvalsCount={waitingCount > 0 ? waitingCount : undefined}
+        tabBadges={
+          // SUC-104: only what waits on the viewer, from reads this page makes already; none when Closed, archived or Left.
+          phase === "closed" || home.trip.archived || home.viewer.isLeft ? undefined : { mine: waitingCount, members: holderRequest ? 1 : 0 }
+        }
         receivingAccountSlot={
           <>
             {personalWaiting ? <PersonalAccountWaitingBanner effectiveAt={personalWaiting.effectiveAt} className="mt-4" /> : null}

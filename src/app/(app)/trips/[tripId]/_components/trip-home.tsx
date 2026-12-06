@@ -256,7 +256,7 @@ export function TripHome(props: TripHomeProps) {
       {props.receivingAccountSlot}
       {banner}
       {body}
-      <TripTabs tripId={trip.tripId} phase={phase} current="mine" approvalsCount={props.approvalsCount} />
+      <TripTabs tripId={trip.tripId} phase={phase} current="mine" badges={props.tabBadges} />
     </div>
   );
 }

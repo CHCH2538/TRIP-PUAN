@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ItineraryView } from "@/server/data/itinerary";
 
@@ -15,6 +15,8 @@ vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => re
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
 const getItineraryFor = vi.fn<(ctx: unknown, tripId: string) => Promise<ItineraryView | null>>(async () => null);
 vi.mock("@/server/data/itinerary", () => ({ getItineraryFor: (ctx: unknown, tripId: string) => getItineraryFor(ctx, tripId) }));
+const tabBadges = vi.fn(async () => ({ mine: 0, members: 0 }));
+vi.mock("@/server/data/trip-tab-badges", () => ({ getTripTabBadgesFor: () => tabBadges() }));
 vi.mock("./actions", () => ({
   saveItineraryItemAction: async () => null,
   moveItineraryItemAction: async () => null,
@@ -99,6 +101,15 @@ describe("Itinerary page (SUC-19)", () => {
     getItineraryFor.mockResolvedValueOnce(view({ phase: "settling" }));
     render(await ItineraryPage(props()));
     expect(tabLinks().map(([href]) => href)).toEqual(["/trips/t1", "/trips/t1/pool-log", "/trips/t1/members"]);
+  });
+
+  it("shows what waits on the viewer on สมาชิก only (SUC-104)", async () => {
+    tabBadges.mockResolvedValueOnce({ mine: 5, members: 1 });
+    getItineraryFor.mockResolvedValueOnce(view());
+    render(await ItineraryPage(props()));
+    const links = within(screen.getByRole("navigation", { name: "เมนูทริป" })).getAllByRole("link");
+    expect(links.map((a) => /รอ/.test(a.textContent ?? ""))).toEqual([false, false, false, true]);
+    expect(links[3]!.textContent).toContain("1 รายการรอคุณตอบ");
   });
 
   it("gives a plain Member no add, edit or reorder, and opens no sheet from the URL", async () => {

@@ -121,6 +121,38 @@ describe("Members page (S16)", () => {
     ]);
   });
 
+  describe("the สมาชิก badge on the bar (SUC-104)", () => {
+    const badgeOf = () => within(screen.getByRole("navigation", { name: "เมนูทริป" })).getByRole("link", { name: /สมาชิก/ }).textContent;
+    const claim = (id: string) => ({ id, memberId: "m3", memberName: "จูน", claimantName: "มด" });
+
+    it("counts the claims waiting for the Trip creator, and a Money holder request the viewer was asked", async () => {
+      listMembers.mockResolvedValueOnce({ ...data(true), pendingClaims: [claim("c1"), claim("c2")] });
+      holderRequest.mockResolvedValueOnce({ requestedBy: "ต้น", currentHolder: "แพร" });
+      render(await MembersPage(props));
+      expect(badgeOf()).toContain("3 รายการรอคุณตอบ");
+    });
+
+    it("has none when nothing waits", async () => {
+      listMembers.mockResolvedValueOnce(data(false));
+      render(await MembersPage(props));
+      expect(badgeOf()).not.toContain("รอคุณตอบ");
+    });
+
+    it("has none on a Closed Trip or for a Left member, whatever waits", async () => {
+      holderRequest.mockResolvedValue({ requestedBy: "ต้น", currentHolder: "แพร" });
+      const closed = { ...data(true), phase: "closed" as const, closed: true, pendingClaims: [claim("c1")] };
+      listMembers.mockResolvedValueOnce(closed);
+      render(await MembersPage(props));
+      expect(badgeOf()).not.toContain("รอคุณตอบ");
+      cleanup();
+      const open = data(true);
+      listMembers.mockResolvedValueOnce({ ...open, members: open.members.map((m) => (m.isMe ? { ...m, isLeft: true } : m)), pendingClaims: [claim("c1")] });
+      render(await MembersPage(props));
+      expect(badgeOf()).not.toContain("รอคุณตอบ");
+      holderRequest.mockResolvedValue(null);
+    });
+  });
+
   it("shows every Member's Balance, each opening its breakdown, and the Pool line", async () => {
     listMembers.mockResolvedValueOnce(data(false));
     render(await MembersPage(props));

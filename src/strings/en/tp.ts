@@ -10,6 +10,7 @@ export const tp = {
   unpaid: "Not paid",
   tripMenu: "Trip menu",
   pendingCount: "{count} {count|item|items} to approve",
+  waitingForYou: "{count} {count|item|items} waiting for you",
   addTrip: "Create a Trip",
   progress: "{value}%",
   reasonFrom: "Reason from {name} (Money holder)",

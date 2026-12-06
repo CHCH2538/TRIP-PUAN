@@ -8,6 +8,7 @@ export const tp = {
   unpaid: "ยังไม่จ่าย",
   tripMenu: "เมนูทริป",
   pendingCount: "{count} รายการรออนุมัติ",
+  waitingForYou: "{count} รายการรอคุณตอบ",
   addTrip: "สร้างทริป",
   progress: "{value}%",
   reasonFrom: "เหตุผลจาก{name} (คนถือเงิน)",

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOAST_ANNOUNCE_DELAY } from "@/components/tp/toast";
 import type { MaskedBankAccount } from "@/domain/bank-account";
@@ -336,6 +336,36 @@ describe("Trip home page (S06)", () => {
     expect(screen.queryByText("สำรองจ่ายของต้น")).toBeNull();
     // Advances only: the button names them.
     expect(screen.getByRole("link", { name: "ตรวจสำรองจ่าย" }).getAttribute("href")).toBe("/trips/t1/approvals");
+  });
+
+  describe("the badges on the bar (SUC-104)", () => {
+    const bar = () => within(screen.getByRole("navigation", { name: "เมนูทริป" })).getAllByRole("link");
+    const waiting = () => {
+      listPendingAdvancesFor.mockResolvedValueOnce([pendingAdvance("x1", true, "บีม")]);
+      getMoneyHolderRequestFor.mockResolvedValueOnce({ requestedBy: "ต้น", currentHolder: "แพร" });
+    };
+
+    it("puts the waiting count on ของฉัน and the Money holder request on สมาชิก, from what the page reads already", async () => {
+      getTripHomeFor.mockResolvedValueOnce(home());
+      waiting();
+      render(await TripPage(props()));
+      expect(bar().map((a) => a.textContent?.match(/(\d+) รายการรอ(อนุมัติ|คุณตอบ)/)?.[0] ?? null)).toEqual(["1 รายการรออนุมัติ", null, null, "1 รายการรอคุณตอบ"]);
+    });
+
+    it("shows no badge on a Closed Trip, an archived one, or for a Left member", async () => {
+      const cases = [
+        home({ phaseInfo: { phase: "closed", closedOn: "2027-04-12" } }),
+        home({ trip: { ...home().trip, archived: true } }),
+        home({ viewer: { ...home().viewer, isLeft: true } }),
+      ];
+      for (const one of cases) {
+        getTripHomeFor.mockResolvedValueOnce(one);
+        waiting();
+        render(await TripPage(props()));
+        expect(bar().some((a) => /รอ(อนุมัติ|คุณตอบ)/.test(a.textContent ?? ""))).toBe(false);
+        cleanup();
+      }
+    });
   });
 
   it("names both on the review button when Slips and Advances wait (SUC-22)", async () => {
