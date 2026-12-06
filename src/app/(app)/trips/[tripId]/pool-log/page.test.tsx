@@ -15,7 +15,14 @@ vi.mock("next/navigation", () => ({
 }));
 const requireActor = vi.fn(async (returnTo: string) => ({ userId: "U1", name: returnTo }));
 vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => requireActor(returnTo) }));
-vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
+vi.mock("@/server/data", () => ({ getReadContext: async () => ({}) }));
+vi.mock("@/domain/trip-phase", async (original) => ({ ...(await original<typeof import("@/domain/trip-phase")>()), bangkokToday: () => "2027-01-05" }));
+type TripHome = Awaited<ReturnType<typeof import("@/server/data/trip-home").getTripHomeFor>>;
+const getTripHomeFor = vi.fn<(ctx: unknown, tripId: string, today: string) => Promise<TripHome>>(async () => homeView());
+vi.mock("@/server/data/trip-home", () => ({ getTripHomeFor: (ctx: unknown, tripId: string, today: string) => getTripHomeFor(ctx, tripId, today) }));
+type SideList = Awaited<ReturnType<typeof import("@/server/data/side-expenses").listSideExpensesFor>>;
+const listSideExpensesFor = vi.fn<() => Promise<SideList>>(async () => ({ sideExpenses: [], canRecord: true }));
+vi.mock("@/server/data/side-expenses", () => ({ listSideExpensesFor: () => listSideExpensesFor() }));
 const getPoolLogFor = vi.fn<(ctx: unknown, tripId: string, query: PoolLogQuery) => Promise<PoolLogView | null>>(async () => null);
 vi.mock("@/server/data/pool-log", () => ({
   getPoolLogFor: (ctx: unknown, tripId: string, query: PoolLogQuery) => getPoolLogFor(ctx, tripId, query),
@@ -76,6 +83,47 @@ const view = (overrides: Partial<PoolLogView> = {}): PoolLogView => ({
 /** The Trip menu's links in order: [href, aria-current]. Independent of the labels' catalogue joiners. */
 const tabLinks = () =>
   [...screen.getByRole("navigation", { name: "เมนูทริป" }).querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.getAttribute("aria-current")]);
+
+const homeView = (overrides: Partial<NonNullable<TripHome>> = {}): NonNullable<TripHome> => ({
+  trip: {
+    tripId: "t1",
+    name: "โตเกียว",
+    destination: "Tokyo",
+    startDate: "2027-04-03",
+    endDate: "2027-04-07",
+    look: { code: "HND", theme: { kind: "mix", hue: 200, tone: "pastel" }, sticker: "tokyo_tower" },
+    memberCount: 3,
+    archived: false,
+  },
+  phaseInfo: { phase: "pre-trip", daysToStart: 90 },
+  viewer: { memberId: "m1", displayName: "แพร", isCreator: false, isMoneyHolder: false, canCreateCollection: false, isLeft: false },
+  moneyHolderName: "แพร",
+  noTripAccount: null,
+  pool: { walletSatang: 300_000, collectedSatang: 300_000, targetSatang: 1_500_000, spentSatang: 0, shortfallSatang: 0 },
+  collections: [],
+  myBalance: { satang: 0, hasShares: false },
+  balance: null,
+  recentPoolLog: [],
+  spending: { categories: [{ categoryId: "food", name: "อาหาร", satang: 120_000 }], days: [{ date: "2027-04-03", satang: 120_000 }], beforeTripSatang: 0 },
+  ...overrides,
+});
+
+const round = (n: number, dueDate: string, paidCount: number, memberCount: number) => ({
+  collectionId: `c${n}`,
+  collectionNumber: n,
+  name: `เก็บเงินรอบที่ ${n}`,
+  dueDate,
+  isOverdue: false,
+  isEarly: false,
+  paidCount,
+  memberCount,
+  collectedSatang: 0,
+  totalSatang: 0,
+  sharedAmountSatang: null,
+  latestConfirmation: null,
+  viewer: { status: "unpaid" as const, owedSatang: 0, paidSatang: 0, remainingSatang: 0 },
+  members: [],
+});
 
 const props = (query: Record<string, string> = {}) =>
   ({ params: Promise.resolve({ tripId: "t1" }), searchParams: Promise.resolve(query) }) as PageProps<"/trips/[tripId]/pool-log">;
@@ -206,7 +254,8 @@ describe("Pool log page (S12)", () => {
     // A round secondary in its own spaced row: no offset block to run into the totals below.
     expect(add.className).toContain("rounded-full");
     expect(add.className).not.toContain("shadow-offset");
-    expect(add.parentElement?.className).toContain("mb-space-4");
+    // Inside the hero, under the figures: its own spaced row, clear of the log below.
+    expect(add.closest("section")).toBe(screen.getByText("กองกลาง").closest("section"));
     expect(getNewPoolExpenseFor).not.toHaveBeenCalled();
     cleanup();
 
@@ -502,6 +551,136 @@ describe("Pool log page (S12)", () => {
       expect(row.querySelector("a")).toBeNull();
       expect(row.textContent).toContain("เงินออก");
       expect(row.textContent).toContain("฿250");
+    });
+  });
+
+  // SUC-102 slice 2: the กองกลาง tab around the log.
+  describe("the กองกลาง tab (SUC-102)", () => {
+    const tripPhase = { phase: "trip" as const, day: 2, days: 5 };
+    // The tab's own sections; the log's day headings are h2 too.
+    const sections = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent).filter((t) => ["รอบเก็บเงิน", "ใช้ไปกับอะไร", "นอกกองกลาง"].includes(t ?? ""));
+
+    it("reads the Trip home's figures through the one request context, with today's date", async () => {
+      getPoolLogFor.mockResolvedValueOnce(view());
+      await PoolLogPage(props());
+      expect(getTripHomeFor).toHaveBeenLastCalledWith({}, "t1", "2027-01-05");
+    });
+
+    it("is not found when the Trip home says the viewer is no Member, whatever else loaded", async () => {
+      getPoolLogFor.mockResolvedValueOnce(view());
+      getTripHomeFor.mockResolvedValueOnce(null);
+      await expect(PoolLogPage(props())).rejects.toBeInstanceOf(NotFound);
+    });
+
+    it("Pre-trip: the hero shows collected of the target, then the Collections, the log and what sits outside the Pool wallet", async () => {
+      getPoolLogFor.mockResolvedValueOnce(view());
+      getTripHomeFor.mockResolvedValueOnce(
+        homeView({ collections: [round(1, "2027-01-15", 1, 3), round(2, "2027-02-01", 0, 3)] }),
+      );
+      render(await PoolLogPage(props()));
+      const hero = screen.getByText("กองกลาง", { selector: "p" }).closest("section")!;
+      expect(hero.textContent).toContain("เก็บแล้ว ฿3,000 จากเป้า ฿15,000");
+      expect(screen.getByRole("progressbar", { name: /เก็บเงินเข้ากองกลาง/ })).toBeTruthy();
+      expect(sections()).toEqual(["รอบเก็บเงิน", "นอกกองกลาง"]);
+      const first = screen.getByRole("link", { name: /เก็บเงินรอบที่ 1/ });
+      expect(first.getAttribute("href")).toBe("/trips/t1/collections/c1");
+      expect(first.textContent).toContain("จ่ายแล้ว 1 จาก 3\u00a0คน");
+      expect(screen.getByRole("link", { name: /เก็บเงินรอบที่ 2/ }).getAttribute("href")).toBe("/trips/t1/collections/c2");
+      // The log is where it was, between the two.
+      const log = screen.getByRole("link", { name: /คน1 จ่ายรอบที่\u00a01/ });
+      const rounds = first.compareDocumentPosition(log);
+      expect(rounds & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(log.compareDocumentPosition(screen.getByRole("heading", { name: "นอกกองกลาง" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("Trip phase: what is left and spent, then ใช้ไปกับอะไร with its categories linking to the filtered log", async () => {
+      getPoolLogFor.mockResolvedValueOnce(view());
+      getTripHomeFor.mockResolvedValueOnce(
+        homeView({ phaseInfo: tripPhase, pool: { walletSatang: 180_000, collectedSatang: 300_000, targetSatang: 300_000, spentSatang: 120_000, shortfallSatang: 0 } }),
+      );
+      render(await PoolLogPage(props()));
+      const hero = screen.getByText("กองกลางเหลือ").closest("section")!;
+      expect(hero.textContent).toContain("ใช้ไป ฿1,200 จาก ฿3,000");
+      expect(sections()).toContain("ใช้ไปกับอะไร");
+      expect(sections().indexOf("รอบเก็บเงิน")).toBeLessThan(sections().indexOf("ใช้ไปกับอะไร"));
+      expect(screen.getByRole("link", { name: /อาหาร/ }).getAttribute("href")).toBe("/trips/t1/pool-log?category=food");
+    });
+
+    it.each([
+      ["Settling", { phase: "settling" as const }],
+      ["Closed", { phase: "closed" as const, closedOn: "2027-04-20" }],
+    ])("%s: the same left and spent figures, never the viewer's Balance, and no ใช้ไปกับอะไร", async (_name, phaseInfo) => {
+      getPoolLogFor.mockResolvedValueOnce(view());
+      getTripHomeFor.mockResolvedValueOnce(
+        homeView({
+          phaseInfo,
+          balance: { satang: 50_000, asOf: "2027-04-10", paidInSatang: 0, advancesSatang: 0, sideExpensesSatang: 0, shareSatang: 0, settlementSatang: 0, settledOn: null },
+          myBalance: { satang: 50_000, hasShares: true },
+          pool: { walletSatang: 180_000, collectedSatang: 300_000, targetSatang: 300_000, spentSatang: 120_000, shortfallSatang: 0 },
+        }),
+      );
+      render(await PoolLogPage(props()));
+      expect(screen.getByText("กองกลางเหลือ")).toBeTruthy();
+      expect(screen.queryByText("ยอดของฉัน")).toBeNull();
+      expect(sections()).not.toContain("ใช้ไปกับอะไร");
+    });
+
+    it("shows the Shortfall banner to everyone in the Trip phase, with เก็บเงินเพิ่ม only for whoever may start a Collection", async () => {
+      const short = { walletSatang: 0, collectedSatang: 300_000, targetSatang: 300_000, spentSatang: 450_000, shortfallSatang: 150_000 };
+      getPoolLogFor.mockResolvedValue(view());
+      getTripHomeFor.mockResolvedValueOnce(homeView({ phaseInfo: tripPhase, pool: short }));
+      render(await PoolLogPage(props()));
+      expect(screen.getByText("เงินกองกลางขาด ฿1,500")).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "เก็บเงินเพิ่ม" })).toBeNull();
+      cleanup();
+
+      getTripHomeFor.mockResolvedValueOnce(
+        homeView({ phaseInfo: tripPhase, pool: short, viewer: { ...homeView().viewer, isMoneyHolder: true, canCreateCollection: true } }),
+      );
+      render(await PoolLogPage(props()));
+      expect(screen.getByRole("link", { name: "เก็บเงินเพิ่ม" }).getAttribute("href")).toBe("/trips/t1/collections/new?topUp=1");
+      cleanup();
+
+      // The home shows it in the Trip phase only: not before the Trip.
+      getTripHomeFor.mockResolvedValueOnce(homeView({ pool: short }));
+      render(await PoolLogPage(props()));
+      expect(screen.queryByText(/เงินกองกลางขาด/)).toBeNull();
+      getPoolLogFor.mockReset();
+    });
+
+    it("offers เก็บเงินรอบใหม่ only to whoever the Trip home offers a new Collection", async () => {
+      getPoolLogFor.mockResolvedValue(view());
+      render(await PoolLogPage(props()));
+      expect(screen.queryByRole("link", { name: "เก็บเงินรอบใหม่" })).toBeNull();
+      expect(screen.getByText("ยังไม่มีรอบเก็บเงิน")).toBeTruthy();
+      cleanup();
+
+      getTripHomeFor.mockResolvedValueOnce(homeView({ viewer: { ...homeView().viewer, isCreator: true, canCreateCollection: true } }));
+      render(await PoolLogPage(props()));
+      expect(screen.getByRole("link", { name: "เก็บเงินรอบใหม่" }).getAttribute("href")).toBe("/trips/t1/collections/new");
+      getPoolLogFor.mockReset();
+    });
+
+    it("links จ่ายแยก with its count and สำรองจ่ายของฉัน to their lists", async () => {
+      getPoolLogFor.mockResolvedValueOnce(view());
+      listSideExpensesFor.mockResolvedValueOnce({ sideExpenses: [{}, {}] as never, canRecord: true });
+      render(await PoolLogPage(props()));
+      const side = screen.getByRole("link", { name: /จ่ายแยก/ });
+      expect(side.getAttribute("href")).toBe("/trips/t1/side-expenses");
+      expect(side.textContent).toContain("2 รายการ");
+      expect(screen.getByRole("link", { name: /สำรองจ่ายของฉัน/ }).getAttribute("href")).toBe("/trips/t1/advances");
+    });
+
+    it("puts the filtered log first: a search or filter drops the tab's sections, and the query sheets still open", async () => {
+      getPoolLogFor.mockResolvedValueOnce(view({ filters: { category: "food" } }));
+      canRecord.mockResolvedValue(true);
+      render(await PoolLogPage(props({ category: "food" })));
+      expect(screen.queryByRole("heading", { name: "รอบเก็บเงิน" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "นอกกองกลาง" })).toBeNull();
+      expect(screen.queryByText("กองกลาง", { selector: "p" })).toBeNull();
+      // The add link stays, in its own row as before.
+      expect(screen.getByRole("link", { name: "เพิ่มรายจ่าย" }).getAttribute("href")).toBe("/trips/t1/pool-log?category=food&expense=new");
+      canRecord.mockResolvedValue(false);
     });
   });
 

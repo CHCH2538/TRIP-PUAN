@@ -1,12 +1,13 @@
 // A server component (client leaves only: Avatar). Slots are rendered by the page.
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CalendarDays, Clock, Handshake, List as ListIcon, Lock, Plus, UserRoundCheck, UserRoundPlus, Users, Wallet } from "lucide-react";
+import { CalendarDays, Clock, Handshake, List as ListIcon, Lock, UserRoundCheck, UserRoundPlus, Users, Wallet } from "lucide-react";
 import { Amount, Avatar, Banner, buttonVariants, Icon, List, ListRow, RowIcon, Section } from "@/components/tp";
 import { formatBaht } from "@/domain/money";
 import { format, getStrings } from "@/strings";
 import { BalanceRow } from "./balance-row";
 import { CollectionDues } from "./collection-dues";
+import { ShortfallBanner } from "./shortfall-banner";
 import { TripHomeHero } from "./trip-home-hero";
 import { TripTabs } from "./trip-tabs";
 import type { HomePhase, ItineraryItem, TripHomeProps } from "./types";
@@ -131,20 +132,12 @@ export function TripHome(props: TripHomeProps) {
   // The Trip creator and the Money holder get a way to cover the Shortfall: a new Collection, prefilled
   // (`?topUp=1`). The action sits on the Banner's tomato, outside its status region.
   const banner = shortfall ? (
-    <div className="mt-4 bg-tomato text-on-tomato">
-      <Banner
-        title={format(t.banner.shortfallTitle, { amount: formatBaht(pool.shortfallSatang) })}
-        body={format(t.banner.shortfallBody, { holder: moneyHolderName })}
-      />
-      {viewer.canCreateCollection ? (
-        <div className="px-4 pb-3.5 pl-12">
-          <Link href={`${hrefs.newCollection}?topUp=1`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-            <Icon icon={Plus} size={18} />
-            <span>{t.banner.topUp}</span>
-          </Link>
-        </div>
-      ) : null}
-    </div>
+    <ShortfallBanner
+      shortfallSatang={pool.shortfallSatang}
+      moneyHolderName={moneyHolderName}
+      topUpHref={viewer.canCreateCollection ? `${hrefs.newCollection}?topUp=1` : undefined}
+      className="mt-4"
+    />
   ) : request ? (
     <Banner
       variant="info"
