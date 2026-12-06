@@ -25,6 +25,7 @@ export const TABLES = {
   slips: "slips",
   unlinkedNotices: "unlinked_notices",
   remindersSent: "reminders_sent",
+  digestsSent: "digests_sent",
   celebrationsSent: "celebrations_sent",
   slipPicks: "slip_picks",
   loginRequests: "login_requests",
@@ -421,7 +422,7 @@ export const SCHEMA: TableSpec[] = [
       { key: "month", type: "varchar", size: 7, required: true },
       // How many people the push reached: LINE counts a push to a group once per person in it.
       { key: "recipientCount", type: "integer", required: true, min: 1, max: 100000 },
-      { key: "messageType", type: "enum", required: true, elements: ["reminder", "slip-confirmed", "slip-rejected", "celebration", "receiving-account"] },
+      { key: "messageType", type: "enum", required: true, elements: ["reminder", "slip-confirmed", "slip-rejected", "celebration", "receiving-account", "pool-digest"] },
     ],
     indexes: [{ key: "month", type: "key", columns: ["month"] }],
   },
@@ -518,6 +519,27 @@ export const SCHEMA: TableSpec[] = [
     indexes: [
       { key: "collection_kind_date", type: "unique", columns: ["collectionId", "kind", "date"] },
       { key: "trip", type: "key", columns: ["tripId"] },
+    ],
+  },
+  {
+    // SUC-84 (ADR 0009 sections 7 and 9): the daily Pool digest of a Trip, written BEFORE the push. The
+    // unique index on Trip and Bangkok day makes a rerun, or two runs at once, find the row and send
+    // nothing. Counts only: no name, no amount, no group ID.
+    id: TABLES.digestsSent,
+    name: "Digests sent",
+    columns: [
+      { key: "tripId", type: "varchar", size: ID_SIZE, required: true },
+      // The Bangkok day whose 20:00 to 20:00 window it covers, YYYY-MM-DD.
+      { key: "date", type: "varchar", size: 10, required: true },
+      // Outflows in the window, by kind: Pool expenses paid from the Pool, pay-backs, take-backs.
+      { key: "expenseCount", type: "integer", required: true, min: 0, max: 100000 },
+      { key: "payBackCount", type: "integer", required: true, min: 0, max: 100000 },
+      { key: "takeBackCount", type: "integer", required: true, min: 0, max: 100000 },
+      // Empty while the push is under way. quota: skipped, the month had used its 200 for digests.
+      { key: "result", type: "enum", required: false, elements: ["sent", "quota", "no-group", "failed", "type-off"] },
+    ],
+    indexes: [
+      { key: "trip_date", type: "unique", columns: ["tripId", "date"] },
     ],
   },
   {
