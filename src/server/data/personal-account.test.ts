@@ -344,6 +344,13 @@ describe("§10.4: the Personal account's wait (ADR 0008 §6)", () => {
     expect(await payeeReceivingMethodOf(guy(), tripId, praeId)).toMatchObject({ method: { kind: "bank" } });
   });
 
+  it("says whether it removed anything, so the bot only tells a person when something went (SUC-96)", async () => {
+    expect(await removeMyPersonalAccount.execute(outsider(), {})).toBe("nothing");
+    await setMyPersonalAccount.execute(outsider(), { promptPayId: PHONE });
+    expect(await removeMyPersonalAccount.execute(outsider(), {})).toBe("removed");
+    expect(await removeMyPersonalAccount.execute(outsider(), {})).toBe("nothing");
+  });
+
   it("remove-then-set waits with nobody owing them too: a removed row is still a row", async () => {
     await setMyPersonalAccount.execute(outsider(), { promptPayId: PHONE });
     await removeMyPersonalAccount.execute(outsider(), {});

@@ -50,6 +50,19 @@ export const botReceivingAccount = {
       body: "บัญชีใหม่ {account} จะเริ่มใช้ {when} ระหว่างนี้คนที่โอนให้คุณยังไม่เห็นบัญชีใหม่",
       next: "ถ้าไม่ใช่คุณ เปิดแอปแล้วกดยกเลิกก่อน {when}",
     },
+    // SUC-96: placeholders until the designer writes the copy. No account named, no digits.
+    cancelled: {
+      // TODO(designer): title, body and next for "a waiting change to your Personal account was cancelled".
+      title: "TODO(designer) th: cancelled title",
+      body: "TODO(designer) th: cancelled body",
+      next: "TODO(designer) th: cancelled next",
+    },
+    removed: {
+      // TODO(designer): title, body and next for "your Personal account was removed".
+      title: "TODO(designer) th: removed title",
+      body: "TODO(designer) th: removed body",
+      next: "TODO(designer) th: removed next",
+    },
     /** In use at once, and it is a bank account (a PromptPay ID keeps `ownPromptPay`). */
     changed: {
       title: "เปลี่ยนบัญชีส่วนตัวของคุณแล้ว",

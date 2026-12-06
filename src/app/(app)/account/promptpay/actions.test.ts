@@ -14,7 +14,13 @@ vi.mock("@/server/data", () => ({
 const later: Array<() => unknown> = [];
 vi.mock("next/server", () => ({ after: (fn: () => unknown) => later.push(fn) }));
 const afterOwnAccountChanged = vi.fn();
-vi.mock("@/server/line/receiving-account-notices", () => ({ afterOwnAccountChanged: (id: string) => afterOwnAccountChanged(id) }));
+const afterOwnAccountCancelled = vi.fn();
+const afterOwnAccountRemoved = vi.fn();
+vi.mock("@/server/line/receiving-account-notices", () => ({
+  afterOwnAccountChanged: (id: string) => afterOwnAccountChanged(id),
+  afterOwnAccountCancelled: (id: string) => afterOwnAccountCancelled(id),
+  afterOwnAccountRemoved: (id: string) => afterOwnAccountRemoved(id),
+}));
 vi.mock("@/server/data/account-promptpay", () => ({
   setMyPersonalAccount: { name: "setMyPersonalAccount" },
   removeMyPersonalAccount: { name: "removeMyPersonalAccount" },
@@ -34,6 +40,8 @@ beforeEach(() => {
   redirect.mockClear();
   revalidatePath.mockClear();
   afterOwnAccountChanged.mockReset();
+  afterOwnAccountCancelled.mockReset();
+  afterOwnAccountRemoved.mockReset();
   later.length = 0;
 });
 
@@ -124,5 +132,37 @@ describe("cancelMyPersonalAccountChangeAction (ADR 0008 §6)", () => {
     runAction.mockResolvedValueOnce({ ok: false, error: "failed" });
     expect(await cancelMyPersonalAccountChangeAction()).toEqual({ ok: false, error: "failed" });
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("the 1:1 notices after a cancel or a remove (SUC-96)", () => {
+  it("a waiting change cancelled: the bot tells the signed-in person after the change, not when there was nothing to cancel or it failed", async () => {
+    runAction.mockResolvedValueOnce({ ok: true, data: "nothing" });
+    await cancelMyPersonalAccountChangeAction();
+    runAction.mockResolvedValueOnce({ ok: false, error: "failed" });
+    await cancelMyPersonalAccountChangeAction();
+    expect(later).toHaveLength(0);
+
+    runAction.mockResolvedValueOnce({ ok: true, data: "cancelled" });
+    await cancelMyPersonalAccountChangeAction();
+    expect(later).toHaveLength(1);
+    expect(afterOwnAccountCancelled).not.toHaveBeenCalled();
+    later[0]!();
+    expect(afterOwnAccountCancelled).toHaveBeenCalledWith("U-me");
+  });
+
+  it("the account removed: the bot tells the signed-in person after the change, not when there was nothing to remove or it failed", async () => {
+    runAction.mockResolvedValueOnce({ ok: true, data: "nothing" });
+    await expect(removeMyPromptPayAction("t1")).rejects.toThrow("redirect");
+    runAction.mockResolvedValueOnce({ ok: false, error: "failed" });
+    await removeMyPromptPayAction("t1");
+    expect(later).toHaveLength(0);
+
+    runAction.mockResolvedValueOnce({ ok: true, data: "removed" });
+    await expect(removeMyPromptPayAction("t1")).rejects.toThrow("redirect");
+    expect(later).toHaveLength(1);
+    expect(afterOwnAccountRemoved).not.toHaveBeenCalled();
+    later[0]!();
+    expect(afterOwnAccountRemoved).toHaveBeenCalledWith("U-me");
   });
 });

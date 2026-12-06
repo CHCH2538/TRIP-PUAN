@@ -41,6 +41,19 @@ export const botReceivingAccount = {
       body: "Your new account, {account}, starts {when}. Until then, people paying you don't see it.",
       next: "If this wasn't you, open the app and cancel before {when}.",
     },
+    // SUC-96: placeholders until the designer writes the copy. No account named, no digits.
+    cancelled: {
+      // TODO(designer): title, body and next for "a waiting change to your Personal account was cancelled".
+      title: "TODO(designer) en: cancelled title",
+      body: "TODO(designer) en: cancelled body",
+      next: "TODO(designer) en: cancelled next",
+    },
+    removed: {
+      // TODO(designer): title, body and next for "your Personal account was removed".
+      title: "TODO(designer) en: removed title",
+      body: "TODO(designer) en: removed body",
+      next: "TODO(designer) en: removed next",
+    },
     changed: {
       title: "Your Personal account was changed",
       body: "It's now {account}.",
