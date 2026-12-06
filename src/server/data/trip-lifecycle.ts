@@ -47,7 +47,8 @@ async function setArchived(ctx: Ctx, tripId: string, archived: boolean): Promise
     });
     // SUC-72: nobody can cancel a waiting receiving account on an archived Trip, so archiving drops it.
     // Bringing a Trip back drops one too: only a Trip archived before this fix can still hold one.
-    if (wallet?.pendingPromptPayId) {
+    // By its time, not its PromptPay column: a waiting bank account (SUC-86) has none.
+    if (wallet?.pendingPromptPayEffectiveAt) {
       await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.poolWallets, rowId: wallet.$id, data: NO_WAITING_ACCOUNT, transactionId });
     }
     await addChange(

@@ -23,11 +23,19 @@ export type PromptPayColumn =
   // ADR 0008: a replaced Personal account's PromptPay ID, waiting to take effect.
   | "account_promptpay.pendingPromptPayId";
 
-/** ADR 0008: the columns that hold a bank account number (digits), in use and waiting. */
-export type BankAccountNumberColumn = "account_promptpay.bankAccountNumber" | "account_promptpay.pendingBankAccountNumber";
+/** ADR 0008: the columns that hold a bank account number (digits), in use and waiting. The Trip account's since SUC-86. */
+export type BankAccountNumberColumn =
+  | "account_promptpay.bankAccountNumber"
+  | "account_promptpay.pendingBankAccountNumber"
+  | "pool_wallets.bankAccountNumber"
+  | "pool_wallets.pendingBankAccountNumber";
 
-/** ADR 0008: the columns that hold a bank account name (text), in use and waiting. */
-export type BankAccountNameColumn = "account_promptpay.bankAccountName" | "account_promptpay.pendingBankAccountName";
+/** ADR 0008: the columns that hold a bank account name (text), in use and waiting. The Trip account's since SUC-86. */
+export type BankAccountNameColumn =
+  | "account_promptpay.bankAccountName"
+  | "account_promptpay.pendingBankAccountName"
+  | "pool_wallets.bankAccountName"
+  | "pool_wallets.pendingBankAccountName";
 
 export type DigitsColumn = PromptPayColumn | BankAccountNumberColumn;
 export type SealedColumn = DigitsColumn | BankAccountNameColumn;
@@ -50,6 +58,11 @@ export const PROMPTPAY_COLUMNS: readonly { tableId: string; key: string; column:
   { tableId: "account_promptpay", key: "pendingPromptPayId", column: "account_promptpay.pendingPromptPayId", holds: "digits", alwaysSealed: true },
   { tableId: "account_promptpay", key: "pendingBankAccountNumber", column: "account_promptpay.pendingBankAccountNumber", holds: "digits", alwaysSealed: true },
   { tableId: "account_promptpay", key: "pendingBankAccountName", column: "account_promptpay.pendingBankAccountName", holds: "text", alwaysSealed: true },
+  // SUC-86 (ADR 0008 section 2): a Trip account that is a bank account, in use and waiting. As the Personal account's.
+  { tableId: "pool_wallets", key: "bankAccountNumber", column: "pool_wallets.bankAccountNumber", holds: "digits", alwaysSealed: true },
+  { tableId: "pool_wallets", key: "bankAccountName", column: "pool_wallets.bankAccountName", holds: "text", alwaysSealed: true },
+  { tableId: "pool_wallets", key: "pendingBankAccountNumber", column: "pool_wallets.pendingBankAccountNumber", holds: "digits", alwaysSealed: true },
+  { tableId: "pool_wallets", key: "pendingBankAccountName", column: "pool_wallets.pendingBankAccountName", holds: "text", alwaysSealed: true },
 ];
 
 /** True for a column that never held an older plain value (see PROMPTPAY_COLUMNS). */
@@ -60,6 +73,26 @@ export const isAlwaysSealedColumn = (column: SealedColumn): boolean => PROMPTPAY
  * account. Not a number: never encrypted, never refused, read back as is (it parses as no PromptPay).
  */
 export const REMOVED_PROMPTPAY_ID = "removed";
+
+/**
+ * SUC-86 (ADR 0008 sections 2 and 5): what pool_wallets.promptPayId holds on a Trip created with no Trip
+ * account yet, until its Money holder sets the first one. Not a number, as REMOVED_PROMPTPAY_ID.
+ */
+export const TRIP_ACCOUNT_NOT_SET = "not-set";
+
+/**
+ * SUC-86 (ADR 0008 section 2): what pool_wallets.promptPayId holds while the Trip account is a bank
+ * account (the column is required; the account is in the bank columns). Not a number either.
+ */
+export const TRIP_ACCOUNT_IS_BANK = "bank";
+
+/**
+ * True for the three fixed values pool_wallets.promptPayId holds in place of a PromptPay ID. They carry
+ * no data: never encrypted, never refused, never opened, masked, shown or paid to. What each means is
+ * read in one place: src/server/data/receiving-account.ts.
+ */
+export const isTripAccountMarker = (stored: string): boolean =>
+  stored === REMOVED_PROMPTPAY_ID || stored === TRIP_ACCOUNT_NOT_SET || stored === TRIP_ACCOUNT_IS_BANK;
 
 /** PROMPTPAY_KEY: 32 random bytes as 64 hex characters (`openssl rand -hex 32`). */
 export const PROMPTPAY_KEY_FORMAT = /^[0-9a-fA-F]{64}$/;
@@ -184,7 +217,7 @@ export type PageQuery = { limit(limit: number): string; cursorAfter(rowId: strin
 export type ConversionCounts = {
   column: SealedColumn;
   rows: number;
-  /** No number set: a removed one, or REMOVED_PROMPTPAY_ID (SUC-54). */
+  /** No number set: a removed one, or one of the Trip account's markers (isTripAccountMarker). */
   empty: number;
   plain: number;
   encrypted: number;
@@ -228,7 +261,7 @@ export async function convertPlainPromptPayIds(options: {
       for (const row of rows) {
         counts.rows++;
         const value = row[field];
-        if (typeof value !== "string" || value === "" || value === REMOVED_PROMPTPAY_ID) {
+        if (typeof value !== "string" || value === "" || isTripAccountMarker(value)) {
           counts.empty++;
         } else if (!isPlain(value)) {
           counts.encrypted++;

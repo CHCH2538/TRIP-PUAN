@@ -66,8 +66,10 @@ async function trip() {
 /** Something was paid: a Slip waits for the Money holder. */
 const someSlip = (tripId: string) => fake.tables("slips").push({ $id: `slip-${fake.tables("slips").length}`, tripId, memberId: "m-guy", status: "waiting" });
 
+/** A Trip account in use as its PromptPay digits (these Trips' accounts are all PromptPay). */
+const digitsOf = (wallet: Awaited<ReturnType<typeof getEffectiveReceivingAccount>>) => (wallet?.account?.kind === "promptpay" ? wallet.account.id.value : undefined);
 /** The account payers are sent to now, as digits. */
-const effective = async (tripId: string) => (await getEffectiveReceivingAccount(fake.db, tripId))?.account?.value;
+const effective = async (tripId: string) => digitsOf(await getEffectiveReceivingAccount(fake.db, tripId));
 
 beforeEach(() => {
   fake = fakeTablesDb();
@@ -193,7 +195,7 @@ describe("changing it once something was paid: a 12-hour wait", () => {
     await changeReceivingAccount.execute(ton(), { tripId, promptPayId: NEW });
     at(DUE);
     const [a, b] = await Promise.all([getEffectiveReceivingAccount(fake.db, tripId), getEffectiveReceivingAccount(fake.db, tripId)]);
-    expect([a?.account?.value, b?.account?.value]).toEqual([NEW, NEW]);
+    expect([digitsOf(a), digitsOf(b)]).toEqual([NEW, NEW]);
     expect(await effective(tripId)).toBe(NEW);
     const changed = history("promptpay_changed");
     expect(changed).toHaveLength(1);
@@ -216,7 +218,7 @@ describe("changing it once something was paid: a 12-hour wait", () => {
       return commit(args);
     });
     try {
-      expect((await getEffectiveReceivingAccount(page, tripId))?.account?.value).toBe(NEW);
+      expect(digitsOf(await getEffectiveReceivingAccount(page, tripId))).toBe(NEW);
     } finally {
       spy.mockRestore();
     }

@@ -163,6 +163,23 @@ export const SCHEMA: TableSpec[] = [
       { key: "pendingPromptPayEffectiveAt", type: "datetime", required: false },
       // The Money holder who asked for it (a Member ID). A new Money holder drops it.
       { key: "pendingPromptPayRequestedBy", type: "varchar", size: ID_SIZE, required: false },
+      // ---- SUC-86 (ADR 0008): the Trip account's Receiving method. Additive; every column optional.
+      // `promptPayId` stays required: it holds a fixed marker while the Trip account is a bank account
+      // ("bank") or is not set yet ("not-set"), read in one place (receiving-account.ts).
+      // Which method is in use. Null on a row saved before SUC-86 (PromptPay) and while none is set.
+      { key: "receivingMethod", type: "enum", required: false, elements: ["promptpay", "bank"] },
+      // As account_promptpay's: the bank code plain, the number and the name each encrypted under this
+      // table's own column name.
+      { key: "bankCode", type: "varchar", size: 3, required: false },
+      { key: "bankAccountNumber", type: "varchar", size: 128, required: false },
+      { key: "bankAccountName", type: "varchar", size: 512, required: false },
+      // A replaced Trip account that is a bank account, waiting with pendingPromptPayEffectiveAt (SUC-62).
+      // A waiting PromptPay ID stays in pendingPromptPayId. All null when nothing waits.
+      { key: "pendingReceivingMethod", type: "enum", required: false, elements: ["promptpay", "bank"] },
+      { key: "pendingBankCode", type: "varchar", size: 3, required: false },
+      { key: "pendingBankAccountNumber", type: "varchar", size: 128, required: false },
+      { key: "pendingBankAccountName", type: "varchar", size: 512, required: false },
+      // ---- end SUC-86
     ],
     indexes: [{ key: "trip", type: "unique", columns: ["tripId"] }],
   },

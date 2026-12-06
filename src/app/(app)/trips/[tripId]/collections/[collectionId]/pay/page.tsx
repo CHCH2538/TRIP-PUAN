@@ -27,6 +27,9 @@ export default async function PayPage({ params }: PageProps<"/trips/[tripId]/col
   // A Closed or archived Trip (SUC-56) takes no payment: the Collection page says so.
   if (view.state === "nothing" || view.state === "view_only" || view.state === "trip_ended") redirect(collectionPath);
   if (view.state === "slip_waiting") redirect(`${collectionPath}/slip`);
+  // SUC-86: a Trip with no Trip account shows no QR and no number, and a bank account has no QR. Their
+  // own screens come with the next PR; until then the Collection page.
+  if (view.state === "no_account" || view.state === "owes_bank") redirect(collectionPath);
   if (view.state === "holder_changing") {
     const t = getRequestStrings().pay;
     return (

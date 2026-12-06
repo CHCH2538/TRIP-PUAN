@@ -14,8 +14,9 @@ import { addChange } from "./change-history";
 import { bahtAmount, dueDate } from "./fields";
 import { newInviteToken } from "./invite-token";
 import { defineMutation, InvalidInputError, type MutationContext } from "./mutation";
-import { maskedAccountOf, receivingAccountFields, receivingAccountOf, sealedReceivingAccount } from "./receiving-account";
+import { NO_TRIP_ACCOUNT_YET, sealedTripAccount } from "./receiving-method";
 import { DATABASE_ID, TABLES } from "./schema";
+import { maskedTripAccount, newTripAccountChoiceOf, newTripAccountFields, tripAccountOfChoice } from "./trip-account";
 
 /**
  * Trips (SUC-8): the Trip record, its Members' rows as far as Trip creation needs them, and its one
@@ -76,18 +77,28 @@ export const MAX_PLANNED_COLLECTIONS = 12;
 /**
  * Everything the Create trip steps collect. The Money holder is the creator: the only Member yet.
  * `collections` are Collections planned up front (amount per person, due date), saved as "เก็บเงินรอบที่ N".
+ *
+ * SUC-86: `tripAccount` says who holds the money and where the Trip account comes from (trip-account.ts):
+ * the creator with a copy of their Personal account ("personal", no number in the request), the creator
+ * with a separate account ("separate", the default: typed, or the text of their own bank QR, which the
+ * server reads itself), or "later" (no account yet). No Collection is planned on a Trip with no Trip
+ * account (ADR 0008 section 5): refused as `collections` / `no_account`.
  */
 export const createTripInput = z
   .object({
     collections: z.array(z.object({ amount: bahtAmount, dueDate })).max(MAX_PLANNED_COLLECTIONS).default([]),
     details: newTripDetails,
     look: tripLookInput,
-    // Typed, or the text of the Money holder's own bank QR (SUC-48): the server reads the ID itself.
-    ...receivingAccountFields,
+    ...newTripAccountFields,
   })
   .transform((sent, ctx) => {
     const { collections, details, look } = sent;
-    return { collections, details, look, promptPayId: receivingAccountOf(sent, ctx) };
+    const account = newTripAccountChoiceOf(sent, ctx);
+    if (sent.tripAccount === "later" && collections.length > 0) {
+      ctx.addIssue({ code: "custom", path: ["collections"], params: { code: "no_account" } });
+      return z.NEVER;
+    }
+    return { collections, details, look, account };
   });
 
 export type CreateTripInput = z.output<typeof createTripInput>;
@@ -477,8 +488,11 @@ export const createTrip = defineMutation({
     if ((await countTripsCreatedSince(db, creator.userId, since)) >= MAX_TRIPS_CREATED_PER_HOUR) {
       throw new InvalidInputError("createTrip", [{ path: "trip", code: "rate_limited" }]);
     }
-    // Before anything is written: refused (`unavailable`) in Production with no PROMPTPAY_KEY (SUC-53).
-    const sealedId = sealedReceivingAccount("createTrip", "pool_wallets.promptPayId", input.promptPayId);
+    // SUC-86: the Trip account, or none yet. A copy of the creator's own Personal account is read and
+    // encrypted again here, on the server, under the Trip's columns. Before anything is written: refused
+    // (`unavailable`) in Production with no PROMPTPAY_KEY (SUC-53).
+    const account = input.account.source === "later" ? null : await tripAccountOfChoice({ actor: creator, db }, input.account, "createTrip");
+    const walletAccount = account ? sealedTripAccount("createTrip", account) : NO_TRIP_ACCOUNT_YET;
     const tripId = ID.unique();
     const memberId = ID.unique();
     const { $id: transactionId } = await db.createTransaction();
@@ -501,10 +515,11 @@ export const createTrip = defineMutation({
         databaseId: DATABASE_ID,
         tableId: TABLES.poolWallets,
         rowId: ID.unique(),
-        data: { tripId, moneyHolderMemberId: memberId, promptPayId: sealedId, holderSince: new Date().toISOString() },
+        data: { tripId, moneyHolderMemberId: memberId, ...walletAccount, holderSince: new Date().toISOString() },
         transactionId,
       });
-      // Every set and change of the receiving account is in the Change history, masked (SUC-48).
+      // Every set and change of the receiving account is in the Change history, masked (SUC-48). With no
+      // Trip account yet (SUC-86) the row says so (`after` null); the first set writes its own.
       await addChange(
         db,
         {
@@ -514,7 +529,7 @@ export const createTrip = defineMutation({
           memberName: creator.name,
           action: "promptpay_set",
           targetId: tripId,
-          fields: [{ field: "promptPayId", after: maskedAccountOf(input.promptPayId) }],
+          fields: [{ field: "promptPayId", after: account ? maskedTripAccount(account) : null }],
         },
         transactionId,
       );
