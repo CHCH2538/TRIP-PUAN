@@ -21,6 +21,8 @@ export type NoticeCardInput = {
   title: string;
   body?: string;
   next?: string;
+  /** SUC-96: the push preview text is the title alone; otherwise the title and the lines. */
+  altTextIsTitle?: boolean;
   button: { label: string; uri: string };
 };
 
@@ -30,7 +32,7 @@ export function receivingAccountNoticeCard(input: NoticeCardInput): LineMessage 
   return {
     type: "flex",
     // Messaging API limit.
-    altText: [input.title, ...lines].join(" ").slice(0, 400),
+    altText: (input.altTextIsTitle ? input.title : [input.title, ...lines].join(" ")).slice(0, 400),
     contents: {
       type: "bubble",
       size: "kilo",

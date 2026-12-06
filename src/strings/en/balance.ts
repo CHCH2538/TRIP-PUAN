@@ -73,6 +73,9 @@ export const balance = {
     /** SUC-84: the Money holder took money back from the Pool wallet. */
     takeBack: "Took money back from the Pool wallet",
     takeBackSub: "For costs paid with own money",
+    /** SUC-97: the sub line of a pay-back or take-back whose Advance or own-money cost was deleted. */
+    deletedAdvance: "Deleted Advance",
+    deletedOwnMoneyCost: "Deleted own-money cost",
     paidBack:"Paid back early",
     /** A Side expense they paid: "Side expense · ฿300 split 3 ways". */
     sideExpenseSub: "Side expense · {total} split {count} {count|way|ways}",

@@ -41,6 +41,17 @@ export const botReceivingAccount = {
       body: "Your new account, {account}, starts {when}. Until then, people paying you don't see it.",
       next: "If this wasn't you, open the app and cancel before {when}.",
     },
+    // SUC-96: copy by the designer (Jira SUC-96 comment 12391, v2). No account named, no digits, no placeholders.
+    cancelled: {
+      title: "Your Personal account change was cancelled",
+      body: "The new account you asked for won't start.",
+      next: "If you didn't cancel it, open the app and add the new account again.",
+    },
+    removed: {
+      title: "Your Personal account was removed",
+      body: "People who owe you won't see an account and will have to ask you.",
+      next: "If you didn't remove it, open the app and add it again. A new account waits before it starts.",
+    },
     changed: {
       title: "Your Personal account was changed",
       body: "It's now {account}.",
