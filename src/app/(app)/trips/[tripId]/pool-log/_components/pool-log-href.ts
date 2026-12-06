@@ -33,6 +33,8 @@ export function readPoolLogFilters(params: RawParams): PoolLogFilters {
   if (member && ID.test(member)) filters.member = member;
   const collection = first(params.collection);
   if (collection && ID.test(collection)) filters.collection = collection;
+  const windowDay = first(params.window);
+  if (windowDay && isCalendarDay(windowDay)) filters.window = windowDay;
   const date = first(params.date);
   if (date && isCalendarDay(date)) filters.date = date;
   const dir = first(params.dir);
@@ -49,10 +51,10 @@ export function readPoolLogFilters(params: RawParams): PoolLogFilters {
 
 /** True when a search or filter is on (paging alone is not a filter). */
 export function isFiltered(filters: PoolLogFilters): boolean {
-  return Boolean(filters.q || filters.member || filters.collection || filters.date || filters.dir || filters.category);
+  return Boolean(filters.q || filters.member || filters.collection || filters.date || filters.window || filters.dir || filters.category);
 }
 
-const ORDER = ["q", "dir", "member", "collection", "category", "date", "limit"] as const;
+const ORDER = ["q", "dir", "member", "collection", "category", "date", "window", "limit"] as const;
 
 /**
  * `basePath` with the filters as search params, always in the same order. `patch` sets keys, or

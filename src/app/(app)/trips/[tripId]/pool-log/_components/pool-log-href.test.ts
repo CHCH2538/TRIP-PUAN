@@ -37,6 +37,14 @@ describe("readPoolLogFilters", () => {
     );
   });
 
+  it("keeps a digest window's day (SUC-84): a real calendar day only, a filter that paging keeps", () => {
+    expect(readPoolLogFilters({ window: "2027-01-15" })).toEqual({ window: "2027-01-15" });
+    expect(readPoolLogFilters({ window: "2027-02-30" })).toEqual({});
+    expect(isFiltered({ window: "2027-01-15" })).toBe(true);
+    expect(poolLogHref(BASE, { window: "2027-01-15", limit: 60 })).toBe(`${BASE}?window=2027-01-15&limit=60`);
+    expect(poolLogMoreHref(BASE, { window: "2027-01-15" })).toBe(`${BASE}?window=2027-01-15&limit=60`);
+  });
+
   it("keeps a real calendar day only", () => {
     expect(readPoolLogFilters({ date: "2027-01-15" })).toEqual({ date: "2027-01-15" });
     expect(readPoolLogFilters({ date: "2027-02-30" })).toEqual({});

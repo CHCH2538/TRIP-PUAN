@@ -31,6 +31,8 @@ export const poolLog = {
     member: { chip: "Member", title: "Filter by Member", all: "Everyone" },
     collection: { chip: "Collection", title: "Filter by Collection", all: "All Collections" },
     date: { chip: "Date", title: "Filter by date", all: "All dates" },
+    /** SUC-84: the digest card's window, 20:00 to 20:00 Bangkok. A link chip that is on; one tap clears it. */
+    window: { label: "Time window", chip: "{from} 20:00 – {to} 20:00", clear: "Time window: {value}. Tap to clear." },
     /** Stage 2: a row of three link chips; the one that is on is filled and ticked. */
     dir: { label: "Money in or out", all: "All", in: "Money in", out: "Money out" },
     category: { chip: "Category", title: "Filter by category", all: "All categories" },
