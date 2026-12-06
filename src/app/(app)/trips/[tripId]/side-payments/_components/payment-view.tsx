@@ -32,6 +32,8 @@ export type PaymentData = {
   /** Confirmed by the sender alone: the line under the pill. `confirmedWhen` is the time as the page formatted it. */
   confirmedSole: boolean;
   confirmedWhen: string | null;
+  /** The Settlement started before it was confirmed: it reads as cancelled, with a notice for both sides. */
+  cancelledBySettlement: boolean;
 };
 
 /** How the sender pays: SUC-87's receiver card. Masked values only; the whole number comes from the show / copy action. */
@@ -260,6 +262,7 @@ export function PaymentView(props: {
 
   return (
     <>
+      {data.cancelledBySettlement ? <Banner variant="info" title={t.settlementNotice} className="mb-3" /> : null}
       {body}
       {line && !confirmOpen && !(soloOpen && asking) ? <Banner live="alert" title={line} className="mt-3" /> : null}
       {soloOpen && asking ? (

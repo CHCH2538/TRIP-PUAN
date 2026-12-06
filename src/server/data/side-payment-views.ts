@@ -188,6 +188,8 @@ export type SidePaymentView = {
   /** When it was confirmed (ISO), and whether the sender closed their own as nobody else could (SUC-82 solo). */
   confirmedAt: string | null;
   confirmedSole: boolean;
+  /** Not confirmed when the Settlement started, so it reads as cancelled (worked out, never stored). Both sides see the notice. */
+  cancelledBySettlement: boolean;
   /** The Trip takes changes and the Settlement has not started: the moves may be offered. */
   canAct: boolean;
 };
@@ -231,6 +233,7 @@ export async function getSidePaymentFor(ctx: Ctx, tripId: string, paymentId: str
     mayConfirm: payment.toMemberId === me.$id || confirmsForThem,
     solo: viewerRole === "sender" && confirmsForThem && behalf?.by === "payer",
     receiverIsNameOnly: behalf !== null,
+    cancelledBySettlement: started && (payment.status === "to_pay" || payment.status === "sent"),
     confirmedAt: payment.confirmedAt ?? null,
     confirmedSole: payment.status === "confirmed" && behalf !== null && payment.confirmedByMemberId === payment.fromMemberId,
     canAct: acceptsChanges(trip) && !started,

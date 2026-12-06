@@ -61,6 +61,7 @@ export default async function SidePaymentPage({ params, searchParams }: PageProp
           canAct: payment.canAct,
           solo: payment.solo,
           confirmedSole: payment.confirmedSole,
+          cancelledBySettlement: payment.cancelledBySettlement,
           confirmedWhen: payment.confirmedAt ? formatTime(payment.confirmedAt, today, locale) : null,
         }}
         details={details}

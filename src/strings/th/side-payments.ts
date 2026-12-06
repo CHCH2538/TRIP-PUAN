@@ -75,6 +75,9 @@ export const sidePayments = {
     confirmedSub: "ยืนยันเมื่อ {when} · ไม่มีใครยืนยันแทนได้",
   },
 
+  /** On a payment the Settlement cancelled, for the sender and the receiver alike. Worked out, never stored. */
+  settlementNotice: "การโอนจ่ายแยกที่ยังไม่ยืนยันถูกยกเลิก รวมอยู่ในเคลียร์เงินแล้ว",
+
   /** The Side expense detail: why its amount and split can't change. Pills are `pay.sentPill` and `pay.confirmedPill`. */
   lock: {
     pending: "รายการนี้อยู่ในการโอนที่รอยืนยัน แก้จำนวนเงินหรือคนที่หารไม่ได้",

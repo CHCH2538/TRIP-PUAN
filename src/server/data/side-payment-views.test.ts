@@ -126,7 +126,25 @@ describe("getSidePaymentFor", () => {
     const { tripId, a } = await world();
     const paymentId = await payOf(guy(), tripId, [a]);
     await startTheSettlement(tripId);
-    expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ status: "cancelled", canAct: false });
+    expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ status: "cancelled", canAct: false, cancelledBySettlement: true });
+    expect(await getSidePaymentFor(prae(), tripId, paymentId)).toMatchObject({ cancelledBySettlement: true });
+  });
+
+  it("a payment the sender cancelled themselves is not 'cancelled by the Settlement', even after it starts", async () => {
+    const { tripId, a } = await world();
+    const paymentId = await payOf(guy(), tripId, [a]);
+    await cancelSideExpensePayment.execute(guy(), moveOf(tripId, paymentId));
+    await startTheSettlement(tripId);
+    expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ status: "cancelled", cancelledBySettlement: false });
+  });
+
+  it("a confirmed payment is final: the Settlement never cancels it", async () => {
+    const { tripId, a } = await world();
+    const paymentId = await payOf(guy(), tripId, [a]);
+    await markSideExpensePaymentSent.execute(guy(), moveOf(tripId, paymentId));
+    await confirmSideExpensePayment.execute(prae(), moveOf(tripId, paymentId));
+    await startTheSettlement(tripId);
+    expect(await getSidePaymentFor(guy(), tripId, paymentId)).toMatchObject({ status: "confirmed", cancelledBySettlement: false });
   });
 });
 

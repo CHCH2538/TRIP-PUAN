@@ -95,6 +95,10 @@ const data = (over: Partial<PaymentData> = {}): PaymentData => ({
   items: [{ sideExpenseId: "s1", title: "ค่านวด", satang: 5_000 }, { sideExpenseId: "s2", title: "ค่ากาแฟ", satang: 1_500 }],
   notReceived: false,
   canAct: true,
+  solo: false,
+  confirmedSole: false,
+  confirmedWhen: null,
+  cancelledBySettlement: false,
   ...over,
 });
 const act = () => vi.fn(async () => ({ ok: true as const, data: undefined }));

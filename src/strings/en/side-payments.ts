@@ -58,6 +58,8 @@ export const sidePayments = {
     confirmedSub: "Confirmed {when} · nobody else could confirm",
   },
 
+  settlementNotice: "Side payments that weren't confirmed were cancelled. They're already in the Settlement.", // TODO(designer): English
+
   lock: {
     pending: "This bill is in a payment waiting to be confirmed, so its amount and who shares it can't change.", // TODO(designer): English
     paid: "This bill has been paid, so its amount and who shares it can't change.", // TODO(designer): English
