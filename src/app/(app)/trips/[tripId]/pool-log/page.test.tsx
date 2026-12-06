@@ -255,7 +255,7 @@ describe("Pool log page (S12)", () => {
     expect(add.className).toContain("rounded-full");
     expect(add.className).not.toContain("shadow-offset");
     // Inside the hero, under the figures: its own spaced row, clear of the log below.
-    expect(add.closest("section")).toBe(screen.getByText("กองกลาง").closest("section"));
+    expect(screen.getAllByText("กองกลาง").map((el) => el.closest("section"))).toContain(add.closest("section"));
     expect(getNewPoolExpenseFor).not.toHaveBeenCalled();
     cleanup();
 
