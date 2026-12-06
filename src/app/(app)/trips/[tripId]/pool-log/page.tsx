@@ -1,22 +1,31 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
-import { buttonVariants, Icon, TopBar } from "@/components/tp";
+import { buttonVariants, Icon, PoolHero, TopBar } from "@/components/tp";
+import { bangkokToday } from "@/domain/trip-phase";
 import { requireActor } from "@/server/auth/session";
-import { getDataContext } from "@/server/data";
+import { getReadContext } from "@/server/data";
 import { getNewAdvanceFor, getTakeBackFor } from "@/server/data/advances";
 import { canVoidPaymentsFor, getVoidPaymentFor } from "@/server/data/payments";
 import { canRecordPoolExpenseFor, getNewPoolExpenseFor } from "@/server/data/pool-expenses";
 import { getPoolLogFor } from "@/server/data/pool-log";
 import { acceptsSlips } from "@/server/data/settlement";
+import { listSideExpensesFor } from "@/server/data/side-expenses";
+import { getTripHomeFor } from "@/server/data/trip-home";
 import { recordAdvanceAction, recordOwnMoneyCostAction } from "../advances/actions";
 import { AdvanceForm } from "../advances/_components/advance-form";
 import { PaidBySwitch } from "../advances/_components/advance-row";
-import { advanceHref, advancePaybackEntry } from "../advances/row-data";
+import { advanceHref, advancePaybackEntry, myAdvancesPath } from "../advances/row-data";
+import { themeKey } from "../../_components/look-draft";
+import { poolTabFigures } from "../_components/pool-figures";
+import { ShortfallBanner } from "../_components/shortfall-banner";
+import { SpendingSection } from "../_components/spending/spending-section";
+import { sideExpensesPath } from "../side-expenses/row-data";
 import { SavedToast } from "../collections/[collectionId]/_components/saved-toast";
 import { addExpenseCategoryAction, recordPoolExpenseAction } from "../expenses/actions";
 import { PoolExpenseForm } from "../expenses/_components/pool-expense-form";
-import { POOL_LOG_LIMIT, poolLogHref, poolLogMoreHref, readPoolLogFilters } from "./_components/pool-log-href";
+import { isFiltered, POOL_LOG_LIMIT, poolLogHref, poolLogMoreHref, readPoolLogFilters } from "./_components/pool-log-href";
+import { OutsidePool, PoolRounds } from "./_components/pool-tab-sections";
 import { PoolLogScreen } from "./_components/pool-log-screen";
 import { getLocale, getRequestStrings } from "@/server/locale";
 import type { TakeBackBox } from "./_components/pool-owed-box";
@@ -32,18 +41,20 @@ import { takeBackFromPoolAction, voidPaymentAction } from "./actions";
 // SUC-56 M5: for the Money holder, a payment recorded by hand opens the void sheet (`?void=<paymentId>`)
 // instead of its Collection; the data layer decides who may and which, and the sheet links the Collection.
 export default async function PoolLogPage({ params, searchParams }: PageProps<"/trips/[tripId]/pool-log">) {
-  await getLocale();
+  const locale = await getLocale();
   const { tripId } = await params;
   const query = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
   const basePath = `${tripPath}/pool-log`;
   await requireActor(basePath);
-  const ctx = await getDataContext();
+  // One request context with the Trip layout, so a row or list it already read is not read again (SUC-65).
+  const ctx = await getReadContext();
+  const today = bangkokToday();
   const isAdding = query.expense === "new";
   const isAddingAdvance = !isAdding && query.advance === "new";
   const voiding = !isAdding && !isAddingAdvance && typeof query.void === "string" ? query.void : null;
   const isTakingBack = !isAdding && !isAddingAdvance && !voiding && query.takeback === "1";
-  const [view, canRecord, form, advanceForm, canVoid, voidForm, take] = await Promise.all([
+  const [view, canRecord, form, advanceForm, canVoid, voidForm, take, home, side] = await Promise.all([
     getPoolLogFor(ctx, tripId, readPoolLogFilters(query)),
     canRecordPoolExpenseFor(ctx, tripId),
     isAdding ? getNewPoolExpenseFor(ctx, tripId) : null,
@@ -53,8 +64,11 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
     voiding ? getVoidPaymentFor(ctx, tripId, voiding) : null,
     // SUC-84: null for everyone but the Money holder, and while the Pool wallet owes nothing.
     getTakeBackFor(ctx, tripId),
+    // SUC-102: the figures, Collections and spending above the log are the Trip home's own, and the count of Side expenses.
+    getTripHomeFor(ctx, tripId, today),
+    listSideExpensesFor(ctx, tripId),
   ]);
-  if (!view) notFound();
+  if (!view || !home) notFound();
   // SUC-84: once the Settlement has started, an own-money cost is paid back in it, not taken back.
   const settlementStarted = advanceForm?.isHolder || take ? !(await acceptsSlips(ctx.db, tripId)) : false;
   // The search and filters stay on while a sheet is open and after it closes.
@@ -103,18 +117,63 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
             ? t.poolLog.takeBack.saved
             : null;
 
+  // SUC-102: the กองกลาง tab. Its figures and sections sit above the log; while a search or filter is on, the
+  // results come first, as the totals above the log already give way to them.
+  const tab = !isFiltered(view.filters);
+  const phase = home.phaseInfo.phase;
+  const addLink = canRecord ? (
+    <Link href={addHref} scroll={false} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+      <Icon icon={Plus} />
+      <span>{t.expenses.form.titleNew}</span>
+    </Link>
+  ) : undefined;
+  const figures = poolTabFigures(home.phaseInfo, home.pool, t.tripHome, locale, home.noTripAccount ? t.noTripAccount.poolSub : undefined);
+  // The Shortfall shows to everyone while the Trip is on, as on the Trip home; only whoever may start a Collection gets the button.
+  const shortfall = phase === "trip" && home.pool.shortfallSatang > 0;
+  const spending = {
+    ...home.spending,
+    categories: home.spending.categories.map((c) => ({ ...c, href: `${basePath}?category=${encodeURIComponent(c.categoryId)}` })),
+  };
+
   return (
     <main className="flex flex-1 flex-col pb-8">
       <TopBar title={t.poolLog.title} backHref={tripPath} />
-      {/* A reading screen: adding an expense is a round secondary, as on the Trip home's Pool block, not
-          the full-width primary (no offset block to collide with the totals). Its own row, clear of both. */}
-      {canRecord ? (
-        <p className="m-0 mt-space-2 mb-space-4">
-          <Link href={addHref} scroll={false} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-            <Icon icon={Plus} />
-            <span>{t.expenses.form.titleNew}</span>
-          </Link>
-        </p>
+      {tab ? (
+        <>
+          <PoolHero
+            theme={themeKey(home.trip.look.theme)}
+            label={figures.label}
+            satang={figures.satang}
+            value={figures.value}
+            progress={figures.progress}
+            sub={figures.sub}
+            action={addLink}
+            className="-mx-4 mt-space-2 px-4"
+          />
+          {shortfall ? (
+            <ShortfallBanner
+              shortfallSatang={home.pool.shortfallSatang}
+              moneyHolderName={home.moneyHolderName}
+              topUpHref={home.viewer.canCreateCollection ? `${tripPath}/collections/new?topUp=1` : undefined}
+              className="mt-4"
+            />
+          ) : null}
+          <PoolRounds
+            rounds={home.collections.map((c) => ({
+              collectionId: c.collectionId,
+              name: c.name,
+              dueDate: c.dueDate,
+              paidCount: c.paidCount,
+              memberCount: c.memberCount,
+              href: collectionHref(c.collectionId),
+            }))}
+            newHref={home.viewer.canCreateCollection ? `${tripPath}/collections/new` : undefined}
+          />
+          {phase === "trip" ? <SpendingSection {...spending} today={today} poolLogHref={`${basePath}?dir=out`} /> : null}
+        </>
+      ) : addLink ? (
+        // A reading screen: adding an expense is a round secondary, not the full-width primary. Its own row.
+        <p className="m-0 mt-space-2 mb-space-4">{addLink}</p>
       ) : null}
       <PoolLogScreen
         totals={view.totals}
@@ -128,6 +187,7 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
         historyHref={`${basePath}/history`}
         moreHref={canShowMore ? poolLogMoreHref(basePath, view.filters) : undefined}
       />
+      {tab ? <OutsidePool sideCount={side?.sideExpenses.length ?? 0} sideHref={sideExpensesPath(tripId)} advancesHref={myAdvancesPath(tripId)} /> : null}
       {form ? (
         <PoolExpenseForm
           members={form.members}

@@ -58,6 +58,24 @@ export const poolLog = {
   },
   more: "ดูเพิ่ม",
 
+  /** SUC-102: the กองกลาง tab's Collections (รอบเก็บเงิน) above the log. The name is the Collection's own, so a named one keeps it. */
+  rounds: {
+    title: "รอบเก็บเงิน",
+    /** "เก็บเงินรอบที่ 1 · 15 ม.ค." */
+    row: "{name} · {date}",
+    /** A no-break space keeps the number with คน at 375px. */
+    paid: "จ่ายแล้ว {paid} จาก {count}\u00a0คน",
+    /** The head link for the Trip creator and the Money holder. */
+    newRound: "เก็บเงินรอบใหม่",
+    empty: "ยังไม่มีรอบเก็บเงิน",
+  },
+  /** SUC-102: what sits beside the Pool wallet and never moves it. */
+  outside: {
+    title: "นอกกองกลาง",
+    side: { title: "จ่ายแยก", sub: "{count} รายการ" },
+    advances: { title: "สำรองจ่ายของฉัน", sub: "กองกลางคืนให้ทีหลัง" },
+  },
+
   row: {
     /** A no-break space keeps the number with รอบที่ at 375px. */
     payment: "{name} จ่ายรอบที่\u00a0{number}",
