@@ -103,7 +103,7 @@ describe("PromptPay IDs encrypted at rest (SUC-53)", () => {
       expect(account().bankAccountNumber).toMatch(SEALED);
       expect(account().bankAccountName).toMatch(SEALED);
       expect(JSON.stringify(fake.tables("account_promptpay"))).not.toMatch(/1234567890|บุญมา|สมใจ/);
-      expect(await getMyPersonalAccountFor(guyFresh())).toEqual({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } }, waiting: null });
+      expect(await getMyPersonalAccountFor(guyFresh())).toEqual({ method: { kind: "bank", account: { bankCode: "004", last4: "7890", shortName: "บุญมา ส." } }, waiting: null, rowWithNoMethodInUse: false });
       expect(await codesOf(setMyPersonalAccount.execute(guyFresh(), BANK))).toEqual(["same"]);
     });
 
