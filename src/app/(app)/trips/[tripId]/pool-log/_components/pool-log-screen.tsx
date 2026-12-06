@@ -10,7 +10,7 @@ import { isFiltered } from "./pool-log-href";
 import { PoolLogList } from "./pool-log-list";
 import { PoolLogSearch } from "./pool-log-search";
 import { PoolLogTotals } from "./pool-log-totals";
-import { PoolOwed } from "./pool-owed-box";
+import { PoolOwed, type TakeBackBox } from "./pool-owed-box";
 import type { PoolLogFilterOptions, PoolLogFilters, PoolLogMatch, PoolLogRowEntry, PoolLogTotals as Totals, PoolOwedBox } from "./types";
 import { useStrings } from "@/strings/use-strings";
 
@@ -21,6 +21,8 @@ export type PoolLogScreenProps = {
   entries: PoolLogRowEntry[];
   /** SUC-84: what the Pool wallet owes each Member for their own-money costs. Empty: no box. */
   owed?: PoolOwedBox[];
+  /** SUC-84: the take-back button in the Money holder's own box. Leave out for everyone else. */
+  takeBack?: TakeBackBox;
   /** What the server applied, after dropping ids that are not in the Trip. */
   filters: PoolLogFilters;
   filterOptions: PoolLogFilterOptions;
@@ -41,7 +43,7 @@ const linkClass =
  * S12: the Pool log under the page's TopBar ("บันทึกกองกลาง"). Totals (or, when filtered, what
  * matched), search, filters, then the entries by day. Read-only for every Member.
  */
-export function PoolLogScreen({ totals, entries, owed = [], filters, filterOptions, match, basePath, historyHref, moreHref }: PoolLogScreenProps) {
+export function PoolLogScreen({ totals, entries, owed = [], takeBack, filters, filterOptions, match, basePath, historyHref, moreHref }: PoolLogScreenProps) {
   const t = useStrings().poolLog;
   const filtered = isFiltered(filters);
   const nothingYet = !filtered && entries.length === 0;
@@ -82,7 +84,7 @@ export function PoolLogScreen({ totals, entries, owed = [], filters, filterOptio
       {filtered ? null : (
         <>
           <PoolLogTotals totals={totals} />
-          <PoolOwed owed={owed} className="mt-3" />
+          <PoolOwed owed={owed} takeBack={takeBack} className="mt-3" />
           <p className="m-0 mt-1 flex justify-end">
             <Link href={historyHref} className={linkClass}>
               <Icon icon={History} size={18} />

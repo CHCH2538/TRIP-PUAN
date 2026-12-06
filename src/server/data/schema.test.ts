@@ -81,6 +81,12 @@ describe("schema", () => {
       expect.arrayContaining(["advance_recorded", "advance_repaid", "own_money_cost_added", "own_money_cost_edited", "own_money_cost_deleted"]),
     );
     // After every older action (additive only: 48 before).
-    expect(action.type === "enum" && action.elements.slice(48)).toEqual(["own_money_cost_added", "own_money_cost_edited", "own_money_cost_deleted"]);
+    expect(action.type === "enum" && action.elements.slice(48)).toEqual(["own_money_cost_added", "own_money_cost_edited", "own_money_cost_deleted", "pool_take_back"]);
+  });
+
+  // SUC-84 PR 3, ADR 0009 section 9 and test 33: the take-back's one new column is optional.
+  it("a take-back's group ID is an optional varchar 36 on advance_repayments", () => {
+    const column = SCHEMA.find((t) => t.id === "advance_repayments")!.columns.find((c) => c.key === "takeBackId")!;
+    expect(column).toEqual({ key: "takeBackId", type: "varchar", size: 36, required: false });
   });
 });

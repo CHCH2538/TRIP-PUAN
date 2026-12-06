@@ -75,6 +75,8 @@ export const poolLog = {
     ownMoneyBy: "{name} จ่ายเงินตัวเอง",
     /** The pill where a Receipt pill would be (designer, Jira SUC-84 12360). */
     noReceipt: "ไม่มีใบเสร็จ",
+    /** SUC-84: the Money holder took money back from the Pool wallet (designer, Jira SUC-84 12353). Money out. */
+    takeBack: "{name} เอาเงินคืนจากกองกลาง",
   },
   /** SUC-84: what the Pool wallet owes a Member for their own-money costs. */
   owed: {
@@ -84,6 +86,63 @@ export const poolLog = {
     /** Designer, Jira SUC-84 12360: a second line while any cost in the box has no Receipt. */
     noReceipt: "ไม่มีใบเสร็จ {count} รายการ",
     notHolder: "คืนให้ตอนเคลียร์เงิน",
+    /** SUC-84, the holder's own box (designer, Jira SUC-84 12353): the second line, and the button under it. */
+    holderCosts: "จ่ายเงินตัวเอง {count} รายการ · ยังไม่ออกจากกองกลาง",
+    takeBack: "เอาคืนจากกองกลาง",
+    /** In place of the button's help while the Pool wallet holds nothing: the button is off. */
+    takeBackNone: "กองกลางไม่มีเงินให้เอาคืนตอนนี้",
+    /** In place of the button once the Settlement has started. */
+    settlementStarted: "เริ่มเคลียร์เงินแล้ว ที่เหลือรวมอยู่ในรายการเคลียร์เงินแล้ว",
+  },
+  /**
+   * SUC-84, the take-back sheet (designer, Jira SUC-84 12353 and 12360). A line marked TODO(designer) has
+   * no copy in Jira yet: a placeholder in the same voice, for the designer to replace.
+   */
+  takeBack: {
+    title: "เอาเงินคืนจากกองกลาง",
+    description: "เงินกองกลางอยู่ในบัญชีของทริปที่คุณถืออยู่ บันทึกนี้บอกทุกคนว่าคุณเอาเงินส่วนนี้คืนแล้ว",
+    amountLabel: "เอาคืนเท่าไร",
+    /** Under the field: the most it takes. */
+    help: "เอาคืนได้สูงสุด {max}",
+    /** The same, when the Pool wallet is what holds it back. */
+    helpWallet: "เอาคืนได้สูงสุด {max} เท่าที่กองกลางมี",
+    /** The three lines under it. */
+    owes: "กองกลางติดเงินคุณ",
+    wallet: "กองกลางมีอยู่",
+    left: "กองกลางจะเหลือ",
+    /** In place of `left` when the Pool wallet holds less than is owed: what is still owed after this. */
+    leftShort: "เหลือคืนตอนเคลียร์เงิน",
+    submit: "บันทึกว่าเอาคืนแล้ว {amount}",
+    /** TODO(designer): no copy in Jira. */
+    submitPlain: "บันทึกว่าเอาคืนแล้ว",
+    /** TODO(designer): no copy in Jira. */
+    saving: "กำลังบันทึก…",
+    cancel: "ยกเลิก",
+    /** Over the limit. */
+    over: "เอาคืนได้ไม่เกิน {max}",
+    /** TODO(designer): no copy in Jira. */
+    errorSummary: "แก้ช่องจำนวนก่อนบันทึก",
+    issues: {
+      amount: {
+        /** TODO(designer): no copy in Jira. */
+        required: "ใส่จำนวนที่เอาคืน",
+        invalid: "ใส่เป็นตัวเลข เช่น 800",
+        too_small: "ใส่จำนวนมากกว่า ฿0",
+      },
+      /** TODO(designer): no copy in Jira. */
+      other: "เช็กช่องนี้อีกครั้ง",
+    },
+    /** The refusal once the Settlement has started (designer, Jira SUC-84 12353). */
+    settling: "เริ่มเคลียร์เงินแล้ว เอาคืนจากกองกลางไม่ได้ ที่เหลือรวมอยู่ในรายการเคลียร์เงินแล้ว",
+    footnote: "ทุกคนเห็นรายการนี้ในบันทึกกองกลาง เป็นเงินออก",
+    /** TODO(designer): no copy in Jira. */
+    failed: "บันทึกไม่สำเร็จ ลองอีกครั้ง",
+    /** TODO(designer): no copy in Jira. */
+    closed: "ทริปนี้ปิดแล้ว เอาเงินคืนจากกองกลางไม่ได้",
+    /** TODO(designer): no copy in Jira. */
+    forbidden: "ทำรายการนี้ไม่ได้แล้ว เอาเงินคืนจากกองกลางได้เฉพาะคนที่ถือเงินของทริปตอนนี้",
+    /** Toast after saving. TODO(designer): no copy in Jira. */
+    saved: "บันทึกว่าเอาเงินคืนจากกองกลางแล้ว",
   },
   method: {
     transfer: "โอน",
@@ -119,6 +178,15 @@ export const poolLog = {
       editFor: "{actor} แก้ไขรายจ่ายที่{payer}จ่ายเงินตัวเอง “{title}”",
       deleteFor: "{actor} ลบรายจ่ายที่{payer}จ่ายเงินตัวเอง “{title}”",
       subject: "รายจ่ายที่จ่ายเงินตัวเอง “{title}”",
+    },
+    /**
+     * SUC-84 (designer, Jira SUC-84 12353): the Money holder took money back from the Pool wallet. A space
+     * after {actor}: it may carry "(ฉัน)". The title says all, so the row has no fields.
+     */
+    takeBack: {
+      create: "{actor} เอาเงินคืนจากกองกลาง {amount}",
+      /** The "only" filter's subject. TODO(designer): no copy in Jira. */
+      subject: "เอาเงินคืนจากกองกลาง {amount}",
     },
     expense: {
       create: "{actor} เพิ่มรายจ่าย “{title}”",

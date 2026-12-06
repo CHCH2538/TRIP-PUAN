@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { at, fake, guy, memberIdOf, mint, prae, resetSlipTrip, send, setup, slipImage, slipRow, stranger, ton } from "@/test/slip-trip";
 import type { MutationContext } from "../data/mutation";
@@ -98,6 +101,10 @@ const EXCLUDED = [
   "record_advance_repayment",
   "record_own_money_cost",
   "move_itinerary_item",
+  // SUC-84 (ADR 0009 section 4): money out of the Pool wallet, taken by the Money holder in the app. Never an AI tool.
+  "take_back_from_pool",
+  "take_back",
+  "takeBackFromPool",
 ];
 
 beforeEach(() => {
@@ -144,6 +151,20 @@ describe("the write tools in the registry", () => {
 
   it("leave out recording payments, receiving transfers, creating Trips and everything that moves where money goes", () => {
     for (const name of EXCLUDED) expect([name, TOOLS.has(name)]).toEqual([name, false]);
+  });
+
+  it("have no take-back: no tool by that name, none that imports the mutation, and a call by any name is an unknown tool (SUC-84)", async () => {
+    expect([...TOOLS.keys()].filter((name) => /take.?back/i.test(name))).toEqual([]);
+    // No source file of the AI connection reaches takeBackFromPool (test files talk about it, so they are skipped).
+    const dir = fileURLToPath(new URL(".", import.meta.url));
+    const sources = readdirSync(dir).filter((file) => file.endsWith(".ts") && !file.includes(".test."));
+    expect(sources.length).toBeGreaterThan(0);
+    for (const file of sources) expect([file, readFileSync(join(dir, file), "utf8").includes("takeBackFromPool")]).toEqual([file, false]);
+    const { tripId } = await setup();
+    for (const name of ["take_back_from_pool", "take_back", "takeBackFromPool"]) {
+      expect([name, await run(prae(), name, { tripId, amount: "1", version: "x" })]).toEqual([name, { kind: "unknown_tool" }]);
+    }
+    expect(fake.tables("advance_repayments")).toEqual([]);
   });
 
   it("refuse a read-only grant before anything runs: insufficient_scope, nothing written", async () => {

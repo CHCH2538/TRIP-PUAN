@@ -70,7 +70,10 @@ export const balance = {
     ownMoneyShareSub: "{name}'s own money · {total} split {count} {count|way|ways}",
     /** The Money holder paid them back early; the sub is the Advance's title. */
     payback: "Advance paid back",
-    paidBack: "Paid back early",
+    /** SUC-84: TODO(designer): no copy in Jira for this row yet. */
+    takeBack: "Took money back from the pool",
+    takeBackSub: "Paid with their own money",
+    paidBack:"Paid back early",
     /** A Side expense they paid: "Side expense · ฿300 split 3 ways". */
     sideExpenseSub: "Side expense · {total} split {count} {count|way|ways}",
     sideExpensePaid: "Paid for others",

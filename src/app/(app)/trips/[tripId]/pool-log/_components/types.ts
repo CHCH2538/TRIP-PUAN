@@ -81,8 +81,18 @@ export type AdvancePaybackEntry = PoolLogEntryBase & {
   method?: "transfer" | "cash";
 };
 
+/**
+ * SUC-84 (ADR 0009 section 4): the Money holder took money back from the Pool wallet for their own-money
+ * costs. Money out. One row per take-back, however many costs it covers; it opens nothing.
+ */
+export type TakeBackEntry = PoolLogEntryBase & {
+  kind: "takeBack";
+  /** Who took it back: the Money holder, who paid those costs. */
+  member: PoolLogMemberRef;
+};
+
 /** Every movement into or out of the Pool wallet. Renderers switch on `kind` exhaustively. */
-export type PoolLogEntry = CollectionPaymentEntry | PoolExpenseEntry | AdvancePaybackEntry;
+export type PoolLogEntry = CollectionPaymentEntry | PoolExpenseEntry | AdvancePaybackEntry | TakeBackEntry;
 
 /**
  * SUC-84 (ADR 0009): a cost the Money holder paid with their own money. It is no money moving in or out
@@ -105,7 +115,10 @@ export type OwnMoneyCostEntry = PoolLogEntryBase & {
 /** What the Pool log screen lists: money moving, and an own-money cost, which moves none. */
 export type PoolLogRowEntry = PoolLogEntry | OwnMoneyCostEntry;
 
-/** What the Pool wallet owes one Member for their own-money costs: the "กองกลางติดเงิน{name}" box. No button yet. */
+/**
+ * What the Pool wallet owes one Member for their own-money costs: the "กองกลางติดเงิน{name}" box. For the
+ * Money holder's own box, `PoolOwed` also gets `takeBack` (the way into the take-back sheet).
+ */
 export type PoolOwedBox = {
   member: PoolLogMemberRef;
   /** Still owed, above 0. */
@@ -124,6 +137,7 @@ export const ENTRY_DIRECTION = {
   collectionPayment: "in",
   poolExpense: "out",
   advancePayback: "out",
+  takeBack: "out",
 } as const satisfies Record<PoolLogEntry["kind"], PoolLogDirection>;
 
 /** The whole Trip, never filtered. The data layer keeps poolSatang = inSatang − outSatang, floored at 0. */
@@ -194,6 +208,8 @@ export type ChangeSubject =
    * when someone other than the payer added, edited or deleted it, so a reader never takes them for it.
    */
   | { kind: "ownMoneyCost"; recordId: string; title: string; satang: Satang; was?: Satang; payer?: PoolLogMemberRef }
+  /** SUC-84: money taken back from the Pool wallet (create), by the amount at that row. The title says all; no fields. */
+  | { kind: "takeBack"; recordId: string; satang: Satang }
   /** SUC-61: a Member added (create) or removed (delete). */
   | { kind: "member"; recordId: string; member: PoolLogMemberRef }
   /** SUC-61: someone joined by the Invite link (create). No actor in the title: they are the subject. */

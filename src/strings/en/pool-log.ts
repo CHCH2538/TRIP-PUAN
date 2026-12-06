@@ -74,12 +74,55 @@ export const poolLog = {
     ownMoneyEnd: "Own money",
     ownMoneyBy: "{name} paid with own money",
     noReceipt: "No Receipt",
+    takeBack: "{name} took money back from the pool",
   },
   owed: {
     title: "The Pool wallet owes {name}",
     costs: "{count} own-money {count|cost|costs}",
     noReceipt: "{count} with no Receipt",
     notHolder: "Paid back in the Settlement",
+    /** TODO(designer): English not given in Jira. */
+    holderCosts: "{count} own-money {count|cost|costs} · not out of the pool yet",
+    takeBack: "Take it back from the pool",
+    /** TODO(designer): English not given in Jira. */
+    takeBackNone: "The pool has no money to take back right now",
+    settlementStarted: "Settle-up has started. What's left is already in the settle-up transfers.",
+  },
+  /**
+   * SUC-84, the take-back sheet. TODO(designer): Jira gives English only for `settling`; every other line
+   * here is a placeholder translation of the designer's Thai, for them to replace.
+   */
+  takeBack: {
+    /** TODO(designer): English not given in Jira. */
+    title: "Take money back from the pool",
+    description: "The pool money sits in the Trip account you hold. This record tells everyone you took this part back.",
+    amountLabel: "How much to take back",
+    help: "You can take back up to {max}",
+    helpWallet: "You can take back up to {max}, as much as the pool has",
+    owes: "The pool owes you",
+    wallet: "The pool has",
+    left: "The pool will have",
+    leftShort: "Left to pay back at settle-up",
+    submit: "Record taking back {amount}",
+    submitPlain: "Record taking it back",
+    saving: "Saving…",
+    cancel: "Cancel",
+    over: "You can take back at most {max}",
+    errorSummary: "Fix the amount before saving",
+    issues: {
+      amount: {
+        required: "Enter the amount you took back",
+        invalid: "Enter a number, like 800",
+        too_small: "Enter more than ฿0",
+      },
+      other: "Check this field again",
+    },
+    settling: "Settle-up has started, so you can't take money back from the pool. What's left is already in the settle-up transfers.",
+    footnote: "Everyone sees this in the Pool log, as money out",
+    failed: "Couldn't save. Try again.",
+    closed: "This Trip is closed, so you can't take money back from the pool",
+    forbidden: "You can't do this any more. Only whoever holds the Trip's money now can take money back from the pool.",
+    saved: "Recorded: money taken back from the pool",
   },
   method: {
     transfer: "Transfer",
@@ -113,6 +156,11 @@ export const poolLog = {
       editFor: "{actor} edited {payer}'s own-money cost “{title}”",
       deleteFor: "{actor} deleted {payer}'s own-money cost “{title}”",
       subject: "Own-money cost “{title}”",
+    },
+    takeBack: {
+      create: "{actor} took {amount} back from the pool",
+      /** TODO(designer): English not given in Jira. */
+      subject: "Took {amount} back from the pool",
     },
     expense: {
       create: "{actor} added the expense “{title}”",

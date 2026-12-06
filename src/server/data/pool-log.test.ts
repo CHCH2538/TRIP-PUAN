@@ -412,7 +412,7 @@ describe("an own-money cost in the Pool log", () => {
       databaseId: "tp",
       tableId: "advance_repayments",
       rowId: "taken-1",
-      data: { tripId, expenseId: first, memberId: memberIdOf("แพร"), amountSatang: 60_000, paidOn: "2027-01-06", recordedByMemberId: memberIdOf("แพร") },
+      data: { tripId, expenseId: first, memberId: memberIdOf("แพร"), amountSatang: 60_000, paidOn: "2027-01-06", recordedByMemberId: memberIdOf("แพร"), takeBackId: "taken-1" },
     });
     expect((await getPoolLogFor(guy(), tripId))!.owed).toEqual([
       expect.objectContaining({ satang: 10_000, costCount: 1, noReceiptCount: 1 }),

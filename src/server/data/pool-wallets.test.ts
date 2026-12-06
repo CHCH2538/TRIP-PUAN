@@ -317,6 +317,14 @@ describe("the Money holder lock: any money through the Pool wallet (SUC-56 M2)",
     await expect(proposeMoneyHolder.execute(ton(), { tripId, memberId: guyMemberId })).rejects.toBeInstanceOf(ForbiddenError);
   });
 
+  it("locks once the Money holder takes money back from the Pool wallet: a take-back row alone is money out (SUC-84)", async () => {
+    const { tripId, guyMemberId } = await joinedTrip();
+    expect(await hasMoneyMoved(fake.db, tripId)).toBe(false);
+    fake.tables("advance_repayments").push({ $id: "r1", tripId, expenseId: "gone", memberId: guyMemberId, amountSatang: 100, takeBackId: "t-0" });
+    expect(await hasMoneyMoved(fake.db, tripId)).toBe(true);
+    await expect(proposeMoneyHolder.execute(ton(), { tripId, memberId: guyMemberId })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
   it("locks once a payment into the Pool wallet is confirmed, not while it waits (SUC-10; more in payments.test.ts)", async () => {
     const { tripId, guyMemberId } = await joinedTrip();
     fake.tables("payments").push({ $id: "p1", tripId, memberId: guyMemberId, status: "waiting" });
