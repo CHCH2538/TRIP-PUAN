@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { at, fake, guy, memberIdOf, mint, prae, resetSlipTrip, send, setup, slipImage, slipRow, stranger, ton } from "@/test/slip-trip";
-import { withChangeSource } from "../data/change-history";
 import type { MutationContext } from "../data/mutation";
 import { recordPayment } from "../data/payments";
+import { throughAiApp } from "../data/record-origin";
 import type { Scope } from "../oauth/scopes";
 import { callTool, type CallerApp, type Tool, type ToolOutcome } from "./registry";
 import { confirmSlipTool, TOOLS, type SlipProof } from "./tools";
@@ -17,9 +17,13 @@ const BOTH: Scope[] = ["trips:read", "trips:itinerary", "trips:money", "trips:me
 /** The app behind the calls here: a known one, as /api/mcp names it from the stored grant. */
 const CLAUDE: CallerApp = { unverified: false, limitKey: "https://claude.ai/oauth/mcp-client-metadata" };
 
-/** As /api/mcp calls it: the Change history marked, a fresh grant per call so the write limit stays out of the way. */
-const run = (ctx: MutationContext, name: string, args: Record<string, unknown>, scopes: Scope[] = BOTH, tools: ReadonlyMap<string, Tool> = TOOLS) =>
-  callTool(tools, name, args, { ctx: { ...ctx, db: withChangeSource(ctx.db, "claude.ai") }, grantId: randomUUID(), scopes, app: CLAUDE });
+/** As /api/mcp calls it: the database as a connection to claude.ai gets it, a fresh grant per call so the write limit stays out of the way. */
+const run = (ctx: MutationContext, name: string, args: Record<string, unknown>, scopes: Scope[] = BOTH, tools: ReadonlyMap<string, Tool> = TOOLS) => {
+  const grantId = randomUUID();
+  return callTool(tools, name, args, { ctx: { ...ctx, db: throughAiApp(ctx.db, { host: "claude.ai", grantId }) }, grantId, scopes, app: CLAUDE });
+};
+/** Every add of a money record takes a key (money-rule.test.ts): a new one here, for a new record. */
+const newKey = () => ({ idempotencyKey: randomUUID() });
 
 const dataOf = (outcome: ToolOutcome) => {
   if (outcome.kind !== "ok") throw new Error(`expected ok, got ${JSON.stringify(outcome)}`);
@@ -38,13 +42,13 @@ const WRITE_TOOLS: Record<string, { box: Box; destructiveHint: boolean; idempote
   bring_back_member: { box: "members", destructiveHint: true, idempotentHint: true },
   create_invite_link: { box: "members", destructiveHint: true, idempotentHint: false },
   turn_off_invite_link: { box: "members", destructiveHint: true, idempotentHint: true },
-  create_collection: { box: "money", destructiveHint: false, idempotentHint: false },
+  create_collection: { box: "money", destructiveHint: false, idempotentHint: true },
   update_collection: { box: "money", destructiveHint: true, idempotentHint: false },
   confirm_slip: { box: "money", destructiveHint: true, idempotentHint: true },
   reject_slip: { box: "money", destructiveHint: true, idempotentHint: true },
-  record_pool_expense: { box: "money", destructiveHint: false, idempotentHint: false },
+  record_pool_expense: { box: "money", destructiveHint: false, idempotentHint: true },
   update_pool_expense: { box: "money", destructiveHint: true, idempotentHint: true },
-  record_side_expense: { box: "money", destructiveHint: false, idempotentHint: false },
+  record_side_expense: { box: "money", destructiveHint: false, idempotentHint: true },
   update_side_expense: { box: "money", destructiveHint: true, idempotentHint: true },
   start_settlement: { box: "money", destructiveHint: true, idempotentHint: true },
   mark_transfer_sent: { box: "money", destructiveHint: false, idempotentHint: true },
@@ -178,7 +182,7 @@ describe("the write tools in the registry", () => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       const { tripId } = await setup();
       const history = fake.tables("change_history").length;
-      const outcome = await run(limiterDown(prae(), () => true), "record_pool_expense", {
+      const outcome = await run(limiterDown(prae(), () => true), "record_pool_expense", { ...newKey(),
         tripId,
         title: "ราเมน",
         amountSatang: 10_000,
@@ -195,7 +199,7 @@ describe("the write tools in the registry", () => {
   it("keep the mutation's own permission rule: a plain Member or a stranger is refused", async () => {
     const { tripId } = await setup();
     expect(await run(guy(), "add_member", { tripId, name: "ป๋อง" })).toEqual({ kind: "tool_error", code: "forbidden" });
-    expect(await run(stranger(), "create_collection", { tripId, amountSatang: 100, dueDate: "2027-02-01" })).toEqual({ kind: "tool_error", code: "forbidden" });
+    expect(await run(stranger(), "create_collection", { ...newKey(), tripId, amountSatang: 100, dueDate: "2027-02-01" })).toEqual({ kind: "tool_error", code: "forbidden" });
   });
 });
 
@@ -251,7 +255,7 @@ describe("each write tool reaches its mutation", () => {
   it("Collections: create with amounts in satang, then update", async () => {
     const { tripId } = await setup();
     const { collectionId } = dataOf(
-      await run(prae(), "create_collection", { tripId, name: "ค่ารถ", amountSatang: 250_050, dueDate: "2027-02-01", memberAmountsSatang: { [memberIdOf("น้อง")]: 0 } }),
+      await run(prae(), "create_collection", { ...newKey(), tripId, name: "ค่ารถ", amountSatang: 250_050, dueDate: "2027-02-01", memberAmountsSatang: { [memberIdOf("น้อง")]: 0 } }),
     ) as { collectionId: string };
     expect(row("collections", collectionId)).toMatchObject({ name: "ค่ารถ", amountSatang: 250_050, dueDate: "2027-02-01" });
     expect(fake.tables("collection_amounts").find((a) => a.collectionId === collectionId)).toMatchObject({ memberId: memberIdOf("น้อง"), amountSatang: 0 });
@@ -263,7 +267,7 @@ describe("each write tool reaches its mutation", () => {
   it("Pool expenses: record, then update", async () => {
     const { tripId } = await setup();
     const { expenseId } = dataOf(
-      await run(prae(), "record_pool_expense", { tripId, title: "ราเมน", amountSatang: 100_001, spentOn: "2026-12-03", categoryId: "food", chargedTo: "all" }),
+      await run(prae(), "record_pool_expense", { ...newKey(), tripId, title: "ราเมน", amountSatang: 100_001, spentOn: "2026-12-03", categoryId: "food", chargedTo: "all" }),
     ) as { expenseId: string };
     expect(row("pool_expenses", expenseId)).toMatchObject({ title: "ราเมน", amountSatang: 100_001, note: null });
     const shares = fake.tables("pool_expense_shares").filter((s) => s.expenseId === expenseId);
@@ -288,7 +292,7 @@ describe("each write tool reaches its mutation", () => {
     const { tripId } = await setup();
     const memberIds = [memberIdOf("กาย"), memberIdOf("มิ้นท์")];
     const { sideExpenseId } = dataOf(
-      await run(guy(), "record_side_expense", { tripId, title: "แท็กซี่", amountSatang: 30_000, spentOn: "2026-12-03", categoryId: "transport", chargedTo: "some", memberIds }),
+      await run(guy(), "record_side_expense", { ...newKey(), tripId, title: "แท็กซี่", amountSatang: 30_000, spentOn: "2026-12-03", categoryId: "transport", chargedTo: "some", memberIds }),
     ) as { sideExpenseId: string };
     expect(row("side_expenses", sideExpenseId)).toMatchObject({ title: "แท็กซี่", amountSatang: 30_000, paidByMemberId: memberIds[0] });
 
@@ -300,7 +304,7 @@ describe("each write tool reaches its mutation", () => {
 
   it("Settlement: start it, then a payer marks their transfer sent", async () => {
     const { tripId } = await setup();
-    await run(prae(), "record_pool_expense", { tripId, title: "ที่พัก", amountSatang: 1_000_000, spentOn: "2026-12-03", categoryId: "stay", chargedTo: "all" });
+    await run(prae(), "record_pool_expense", { ...newKey(), tripId, title: "ที่พัก", amountSatang: 1_000_000, spentOn: "2026-12-03", categoryId: "stay", chargedTo: "all" });
     at("2027-04-10T03:00:00.000Z");
     expect(dataOf(await run(ton(), "start_settlement", { tripId }))).toEqual({ alreadyStarted: false });
     expect(row("settlements", tripId)).toBeDefined();
@@ -376,13 +380,13 @@ describe("Change history marked with the connected app's host (security 19, SUC-
     const mintId = memberIdOf("มิ้นท์");
     const ok = async (ctx: MutationContext, name: string, args: Record<string, unknown>) => dataOf(await run(ctx, name, args));
 
-    const { collectionId: c2 } = (await ok(prae(), "create_collection", { tripId, amountSatang: 50_000, dueDate: "2027-02-01" })) as { collectionId: string };
+    const { collectionId: c2 } = (await ok(prae(), "create_collection", { ...newKey(), tripId, amountSatang: 50_000, dueDate: "2027-02-01" })) as { collectionId: string };
     await ok(prae(), "update_collection", { tripId, collectionId: c2, name: "ค่ารถ", dueDate: "2027-02-02" });
     const expense = { title: "ราเมน", amountSatang: 10_000, spentOn: "2026-12-03", categoryId: "food", chargedTo: "all" };
-    const { expenseId } = (await ok(prae(), "record_pool_expense", { tripId, ...expense })) as { expenseId: string };
+    const { expenseId } = (await ok(prae(), "record_pool_expense", { ...newKey(), tripId, ...expense })) as { expenseId: string };
     const { version } = await ok(prae(), "get_pool_expense", { tripId, expenseId });
     await ok(prae(), "update_pool_expense", { tripId, expenseId, version, ...expense, amountSatang: 20_000, note: null });
-    const { sideExpenseId } = (await ok(guy(), "record_side_expense", { tripId, ...expense })) as { sideExpenseId: string };
+    const { sideExpenseId } = (await ok(guy(), "record_side_expense", { ...newKey(), tripId, ...expense })) as { sideExpenseId: string };
     await ok(guy(), "update_side_expense", { tripId, sideExpenseId, ...expense, amountSatang: 20_000, note: null });
     await ok(ton(), "mark_member_left", { tripId, memberId: mintId });
     await ok(ton(), "bring_back_member", { tripId, memberId: mintId });
@@ -415,7 +419,7 @@ describe("SUC-61's six history actions, written through Claude (security conditi
 
   it("mark_transfer_sent writes exactly one settlement_transfer_sent row with the app's host", async () => {
     const { tripId } = await setup();
-    await run(prae(), "record_pool_expense", { tripId, title: "ที่พัก", amountSatang: 1_000_000, spentOn: "2026-12-03", categoryId: "stay", chargedTo: "all" });
+    await run(prae(), "record_pool_expense", { ...newKey(), tripId, title: "ที่พัก", amountSatang: 1_000_000, spentOn: "2026-12-03", categoryId: "stay", chargedTo: "all" });
     at("2027-04-10T03:00:00.000Z");
     dataOf(await run(ton(), "start_settlement", { tripId }));
     const view = dataOf(await callTool(TOOLS, "get_settlement", { tripId }, { ctx: guy(), grantId: randomUUID(), scopes: BOTH, app: CLAUDE }));

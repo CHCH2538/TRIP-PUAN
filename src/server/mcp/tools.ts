@@ -8,6 +8,7 @@ import { addNameOnlyMember, bringBackMember, listMembersFor, markMemberLeft, rem
 import { InvalidInputError, type MutationContext } from "../data/mutation";
 import { getPoolExpenseFor, recordPoolExpense, updatePoolExpense } from "../data/pool-expenses";
 import { getChangeHistoryFor, getPoolLogFor } from "../data/pool-log";
+import { addOnce } from "../data/record-origin";
 import { getSettlementFor, markTransferSent, startSettlement } from "../data/settlement";
 import { listSideExpensesFor, recordSideExpense, updateSideExpense } from "../data/side-expenses";
 import { confirmSlip, listSlipsToReviewFor, rejectSlip } from "../data/slip-review";
@@ -72,6 +73,24 @@ const bahtText = (amount: Satang): string => {
 };
 
 const done = { done: true };
+
+/**
+ * SUC-89, ADR 0007 section 6: every tool that adds a money record takes this key, and the same call
+ * again with the same key adds nothing (addOnce). Said in each of those tools' descriptions. Each
+ * handler gives addOnce all its other arguments as `call`, so none can be left out of what makes two
+ * calls the same.
+ */
+const idempotencyKey = z
+  .string()
+  .regex(/^[A-Za-z0-9._:-]{8,100}$/)
+  .describe("A new random key for each new record (a UUID is fine), 8 to 100 letters, digits, . _ : or -. Send the same key again only to retry the same call.");
+const ADD_NOTE =
+  "Needs idempotencyKey: the same call again with the same key adds nothing and answers with the first record and alreadyAdded true. A key sent with anything changed is a new record, so use a new key for every new record.";
+/** Said by the tools that change a money record. */
+const OWN_ONLY_NOTE =
+  "Only a record that this same person added through this same connected app: one made in the Trip Puan app, by someone else or through another app is refused as forbidden, and the person changes it in the app. No tool deletes a money record.";
+/** An add tool's answer: the record's ID under its own name, and whether this call added it or an earlier one did. */
+const added = (idName: string, { id, alreadyAdded }: { id: string; alreadyAdded: boolean }) => ({ [idName]: id, ...(alreadyAdded && { alreadyAdded: true }) });
 /** All create_invite_link ever answers: that it was made, and where the person finds it. */
 const INVITE_LINK_MADE = { created: true, shareFrom: "The new Invite link is in the Trip Puan app, on the Trip's invite screen. Share it from there." };
 
@@ -394,11 +413,12 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
   [
     "create_collection",
     defineTool({
-      ...write("money", false, false),
+      ...write("money", false, true),
       title: "Ask everyone for money",
       description: describeWrite(
         "For the Trip creator or Money holder: a new Collection asking every Member for amountSatang by dueDate. memberAmountsSatang gives some Members their own amount (0: they don't pay this one). Left members are exempt.",
         MONEY_NOTE,
+        ADD_NOTE,
       ),
       args: z
         .object({
@@ -407,16 +427,24 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
           amountSatang: satang,
           dueDate: day,
           memberAmountsSatang: z.record(id, z.number().int().min(0)).optional().describe("memberId (from list_members) to satang."),
+          idempotencyKey,
         })
         .strict(),
-      handler: (ctx, { tripId, name, amountSatang, dueDate, memberAmountsSatang = {} }) =>
-        createCollection.execute(ctx, {
-          tripId,
-          name: name ?? "",
-          amount: bahtText(amountSatang),
-          dueDate,
-          amounts: Object.fromEntries(Object.entries(memberAmountsSatang).map(([memberId, amount]) => [memberId, bahtText(amount)])),
-        }),
+      handler: async (ctx, { idempotencyKey: key, ...call }) =>
+        added(
+          "collectionId",
+          await addOnce(ctx, "collection", key, call, async (once) => {
+            const { tripId, name, amountSatang, dueDate, memberAmountsSatang = {} } = call;
+            const { collectionId } = await createCollection.execute(once, {
+              tripId,
+              name: name ?? "",
+              amount: bahtText(amountSatang),
+              dueDate,
+              amounts: Object.fromEntries(Object.entries(memberAmountsSatang).map(([memberId, amount]) => [memberId, bahtText(amount)])),
+            });
+            return collectionId;
+          }),
+        ),
     }),
   ],
   [
@@ -426,6 +454,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       title: "Rename a Collection or move its due date",
       description: describeWrite(
         "For the Trip creator or Money holder. Send both fields as they should be after the change (get_collection shows them now): name null clears it. Amounts can't be changed.",
+        OWN_ONLY_NOTE,
       ),
       args: z.object({ tripId: id, collectionId: id.describe("From list_collections."), name: text.nullable(), dueDate: day }).strict(),
       handler: async (ctx, { tripId, collectionId, name, dueDate }) => (await updateCollection.execute(ctx, { tripId, collectionId, name: name ?? "", dueDate }), done),
@@ -449,14 +478,19 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
   [
     "record_pool_expense",
     defineTool({
-      ...write("money", false, false),
+      ...write("money", false, true),
       title: "Record a Pool expense",
       description: describeWrite(
         "For the Trip creator or Money holder: money spent from the Pool wallet, split equally. Spending past the Pool wallet is allowed (a Shortfall).",
         MONEY_NOTE,
+        ADD_NOTE,
       ),
-      args: z.object(expenseArgs).strict(),
-      handler: (ctx, { tripId, ...expense }) => recordPoolExpense.execute(ctx, { tripId, ...expenseInput(expense) }),
+      args: z.object({ ...expenseArgs, idempotencyKey }).strict(),
+      handler: async (ctx, { idempotencyKey: key, ...call }) =>
+        added(
+          "expenseId",
+          await addOnce(ctx, "poolExpense", key, call, async (once) => (await recordPoolExpense.execute(once, { tripId: call.tripId, ...expenseInput(call) })).expenseId),
+        ),
     }),
   ],
   [
@@ -467,6 +501,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       description: describeWrite(
         "For the Trip creator or Money holder. Send every field as it should be after the change (get_pool_expense shows them now): note null clears it. The split is worked out again. Refused as changed when someone edited it since get_pool_expense: read it again.",
         MONEY_NOTE,
+        OWN_ONLY_NOTE,
       ),
       args: z
         .object({
@@ -484,11 +519,15 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
   [
     "record_side_expense",
     defineTool({
-      ...write("money", false, false),
+      ...write("money", false, true),
       title: "Record a Side expense",
-      description: describeWrite("Money the signed-in Member paid for others outside the Pool wallet, split equally. Not for themselves alone.", MONEY_NOTE),
-      args: z.object(expenseArgs).strict(),
-      handler: (ctx, { tripId, ...expense }) => recordSideExpense.execute(ctx, { tripId, ...expenseInput(expense) }),
+      description: describeWrite("Money the signed-in Member paid for others outside the Pool wallet, split equally. Not for themselves alone.", MONEY_NOTE, ADD_NOTE),
+      args: z.object({ ...expenseArgs, idempotencyKey }).strict(),
+      handler: async (ctx, { idempotencyKey: key, ...call }) =>
+        added(
+          "sideExpenseId",
+          await addOnce(ctx, "sideExpense", key, call, async (once) => (await recordSideExpense.execute(once, { tripId: call.tripId, ...expenseInput(call) })).sideExpenseId),
+        ),
     }),
   ],
   [
@@ -499,6 +538,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       description: describeWrite(
         "Only the Member who recorded it. Send every field as it should be after the change (list_side_expenses shows them now): note null clears it. The split is worked out again.",
         MONEY_NOTE,
+        OWN_ONLY_NOTE,
       ),
       args: z.object({ ...expenseUpdateArgs, sideExpenseId: id.describe("From list_side_expenses.") }).strict(),
       handler: async (ctx, { tripId, sideExpenseId, ...expense }) =>

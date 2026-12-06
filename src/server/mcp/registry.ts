@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { ForbiddenError, InvalidInputError, type MutationContext } from "../data/mutation";
+import { asAiCall } from "../data/record-origin";
 import { checkLimit, type Limit } from "../limits";
 import { ALL_UNKNOWN_APPS_READS_PER_MINUTE, KNOWN_APP_READS_PER_MINUTE, UNKNOWN_APP_READS_PER_MINUTE } from "../oauth/client-limits";
 import { READ_SCOPE, type Scope } from "../oauth/scopes";
@@ -110,7 +111,11 @@ export async function callTool(tools: ReadonlyMap<string, Tool>, name: string, r
   const args = tool.args.safeParse(rawArgs ?? {});
   if (!args.success) return { kind: "tool_error", code: "invalid_input", issues: issuesOf(args.error) };
   try {
-    const data = await tool.handler(caller.ctx, args.data);
+    const run = () => tool.handler(caller.ctx, args.data);
+    // SUC-89: a write runs as an AI call (record-origin.ts), and only on the context /api/mcp builds
+    // (throughAiApp): anything else throws here, a bug. So the rule for what an AI app may edit always
+    // knows which connection is acting, also when a handler hands a mutation another database handle.
+    const data = await (tool.scope === READ_SCOPE ? run() : asAiCall(caller.ctx, run));
     if (!data) return { kind: "tool_error", code: "not_found" };
     return { kind: "ok", data: caller.app.unverified && tool.forUnverifiedApp ? tool.forUnverifiedApp(data) : data };
   } catch (error) {

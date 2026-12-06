@@ -320,11 +320,18 @@ describe("tools", () => {
     });
     const before = fake.tables("change_history").length;
     token = connect("trips:read trips:money");
-    const expense = { tripId, title: "ข้าวเย็น", amountSatang: 184_000, spentOn: new Date().toISOString().slice(0, 10), categoryId: "food", chargedTo: "all" };
+    const expense = { tripId, title: "ข้าวเย็น", amountSatang: 184_000, spentOn: new Date().toISOString().slice(0, 10), categoryId: "food", chargedTo: "all", idempotencyKey: "retry-key-0001" };
     const ok = await call(modern("tools/call", { name: "record_pool_expense", arguments: expense }));
     expect(ok.body.result.isError).toBe(false);
     const rows = fake.tables("change_history").slice(before);
     expect(rows.map((r) => [r.action, r.viaHost])).toEqual([["pool_expense_created", "claude.ai"]]);
+    // SUC-89: the record keeps where it came from, and the same call again (a retry) adds nothing.
+    const myMemberId = fake.tables("members").find((m) => m.userId === ME)!.$id;
+    expect(fake.tables("pool_expenses")).toEqual([expect.objectContaining({ originHost: "claude.ai", originMemberId: myMemberId })]);
+    const again = await call(modern("tools/call", { name: "record_pool_expense", arguments: expense }));
+    expect(again.body.result.structuredContent).toEqual({ expenseId: fake.tables("pool_expenses")[0]!.$id, alreadyAdded: true });
+    expect(fake.tables("pool_expenses")).toHaveLength(1);
+    expect(fake.tables("change_history").slice(before)).toHaveLength(1);
   });
 
   it("tools/call: list_trips returns the person's Trips as structured data and the same JSON as text", async () => {
