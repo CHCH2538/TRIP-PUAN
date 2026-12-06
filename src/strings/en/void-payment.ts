@@ -18,7 +18,7 @@ export const voidPayment = {
     /** Cancelled already, or the Money holder changed, after the sheet opened. */
     forbidden: "This Payment can't be cancelled any more.",
     /** The Settlement started after the sheet opened. */
-    settling: "Settling up has started, so Payments can't be cancelled any more.",
+    settling: "The Settlement has started, so Payments can't be cancelled any more.",
     failed: "Couldn't cancel. Try again.",
   },
 
