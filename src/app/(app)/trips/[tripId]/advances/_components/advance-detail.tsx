@@ -12,7 +12,7 @@ import { categoryIcon, memberLabel, perPersonText } from "../../expenses/_compon
 import { LeftPill } from "../../../_components/left-pill";
 import { AdvanceDecision } from "./advance-decision";
 import type { ApproversView } from "@/server/data/advances";
-import { advancePaidBack, advanceState, approversLine } from "./advance-format";
+import { ADVANCE_PILL, advancePaidBack, advanceState, approversLine, cantBeApproved } from "./advance-format";
 import { AdvanceStatusPill } from "./advance-row";
 import type { Advance, AdvanceFormAction } from "./types";
 
@@ -20,12 +20,12 @@ export type AdvanceDetailProps = {
   tripId: string;
   advance: Advance;
   /**
-   * Who may approve it, for "รอต้นหรือแพรอนุมัติ": the Trip creator and the Money holder, never the
-   * payer; any other Member when the payer is both; nobody in a Trip of one Member.
+   * Who approves it, for "รอแพร (คนถือเงิน) อนุมัติ": the Money holder, never the payer (ADR 0009
+   * section 5). When the payer holds the money nobody can, and the pill and the line say so.
    */
   approvers: ApproversView;
   /**
-   * One of its approvers, while it is pending and the Trip isn't Closed, and never on their
+   * Its approver (the Money holder), while it is pending and the Trip isn't Closed, and never on their
    * own Advance. `hasReceiptOrWaiver` false: approve gives way to what it needs; reject still works.
    */
   decide?: { approveAction: AdvanceFormAction; rejectHref: string; hasReceiptOrWaiver: boolean };
@@ -35,7 +35,7 @@ export type AdvanceDetailProps = {
    */
   payBackHref?: string;
   /**
-   * The payer while pending or rejected; the Trip creator and the Money holder at any time while the
+   * The payer while pending or rejected; the Money holder once it is approved, while the
    * Trip is open. Leave `deleteHref` out once it is paid back (money has moved: see the report).
    */
   manage?: { editHref?: string; deleteHref?: string };
@@ -107,7 +107,13 @@ export function AdvanceDetail({ tripId, advance, approvers, decide, payBackHref,
         <Amount satang={advance.satang} size="lg" className={cn(state === "rejected" && "text-ink-muted line-through decoration-[3px]")} />
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1">
-        <AdvanceStatusPill state={state} />
+        {state === "pending" && cantBeApproved(approvers) ? (
+          <Pill variant={ADVANCE_PILL.pending.variant} icon={ADVANCE_PILL.pending.icon}>
+            {t.cantApprove}
+          </Pill>
+        ) : (
+          <AdvanceStatusPill state={state} />
+        )}
         {/* Plain, like the status pill beside it: the History link below is the way in (SUC-73). */}
         {advance.isEdited ? <Pill icon={Pencil}>{getStrings().expenses.detail.edited}</Pill> : null}
       </div>

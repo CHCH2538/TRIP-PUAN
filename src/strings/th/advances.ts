@@ -1,14 +1,12 @@
-// Advances (SUC-22): a Member pays a trip cost with their own money and records it. Once the Trip
-// creator or the Money holder approves it (any other Member, when the payer is both), the Pool wallet
-// owes that Member the amount: cleared at the Settlement, or paid back earlier by the Money holder.
+// Advances (SUC-22): a Member pays a trip cost with their own money and records it. Once the Money
+// holder approves it (ADR 0009 section 5), the Pool wallet owes that Member the amount: cleared at the
+// Settlement, or paid back earlier by the Money holder.
 // Thai terms: สำรองจ่าย (Advance), กองกลาง (Pool wallet), คนถือเงิน (Money holder), คนสร้างทริป (Trip creator),
 // ยอด (Balance), เคลียร์เงิน (Settlement), บันทึกกองกลาง (Pool log), ประวัติการแก้ไข (Change history),
 // ใบเสร็จ (Receipt), หาร (split). "กองกลางติดเงิน{name}" says the Pool wallet owes them.
 export const advances = {
   name: "สำรองจ่าย",
   viewer: "{name} (ฉัน)",
-  /** Who approves, by name: "ต้นหรือแพร". One name when the Trip creator is the Money holder. */
-  approversJoin: "หรือ",
   /** One generic line for `failed`. */
   failed: "บันทึกไม่สำเร็จ ลองอีกครั้ง",
   /** `closed`: the Trip was Closed while the sheet was open. */
@@ -34,6 +32,8 @@ export const advances = {
     paidBack: "คืนเงินแล้ว",
     rejected: "ไม่อนุมัติ",
   },
+  /** In place of `status.pending`, on a waiting Advance that nobody can approve (designer, Jira SUC-84 12360). */
+  cantApprove: "อนุมัติไม่ได้",
 
   /** The "who paid" switch, first in both sheets for the Trip creator and the Money holder. */
   paidBySwitch: {
@@ -48,15 +48,13 @@ export const advances = {
     paidBy: "จ่ายโดย",
     ownMoney: "เงินตัวเอง",
     titlePlaceholder: "เช่น ค่าน้ำแข็ง",
-    /** {approvers}: "ต้นหรือแพร". */
-    help: "นับเมื่อ{approvers}อนุมัติ แล้วกองกลางจะติดเงินคุณเท่านี้ คืนให้ตอนเคลียร์เงิน",
-    /** The payer is both Trip creator and Money holder: any other Member approves it. */
-    helpAnyMember: "นับเมื่อคนอื่นในทริปคนไหนก็ได้อนุมัติ แล้วกองกลางจะติดเงินคุณเท่านี้ คืนให้ตอนเคลียร์เงิน",
-    /** The payer is both, and nobody else in the Trip can approve (a Trip of one Member). */
-    helpNoApprover: "ทริปนี้ยังไม่มีคนอื่นที่อนุมัติให้ได้ สำรองจ่ายจึงยังไม่นับ ชวนเพื่อนเข้าทริปก่อนแล้วให้เพื่อนอนุมัติ",
+    /** {holder}: the Money holder, who approves it (designer, Jira SUC-84 12289). */
+    help: "นับเมื่อ{holder} (คนถือเงิน) อนุมัติ แล้วกองกลางจะติดเงินคุณเท่านี้ คืนให้ตอนเคลียร์เงิน",
+    /** A Trip with no Trip account yet: {creator}, the Trip creator, holds the money for now (designer, Jira SUC-84 12353). */
+    helpCreatorForNow: "นับเมื่อ{creator} (คนสร้างทริป ถือเงินไปก่อน) อนุมัติ แล้วกองกลางจะติดเงินคุณเท่านี้ คืนให้ตอนเคลียร์เงิน",
     /** Editing a rejected Advance sends it back to be approved. */
     editRejected: "แก้ตามเหตุผลแล้วบันทึก จะส่งไปรออนุมัติอีกครั้ง",
-    /** The Trip creator or Money holder edits an approved Advance. */
+    /** The Money holder edits an approved Advance. */
     editApproved: "อนุมัติแล้ว แก้แล้วยอดของ{name}และคนที่หารจะเปลี่ยนทันที",
     footnoteNew: "ทุกคนในทริปเห็นสำรองจ่ายนี้ ยังไม่นับจนกว่าจะอนุมัติ",
     footnoteEdit: "การแก้ไขจะอยู่ในประวัติการแก้ไขที่ทุกคนเห็น",
@@ -76,14 +74,18 @@ export const advances = {
     /** "สำรองจ่าย · เครื่องดื่ม". */
     kind: "สำรองจ่าย · {category}",
     explain: {
-      /** {approvers}: "ต้นหรือแพร". */
-      pending: "ยังไม่นับในยอดของใคร รอ{approvers}อนุมัติ",
+      /** {holder}: the Money holder, who approves it (designer, Jira SUC-84 12289). */
+      pending: "ยังไม่นับในยอดของใคร รอ{holder} (คนถือเงิน) อนุมัติ",
+      /** A Trip with no Trip account yet: {creator}, the Trip creator, holds the money for now (designer, Jira SUC-84 12353). */
+      pendingCreatorForNow: "ยังไม่นับในยอดของใคร รอ{creator} (คนสร้างทริป ถือเงินไปก่อน) อนุมัติ",
+      /** The payer's own. {approvers}: the approver's name. */
       pendingMine: "ยังไม่นับ รอ{approvers}อนุมัติ แก้หรือลบได้จนกว่าจะอนุมัติ",
-      /** {name}, the payer, is Trip creator and Money holder: the viewer, another Member, may approve it. */
-      pendingAnyMember: "ยังไม่นับในยอดของใคร {name}เป็นทั้งคนสร้างทริปและคนถือเงิน เลยให้คนอื่นในทริปอนุมัติแทน",
-      pendingMineAnyMember: "ยังไม่นับ รอคนอื่นในทริปคนไหนก็ได้อนุมัติ แก้หรือลบได้จนกว่าจะอนุมัติ",
-      /** The payer's own, when nobody else in the Trip can approve it (a Trip of one Member). */
-      pendingNoApprover: "ยังไม่นับ ทริปนี้ยังไม่มีคนอื่นที่อนุมัติให้ได้ ชวนเพื่อนเข้าทริปก่อนแล้วให้เพื่อนอนุมัติ",
+      /**
+       * The payer holds the Trip's money now, so nobody can approve it (designer, Jira SUC-84 12360: the
+       * first sentence of each line; the rest names the own-money path and arrives with it).
+       */
+      pendingPayerHoldsMoney: "ยังไม่นับในยอดของใคร และอนุมัติไม่ได้ เพราะตอนนี้{payer}ถือเงินของทริปเอง",
+      pendingMinePayerHoldsMoney: "สำรองจ่ายนี้อนุมัติไม่ได้ เพราะตอนนี้คุณถือเงินของทริปเอง",
       approved: "กองกลางติดเงิน{name} {amount} คืนให้ตอนเคลียร์เงิน",
       partlyPaidBack: "คืนแล้ว {paid} กองกลางยังติดเงิน{name} {left} คืนให้ตอนเคลียร์เงิน",
       paidBack: "คืนเงินให้{name}ครบแล้ว ไม่ต้องคืนตอนเคลียร์เงิน",

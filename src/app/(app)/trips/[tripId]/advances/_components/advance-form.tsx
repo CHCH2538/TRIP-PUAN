@@ -38,13 +38,12 @@ export type AdvanceFormProps = {
   };
   /**
    * Edit only: where it stands now. `rejected` shows the reason and says saving sends it back to be
-   * approved; `approved` (Trip creator or Money holder) says Balances change at once.
+   * approved; `approved` (Money holder) says Balances change at once.
    */
   editing?: { status: "pending" } | { status: "rejected"; decidedByName: string; reason?: string } | { status: "approved" };
   /**
-   * Who may approve it, for "นับเมื่อต้นหรือแพรอนุมัติ": the Trip creator and the Money holder,
-   * never the payer; any other Member when the payer is both; nobody in a Trip of one Member, and
-   * the form says so. Every Advance waits for approval, whoever records it.
+   * Who approves it, for "นับเมื่อแพร (คนถือเงิน) อนุมัติ": the Money holder, never the payer (ADR
+   * 0009 section 5). When the payer holds the money nobody can, and the form says so.
    */
   approvers: ApproversView;
   /** Trip creator only: the dashed "เพิ่มหมวด" chip, as S11. */

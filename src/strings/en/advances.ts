@@ -1,5 +1,5 @@
-// Advances (SUC-22): a Member pays a trip cost with their own money and records it. Once the Trip
-// creator or the Money holder approves it, the Pool wallet owes that Member the amount: cleared at the
+// Advances (SUC-22): a Member pays a trip cost with their own money and records it. Once the Money
+// holder approves it (ADR 0009 section 5), the Pool wallet owes that Member the amount: cleared at the
 // Settlement, or paid back earlier by the Money holder.
 // Thai terms: สำรองจ่าย (Advance), กองกลาง (Pool wallet), คนถือเงิน (Money holder), คนสร้างทริป (Trip creator),
 // ยอด (Balance), เคลียร์เงิน (Settlement), บันทึกกองกลาง (Pool log), ประวัติการแก้ไข (Change history),
@@ -9,8 +9,6 @@ import type { Strings } from "@/strings";
 export const advances = {
   name: "Advance",
   viewer: "{name} (you)",
-  /** Who approves, by name: "Ton or Prae". One name when the Trip creator is the Money holder. */
-  approversJoin: " or ",
   /** One generic line for `failed`. */
   failed: "Couldn't save. Try again.",
   /** `closed`: the Trip was Closed while the sheet was open. */
@@ -36,6 +34,8 @@ export const advances = {
     paidBack: "Paid back",
     rejected: "Not approved",
   },
+  /** In place of `status.pending`, on a waiting Advance that nobody can approve (designer, Jira SUC-84 12360). */
+  cantApprove: "Can't be approved",
 
   /** The "who paid" switch, first in both sheets for the Trip creator and the Money holder. */
   paidBySwitch: {
@@ -50,12 +50,10 @@ export const advances = {
     paidBy: "Paid by",
     ownMoney: "Own money",
     titlePlaceholder: "e.g. Ice",
-    /** {approvers}: "Ton or Prae". */
-    help: "Counts once {approvers} approves it. Then the Pool wallet owes you this amount, paid back at the Settlement.",
-    /** The payer is both Trip creator and Money holder: any other Member approves it. */
-    helpAnyMember: "Counts once any other Member approves it. Then the Pool wallet owes you this amount, paid back at the Settlement.",
-    /** The payer is both, and nobody else in the Trip can approve (a Trip of one Member). */
-    helpNoApprover: "Nobody else in this Trip can approve it yet, so the Advance doesn't count. Invite friends first, then have one of them approve it.",
+    /** {holder}: the Money holder, who approves it (designer, Jira SUC-84 12289). */
+    help: "Counts once {holder} (Money holder) approves it. Then the Pool wallet owes you this amount, paid back at the Settlement.",
+    /** A Trip with no Trip account yet: {creator}, the Trip creator, holds the money for now (designer, Jira SUC-84 12353). */
+    helpCreatorForNow: "Counts once {creator} (the Trip creator, holding the money for now) approves it. The Pool wallet then owes you this amount and pays it back at the Settlement.",
     /** Editing a rejected Advance sends it back to be approved. */
     editRejected: "Fix it based on the reason, then save. It goes back for approval.",
     /** The Trip creator or Money holder edits an approved Advance. */
@@ -78,14 +76,18 @@ export const advances = {
     /** "Advance · Drinks". */
     kind: "Advance · {category}",
     explain: {
-      /** {approvers}: "Ton or Prae". */
-      pending: "Not counted in anyone's Balance yet. Waiting for {approvers} to approve.",
+      /** {holder}: the Money holder, who approves it (designer, Jira SUC-84 12289). */
+      pending: "Not counted in anyone's Balance yet. Waiting for {holder} (Money holder) to approve.",
+      /** A Trip with no Trip account yet: {creator}, the Trip creator, holds the money for now (designer, Jira SUC-84 12353). */
+      pendingCreatorForNow: "Not counted for anyone yet. Waiting for {creator} (the Trip creator, holding the money for now) to approve.",
+      /** The payer's own. {approvers}: the approver's name. */
       pendingMine: "Not counted yet. Waiting for {approvers} to approve. You can edit or delete it until then.",
-      /** {name}, the payer, is Trip creator and Money holder: the viewer, another Member, may approve it. */
-      pendingAnyMember: "Not counted in anyone's Balance yet. {name} is both Trip creator and Money holder, so another Member approves it.",
-      pendingMineAnyMember: "Not counted yet. Waiting for any other Member to approve. You can edit or delete it until then.",
-      /** The payer's own, when nobody else in the Trip can approve it (a Trip of one Member). */
-      pendingNoApprover: "Not counted yet. Nobody else in this Trip can approve it. Invite friends first, then have one of them approve it.",
+      /**
+       * The payer holds the Trip's money now, so nobody can approve it (designer, Jira SUC-84 12360: the
+       * first sentence of each line; the rest names the own-money path and arrives with it).
+       */
+      pendingPayerHoldsMoney: "Not counted for anyone yet, and nobody can approve it, because {payer} holds the Trip's money now.",
+      pendingMinePayerHoldsMoney: "This Advance can't be approved, because you hold the Trip's money now.",
       approved: "The Pool wallet owes {name} {amount}, paid back at the Settlement.",
       partlyPaidBack: "{paid} paid back. The Pool wallet still owes {name} {left}, paid back at the Settlement.",
       paidBack: "{name} is paid back in full. Nothing left for the Settlement.",

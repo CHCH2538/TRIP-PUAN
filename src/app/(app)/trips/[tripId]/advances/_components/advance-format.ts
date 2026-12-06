@@ -35,26 +35,28 @@ export const ADVANCE_PILL: Record<AdvanceState, { variant: PillVariant; icon: Lu
   rejected: { variant: "alert", icon: X },
 };
 
-/** "ต้นหรือแพร": the people who can approve, by name. One name when the Trip creator holds the money. */
-export function approversText(names: readonly string[]): string {
-  return [...new Set(names)].join(getStrings().advances.approversJoin);
+/** Nobody can approve this waiting Advance: its payer holds the Trip's money, or no Money holder can act. */
+export function cantBeApproved(approvers: ApproversView): boolean {
+  return approvers.kind === "payerHoldsMoney" || approvers.kind === "nobody";
 }
 
 /**
- * The one line on who approves a waiting Advance, by who approves it: the form's help line for its
- * payer, the detail's explanation for the payer (`mine`) or for anyone else.
+ * The one line on who approves a waiting Advance (ADR 0009 section 5): the form's help line for its
+ * payer, the detail's explanation for the payer (`mine`) or for anyone else. It names the Money holder,
+ * or the Trip creator who holds the money for now on a Trip with no Trip account yet.
  */
 export function approversLine(approvers: ApproversView, where: { form: true } | { form?: false; payerName: string; mine: boolean }): string {
   const t = getStrings().advances;
   const e = t.detail.explain;
-  if (where.form) {
-    if (approvers.kind === "nobody") return t.form.helpNoApprover;
-    if (approvers.kind === "anyOtherMember") return t.form.helpAnyMember;
-    return format(t.form.help, { approvers: approversText(approvers.names) });
+  if (approvers.kind === "nobody") return t.cantApprove;
+  if (approvers.kind === "payerHoldsMoney") {
+    return where.form || where.mine ? e.pendingMinePayerHoldsMoney : format(e.pendingPayerHoldsMoney, { payer: where.payerName });
   }
-  if (approvers.kind === "nobody") return e.pendingNoApprover;
-  if (approvers.kind === "anyOtherMember") return where.mine ? e.pendingMineAnyMember : format(e.pendingAnyMember, { name: where.payerName });
-  return format(where.mine ? e.pendingMine : e.pending, { approvers: approversText(approvers.names) });
+  const { name } = approvers;
+  const forNow = approvers.kind === "creatorForNow";
+  if (where.form) return forNow ? format(t.form.helpCreatorForNow, { creator: name }) : format(t.form.help, { holder: name });
+  if (where.mine) return format(e.pendingMine, { approvers: name });
+  return forNow ? format(e.pendingCreatorForNow, { creator: name }) : format(e.pending, { holder: name });
 }
 
 /** "บีม" or "บีม (ฉัน)". */

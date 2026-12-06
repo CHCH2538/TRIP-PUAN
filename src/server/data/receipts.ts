@@ -4,8 +4,8 @@ import { z } from "zod";
 import { isPoolExpenseComplete } from "@/domain/receipts";
 import { cleanSlipImage } from "../slip-image";
 import { addChange } from "./change-history";
-import { advanceApproversOf } from "./advance-approvers";
-import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, listMemberRows, poolWalletRoles, writerMemberRow } from "./collections";
+import { seesUnapprovedAdvance } from "./advance-approvers";
+import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, poolWalletRoles, writerMemberRow } from "./collections";
 import { keptName } from "./member-name";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import type { ReceiptImages } from "./receipt-images";
@@ -206,17 +206,17 @@ export async function canAttachReceiptFor(ctx: Ctx, tripId: string, expenseId: s
 
 /**
  * A Receipt photo for the image route: every Member of the expense's Trip, Closed or not. An Advance
- * not yet approved follows getAdvanceFor: only its payer and its approvers (SUC-22, advance-approvers.ts).
+ * not yet approved follows getAdvanceFor: only its payer, the Money holder and the Trip creator
+ * (seesUnapprovedAdvance in advance-approvers.ts, ADR 0009 section 5).
  * Null for anyone else, another Trip's expense, and an expense with no Receipt (all the same 404).
  */
 export async function getReceiptImageFor(ctx: Ctx, images: ReceiptImages, tripId: string, expenseId: string): Promise<Uint8Array | null> {
   if (!ctx.actor || !rowId.safeParse(tripId).success || !rowId.safeParse(expenseId).success) return null;
   const [me, row] = await Promise.all([actorMemberRow(ctx, tripId), getReceiptRow(ctx.db, tripId, expenseId)]);
   if (!me || !row?.receiptFileId) return null;
-  if (row.advanceStatus && row.advanceStatus !== "approved" && row.paidByMemberId !== me.$id) {
-    const [trip, { holderId }, members] = await Promise.all([getTripRecord(ctx.db, tripId), poolWalletRoles(ctx.db, tripId), listMemberRows(ctx.db, tripId)]);
-    const { memberIds } = advanceApproversOf(row.paidByMemberId ?? "", members, { creatorUserId: trip?.creatorUserId, holderId });
-    if (!memberIds.includes(me.$id)) return null;
+  if (row.advanceStatus && row.advanceStatus !== "approved") {
+    const [trip, { holderId }] = await Promise.all([getTripRecord(ctx.db, tripId), poolWalletRoles(ctx.db, tripId)]);
+    if (!seesUnapprovedAdvance(me, row.paidByMemberId ?? "", { creatorUserId: trip?.creatorUserId, holderId })) return null;
   }
   return images.get(row.receiptFileId);
 }

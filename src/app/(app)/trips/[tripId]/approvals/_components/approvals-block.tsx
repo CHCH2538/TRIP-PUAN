@@ -16,7 +16,7 @@ export type AdvanceWaiting = { advanceId: string; title: string; satang: Satang;
 
 export type ApprovalsBlockProps = {
   slips: SlipToReview[];
-  /** SUC-22: the Advances waiting for the viewer (the Trip creator or the Money holder), oldest first. */
+  /** SUC-22: the Advances waiting for the viewer (the Money holder), oldest first. */
   advances?: AdvanceWaiting[];
   /** "YYYY-MM-DD", Bangkok. */
   today: string;
