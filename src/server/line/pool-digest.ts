@@ -1,12 +1,11 @@
 import "server-only";
-import { Query, type Models, type TablesDB } from "node-appwrite";
+import type { TablesDB } from "node-appwrite";
 import { countOutflows, digestDayOf, outflowTotal } from "@/domain/pool-digest";
 import { claimDigest, markDigest } from "../data/digests-sent";
 import { tablesDb } from "../data/db";
-import { listEvery } from "../data/account-rows";
 import { listRepaymentRows } from "../data/advance-repayments";
 import { listExpenseRows } from "../data/pool-expenses";
-import { TABLES } from "../data/schema";
+import { listLinkedTripIds } from "../data/group-links";
 import { getTripRecord } from "../data/trips";
 import { isCronRequest } from "../cron-auth";
 import { readAppOriginEnv, readCronEnv, readLineBotEnv } from "../env";
@@ -35,10 +34,10 @@ export type DigestRun = { sent: number; skipped: number };
 export async function sendPoolDigests(deps: Deps, now: Date = new Date()): Promise<DigestRun> {
   const { db } = deps;
   const day = digestDayOf(now);
-  const linked = await listEvery<Models.Row & { tripId: string }>(db, TABLES.groupLinks, [Query.isNotNull("groupId")]);
+  const linked = await listLinkedTripIds(db);
   const run: DigestRun = { sent: 0, skipped: 0 };
 
-  for (const { tripId } of linked) {
+  for (const tripId of linked) {
     const trip = await getTripRecord(db, tripId);
     if (!trip || trip.archivedAt !== null) continue;
 

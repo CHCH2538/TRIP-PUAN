@@ -2,6 +2,7 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
+import { listEvery } from "./account-rows";
 import { defineMutation, ForbiddenError, type MutationContext } from "./mutation";
 import { DATABASE_ID, TABLES } from "./schema";
 import { acceptsChanges, creatorOfOpenTrip, creatorOfTrip, getTripRecord, isMember, rowId, type TripRecord } from "./trips";
@@ -98,6 +99,11 @@ export async function findLinkedTrip(db: Ctx["db"], groupId: string): Promise<Tr
  */
 export async function takenTripNameFor(db: Ctx["db"], userId: string, trip: TripRecord | null): Promise<string | null> {
   return trip && (await isMember(db, trip.id, userId)) ? trip.name : null;
+}
+
+/** The IDs of every Trip that has a LINE group linked, for the daily Pool digest (SUC-84). Never the group IDs. */
+export async function listLinkedTripIds(db: Ctx["db"]): Promise<string[]> {
+  return (await listEvery<GroupLinkRow>(db, TABLES.groupLinks, [Query.isNotNull("groupId")])).map((row) => row.tripId);
 }
 
 /** The LINE group ID a Trip is linked to, for the bot's pushes only. Never send it to the browser. */
