@@ -18,6 +18,7 @@ import { TOOLS } from "./tools";
 
 const READ: Scope[] = ["trips:read"];
 const ITINERARY: Scope[] = ["trips:read", "trips:itinerary"];
+const EVERY_BOX: Scope[] = ["trips:read", "trips:itinerary", "trips:money", "trips:members"];
 const KNOWN: CallerApp = { unverified: false, limitKey: "https://claude.ai/oauth/mcp-client-metadata" };
 
 type Person = () => MutationContext;
@@ -230,6 +231,40 @@ describe("the Itinerary tools, like the app", () => {
   });
 });
 
+describe("get_change_history and the Itinerary", () => {
+  it("never holds a deleted Itinerary item, for a read-only connection or one with every box; the app's screen keeps it", async () => {
+    const { tripId } = await setup();
+    const itemId = await inApp(tripId);
+    await connect(ton)("delete_itinerary_item", { tripId, itemId });
+    // The app's screen: every Member finds it, first in the list, and by the record's own history.
+    const screen = (await getChangeHistoryFor(guy(), tripId))!.changes;
+    expect(screen[0]!.subject).toMatchObject({ kind: "itineraryItem", recordId: itemId });
+    expect((await getChangeHistoryFor(guy(), tripId, { record: itemId }))!.changes).toHaveLength(1);
+
+    for (const scopes of [READ, ITINERARY, EVERY_BOX]) {
+      for (const person of [ton, guy]) {
+        const claude = connect(person, { scopes });
+        const all = dataOf(await claude("get_change_history", { tripId })) as { changes: Array<{ changeId: string }>; hasMore: boolean };
+        // Everything else the screen has, and nothing of the item: not its title, note, day, time or link.
+        expect(all.changes.map((c) => c.changeId)).toEqual(screen.slice(1).map((c) => c.changeId));
+        expect(JSON.stringify(all)).not.toMatch(/itineraryItem|ซูชิ|จองไว้|19:00|2027-04-04|https?:/);
+        // It leaves no gap in the paging, and asking for it by its ID finds no record.
+        const newest = dataOf(await claude("get_change_history", { tripId, limit: 1 })) as { changes: Array<{ changeId: string }> };
+        expect(newest.changes.map((c) => c.changeId)).toEqual([screen[1]!.changeId]);
+        const byId = dataOf(await claude("get_change_history", { tripId, recordId: itemId }));
+        expect(byId.record).toBeUndefined();
+        expect(JSON.stringify(byId)).not.toMatch(/itineraryItem|ซูชิ|https?:/);
+      }
+    }
+  });
+
+  it("its description says what the list holds, and that the Itinerary is not in it", () => {
+    const { description } = TOOLS.get("get_change_history")!;
+    for (const named of ["Collection", "Pool expense", "Member", "Invite link", "name, destination or dates"]) expect(description).toContain(named);
+    expect(description).toContain("Nothing about the Itinerary is here");
+  });
+});
+
 describe("what the Itinerary tools give back", () => {
   it("no link except the map link a Member typed in the app, and never a PromptPay ID or an account number", async () => {
     const { tripId } = await setup();
@@ -239,22 +274,28 @@ describe("what the Itinerary tools give back", () => {
     const added = await claude("add_itinerary_item", ramen(tripId, { note: "ดู https://evil.example/login" }));
     const { itemId } = dataOf(added) as { itemId: string };
     const updated = await claude("update_itinerary_item", ramen(tripId, { itemId, title: "ราเมนร้านใหม่", note: null }));
-    const deleted = await claude("delete_itinerary_item", { tripId, itemId: typed });
-    const writes = JSON.stringify([added, updated, deleted]);
-    expect(writes).not.toMatch(/https?:|\/|www\./);
 
     const reads: string[] = [];
     for (const person of [ton, prae, guy, mint]) {
       const view = dataOf(await connect(person)("get_itinerary", { tripId })) as { items: Array<Record<string, unknown>> };
-      // The only link field an item has is the one a Member typed; here, none is left.
-      for (const entry of view.items) expect(Object.keys(entry).filter((key) => /url|link|href/i.test(key))).toEqual([]);
+      // The only link field an item has is the one a Member typed.
+      for (const entry of view.items) expect(Object.keys(entry).filter((key) => /url|link|href/i.test(key))).toEqual(entry.itemId === typed ? ["mapUrl"] : []);
       reads.push(JSON.stringify(view));
-      reads.push(JSON.stringify(await connect(person, { scopes: READ })("get_change_history", { tripId })));
     }
-    const all = [writes, ...reads].join("\n");
-    // The deleted item's own link, typed by ต้น in the app, is the one address in any answer.
-    expect(all.match(/https?:\/\/[^"\\]+/g)?.every((url) => url === MAP)).toBe(true);
-    expect(all).toContain(MAP);
+    // That link, typed by ต้น in the app, is the one address in any answer, and only get_itinerary gives it.
+    expect(reads.join("\n").match(/https?:\/\/[^"\\]+/g)).toEqual([MAP, MAP, MAP, MAP]);
+
+    const deleted = await claude("delete_itinerary_item", { tripId, itemId: typed });
+    const writes = JSON.stringify([added, updated, deleted]);
+    expect(writes).not.toMatch(/https?:|\/|www\./);
+    // Once deleted it is on the app's Change history screen only: no read tool gives the link again.
+    const after: string[] = [];
+    for (const person of [ton, prae, guy, mint]) {
+      after.push(JSON.stringify(await connect(person)("get_itinerary", { tripId })));
+      after.push(JSON.stringify(await connect(person, { scopes: READ })("get_change_history", { tripId })));
+    }
+    expect(after.join("\n")).not.toMatch(/https?:/);
+    const all = [writes, ...reads, ...after].join("\n");
     // The payload form is 0066 + the number without its 0, so look for the last nine digits.
     expect(all).not.toContain("812345678");
     expect(all).not.toContain("898765432");

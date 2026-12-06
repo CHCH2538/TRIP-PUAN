@@ -276,9 +276,13 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
     defineTool({
       ...read,
       title: "Change history",
-      description: describe("Every create, edit and delete of a Collection, payment or Pool expense in a Trip, newest first, with who did it and each field before and after."),
+      description: describe(
+        "A Trip's Change history, newest first, with who did each change and each field before and after: every create, edit and delete of a Collection, payment or Pool expense; a Member added, removed or joined; the Invite link made or turned off; the Trip's name, destination or dates changed; a Settlement transfer marked sent, taken back, or received for a Name-only Member; and a rejected Slip, shown only to its sender, whoever rejected it and the Money holder. Nothing about the Itinerary is here.",
+      ),
       args: z.object({ tripId: id, recordId: id.optional().describe("Only this record's changes."), limit: limit.optional() }).strict(),
-      handler: (ctx, { tripId, recordId, limit }) => getChangeHistoryFor(ctx, tripId, { record: recordId, limit }),
+      // SUC-89: read access does not read the Itinerary (get_itinerary, under its own box), so the rows
+      // that keep what a deleted Itinerary item held stay on the app's screen and out of this answer.
+      handler: (ctx, { tripId, recordId, limit }) => getChangeHistoryFor(ctx, tripId, { record: recordId, limit, withoutItinerary: true }),
     }),
   ],
   [

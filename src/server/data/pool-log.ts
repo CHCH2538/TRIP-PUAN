@@ -640,14 +640,21 @@ function isShownTo(row: ChangeRow, viewerId: string, holderId: string | null): b
   return row.action !== "slip_rejected" || viewerId === row.targetId || viewerId === row.memberId || viewerId === holderId;
 }
 
+/** SUC-89: a row about an Itinerary item, which holds what the item held. */
+const isItineraryChange = (row: ChangeRow) => row.action.startsWith("itinerary_item_");
+
 /**
  * The Trip's Change history: every create, edit and delete of a Collection, payment or Pool expense,
  * newest first, with who did it and each field before and after. `record` narrows it to one record.
+ *
+ * `withoutItinerary` (SUC-89) leaves every Itinerary row out, with no gap. The AI connection's
+ * get_change_history asks for it: that tool is under read access, and an AI app reads the Itinerary
+ * only under the Itinerary box (get_itinerary). The app's own screen never sets it.
  */
 export async function getChangeHistoryFor(
   ctx: Ctx,
   tripId: string,
-  query: { record?: string; limit?: number } = {},
+  query: { record?: string; limit?: number; withoutItinerary?: boolean } = {},
 ): Promise<ChangeHistoryView | null> {
   if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
   const me = await actorMemberRow(ctx, tripId);
@@ -662,7 +669,7 @@ export async function getChangeHistoryFor(
     poolWalletRoles(ctx.db, tripId),
   ]);
   // Before anything is named, counted or paged: a row the viewer may not see leaves no trace.
-  const rows = everyRow.filter((row) => isShownTo(row, me.$id, holderId));
+  const rows = everyRow.filter((row) => isShownTo(row, me.$id, holderId) && !(query.withoutItinerary && isItineraryChange(row)));
   const paymentById = new Map(payments.map((p) => [p.$id, p]));
   const names: ExpenseNames = {
     // "everyone" is the Members who haven't left (SUC-26).
