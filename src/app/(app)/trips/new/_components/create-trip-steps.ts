@@ -14,17 +14,46 @@ export type Step = (typeof STEPS)[number];
 /** A Collection planned on the money step: baht per person as typed, and a due date. */
 export type CollectionDraft = { key: number; amount: string; dueDate: string };
 
+/** SUC-86, "who holds the Pool money": the creator, or someone else / not sure yet (no Trip account yet). */
+export type HolderChoice = "me" | "later";
+/** SUC-86, which account is the Trip account: a copy of the creator's Personal account, or one for this Trip. */
+export type AccountChoice = "personal" | "separate";
+
 export type CreateTripDraft = {
   details: { name: string; destination: string; startDate: string; endDate: string };
   look: LookDraft;
+  holder: HolderChoice;
+  /** Used only while `holder` is "me". "personal" sends the choice alone: the server reads the account. */
+  account: AccountChoice;
   /**
-   * Typed, or read from the Money holder's own bank QR and confirmed (SUC-48). Sent once, on submit, as
-   * `promptPayId` or `promptPayQr`; never shown back unmasked after it is entered.
+   * A separate account: typed, or read from the Money holder's own bank QR and confirmed (SUC-48). Sent
+   * once, on submit, as `promptPayId` or `promptPayQr`; never shown back unmasked after it is entered.
    */
   promptPay: PromptPayEntry;
-  /** Saved as Collections "เก็บเงินรอบที่ 1, 2…". May be empty. */
+  /** Saved as Collections "เก็บเงินรอบที่ 1, 2…". May be empty. Not sent with "later". */
   collections: CollectionDraft[];
 };
+
+type MoneySent =
+  | { tripAccount: "later"; collections: [] }
+  | { tripAccount: "personal"; collections: { amount: string; dueDate: string }[] }
+  | ({ tripAccount: "separate"; collections: { amount: string; dueDate: string }[] } & ({ promptPayQr: string } | { promptPayId: string }));
+
+/**
+ * What the money step sends (createTripInput, trip-account.ts). "later" sends no account and no
+ * Collection, whatever was typed before the choice. "personal" sends the choice and never a number.
+ * A separate account sends one of the typed ID or the QR's text, never both: the server reads the QR itself.
+ */
+export function moneySent(draft: Pick<CreateTripDraft, "holder" | "account" | "promptPay" | "collections">): MoneySent {
+  if (draft.holder === "later") return { tripAccount: "later", collections: [] };
+  const collections = draft.collections.map(({ amount, dueDate }) => ({ amount, dueDate }));
+  if (draft.account === "personal") return { tripAccount: "personal", collections };
+  return {
+    tripAccount: "separate",
+    ...(draft.promptPay.kind === "qr" ? { promptPayQr: draft.promptPay.payload } : { promptPayId: draft.promptPay.text }),
+    collections,
+  };
+}
 
 /** A collection's field, by its position: the server reports `collections.<index>.amount`. */
 export type CollectionFieldName = `collections.${number}.amount` | `collections.${number}.dueDate`;
@@ -69,9 +98,10 @@ export function checkStep(step: Step, draft: CreateTripDraft, today: string = ba
     else if (tripRangeIssue(startDate, endDate)) errors.dates = "tooLong";
   }
   if (step === "look" && !isTripCode(draft.look.code)) errors.code = "invalid";
-  if (step === "money") {
+  // SUC-86: "someone else / not sure yet" has no account and no Collection to check.
+  if (step === "money" && draft.holder === "me") {
     // A QR was read and confirmed on this device; the server reads it again.
-    if (draft.promptPay.kind === "typed") {
+    if (draft.account === "separate" && draft.promptPay.kind === "typed") {
       if (!draft.promptPay.text.trim()) errors.promptPayId = "required";
       else if (!parsePromptPayId(draft.promptPay.text)) errors.promptPayId = "invalid";
     }
@@ -101,6 +131,10 @@ function fieldError(path: string, code: string): [FieldName, FieldError] | null 
       return ["dates", code === "too_far" ? "tooFar" : code === "too_long" ? "tooLong" : "beforeStart"];
     case "look.code":
       return ["code", "invalid"];
+    case "tripAccount":
+      // SUC-86: "use my Personal account" was sent and the server found none in use (it was removed
+      // since the page loaded). The form drops the option and asks for a separate account's number.
+      return code === "no_personal" ? ["promptPayId", "required"] : null;
     case "promptPayId":
       // receivingAccountOf: required, invalid, both, or qr-not-payment / qr-not-promptpay / qr-damaged.
       // sealedReceivingAccount: unavailable (SUC-53).
@@ -126,6 +160,8 @@ export function errorsFromIssues(issues: ReadonlyArray<ActionIssue>): {
   step: Step;
   errors: FieldErrors;
   tripRefusal: TripRefusal | null;
+  /** SUC-86: set when the creator has no Personal account to copy any more. */
+  noPersonal?: true;
 } {
   const errors: FieldErrors = {};
   for (const issue of issues) {
@@ -134,5 +170,6 @@ export function errorsFromIssues(issues: ReadonlyArray<ActionIssue>): {
   }
   const steps = (Object.keys(errors) as FieldName[]).map((field) => STEPS.indexOf(stepOf(field)));
   const tripRefusal = issues.flatMap((i) => (i.path === "trip" && TRIP_REFUSALS[i.code] ? [TRIP_REFUSALS[i.code]!] : []))[0] ?? null;
-  return { step: STEPS[steps.length > 0 ? Math.min(...steps) : STEPS.length - 1]!, errors, tripRefusal };
+  const noPersonal = issues.some((i) => i.path === "tripAccount" && i.code === "no_personal") || undefined;
+  return { step: STEPS[steps.length > 0 ? Math.min(...steps) : STEPS.length - 1]!, errors, tripRefusal, ...(noPersonal && { noPersonal }) };
 }

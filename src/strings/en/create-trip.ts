@@ -59,14 +59,29 @@ export const createTrip = {
     later: "You can change all of this later in Trip settings.",
   },
   money: {
-    holder: "Money holder",
-    holderName: "{name} (you)",
-    holderHelp: "The person who takes the Pool wallet money into their own account. There are no other Members yet, so the Trip creator is the Money holder for now.",
-    promptPay: "Money holder's PromptPay",
+    /** SUC-86: who holds the Pool money, then which account is the Trip account. */
+    holder: {
+      question: "Who holds the Pool wallet money?",
+      me: "I do",
+      meSub: "The Pool wallet money comes into the account I choose",
+      later: "Someone else, or not sure yet",
+      laterSub: "Invite friends first, then choose",
+    },
+    account: {
+      label: "Trip account",
+      /** Shown only when the creator has a Personal account saved. */
+      personal: "Use my Personal account",
+      /** The Personal option's second line for a PromptPay. A bank account is `myPromptPay.method.bankSaved`. */
+      personalPromptPay: "PromptPay ···· {last4}",
+      separate: "A separate account for this Trip",
+      separateSub: "Type it, or read it from a bank QR",
+      help: "Once chosen, it is this Trip's account. If you change your Personal account later, this Trip doesn't change.",
+    },
+    promptPay: "The Trip account's PromptPay",
     promptPayPlaceholder: "Mobile number linked to PromptPay",
-    promptPayHelp: "Used to make the QR when Members pay. A mobile number works better than a national ID number.",
+    promptPayHelp: "A 10-digit mobile number or a 13-digit national ID number",
     promptPayNationalId: "A national ID number works, but if you have a mobile number linked to PromptPay, use that instead.",
-    collections: "Collections",
+    collections: "Collections (optional)",
     collection: "Collection {number}",
     removeCollection: "Remove Collection {number}",
     collectionAmount: "Per person",

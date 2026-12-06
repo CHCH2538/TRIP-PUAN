@@ -146,9 +146,10 @@ export type PayView =
   | { state: "holder_changing" }
   /**
    * SUC-86: the Trip has no Trip account to pay into (created with "decide later", none set since). No
-   * QR, no number, no placeholder (ADR 0008 section 5): the screen says there is no account yet.
+   * QR, no number, no placeholder (ADR 0008 section 5): the screen says there is no account yet. Who is
+   * reading and the Trip creator's name are for its words only (the Trip creator holds the role meanwhile).
    */
-  | { state: "no_account" }
+  | { state: "no_account"; isCreator: boolean; creatorName: string }
   /** SUC-56: a Closed or archived Trip records no payment, so offering a QR would take money that is never recorded. */
   | { state: "trip_ended" }
   /** SUC-26: a Left member sends no Slip, so gets no QR: the Money holder records what they pay. */
@@ -234,7 +235,10 @@ async function payGate(ctx: Ctx, tripId: string, collectionId: string, today: st
   if (wallet?.pendingHolderMemberId) return { state: "holder_changing" };
   const holder = wallet ? members.find((m) => m.$id === wallet.moneyHolderMemberId) : undefined;
   if (!wallet || !holder) throw new Error("Pool wallet has no Money holder");
-  if (!wallet.account) return { state: "no_account" };
+  if (!wallet.account) {
+    const creator = members.find((m) => m.userId === trip.creatorUserId);
+    return { state: "no_account", isCreator: creator?.$id === me.$id, creatorName: creator?.name ?? "" };
+  }
 
   return {
     state: "owed",

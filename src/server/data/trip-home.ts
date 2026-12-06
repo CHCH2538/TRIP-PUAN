@@ -92,6 +92,13 @@ export type TripHomeView = {
     isLeft?: boolean;
   };
   moneyHolderName: string;
+  /**
+   * SUC-86: set while the Trip has no Trip account yet and still takes changes. The Trip creator holds
+   * the Money holder role meanwhile (`moneyHolderName` is theirs); no Collection can start and nobody
+   * can pay. `askedName`: a Member asked to be Money holder who has not answered. Null once a Trip
+   * account is set. Names only: nothing of an account is ever in this view (an AI app's tool returns it).
+   */
+  noTripAccount: { creatorName: string; askedName: string | null } | null;
   pool: { walletSatang: Satang; collectedSatang: Satang; targetSatang: Satang; spentSatang: Satang; shortfallSatang: Satang };
   /** By due date, then number. */
   collections: HomeCollectionView[];
@@ -113,7 +120,7 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
   const { db } = ctx;
   const me = await actorMemberRow(ctx, tripId);
   if (!me) return null;
-  const [trip, members, collectionRows, amounts, { holderId }, payments, edited, allExpenses, shares, categories, repayments, balanceRows] = await Promise.all([
+  const [trip, members, collectionRows, amounts, { holderId, pendingHolderId, hasTripAccount }, payments, edited, allExpenses, shares, categories, repayments, balanceRows] = await Promise.all([
     getTripRecord(db, tripId),
     listMemberRows(db, tripId),
     listCollectionRows(db, tripId),
@@ -202,6 +209,11 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
   const mine = balancesOf([me.$id], balanceRows).get(me.$id)!;
   const isCreator = trip.creatorUserId === ctx.actor.userId;
   const isMoneyHolder = me.$id === holderId;
+  // SUC-86: the same gate as createCollection's (rule 4): with no Trip account, nobody is offered a Collection.
+  const noTripAccount =
+    !hasTripAccount && acceptsChanges(trip)
+      ? { creatorName: members.find((m) => m.userId === trip.creatorUserId)?.name ?? "", askedName: nameOf(pendingHolderId) ?? null }
+      : null;
   // The same rule as createCollection's authorize: nobody adds a Collection to a Closed Trip.
 
   return {
@@ -221,10 +233,11 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
       displayName: me.name,
       isCreator,
       isMoneyHolder,
-      canCreateCollection: acceptsChanges(trip) && (isCreator || isMoneyHolder),
+      canCreateCollection: acceptsChanges(trip) && hasTripAccount && (isCreator || isMoneyHolder),
       isLeft: isLeftMember(me),
     },
     moneyHolderName: nameOf(holderId) ?? "",
+    noTripAccount,
     pool: {
       walletSatang,
       collectedSatang,

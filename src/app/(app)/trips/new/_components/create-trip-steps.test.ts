@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { getStrings } from "@/strings";
-import { checkStep, errorsFromIssues, type CreateTripDraft } from "./create-trip-steps";
+import { checkStep, errorsFromIssues, moneySent, type CreateTripDraft } from "./create-trip-steps";
 import { fieldErrorText } from "./field-error-text";
 
 const draft: CreateTripDraft = {
   details: { name: "โตเกียว 5 วัน", destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07" },
   look: { code: "HND", typed: false, theme: { kind: "preset", id: "tomato" }, sticker: "tokyo_tower" },
+  holder: "me",
+  account: "separate",
   promptPay: { kind: "typed", text: "081-234-5678" },
   collections: [],
 };
@@ -45,6 +47,18 @@ describe("checkStep", () => {
     expect(checkStep("money", { ...draft, promptPay })).toEqual({});
   });
 
+  it("money (SUC-86): 'use my Personal account' needs no PromptPay ID; planned collections are still checked", () => {
+    const personal = { ...draft, account: "personal" as const, promptPay: { kind: "typed" as const, text: "" } };
+    expect(checkStep("money", personal)).toEqual({});
+    expect(checkStep("money", { ...personal, collections: [{ key: 1, amount: "", dueDate: "2027-01-15" }] })).toEqual({ "collections.0.amount": "required" });
+  });
+
+  it("money (SUC-86): 'someone else' has nothing to check, whatever was typed before the choice", () => {
+    const later = { ...draft, holder: "later" as const, promptPay: { kind: "typed" as const, text: "12345" }, collections: [{ key: 1, amount: "", dueDate: "" }] };
+    expect(checkStep("money", later)).toEqual({});
+    expect(checkStep("money", { ...later, account: "personal" })).toEqual({});
+  });
+
   it("money: each planned collection needs an amount above ฿0 and a due date", () => {
     const collections = [
       { key: 1, amount: "10,000", dueDate: "2027-01-15" },
@@ -61,7 +75,38 @@ describe("checkStep", () => {
   });
 });
 
+describe("moneySent (SUC-86): what the money step sends", () => {
+  const collections = [{ key: 7, amount: "500", dueDate: "2027-01-15" }];
+  const typed = { kind: "typed" as const, text: "0812345678" };
+  const qr = { kind: "qr" as const, payload: "example-qr-text", id: { kind: "phone" as const, value: "0812345678" }, hadAmount: false };
+
+  it("'use my Personal account' sends the choice and never a number, even one typed before the choice", () => {
+    const sent = moneySent({ holder: "me", account: "personal", promptPay: typed, collections });
+    expect(sent).toEqual({ tripAccount: "personal", collections: [{ amount: "500", dueDate: "2027-01-15" }] });
+    expect(JSON.stringify(sent)).not.toContain("0812345678");
+    expect(JSON.stringify(moneySent({ holder: "me", account: "personal", promptPay: qr, collections }))).not.toMatch(/example-qr-text|0812345678/);
+  });
+
+  it("a separate account sends the typed ID or the QR's text, never both", () => {
+    expect(moneySent({ holder: "me", account: "separate", promptPay: typed, collections: [] })).toEqual({ tripAccount: "separate", promptPayId: "0812345678", collections: [] });
+    expect(moneySent({ holder: "me", account: "separate", promptPay: qr, collections: [] })).toEqual({ tripAccount: "separate", promptPayQr: "example-qr-text", collections: [] });
+  });
+
+  it("'someone else' sends no account and no Collection, whatever the form still holds", () => {
+    for (const account of ["personal", "separate"] as const) {
+      expect(moneySent({ holder: "later", account, promptPay: typed, collections })).toEqual({ tripAccount: "later", collections: [] });
+    }
+  });
+});
+
 describe("errorsFromIssues", () => {
+  it("no Personal account to copy any more (SUC-86): says so, and asks for a separate account's number on the money step", () => {
+    expect(errorsFromIssues([{ path: "tripAccount", code: "no_personal" }])).toEqual({ step: "money", errors: { promptPayId: "required" }, tripRefusal: null, noPersonal: true });
+    // Any other refusal of the choice has no field to point at: the form shows its generic error.
+    expect(errorsFromIssues([{ path: "tripAccount", code: "both" }])).toEqual({ step: "money", errors: {}, tripRefusal: null });
+    expect(errorsFromIssues([{ path: "collections", code: "no_account" }])).toEqual({ step: "money", errors: {}, tripRefusal: null });
+  });
+
   it("a QR the server would not read asks to type instead; required stays required", () => {
     expect(errorsFromIssues([{ path: "promptPayId", code: "qr-damaged" }]).errors).toEqual({ promptPayId: "qr" });
     expect(errorsFromIssues([{ path: "promptPayId", code: "qr-not-promptpay" }]).errors).toEqual({ promptPayId: "qr" });

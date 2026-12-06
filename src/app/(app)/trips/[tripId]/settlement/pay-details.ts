@@ -2,9 +2,9 @@ import "server-only";
 import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { payeeReceivingMethodOf } from "@/server/data/account-promptpay";
 import type { MutationContext } from "@/server/data/mutation";
-import type { SettlementTransferView } from "@/server/data/settlement";
+import { tripBankAccountInSettlementOf, type SettlementTransferView } from "@/server/data/settlement";
 import type { ReceiverAccount } from "../../_components/receiver-details";
-import { loadPayQrAction, revealPayeeAccountAction } from "./actions";
+import { loadPayQrAction, revealPayeeAccountAction, revealPoolAccountAction } from "./actions";
 import type { PayDetails } from "./_components/pay-card";
 import { isMine } from "./_components/types";
 
@@ -24,7 +24,8 @@ const receiverAccountOf = (method: MaskedReceivingMethod): ReceiverAccount =>
  * Masked values only (ADR 0008 §7.1). To a Member: their Receiving method in use, read through the gate
  * (payeeReceivingMethodOf), with the show / copy action bound to them unless their PromptPay is paid by
  * QR only. Into the Pool wallet: the Trip account the data layer already gave this payer a QR for, by QR
- * only.
+ * only; or, when the Trip account is a bank account (SUC-86), its masked details read through the
+ * payer's own gate (tripBankAccountInSettlementOf), with the show / copy action bound to this Trip.
  *
  * No QR, as payload or as picture: a QR holds the whole PromptPay ID, and only the transfer a payer
  * opens has one in its page (S15). Where getSettlementFor's own gate allowed one, the action that
@@ -33,7 +34,11 @@ const receiverAccountOf = (method: MaskedReceivingMethod): ReceiverAccount =>
 export async function payDetailsOf(ctx: Pick<MutationContext, "actor" | "db">, tripId: string, t: SettlementTransferView, today: string): Promise<PayDetails | undefined> {
   if (t.status === "received" || !isMine(t.from)) return undefined;
   const qrAction = t.qr ? loadPayQrAction.bind(null, tripId, t.transferId) : undefined;
-  if (t.to.kind === "pool") return t.qr && qrAction ? { account: { kind: "promptpay", last4: t.qr.last4 }, qrAction } : undefined;
+  if (t.to.kind === "pool") {
+    if (t.qr && qrAction) return { account: { kind: "promptpay", last4: t.qr.last4 }, qrAction };
+    const bank = await tripBankAccountInSettlementOf(ctx, tripId, today);
+    return bank ? { account: receiverAccountOf({ kind: "bank", account: bank }), revealAction: revealPoolAccountAction.bind(null, tripId) } : undefined;
+  }
   const memberId = t.to.memberId;
   const payee = await payeeReceivingMethodOf(ctx, tripId, memberId, today);
   if (!payee) return { account: null };

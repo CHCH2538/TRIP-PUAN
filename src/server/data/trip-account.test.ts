@@ -14,6 +14,7 @@ import * as poolWallets from "./pool-wallets";
 import { PERSONAL_ACCOUNT_DELAY_MS, TRIP_ACCOUNT_DELAY_MS } from "./receiving-account-delay";
 import { getSettlementFor, revealTripAccountInSettlement, startSettlement, tripBankAccountInSettlementOf, type SettlementView } from "./settlement";
 import * as tripAccount from "./trip-account";
+import { getTripHomeFor } from "./trip-home";
 import { archiveTrip } from "./trip-lifecycle";
 import { createTrip } from "./trips";
 
@@ -336,7 +337,9 @@ describe("rule 6: while there is no Trip account, no surface shows a stale or pl
 
   it("Pay is its own state with no QR and no number; the show / copy read and a Slip are refused", async () => {
     const { tripId, collectionId } = await noAccountWithLeftovers();
-    for (const ctx of [guy(), prae(), ton()]) expect(await getPayFor(ctx, tripId, collectionId)).toEqual({ state: "no_account" });
+    // Who is reading and the Trip creator's name, for the words on the screen: nothing of an account.
+    for (const ctx of [guy(), prae()]) expect(await getPayFor(ctx, tripId, collectionId)).toEqual({ state: "no_account", isCreator: false, creatorName: "ต้น" });
+    expect(await getPayFor(ton(), tripId, collectionId)).toEqual({ state: "no_account", isCreator: true, creatorName: "ต้น" });
     expect(await revealTripAccountForCollection(guy(), tripId, collectionId)).toBeNull();
     expect(await issuesOf(send(guy(), { tripId, collectionId, image: await slipImage("REF0860") }))).toEqual([{ path: "slip", code: "no_account" }]);
     expect(fake.tables("slips")).toEqual([]);
@@ -371,6 +374,61 @@ describe("rule 6: while there is no Trip account, no surface shows a stale or pl
     expect(view.transfers.filter((t) => t.qr)).toEqual([]);
     expect(await tripBankAccountInSettlementOf(guy(), tripId)).toBeNull();
     expect(await revealTripAccountInSettlement(guy(), tripId)).toBeNull();
+  });
+});
+
+describe("the Trip home while there is no Trip account", () => {
+  it("says so to every Member, names the Trip creator, and offers nobody a new Collection", async () => {
+    const tripId = await laterTrip();
+    for (const ctx of [ton(), prae(), guy()]) {
+      const home = (await getTripHomeFor(ctx, tripId))!;
+      expect(home.noTripAccount).toEqual({ creatorName: "ต้น", askedName: null });
+      // The Trip creator too: the server would refuse the Collection (rule 4), so the home offers none.
+      expect(home.viewer.canCreateCollection).toBe(false);
+      expect(home.collections).toEqual([]);
+    }
+  });
+
+  it("names the Member who was asked while they have not answered, and nobody once they decline", async () => {
+    const tripId = await laterTrip();
+    await proposeMoneyHolder.execute(ton(), { tripId, memberId: memberIdOf("แพร") });
+    for (const ctx of [ton(), prae(), guy()]) expect((await getTripHomeFor(ctx, tripId))!.noTripAccount).toEqual({ creatorName: "ต้น", askedName: "แพร" });
+    await declineMoneyHolderRequest.execute(prae(), { tripId });
+    expect((await getTripHomeFor(guy(), tripId))!.noTripAccount).toEqual({ creatorName: "ต้น", askedName: null });
+  });
+
+  it("is over once a Trip account is set, by the Trip creator or by the Member who accepts", async () => {
+    const mine = await laterTrip();
+    await changeReceivingAccount.execute(fresh(ton()), { tripId: mine, promptPayId: PHONE });
+    const home = (await getTripHomeFor(ton(), mine))!;
+    expect(home.noTripAccount).toBeNull();
+    expect(home.viewer.canCreateCollection).toBe(true);
+
+    resetSlipTrip();
+    const theirs = await laterTrip();
+    await proposeMoneyHolder.execute(ton(), { tripId: theirs, memberId: memberIdOf("แพร") });
+    await acceptMoneyHolder.execute(fresh(prae()), { tripId: theirs, promptPayId: OTHER_PHONE });
+    for (const ctx of [ton(), prae(), guy()]) expect((await getTripHomeFor(ctx, theirs))!.noTripAccount).toBeNull();
+    expect((await getTripHomeFor(guy(), theirs))!.moneyHolderName).toBe("แพร");
+  });
+
+  it("a Trip made with an account never shows it, and an archived Trip with none has nothing left to choose", async () => {
+    const withAccount = await tripWith({ promptPayId: PHONE });
+    expect((await getTripHomeFor(guy(), withAccount))!.noTripAccount).toBeNull();
+
+    resetSlipTrip();
+    const tripId = await laterTrip();
+    await archiveTrip.execute(ton(), { tripId });
+    expect((await getTripHomeFor(ton(), tripId))!.noTripAccount).toBeNull();
+  });
+
+  it("carries nothing of an account, whatever is left in the other columns (an AI app's tool returns this view)", async () => {
+    const tripId = await laterTrip();
+    Object.assign(wallet(), { receivingMethod: "bank", bankCode: "004", bankAccountNumber: BANK.bankAccountNumber, bankAccountName: BANK.bankAccountName, pendingPromptPayId: OTHER_PHONE });
+    for (const ctx of [ton(), guy()]) {
+      const all = JSON.stringify(await getTripHomeFor(ctx, tripId));
+      expect(all).not.toMatch(/1234567890|898765432|บุญมา|not-set|bankCode|bankAccount|promptPay|last4/);
+    }
   });
 });
 
@@ -538,5 +596,65 @@ describe.each([
     expect(await inUse(tripId)).toBe(PHONE);
     expect(history("promptpay_change_requested")).toHaveLength(1);
     if (withKey) expect(wallet().promptPayId).toMatch(SEALED);
+  });
+});
+
+// Security review of #287 (LOW 1, 3 and 4).
+describe("security LOW 1: a first set is written only while the Trip account is still not set", () => {
+  it("two first sets racing: the one that lost is a replace, and waits once anything was paid", async () => {
+    const tripId = await laterTrip();
+    const open = fake.db.createTransaction.bind(fake.db);
+    let raced = false;
+    // The first set has read the wallet as "not set" and is about to write it. Meanwhile the other first
+    // set lands, and a payer pays into it.
+    vi.spyOn(fake.db, "createTransaction").mockImplementation(async () => {
+      if (!raced) {
+        raced = true;
+        await changeReceivingAccount.execute(fresh(ton()), { tripId, promptPayId: PHONE });
+        someSlip(tripId);
+      }
+      return open();
+    });
+    const result = await changeReceivingAccount.execute(fresh(ton()), { tripId, promptPayId: OTHER_PHONE });
+    expect(result.effectiveAt).not.toBeNull();
+    expect(result).not.toHaveProperty("firstSet");
+    // The account payers were sent to stays in use; the loser waits its 12 hours.
+    expect(await inUse(tripId)).toBe(PHONE);
+    // Created with none (after: null), then one first set that took: the loser left no second one.
+    expect(history("promptpay_set").filter((c) => String(c.fields).includes("xxx-"))).toHaveLength(1);
+    expect(history("promptpay_change_requested")).toHaveLength(1);
+  });
+});
+
+describe("security LOW 3: a transfer into the Pool wallet has a PromptPay only when the Trip account is one", () => {
+  const poolTransfers = async (tripId: string) => {
+    await recordPoolExpense.execute(ton(), { tripId, title: "ที่พัก", amount: "900", spentOn: "2026-12-01", categoryId: "other", note: "", chargedTo: "all" });
+    at("2027-04-10T03:00:00.000Z");
+    await startSettlement.execute(ton(), { tripId });
+    return ((await getSettlementFor(guy(), tripId)) as SettlementView).transfers.filter((t) => t.to.kind === "pool");
+  };
+
+  it("false with no Trip account and with a bank account, true with a PromptPay ID", async () => {
+    const none = await poolTransfers(await laterTrip());
+    expect(none.length).toBeGreaterThan(0);
+    expect(none.map((t) => t.receiverHasPromptPay)).toEqual(none.map(() => false));
+
+    resetSlipTrip();
+    const bank = await poolTransfers(await tripWith(BANK));
+    expect(bank.map((t) => t.receiverHasPromptPay)).toEqual(bank.map(() => false));
+
+    resetSlipTrip();
+    const promptPay = await poolTransfers(await tripWith({ promptPayId: PHONE }));
+    expect(promptPay.map((t) => t.receiverHasPromptPay)).toEqual(promptPay.map(() => true));
+  });
+});
+
+describe("security LOW 4: a Member who has left is not the Money holder for the Trip account", () => {
+  it("can't set or change it, and has no Trip account screen", async () => {
+    const tripId = await laterTrip();
+    fake.tables("members").find((m) => m.$id === memberIdOf("ต้น"))!.leftAt = new Date().toISOString();
+    await expect(changeReceivingAccount.execute(fresh(ton()), { tripId, promptPayId: PHONE })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await getTripAccountFor(fresh(ton()), tripId)).toBeNull();
+    expect(wallet().promptPayId).toBe(NOT_SET);
   });
 });

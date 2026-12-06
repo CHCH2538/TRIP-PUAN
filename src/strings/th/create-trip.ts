@@ -58,14 +58,29 @@ export const createTrip = {
     later: "เปลี่ยนได้ทุกอย่างภายหลังในตั้งค่าทริป",
   },
   money: {
-    holder: "คนถือเงิน",
-    holderName: "{name} (ฉัน)",
-    holderHelp: "คนที่รับเงินกองกลางเข้าบัญชีตัวเอง ตอนนี้ยังไม่มีสมาชิกคนอื่น คนสร้างทริปเลยเป็นคนถือเงินไปก่อน",
-    promptPay: "พร้อมเพย์ของคนถือเงิน",
+    /** SUC-86 (designer 12288, Thai terms 12322): who holds the Pool money, then which account is the Trip account. */
+    holder: {
+      question: "ใครถือเงินกองกลาง",
+      me: "ฉันถือเอง",
+      meSub: "เงินกองกลางเข้าบัญชีที่ฉันเลือก",
+      later: "คนอื่น หรือยังไม่รู้",
+      laterSub: "ชวนเพื่อนเข้าทริปก่อน แล้วค่อยเลือก",
+    },
+    account: {
+      label: "บัญชีทริป",
+      /** Shown only when the creator has a Personal account saved. */
+      personal: "ใช้บัญชีส่วนตัวของฉัน",
+      /** The Personal option's second line for a PromptPay. A bank account is `myPromptPay.method.bankSaved`. */
+      personalPromptPay: "พร้อมเพย์ ···· {last4}",
+      separate: "บัญชีแยกสำหรับทริปนี้",
+      separateSub: "พิมพ์เอง หรืออ่านจาก QR ธนาคาร",
+      help: "เลือกแล้วเป็นบัญชีของทริปนี้ ถ้าเปลี่ยนบัญชีส่วนตัวทีหลัง ทริปนี้ไม่เปลี่ยนตาม",
+    },
+    promptPay: "พร้อมเพย์ของบัญชีทริป",
     promptPayPlaceholder: "เบอร์มือถือที่ผูกพร้อมเพย์",
-    promptPayHelp: "ใช้สร้าง QR ตอนสมาชิกจ่าย ใช้เบอร์มือถือดีกว่าเลขบัตรประชาชน",
+    promptPayHelp: "เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก",
     promptPayNationalId: "เลขบัตรประชาชนใช้ได้ แต่ถ้ามีเบอร์มือถือที่ผูกพร้อมเพย์ ใช้เบอร์ดีกว่า",
-    collections: "รอบเก็บเงิน",
+    collections: "รอบเก็บเงิน (ไม่ใส่ก็ได้)",
     collection: "เก็บเงินรอบที่ {number}",
     removeCollection: "ลบเก็บเงินรอบที่ {number}",
     collectionAmount: "ต่อคน",
