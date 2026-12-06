@@ -104,6 +104,8 @@ export const myPromptPay = {
     title: "My personal account",
     set: "{account} · Friends pay you back into this account, in every Trip",
     none: "Not added yet · Add it so friends who pay you back can scan and pay",
+    waiting: "New account {newMasked} starts {when} · Tap to see or cancel",
+    waitingPill: "Change waiting",
   },
 
   toast: {
