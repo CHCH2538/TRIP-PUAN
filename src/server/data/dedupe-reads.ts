@@ -10,8 +10,8 @@ const readsOf = new WeakMap<object, Map<string, Promise<unknown>>>();
 /**
  * SUC-65: the database for one page request, where the same read (same table, row id and queries) goes
  * to Appwrite once, and every caller gets its own copy of the answer. Any other call (a write, a
- * transaction) first forgets every read, so nothing read before a write is handed out after it. A failed
- * read isn't kept.
+ * transaction) first forgets every read, so nothing read before a write is handed out after it. A row that
+ * isn't there (getRow's 404) is an answer and is kept like a row; any other failed read isn't kept.
  *
  * It keeps rows, never decisions: every read function still runs its own permission check on them. Make
  * one per request only (getReadContext), so nothing is shared between people or requests. Not for
@@ -36,7 +36,8 @@ export function dedupeReads(db: TablesDB): TablesDB {
           const sent = value.apply(target, args) as Promise<unknown>;
           read = sent;
           reads.set(key, sent);
-          sent.catch(() => {
+          sent.catch((error: unknown) => {
+            if (prop === "getRow" && (error as { code?: unknown } | null)?.code === 404) return;
             if (reads.get(key) === sent) reads.delete(key);
           });
         }

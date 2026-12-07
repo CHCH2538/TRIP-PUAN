@@ -108,9 +108,11 @@ async function loadTripHome(ctx: MutationContext, tripId: string, today: string)
 
 /**
  * The most database calls one Trip home load may make, with the Money holder viewing (the most reads).
- * Before SUC-65: 81 before the Trip and 107 while Settling. Before SUC-102 slice 3: 24 and 27.
+ * Before SUC-65: 81 before the Trip and 107 while Settling. Before SUC-102 slice 3: 24 and 27. Before the
+ * last SUC-65 cut (one Slips read, the waiting payments from the Trip's payments, a missing Settlement row
+ * read once): 21 and 24.
  */
-const MOST_CALLS = { "pre-trip": 21, settling: 24 };
+const MOST_CALLS = { "pre-trip": 19, settling: 21 };
 
 beforeEach(() => {
   fake = fakeTablesDb();

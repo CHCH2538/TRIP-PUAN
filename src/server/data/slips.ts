@@ -74,6 +74,23 @@ export async function getSlipRow(db: Db, slipId: string): Promise<SlipRow | null
   }
 }
 
+/** Every Slip of a Trip, sent or not, in one read (as the other Trip-wide lists, up to 5,000 rows). */
+const TRIP_SLIP_LIMIT = 5000;
+
+/**
+ * SUC-65: every Slip of the Trip, so the Trip home's Slip queue (waiting ones) and the viewer's own
+ * rejected Slips share one read. Callers pick their rows in memory: nothing is shown by this alone.
+ */
+export async function listTripSlipRows(db: Db, tripId: string): Promise<SlipRow[]> {
+  const { rows } = await db.listRows<SlipRow>({
+    databaseId: DATABASE_ID,
+    tableId: TABLES.slips,
+    queries: [Query.equal("tripId", tripId), Query.limit(TRIP_SLIP_LIMIT)],
+    total: false,
+  });
+  return rows;
+}
+
 export async function listSlipRows(db: Db, queries: string[]): Promise<SlipRow[]> {
   const { rows } = await db.listRows<SlipRow>({
     databaseId: DATABASE_ID,
@@ -449,11 +466,11 @@ export async function myRejectionsFor(ctx: Ctx, tripId: string): Promise<Map<str
   if (!ctx.actor || !rowId.safeParse(tripId).success) return rejections;
   const me = await actorMemberRow(ctx, tripId);
   if (!me) return rejections;
-  const [slips, members] = await Promise.all([
-    listSlipRows(ctx.db, [Query.equal("tripId", tripId), Query.equal("memberId", me.$id)]),
-    listMemberRows(ctx.db, tripId),
-  ]);
-  const byCollection = Map.groupBy(slips, (s) => s.collectionId ?? "");
+  const [slips, members] = await Promise.all([listTripSlipRows(ctx.db, tripId), listMemberRows(ctx.db, tripId)]);
+  const byCollection = Map.groupBy(
+    slips.filter((s) => s.memberId === me.$id),
+    (s) => s.collectionId ?? "",
+  );
   for (const [collectionId, mine] of byCollection) {
     const last = latest(mine);
     if (!collectionId || last?.status !== "rejected") continue;
