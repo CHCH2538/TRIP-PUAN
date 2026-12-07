@@ -241,6 +241,31 @@ describe("AdvanceForm", () => {
     expect(within(dialog).getByRole("button", { name: "ส่งให้อนุมัติ" })).toBeTruthy();
   });
 
+  it("SUC-78: writes a draft of what was typed on submit, restores it once with the notice, and clears it once answered", async () => {
+    const key = `tp-draft:advance:${window.location.pathname}`;
+    const action = vi.fn(ok);
+    const { unmount } = render(<AdvanceForm {...base} action={action} />);
+    fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "350" } });
+    fireEvent.change(screen.getByLabelText("รายการ"), { target: { value: "ค่ารถ" } });
+    // The server answered: nothing is left behind.
+    await act(async () => {
+      fireEvent.submit(document.querySelector("form")!);
+    });
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+    unmount();
+
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({ savedAt: Date.now(), values: { amount: "350", title: "ค่ารถ", tripId: "t1", payerId: "m3" } }),
+    );
+    render(<AdvanceForm {...base} action={ok} />);
+    expect(await screen.findByText("แอปเพิ่งอัปเดต ใส่ข้อมูลที่พิมพ์ไว้ให้แล้ว กดบันทึกอีกครั้ง")).toBeTruthy();
+    expect((screen.getByLabelText("จำนวนเงิน") as HTMLInputElement).value).toBe("350");
+    expect((screen.getByLabelText("รายการ") as HTMLInputElement).value).toBe("ค่ารถ");
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+  });
+
   it("waits for approval whoever records it: the Trip creator names the Money holder", () => {
     render(<AdvanceForm {...base} payer={{ ...TON, isViewer: true }} approvers={{ kind: "holder", name: "แพร" }} action={ok} />);
     expect(screen.getByText("นับเมื่อแพร (คนถือเงิน) อนุมัติ แล้วกองกลางจะติดเงินคุณเท่านี้ คืนให้ตอนเคลียร์เงิน")).toBeTruthy();

@@ -19,6 +19,8 @@ export const errors = {
     title: "มีบางอย่างผิดพลาด",
     body: "หน้านี้โหลดไม่สำเร็จ ลองอีกครั้งได้เลย",
   },
+  // After the reload, a form that kept what was typed (SUC-78) puts it back and says so, in one line.
+  draftRestored: "แอปเพิ่งอัปเดต ใส่ข้อมูลที่พิมพ์ไว้ให้แล้ว กดบันทึกอีกครั้ง",
   // S20 after a new version went live while this page was open: the tap reached nothing (SUC-78).
   updated: {
     title: "แอปเพิ่งอัปเดตเป็นเวอร์ชันใหม่",

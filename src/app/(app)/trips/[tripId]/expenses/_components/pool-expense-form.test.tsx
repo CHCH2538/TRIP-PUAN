@@ -373,3 +373,74 @@ describe("PoolExpenseForm", () => {
     });
   });
 });
+
+describe("PoolExpenseForm keeps what was typed across a deploy (SUC-78)", () => {
+  const key = () => `tp-draft:pool-expense:${window.location.pathname}`;
+  const notice = "แอปเพิ่งอัปเดต ใส่ข้อมูลที่พิมพ์ไว้ให้แล้ว กดบันทึกอีกครั้ง";
+
+  afterEach(() => window.sessionStorage.clear());
+
+  it("writes a draft with only the allowed fields before the call, even when the call throws", async () => {
+    const action = vi.fn<ExpenseFormAction>(async () => {
+      throw new Error("Failed to find Server Action");
+    });
+    renderForm({ action, paidBySlot: <input name="payerId" defaultValue="m3" />, receiptSlot: <input name="promptPayId" defaultValue="0812345678" /> });
+    type("จำนวนเงิน", "5,940");
+    type("รายการ", "ราเมนอิจิรัน");
+    fireEvent.click(screen.getByRole("radio", { name: "เลือกคน" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "กาย" }));
+    // The throw goes to the error boundary in the app; here it only has to leave the draft behind.
+    try {
+      await act(async () => {
+        fireEvent.submit(form());
+      });
+    } catch {
+      // Expected: React rethrows what the action threw.
+    }
+    expect(action).toHaveBeenCalledTimes(1);
+    const raw = window.sessionStorage.getItem(key())!;
+    const draft = JSON.parse(raw);
+    expect(Object.keys(draft.values).sort()).toEqual(["amount", "categoryId", "chargedTo", "member", "note", "spentOn", "title"]);
+    expect(draft.values).toMatchObject({ amount: "5,940", title: "ราเมนอิจิรัน", chargedTo: "some", member: ["m1", "m3", "m4"] });
+    expect(raw).not.toContain("0812345678");
+    expect(raw).not.toContain("payerId");
+  });
+
+  it("clears the draft once the server has answered", async () => {
+    const action = renderForm();
+    type("จำนวนเงิน", "100");
+    await submit();
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(key())).toBeNull();
+  });
+
+  it("restores a fresh draft once, with the notice, and drops it", async () => {
+    window.sessionStorage.setItem(
+      key(),
+      JSON.stringify({
+        savedAt: Date.now(),
+        values: { amount: "900", title: "แท็กซี่", categoryId: "stay", chargedTo: "some", member: ["m1", "m2"], spentOn: "2027-04-02", note: "ไปสนามบิน" },
+      }),
+    );
+    renderForm();
+    expect(await screen.findByText(notice)).toBeTruthy();
+    expect((screen.getByLabelText("จำนวนเงิน") as HTMLInputElement).value).toBe("900");
+    expect((screen.getByLabelText("รายการ") as HTMLInputElement).value).toBe("แท็กซี่");
+    expect(screen.getByRole("radio", { name: "ที่พัก" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: "เลือกคน" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("เลือกแล้ว 2 จาก 4 คน")).toBeTruthy();
+    expect(window.sessionStorage.getItem(key())).toBeNull();
+  });
+
+  it("does not restore a draft older than 10 minutes", () => {
+    window.sessionStorage.setItem(key(), JSON.stringify({ savedAt: Date.now() - 10 * 60 * 1000, values: { amount: "900" } }));
+    renderForm();
+    expect(screen.queryByText(notice)).toBeNull();
+    expect((screen.getByLabelText("จำนวนเงิน") as HTMLInputElement).value).toBe("");
+  });
+
+  it("says nothing when there is no draft", () => {
+    renderForm();
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+});

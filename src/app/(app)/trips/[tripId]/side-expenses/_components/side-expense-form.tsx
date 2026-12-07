@@ -8,6 +8,7 @@ import { AmountField, Avatar, Banner, Button, CheckChoices, Field, Icon, Pill, S
 import { formatBaht, parseBaht, type Satang } from "@/domain/money";
 import { splitEqually } from "@/domain/split";
 import type { ActionResult } from "@/lib/action-result";
+import { useSkewDraft } from "@/lib/skew-draft";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import type { getStrings } from "@/strings";
@@ -21,6 +22,9 @@ import { useStrings } from "@/strings/client";
 
 const TITLE_MAX = 80;
 const NOTE_MAX = 200;
+
+/** SUC-78: what is kept across a deploy, by name. The form's text and choices only: no tripId, no payer. */
+const DRAFT_FIELDS = ["amount", "title", "categoryId", "member", "spentOn", "note"] as const;
 
 export type SideExpenseFormProps = {
   /** Sent as the hidden `tripId`. */
@@ -131,7 +135,6 @@ export function SideExpenseForm({
   const t = strings.sideExpenses;
   const router = useRouter();
   useReturnFocus(openerId);
-  const [state, formAction, isPending] = useActionState(action, null);
   const isEdit = initial !== undefined;
   const payer = members.find((m) => m.isViewer);
 
@@ -144,6 +147,32 @@ export function SideExpenseForm({
   const [chosen, setChosen] = useState<string[]>(() =>
     initial ? initial.memberIds.filter((id) => members.some((m) => m.memberId === id)) : payer ? [payer.memberId] : [],
   );
+  // SUC-78: a new version went live while the sheet was open. The reload puts back what was typed, once.
+  const draft = useSkewDraft("side-expense", DRAFT_FIELDS, (saved) => {
+    const text = (name: string) => (typeof saved[name] === "string" ? (saved[name] as string) : undefined);
+    const category = text("categoryId");
+    if (text("amount") !== undefined) setAmount(text("amount")!);
+    if (text("title") !== undefined) setTitle(text("title")!);
+    if (text("spentOn")) setSpentOn(text("spentOn")!);
+    if (text("note") !== undefined) setNote(text("note")!);
+    if (category && categories.some((c) => c.categoryId === category)) setCategoryId(category);
+    if (Array.isArray(saved.member)) setChosen(saved.member.filter((id) => members.some((m) => m.memberId === id)));
+  });
+  // Written before the call, so it is there when the call throws; once the server has answered it isn't needed.
+  const [state, formAction, isPending] = useActionState<ExpenseActionResult | null, FormData>(async (previous, formData) => {
+    const text = (name: string) => String(formData.get(name) ?? "");
+    draft.save({
+      amount: text("amount"),
+      title: text("title"),
+      categoryId: text("categoryId"),
+      member: formData.getAll("member").map(String),
+      spentOn: text("spentOn"),
+      note: text("note"),
+    });
+    const result = await action(previous, formData);
+    draft.clear();
+    return result;
+  }, null);
   // A Left member shows only while ticked: once taken out, they can't be ticked again (as S11).
   const pickable = members.filter((m) => !m.isLeft || chosen.includes(m.memberId));
   const current = members.filter((m) => !m.isLeft);
@@ -242,6 +271,8 @@ export function SideExpenseForm({
         ) : errors.form ? (
           <Banner live="alert" title={errors.form} className="mt-2" />
         ) : null}
+
+        {draft.restored && !state ? <Banner variant="info" title={strings.errors.draftRestored} className="mt-2" /> : null}
 
         <SideNote className="mt-2" />
 

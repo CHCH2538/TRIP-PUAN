@@ -630,3 +630,64 @@ describe("CreateTripForm destination search (SUC-68)", () => {
     expect(field(t.look.code).value).toBe("HND");
   });
 });
+
+describe("CreateTripForm keeps what was typed across a deploy (SUC-78)", () => {
+  const key = () => `tp-draft:create-trip:${window.location.pathname}`;
+  const notice = getStrings().errors.draftRestored;
+  afterEach(() => window.sessionStorage.clear());
+
+  it("writes the details, and never the receiving account, before the call, even when the call throws", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
+    await fillDetails();
+    press(t.next);
+    press(t.next);
+    type(t.money.promptPay, "0812345678");
+    createTripAction.mockRejectedValueOnce(new Error("Failed to find Server Action"));
+    try {
+      await submit();
+    } catch {
+      // Expected: React rethrows what the action threw.
+    }
+    expect(createTripAction).toHaveBeenCalledTimes(1);
+    const raw = window.sessionStorage.getItem(key())!;
+    expect(JSON.parse(raw).values).toEqual({ name: "โตเกียว 5 วัน", destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07" });
+    expect(raw).not.toContain("0812345678");
+  });
+
+  it("clears the draft once the server has answered", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
+    await fillDetails();
+    press(t.next);
+    press(t.next);
+    type(t.money.promptPay, "0812345678");
+    await submit();
+    expect(createTripAction).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(key())).toBeNull();
+  });
+
+  it("restores a fresh draft once, with the notice, and asks for the account again", async () => {
+    window.sessionStorage.setItem(
+      key(),
+      JSON.stringify({
+        savedAt: Date.now(),
+        values: { name: "โตเกียว 5 วัน", destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07", promptPayId: "0812345678" },
+      }),
+    );
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
+    expect(await screen.findByText(notice)).toBeTruthy();
+    expect(field(t.details.name).value).toBe("โตเกียว 5 วัน");
+    expect(field(t.details.destination).value).toBe("Tokyo");
+    expect(datesField().textContent).toContain(`3–7 เม.ย. ·${NBSP}5${NBSP}วัน`);
+    expect(window.sessionStorage.getItem(key())).toBeNull();
+    press(t.next);
+    press(t.next);
+    expect(field(t.money.promptPay).value).toBe("");
+  });
+
+  it("does not restore a draft older than 10 minutes", () => {
+    window.sessionStorage.setItem(key(), JSON.stringify({ savedAt: Date.now() - 10 * 60 * 1000, values: { name: "โตเกียว 5 วัน" } }));
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
+    expect(screen.queryByText(notice)).toBeNull();
+    expect(field(t.details.name).value).toBe("");
+  });
+});

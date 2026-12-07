@@ -4,6 +4,8 @@ import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Wallet } from "lucide-react";
 import { AmountField, Avatar, Banner, Button, Field, Icon } from "@/components/tp";
 import { bahtParts, formatBaht, parseBaht, type Satang } from "@/domain/money";
+import type { ActionResult } from "@/lib/action-result";
+import { useSkewDraft } from "@/lib/skew-draft";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { joinNames } from "../../../../_components/left-pill";
@@ -38,6 +40,9 @@ export type NewCollectionFormProps = {
   action: FormAction;
 };
 
+/** SUC-78: what is kept across a deploy, by name. */
+const DRAFT_FIELDS = ["amount", "dueDate", "name"] as const;
+
 /** `amount.<memberId>` issues all share one message table. */
 const issueGroup = (path: string) => (path.startsWith("amount.") ? "memberAmount" : path);
 
@@ -64,7 +69,6 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
   const strings = useStrings();
   const t = strings.collections;
   const tryLater = strings.limits.tryLater;
-  const [state, formAction, isPending] = useActionState(action, null);
   // Controlled fields: React resets uncontrolled ones after every submit, and an error must keep them.
   // A top-up starts at the suggested amount, as the person would type it ("540").
   const [amount, setAmount] = useState(topUp ? bahtParts(topUp.suggestedPerMemberSatang).digits : "");
@@ -72,6 +76,21 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
   const [name, setName] = useState("");
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
+
+  // SUC-78: a new version went live while the form was open. The reload puts back what was typed, once.
+  // The shared amount, the due date and the name; the per-Member amounts are typed again.
+  const draft = useSkewDraft("new-collection", DRAFT_FIELDS, (saved) => {
+    if (typeof saved.amount === "string") setAmount(saved.amount);
+    if (typeof saved.dueDate === "string") setDueDate(saved.dueDate);
+    if (typeof saved.name === "string") setName(saved.name);
+  });
+  // Written before the call, so it is there when the call throws; once the server has answered it isn't needed.
+  const [state, formAction, isPending] = useActionState<ActionResult | null, FormData>(async (previous, formData) => {
+    draft.save({ amount: formData.get("amount"), dueDate: formData.get("dueDate"), name: formData.get("name") });
+    const result = await action(previous, formData);
+    draft.clear();
+    return result;
+  }, null);
 
   const errors = formErrors(state, t.new.issues, t.failed, issueGroup, tryLater);
   // A per-Member issue opens the list, so the message is never hidden (adjusting state on a new result).
@@ -106,6 +125,8 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
         <Banner live="alert" title={format(t.new.errorSummary, { count: errors.fields.size })} className="mb-1" />
       ) : errors.form ? (
         <Banner live="alert" title={errors.form} className="mb-1" />
+      ) : draft.restored && !state ? (
+        <Banner variant="info" title={strings.errors.draftRestored} className="mb-1" />
       ) : null}
 
       {topUp ? (
