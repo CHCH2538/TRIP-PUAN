@@ -66,6 +66,14 @@ describe("The Receipt viewer closes from a bottom bar, or with a swipe down (SUC
     expect(dialog.querySelectorAll("button")).toHaveLength(1);
   });
 
+  // Designer on #320: a tall Slip overflowed the area (the grid row grew to the image), pushing its total under
+  // the close bar. A row capped at the area's height lets the image's max-h-full fit it. jsdom has no layout.
+  it("caps the image row at the area's height, so a tall Slip fits above the close bar", async () => {
+    const { area } = await open();
+    expect(area.className).toContain("grid-rows-[minmax(0,1fr)]");
+    expect(area.className).toContain("min-h-0");
+  });
+
   it("closes with Escape, and focus starts on the close button", async () => {
     await open();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "ปิดรูปใบเสร็จ" }));

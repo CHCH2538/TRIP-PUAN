@@ -132,7 +132,7 @@ export function ReceiptViewer({ src, alt, trigger, open, onOpenChange, labels }:
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
             onTouchCancel={onTouchCancel}
-            className="grid min-h-0 flex-1 place-items-center px-3 pt-2 pb-2"
+            className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] place-items-center px-3 pt-2 pb-2"
           >
             {isFailed ? (
               // SUC-76: the button loads the same photo again in place (a src it doesn't trust gets none).
