@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { redirect as realRedirect } from "next/dist/client/components/redirect";
 import { locales } from "@/strings";
 import { StringsProvider } from "@/strings/client";
 import { splitEqually } from "@/domain/split";
@@ -239,6 +240,49 @@ describe("AdvanceForm", () => {
     expect(within(dialog).getByText("นับเมื่อแพร (คนถือเงิน) อนุมัติ แล้วกองกลางจะติดเงินคุณเท่านี้ คืนให้ตอนเคลียร์เงิน")).toBeTruthy();
     expect(dialog.querySelector<HTMLInputElement>('input[name="tripId"]')?.value).toBe("t1");
     expect(within(dialog).getByRole("button", { name: "ส่งให้อนุมัติ" })).toBeTruthy();
+  });
+
+  it("SUC-78: writes a draft of what was typed on submit, restores it once with the notice, and clears it once answered", async () => {
+    const key = `tp-draft:advance:${window.location.pathname}`;
+    const action = vi.fn(ok);
+    const { unmount } = render(<AdvanceForm {...base} action={action} />);
+    fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "350" } });
+    fireEvent.change(screen.getByLabelText("รายการ"), { target: { value: "ค่ารถ" } });
+    // The server answered: nothing is left behind.
+    await act(async () => {
+      fireEvent.submit(document.querySelector("form")!);
+    });
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+    unmount();
+
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({ savedAt: Date.now(), values: { amount: "350", title: "ค่ารถ", tripId: "t1", payerId: "m3" } }),
+    );
+    render(<AdvanceForm {...base} action={ok} />);
+    expect(await screen.findByText("แอปเพิ่งอัปเดต ใส่ที่พิมพ์ไว้ให้แล้ว ตรวจดูแล้วกดปุ่มด้านล่างอีกครั้ง")).toBeTruthy();
+    expect((screen.getByLabelText("จำนวนเงิน") as HTMLInputElement).value).toBe("350");
+    expect((screen.getByLabelText("รายการ") as HTMLInputElement).value).toBe("ค่ารถ");
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+  });
+
+  it("clears the Advance draft when the action ends in a real redirect()", async () => {
+    window.sessionStorage.clear();
+    const key = `tp-draft:advance:${window.location.pathname}`;
+    const action = vi.fn(async () => realRedirect("/trips/t1/advances/a1"));
+    render(<AdvanceForm {...base} action={action} />);
+    fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "350" } });
+    fireEvent.change(screen.getByLabelText("รายการ"), { target: { value: "ค่ารถ" } });
+    try {
+      await act(async () => {
+        fireEvent.submit(document.querySelector("form")!);
+      });
+    } catch {
+      // Expected: React rethrows the redirect, as the app's router would take it.
+    }
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(key)).toBeNull();
   });
 
   it("waits for approval whoever records it: the Trip creator names the Money holder", () => {

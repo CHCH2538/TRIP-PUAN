@@ -6,6 +6,7 @@ import { Banner, Button, DateRangeField, Field, TopBar } from "@/components/tp";
 import type { DateRange } from "@/domain/date-range";
 import { formatDateRange } from "@/domain/dates";
 import { followDestination } from "@/domain/trip-code";
+import { useSkewDraft } from "@/lib/skew-draft";
 import { format } from "@/strings/format";
 import { LookPicker } from "../../_components/look-picker";
 import { toTripLook } from "../../_components/look-draft";
@@ -39,6 +40,9 @@ const EMPTY: CreateTripDraft = {
   promptPay: emptyPromptPayEntry,
   collections: [],
 };
+
+/** SUC-78: what is kept across a deploy, by name. Details only: never the receiving account or the Collections. */
+const DRAFT_FIELDS = ["name", "destination", "startDate", "endDate"] as const;
 
 /** "fields" counts the field errors still showing, so the Banner keeps up as they are fixed. */
 type Problem = { kind: "fields" } | { kind: "failed" } | { kind: TripRefusal };
@@ -81,6 +85,20 @@ export function CreateTripForm({
   // The airport row picked in the destination search (SUC-68), until the destination is typed again.
   const [picked, setPicked] = useState<{ code: string; airport: string } | null>(null);
   const [saving, startSaving] = useTransition();
+  // SUC-78: a new version went live while the form was open. The reload puts back the details, once.
+  // Never the money step: the receiving account is typed again.
+  const skewDraft = useSkewDraft("create-trip", DRAFT_FIELDS, (saved) => {
+    const text = (name: string) => (typeof saved[name] === "string" ? (saved[name] as string) : undefined);
+    setDraft((d) => {
+      const details = {
+        name: text("name") ?? d.details.name,
+        destination: text("destination") ?? d.details.destination,
+        startDate: text("startDate") ?? d.details.startDate,
+        endDate: text("endDate") ?? d.details.endDate,
+      };
+      return { ...d, details, look: { ...d.look, ...followDestination(d.look, details.destination) } };
+    });
+  });
   const topRef = useRef<HTMLDivElement>(null);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -163,11 +181,14 @@ export function CreateTripForm({
     showErrors(found);
     if (!isLast) return forward(stepIndex + 1);
     startSaving(async () => {
-      const result = await createTripAction({
-        details: draft.details,
-        look: toTripLook(draft.look),
-        ...moneySent(draft),
-      });
+      // Written before the call, so it is there when the call throws.
+      const result = await skewDraft.run(draft.details, () =>
+        createTripAction({
+          details: draft.details,
+          look: toTripLook(draft.look),
+          ...moneySent(draft),
+        }),
+      );
       if (result.ok) return; // createTripAction redirects to the new Trip.
       if (result.error !== "invalid") return setProblem({ kind: "failed" });
       const found = errorsFromIssues(result.issues);
@@ -222,6 +243,8 @@ export function CreateTripForm({
                   : t.failedBody
           }
         />
+      ) : skewDraft.restored && stepIndex === 0 ? (
+        <Banner variant="info" className="mt-4" title={strings.errors.draftRestored} />
       ) : null}
 
       <form ref={formRef} method="post" noValidate onSubmit={submit} className="pb-8">

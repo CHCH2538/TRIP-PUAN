@@ -9,6 +9,7 @@ import { AmountField, Banner, Button, ChangedNotice, CheckChoices, Field, Icon, 
 import { formatBaht, parseBaht, type Satang } from "@/domain/money";
 import { splitEqually } from "@/domain/split";
 import type { ActionResult } from "@/lib/action-result";
+import { useSkewDraft } from "@/lib/skew-draft";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import type { getStrings } from "@/strings";
@@ -22,6 +23,12 @@ import { useStrings } from "@/strings/client";
 const TITLE_MAX = 80;
 const NOTE_MAX = 200;
 const CATEGORY_MAX = 40;
+
+/**
+ * SUC-78: what is kept across a deploy, by name. The form's text and choices only: no Receipt photo,
+ * no payer (the server takes it), no tripId.
+ */
+const DRAFT_FIELDS = ["amount", "title", "categoryId", "chargedTo", "member", "spentOn", "note"] as const;
 
 export type PoolExpenseFormProps = {
   /**
@@ -185,7 +192,6 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
   const strings = useStrings();
   const t = strings.expenses;
   const router = useRouter();
-  const [state, formAction, isPending] = useActionState(action, null);
   const isEdit = initial !== undefined;
 
   // Controlled fields: React resets uncontrolled ones after every submit, and an error must keep them.
@@ -206,6 +212,36 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
       ? initial.chargedTo.filter((id) => members.some((m) => m.memberId === id))
       : current.map((m) => m.memberId),
   );
+  // SUC-78: a new version went live while the sheet was open. The reload puts back what was typed, once.
+  const draft = useSkewDraft(props.kind === "advance" ? "advance" : "pool-expense", DRAFT_FIELDS, (saved) => {
+    const text = (name: string) => (typeof saved[name] === "string" ? (saved[name] as string) : undefined);
+    const category = text("categoryId");
+    if (text("amount") !== undefined) setAmount(text("amount")!);
+    if (text("title") !== undefined) setTitle(text("title")!);
+    if (text("spentOn")) setSpentOn(text("spentOn")!);
+    if (text("note") !== undefined) setNote(text("note")!);
+    if (category && categories.some((c) => c.categoryId === category)) setCategoryId(category);
+    if (text("chargedTo") === "some") {
+      setMode("some");
+      setChosen(Array.isArray(saved.member) ? saved.member.filter((id) => members.some((m) => m.memberId === id)) : []);
+    }
+  });
+  // The draft is written before the call, so it is there when the call throws; once the server has answered it isn't needed.
+  const [state, formAction, isPending] = useActionState<ExpenseActionResult | null, FormData>(async (previous, formData) => {
+    const text = (name: string) => String(formData.get(name) ?? "");
+    return draft.run(
+      {
+      amount: text("amount"),
+      title: text("title"),
+      categoryId: text("categoryId"),
+      chargedTo: text("chargedTo"),
+      member: formData.getAll("member").map(String),
+      spentOn: text("spentOn"),
+      note: text("note"),
+      },
+      () => action(previous, formData),
+    );
+  }, null);
   const isLeftId = (id: string) => left.some((m) => m.memberId === id);
   /** One group's ticks change; the other group's stay. */
   const changeGroup = (ofLeft: boolean) => (next: string[]) => setChosen([...chosen.filter((id) => isLeftId(id) !== ofLeft), ...next]);
@@ -318,6 +354,8 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
         ) : errors.form ? (
           <Banner live="alert" title={errors.form} className="mt-2" />
         ) : null}
+
+        {draft.restored && !state ? <Banner variant="info" title={strings.errors.draftRestored} className="mt-2" /> : null}
 
         {paidBySlot}
 

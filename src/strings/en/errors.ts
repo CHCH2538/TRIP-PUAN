@@ -21,10 +21,13 @@ export const errors = {
     title: "Something went wrong",
     body: "This page didn't load. Try again.",
   },
+  // After the reload, a form that kept what was typed (SUC-78) puts it back and says so, in one line.
+  draftRestored: "The app was just updated. What you typed is back. Check it, then tap the button below again.",
   // S20 after a new version went live while this page was open: the tap reached nothing (SUC-78).
   updated: {
     title: "The app was just updated",
     body: "What you just tapped wasn't saved. Reload this page, then do it again. You'll need to type it again.",
+    bodyKept: "What you just tapped wasn't saved. Reload this page and what you typed will come back. Then tap again.",
     action: "Reload this page",
     reloading: "Reloading…",
   },

@@ -95,6 +95,30 @@ describe("ErrorScreen (S20)", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("a form on this page kept what was typed: the body says it comes back after the reload", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    window.sessionStorage.setItem(`tp-draft:create-trip:${window.location.pathname}`, JSON.stringify({ savedAt: Date.now(), values: { name: "Tokyo" } }));
+    try {
+      render(<AppError error={new UnrecognizedActionError("Failed to find Server Action")} retry={() => {}} />);
+      expect(screen.getByText(t.errors.updated.bodyKept)).toBeTruthy();
+      expect(screen.queryByText(t.errors.updated.body)).toBeNull();
+    } finally {
+      window.sessionStorage.clear();
+    }
+  });
+
+  it("a draft for another page, or an old one, keeps the plain updated body", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    window.sessionStorage.setItem("tp-draft:create-trip:/elsewhere", JSON.stringify({ savedAt: Date.now(), values: { name: "Tokyo" } }));
+    window.sessionStorage.setItem(`tp-draft:pool-expense:${window.location.pathname}`, JSON.stringify({ savedAt: Date.now() - 11 * 60 * 1000, values: { title: "x" } }));
+    try {
+      render(<AppError error={new UnrecognizedActionError("Failed to find Server Action")} retry={() => {}} />);
+      expect(screen.getByText(t.errors.updated.body)).toBeTruthy();
+    } finally {
+      window.sessionStorage.clear();
+    }
+  });
+
   it("any other thrown error keeps the plain S20 screen", () => {
     render(<ErrorScreen error={new Error("Failed to find Server Action")} retry={() => {}} />);
     expect(screen.getByRole("heading", { level: 1, name: t.errors.failed.title })).toBeTruthy();

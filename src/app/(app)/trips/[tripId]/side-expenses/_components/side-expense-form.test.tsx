@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { redirect as realRedirect } from "next/dist/client/components/redirect";
 import { SideExpenseForm, type SideExpenseFormProps } from "./side-expense-form";
 import type { SideExpenseFormAction } from "./types";
 
@@ -162,5 +163,72 @@ describe("SideExpenseForm", () => {
     expect(screen.getByText("ออกจากทริปแล้ว")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: /มายด์/ }));
     expect(screen.queryByRole("checkbox", { name: /มายด์/ })).toBeNull();
+  });
+});
+
+describe("SideExpenseForm keeps what was typed across a deploy (SUC-78)", () => {
+  const key = () => `tp-draft:side-expense:${window.location.pathname}`;
+  const notice = "แอปเพิ่งอัปเดต ใส่ที่พิมพ์ไว้ให้แล้ว ตรวจดูแล้วกดปุ่มด้านล่างอีกครั้ง";
+  afterEach(() => window.sessionStorage.clear());
+
+  it("writes a draft with only the allowed fields before the call, even when the call throws", async () => {
+    const action = vi.fn<SideExpenseFormAction>(async () => {
+      throw new Error("Failed to find Server Action");
+    });
+    renderForm({ action });
+    type("จำนวนเงิน", "2,000");
+    type("รายการ", "ค่านวด");
+    fireEvent.click(box("ฟ้า"));
+    try {
+      await submit();
+    } catch {
+      // Expected: React rethrows what the action threw.
+    }
+    expect(action).toHaveBeenCalledTimes(1);
+    const draft = JSON.parse(window.sessionStorage.getItem(key())!);
+    expect(Object.keys(draft.values).sort()).toEqual(["amount", "categoryId", "member", "note", "spentOn", "title"]);
+    expect(draft.values).toMatchObject({ amount: "2,000", title: "ค่านวด", member: ["m3", "m5"] });
+  });
+
+  it("clears the draft once the server has answered", async () => {
+    renderForm();
+    type("จำนวนเงิน", "100");
+    await submit();
+    expect(window.sessionStorage.getItem(key())).toBeNull();
+  });
+
+  it("clears the draft when the action ends in a real redirect()", async () => {
+    const action = vi.fn<SideExpenseFormAction>(async () => realRedirect("/trips/t1/side-payments"));
+    renderForm({ action });
+    type("จำนวนเงิน", "100");
+    type("รายการ", "ค่านวด");
+    try {
+      await submit();
+    } catch {
+      // Expected: React rethrows the redirect, as the app's router would take it.
+    }
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(key())).toBeNull();
+  });
+
+  it("restores a fresh draft once, with the notice, and drops it", async () => {
+    window.sessionStorage.setItem(
+      key(),
+      JSON.stringify({ savedAt: Date.now(), values: { amount: "2,000", title: "ค่านวด", categoryId: "food", member: ["m1", "m3"], spentOn: "2027-04-02", note: "สปา" } }),
+    );
+    renderForm();
+    expect(await screen.findByText(notice)).toBeTruthy();
+    expect((screen.getByLabelText("จำนวนเงิน") as HTMLInputElement).value).toBe("2,000");
+    expect((screen.getByLabelText("รายการ") as HTMLInputElement).value).toBe("ค่านวด");
+    expect(box("ต้น").getAttribute("data-state")).toBe("checked");
+    expect(box("ฟ้า").getAttribute("data-state")).toBe("unchecked");
+    expect(window.sessionStorage.getItem(key())).toBeNull();
+  });
+
+  it("does not restore a draft older than 10 minutes", () => {
+    window.sessionStorage.setItem(key(), JSON.stringify({ savedAt: Date.now() - 10 * 60 * 1000, values: { amount: "2,000" } }));
+    renderForm();
+    expect(screen.queryByText(notice)).toBeNull();
+    expect((screen.getByLabelText("จำนวนเงิน") as HTMLInputElement).value).toBe("");
   });
 });
