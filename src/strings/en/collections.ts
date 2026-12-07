@@ -88,7 +88,8 @@ export const collections = {
       received: "Received {amount}",
       slip: "Slip confirmed {date}",
       manual: "{name} recorded it {date}",
-      over: "{amount} extra goes to {name}'s Balance",
+      /** SUC-106: Paid more. On a paid row it follows how it was paid; on a row lowered to ฿0 it stands alone. */
+      over: "Paid {amount} extra · counted back in the Settlement",
     },
     method: {
       transfer: "Transfer",
@@ -117,6 +118,9 @@ export const collections = {
     manage: {
       title: "Manage this Collection",
       edit: "Edit name and due date",
+      /** SUC-106: the Trip creator only, before the Settlement. */
+      lower: "Lower the amount",
+      lowerSub: "For everyone or one person · it can't go up",
       delete: "Delete this Collection",
       deleteOk: "You can delete it: nobody has paid yet.",
       deleteBlocked: "Can't delete it: someone has paid or sent a Slip.",
@@ -130,7 +134,12 @@ export const collections = {
     nameHelp: "Leave blank to use {name}. This name shows in the LINE group too, so don't put a person's name in it.",
     dueLabel: "Due date",
     dueHelp: "The bot reminds anyone who hasn't paid before this day.",
-    amountsFixed: "Amounts can't change once the Collection has started.",
+    /** SUC-106: why the amounts are not here, by who looks. The Settlement started wins over the others. */
+    amountsFixed: {
+      creator: "You can lower the amount with “Lower the amount” on the Collection's page.",
+      holder: "Only the Trip creator can lower the amount.",
+      settling: "Amounts can't change because the Settlement has started.",
+    },
     history: "Edits show in the Change history, which everyone can see.",
     submit: "Save changes",
     saving: "Saving…",
@@ -145,6 +154,54 @@ export const collections = {
         past: "The due date must be today or later",
       },
       other: "Check this field again",
+    },
+  },
+
+  /** SUC-106 (ADR 0011): the Trip creator lowers what is asked, for everyone or one Member. Never raises it. */
+  lower: {
+    title: "Lower the amount",
+    /** The first line: which Collection, and what it asks each person now (left out when amounts differ per person). */
+    context: "{collection} · now {old} each",
+    contextPlain: "{collection}",
+    scopeLabel: "Lower it for",
+    scopeAll: "Everyone",
+    scopeOne: "One person",
+    allLabel: "New amount each",
+    allHelp: "Now {old} · enter less than this",
+    /** Counts only, never names. */
+    summary: {
+      total: "Total to collect {old} → {new}",
+      extra: "{count} {count|person|people} already paid, will be {extra} over each · counted back in the Settlement",
+      extraVaries: "{count} {count|person|people} already paid, will be over · counted back in the Settlement",
+      kept: "{count} {count|person|people} set at or below this already, unchanged",
+      member: "{name} paid {paid}, so {extra} over · counted back in the Settlement",
+    },
+    pickLabel: "Who to lower it for",
+    memberOwes: "To pay {amount}",
+    memberPaid: "Paid {amount}",
+    memberPaidLeft: "Paid {paid} · {left} left",
+    memberLabel: "New amount for {name}",
+    memberHelp: "Now {owed} to pay · enter 0 if they don't pay this time",
+    submit: "Lower the amount",
+    saving: "Saving…",
+    noRaise: "Once lowered, it can't go back up. To collect more, start a new Collection.",
+    history: "The change shows in the Change history, which everyone can see. No message goes to the LINE group.",
+    errorSummary: "Fix {count} {count|field|fields} to save",
+    errors: {
+      empty: "Enter the new amount",
+      notNumber: "Enter a number, e.g. 3,000",
+      tooSmallAll: "Enter an amount above ฿0",
+      tooSmallOne: "Enter 0 or more",
+      notLower: "Enter less than {old} (it can only go down)",
+      noMember: "Choose a person",
+      amountChanged: "This Collection's amount just changed. Check the new amount and try again.",
+      settlementStarted: "The Settlement has started, so the amount can't be lowered.",
+    },
+    /** The S08 toast after saving (`?lowered=`). */
+    done: {
+      all: "Lowered to {new} each",
+      one: "Lowered {name}'s amount to {new}",
+      zero: "{name} doesn't pay this time now",
     },
   },
 

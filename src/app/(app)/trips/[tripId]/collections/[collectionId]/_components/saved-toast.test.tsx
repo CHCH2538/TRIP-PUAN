@@ -34,6 +34,12 @@ describe("SavedToast", () => {
     expect(replaceState).toHaveBeenCalledWith(null, "", "/trips/t1/collections/c1?view=all#top");
   });
 
+  it("drops ?lowered= too (SUC-106)", () => {
+    window.history.pushState(null, "", "/trips/t1/collections/c1?lowered=all&view=all");
+    render(<SavedToast message="ลดเป็น ฿3,000 ต่อคนแล้ว" />);
+    expect(window.location.pathname + window.location.search).toBe("/trips/t1/collections/c1?view=all");
+  });
+
   it("drops ?deleted= on the Trip home too", () => {
     window.history.pushState(null, "", "/trips/t1?deleted=2");
     render(<SavedToast message="ลบเก็บเงินรอบที่ 2 แล้ว" />);

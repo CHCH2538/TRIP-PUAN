@@ -30,3 +30,22 @@ describe("parsePartAmount", () => {
     expect(parsePartAmount(text)).toEqual({ ok: false, error: "too_small" });
   });
 });
+
+// SUC-106: the Trip creator lowering one Member's amount may type 0 (they pay nothing now); lowering it
+// for everyone may not. Everything else reads as above.
+describe("parsePartAmount with allowZero", () => {
+  it.each(["0", "0.00", " ฿0 "])("reads %s as 0 satang", (text) => {
+    expect(parsePartAmount(text, { allowZero: true })).toEqual({ ok: true, satang: 0 });
+    expect(parsePartAmount(text)).toEqual({ ok: false, error: "too_small" });
+  });
+
+  it.each(["-1", "-0", "-0.01"])("%s is still `too_small`", (text) => {
+    expect(parsePartAmount(text, { allowZero: true })).toEqual({ ok: false, error: "too_small" });
+  });
+
+  it("reads the rest as before", () => {
+    expect(parsePartAmount("500.55", { allowZero: true })).toEqual({ ok: true, satang: 50_055 });
+    expect(parsePartAmount("", { allowZero: true })).toEqual({ ok: false, error: "empty" });
+    expect(parsePartAmount("500.555", { allowZero: true })).toEqual({ ok: false, error: "not_number" });
+  });
+});

@@ -82,8 +82,13 @@ export function changeTitle(change: ChangeEntry, t: Strings, v: AllStrings["void
             : t.history.payment[action];
       return format(template, { actor, member });
     }
-    case "collection":
-      return format(t.history.collectionChange[action], { actor, collection: collectionLabel(subject, t) });
+    case "collection": {
+      // SUC-106: an edit that changed only amounts is the Trip creator lowering them. A new Collection is a
+      // "create" (its fields are the same shape), so it is never titled "lowered".
+      const lowered =
+        change.action === "edit" && change.fields.length > 0 && change.fields.every((f) => f.field === "amount" || f.field === "memberAmount");
+      return format(t.history.collectionChange[lowered ? "lower" : action], { actor, collection: collectionLabel(subject, t) });
+    }
     case "poolExpense":
       return format(t.history.expense[action], { actor, title: subject.title });
     case "ownMoneyCost": {
@@ -181,6 +186,17 @@ function side(field: ChangeField, value: "before" | "after", t: Strings, locale:
     case "memberAmount": {
       const satang = field[value];
       if (satang === undefined) return null;
+      // SUC-106: lowered to ฿0, a Member has nothing to pay: "฿0 (ไม่ต้องจ่าย)", for the eye and for screen readers.
+      if (field.field === "memberAmount" && value === "after" && satang === 0) {
+        return {
+          node: (
+            <>
+              <Amount satang={satang} size="inline" /> {t.history.nothingToPay}
+            </>
+          ),
+          text: `${formatBaht(satang)} ${t.history.nothingToPay}`,
+        };
+      }
       return { node: <Amount satang={satang} size="inline" />, text: formatBaht(satang) };
     }
     case "receivedDate":

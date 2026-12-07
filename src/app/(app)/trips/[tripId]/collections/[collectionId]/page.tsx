@@ -21,10 +21,11 @@ import { ReceivingAccountStatus } from "../../../_components/receiving-account-s
 import { CelebrationShare } from "../../_components/celebration-share";
 import { loadCelebrationShare } from "../../_components/load-celebration-share";
 import { ShareToGroupButton } from "../../_components/share-to-group-button";
-import { deleteCollectionAction, recordPaymentAction, updateCollectionAction } from "../actions";
+import { deleteCollectionAction, lowerCollectionAmountAction, recordPaymentAction, updateCollectionAction } from "../actions";
 import { CollectionDetail, openerId } from "./_components/collection-detail";
 import { DeleteCollectionSheet } from "./_components/delete-collection-sheet";
 import { EditCollectionSheet } from "./_components/edit-collection-sheet";
+import { LowerCollectionSheet } from "./_components/lower-collection-sheet";
 import { PayBar } from "./_components/pay-bar";
 import { RecordPaymentSheet } from "./_components/record-payment-sheet";
 import { collectionShareText } from "./_components/share-text";
@@ -38,7 +39,8 @@ function daysBetween(from: string, to: string): number {
 // S08 Collection detail: every Member of the Trip sees who has paid; anyone else gets "not found".
 // `?created=1` is the first view after S07 (share prompt). For the Trip creator or Money holder:
 // `?member=<id>` opens the record sheet, `?edit=1` the edit sheet, `?delete=1` the delete sheet (only
-// while nothing is paid), and `?recorded=<id>` shows the "saved" toast once after recording, with
+// while nothing is paid), `?lower=1` the lower-amount sheet (the Trip creator, before the Settlement,
+// SUC-106), `?lowered=all|<id>` its one-time toast, and `?recorded=<id>` shows the "saved" toast once after recording, with
 // `&payment=<id>` offering the celebration card to share when the bot couldn't push it (SUC-45).
 export default async function CollectionPage({ params, searchParams }: PageProps<"/trips/[tripId]/collections/[collectionId]">) {
   await getLocale();
@@ -67,6 +69,21 @@ export default async function CollectionPage({ params, searchParams }: PageProps
 
   const recorded = view.canManage && typeof query.recorded === "string" ? view.members.find((m) => m.memberId === query.recorded) : undefined;
   const celebration = recorded ? await loadCelebrationShare(ctx, tripId, query.payment) : null;
+  // SUC-106 (ADR 0011): only the Trip creator (an active Member, on an open Trip: canManage) lowers, and only
+  // before the Settlement. The page already knows all of it; the server checks again on every call.
+  const canLower = trip.isCreator && view.canManage && Boolean(me) && !me?.isLeft && !isSettling;
+  const lowered = canLower && typeof query.lowered === "string" ? query.lowered : undefined;
+  const loweredMember = lowered && lowered !== "all" ? view.members.find((m) => m.memberId === lowered) : undefined;
+  const loweredToast =
+    lowered === "all"
+      ? format(t.lower.done.all, { new: formatBaht(view.amountSatang) })
+      : loweredMember
+        ? format(loweredMember.owedSatang === 0 ? t.lower.done.zero : t.lower.done.one, {
+            name: loweredMember.displayName,
+            new: formatBaht(loweredMember.owedSatang),
+          })
+        : undefined;
+  const isLowering = canLower && query.lower === "1";
   const isEditing = view.canManage && query.edit === "1";
   const isDeleting = view.canManage && view.canDelete && query.delete === "1";
 
@@ -161,7 +178,16 @@ export default async function CollectionPage({ params, searchParams }: PageProps
         justCreated={query.created === "1"}
         shareSlot={shareSlot}
         recordHref={(memberId) => `${path}?member=${encodeURIComponent(memberId)}`}
-        manage={view.canManage ? { editHref: `${path}?edit=1`, deleteHref: view.canDelete ? `${path}?delete=1` : undefined } : undefined}
+        manage={
+          view.canManage
+            ? {
+                editHref: `${path}?edit=1`,
+                lowerHref: canLower ? `${path}?lower=1` : undefined,
+                deleteHref: view.canDelete ? `${path}?delete=1` : undefined,
+              }
+            : undefined
+        }
+        loweredToast={loweredToast}
         recordedToast={
           recorded?.latestPaidSatang !== undefined
             ? { displayName: recorded.displayName, amountSatang: recorded.latestPaidSatang, remainingSatang: recorded.remainingSatang }
@@ -190,6 +216,22 @@ export default async function CollectionPage({ params, searchParams }: PageProps
           action={updateCollectionAction.bind(null, tripId, collectionId)}
           closeHref={path}
           openerId={openerId.edit}
+          amountsLock={isSettling ? "settling" : canLower ? "creator" : "holder"}
+        />
+      ) : null}
+      {isLowering ? (
+        <LowerCollectionSheet
+          collection={{ name, amountSatang: view.amountSatang }}
+          members={view.members.map((m) => ({
+            memberId: m.memberId,
+            displayName: m.displayName,
+            owedSatang: m.owedSatang,
+            paidSatang: m.paidSatang,
+            isLeft: m.isLeft,
+          }))}
+          action={lowerCollectionAmountAction.bind(null, tripId, collectionId)}
+          closeHref={path}
+          openerId={openerId.lower}
         />
       ) : null}
       {isDeleting ? (

@@ -183,6 +183,8 @@ export const poolLog = {
     collectionChange: {
       create: "{actor} started {collection}",
       edit: "{actor} edited {collection}",
+      /** SUC-106: the edit changed only amounts (the Trip creator lowered them). */
+      lower: "{actor} lowered the amount in {collection}",
       delete: "{actor} deleted {collection}",
     },
     // SUC-61.
@@ -261,6 +263,8 @@ export const poolLog = {
     chargedAll: "Everyone",
     nameSeparator: ", ",
     blank: "Blank",
+    /** SUC-106: a Member lowered to ฿0, after the amount: "฿0 (nothing to pay)". */
+    nothingToPay: "(nothing to pay)",
     /** Screen reader sentences: the strike-through and the arrow are hidden from them. */
     sr: {
       edit: "{field} changed from {before} to {after}",

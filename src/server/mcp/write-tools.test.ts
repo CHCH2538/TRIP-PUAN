@@ -318,6 +318,34 @@ describe("each write tool reaches its mutation", () => {
     expect(row("collections", collectionId)).toMatchObject({ name: null, dueDate: "2027-02-10" });
   });
 
+  // SUC-106 (ADR 0011, C5): lowering an amount is the Trip creator's, in the app. An AI app still edits only
+  // the name and due date: an amount field is refused (strict arguments), and nothing is written.
+  it("update_collection refuses an amount field, and the Collection's amount and every Member's own amount stay", async () => {
+    const { tripId } = await setup();
+    // One this connection added itself (it may edit only those), with a Member's own amount.
+    const { collectionId } = dataOf(
+      await run(prae(), "create_collection", { ...newKey(), tripId, name: "ค่ารถ", amountSatang: 1_000_000, dueDate: "2027-02-01", memberAmountsSatang: { [memberIdOf("กาย")]: 500_000 } }),
+    ) as { collectionId: string };
+    const before = JSON.stringify([fake.tables("collections"), fake.tables("collection_amounts"), fake.tables("change_history")]);
+    const update ={ tripId, collectionId, name: null, dueDate: "2027-02-10" };
+    for (const extra of [{ amountSatang: 500_000 }, { amount: "5,000" }, { newSatang: 500_000 }, { memberId: memberIdOf("กาย"), amountSatang: 0 }, { expectedSatang: 1_000_000 }]) {
+      expect(await run(prae(), "update_collection", { ...update, ...extra })).toEqual({
+        kind: "tool_error",
+        code: "invalid_input",
+        issues: [{ path: "", code: "unrecognized_keys" }],
+      });
+    }
+    expect(JSON.stringify([fake.tables("collections"), fake.tables("collection_amounts"), fake.tables("change_history")])).toBe(before);
+    expect(row("collections", collectionId)).toMatchObject({ amountSatang: 1_000_000 });
+    // The same call without an amount still works, and the amount is still the Collection's.
+    dataOf(await run(prae(), "update_collection", update));
+    expect(row("collections", collectionId)).toMatchObject({ dueDate: "2027-02-10", amountSatang: 1_000_000 });
+  });
+
+  it("no tool of an AI app lowers a Collection's amount", () => {
+    expect([...TOOLS.keys()].filter((name) => /lower|reduce/.test(name))).toEqual([]);
+  });
+
   it("Pool expenses: record, then update", async () => {
     const { tripId } = await setup();
     const { expenseId } = dataOf(
