@@ -69,23 +69,25 @@ export function ReceiptViewer({ src, alt, trigger, open, onOpenChange, labels }:
   const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
 
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    if (event.touches.length !== 1 || zoomed()) {
+    const first = event.touches[0];
+    if (!first || event.touches.length !== 1 || zoomed()) {
       swipe.current = null;
       paint(0, true);
       return;
     }
-    const { clientX, clientY } = event.touches[0];
+    const { clientX, clientY } = first;
     swipe.current = { x: clientX, y: clientY, dy: 0, lastY: clientY, lastAt: performance.now(), speed: 0, state: "undecided" };
   };
   const onTouchMove = (event: TouchEvent<HTMLDivElement>) => {
     const s = swipe.current;
     if (!s) return;
-    if (event.touches.length !== 1 || zoomed()) {
+    const first = event.touches[0];
+    if (!first || event.touches.length !== 1 || zoomed()) {
       swipe.current = null;
       paint(0, true);
       return;
     }
-    const { clientX, clientY } = event.touches[0];
+    const { clientX, clientY } = first;
     const dy = clientY - s.y;
     if (s.state === "undecided") {
       // The first clear move decides: mostly downward is ours, anything else belongs to the photo.
