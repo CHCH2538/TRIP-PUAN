@@ -376,7 +376,7 @@ describe("PoolExpenseForm", () => {
 
 describe("PoolExpenseForm keeps what was typed across a deploy (SUC-78)", () => {
   const key = () => `tp-draft:pool-expense:${window.location.pathname}`;
-  const notice = "แอปเพิ่งอัปเดต ใส่ข้อมูลที่พิมพ์ไว้ให้แล้ว กดบันทึกอีกครั้ง";
+  const notice = "แอปเพิ่งอัปเดต ใส่ที่พิมพ์ไว้ให้แล้ว ตรวจดูแล้วกดปุ่มด้านล่างอีกครั้ง";
 
   afterEach(() => window.sessionStorage.clear());
 

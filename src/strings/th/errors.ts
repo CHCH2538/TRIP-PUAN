@@ -20,11 +20,13 @@ export const errors = {
     body: "หน้านี้โหลดไม่สำเร็จ ลองอีกครั้งได้เลย",
   },
   // After the reload, a form that kept what was typed (SUC-78) puts it back and says so, in one line.
-  draftRestored: "แอปเพิ่งอัปเดต ใส่ข้อมูลที่พิมพ์ไว้ให้แล้ว กดบันทึกอีกครั้ง",
+  draftRestored: "แอปเพิ่งอัปเดต ใส่ที่พิมพ์ไว้ให้แล้ว ตรวจดูแล้วกดปุ่มด้านล่างอีกครั้ง",
   // S20 after a new version went live while this page was open: the tap reached nothing (SUC-78).
   updated: {
     title: "แอปเพิ่งอัปเดตเป็นเวอร์ชันใหม่",
     body: "ที่คุณเพิ่งกดยังไม่ได้บันทึก โหลดหน้านี้ใหม่ แล้วทำอีกครั้ง ที่พิมพ์ไว้ต้องใส่ใหม่",
+    // The form kept what was typed (a tp-draft entry for this page): it comes back after the reload.
+    bodyKept: "ที่คุณเพิ่งกดยังไม่ได้บันทึก โหลดหน้านี้ใหม่ ที่พิมพ์ไว้จะกลับมาให้ แล้วกดอีกครั้ง",
     action: "โหลดหน้านี้ใหม่",
     reloading: "กำลังโหลดใหม่…",
   },

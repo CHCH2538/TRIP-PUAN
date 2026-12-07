@@ -80,6 +80,26 @@ function sweep(storage: Storage) {
   }
 }
 
+/**
+ * The error screen's check (SUC-78): a form on this page kept what was typed, under 10 minutes ago, so
+ * the reload will bring it back. False when storage is blocked or nothing was kept. Reads only the time.
+ */
+export function hasDraftForPage(): boolean {
+  try {
+    const storage = store();
+    if (!storage) return false;
+    const suffix = `:${window.location.pathname}`;
+    const now = Date.now();
+    return Object.keys(storage).some((key) => {
+      if (!key.startsWith(PREFIX) || !key.endsWith(suffix)) return false;
+      const savedAt = (JSON.parse(storage.getItem(key) ?? "null") as { savedAt?: unknown } | null)?.savedAt;
+      return typeof savedAt === "number" && now - savedAt >= 0 && now - savedAt < DRAFT_MAX_AGE_MS;
+    });
+  } catch {
+    return false;
+  }
+}
+
 /** The draft for this form on this page, if it is under 10 minutes old. Restore once: reading it deletes it. */
 export function takeDraft(formKey: string, allow: readonly string[]): DraftValues | null {
   try {

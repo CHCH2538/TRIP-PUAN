@@ -260,7 +260,7 @@ describe("AdvanceForm", () => {
       JSON.stringify({ savedAt: Date.now(), values: { amount: "350", title: "ค่ารถ", tripId: "t1", payerId: "m3" } }),
     );
     render(<AdvanceForm {...base} action={ok} />);
-    expect(await screen.findByText("แอปเพิ่งอัปเดต ใส่ข้อมูลที่พิมพ์ไว้ให้แล้ว กดบันทึกอีกครั้ง")).toBeTruthy();
+    expect(await screen.findByText("แอปเพิ่งอัปเดต ใส่ที่พิมพ์ไว้ให้แล้ว ตรวจดูแล้วกดปุ่มด้านล่างอีกครั้ง")).toBeTruthy();
     expect((screen.getByLabelText("จำนวนเงิน") as HTMLInputElement).value).toBe("350");
     expect((screen.getByLabelText("รายการ") as HTMLInputElement).value).toBe("ค่ารถ");
     expect(window.sessionStorage.getItem(key)).toBeNull();

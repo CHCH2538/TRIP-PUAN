@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearDraft, DRAFT_MAX_AGE_MS, draftKey, isDeniedField, saveDraft, takeDraft } from "./skew-draft";
+import { clearDraft, DRAFT_MAX_AGE_MS, draftKey, hasDraftForPage, isDeniedField, saveDraft, takeDraft } from "./skew-draft";
 
 const ALLOW = ["title", "amount", "member"] as const;
 
@@ -150,5 +150,27 @@ describe("skew draft: storage that fails never throws", () => {
     });
     expect(takeDraft("expense", ALLOW)).toBeNull();
     expect(() => clearDraft("expense")).not.toThrow();
+  });
+});
+
+describe("skew draft: the error screen's check (SUC-78)", () => {
+  it("is true only for a fresh draft on this page", () => {
+    expect(hasDraftForPage()).toBe(false);
+    window.sessionStorage.setItem("tp-draft:x:/other", JSON.stringify({ savedAt: Date.now(), values: { a: "1" } }));
+    expect(hasDraftForPage()).toBe(false);
+    window.sessionStorage.setItem(`tp-draft:x:${window.location.pathname}`, JSON.stringify({ savedAt: Date.now() - DRAFT_MAX_AGE_MS, values: { a: "1" } }));
+    expect(hasDraftForPage()).toBe(false);
+    window.sessionStorage.setItem(`tp-draft:y:${window.location.pathname}`, JSON.stringify({ savedAt: Date.now(), values: { a: "1" } }));
+    expect(hasDraftForPage()).toBe(true);
+  });
+
+  it("is false, without a throw, when storage is blocked or a draft is broken", () => {
+    window.sessionStorage.setItem(`tp-draft:x:${window.location.pathname}`, "not json");
+    expect(hasDraftForPage()).toBe(false);
+    const spy = vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(hasDraftForPage()).toBe(false);
+    spy.mockRestore();
   });
 });
