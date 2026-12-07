@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { redirect as realRedirect } from "next/dist/client/components/redirect";
 import { SideExpenseForm, type SideExpenseFormProps } from "./side-expense-form";
 import type { SideExpenseFormAction } from "./types";
 
@@ -193,6 +194,20 @@ describe("SideExpenseForm keeps what was typed across a deploy (SUC-78)", () => 
     renderForm();
     type("จำนวนเงิน", "100");
     await submit();
+    expect(window.sessionStorage.getItem(key())).toBeNull();
+  });
+
+  it("clears the draft when the action ends in a real redirect()", async () => {
+    const action = vi.fn<SideExpenseFormAction>(async () => realRedirect("/trips/t1/side-payments"));
+    renderForm({ action });
+    type("จำนวนเงิน", "100");
+    type("รายการ", "ค่านวด");
+    try {
+      await submit();
+    } catch {
+      // Expected: React rethrows the redirect, as the app's router would take it.
+    }
+    expect(action).toHaveBeenCalledTimes(1);
     expect(window.sessionStorage.getItem(key())).toBeNull();
   });
 

@@ -182,13 +182,13 @@ export function CreateTripForm({
     if (!isLast) return forward(stepIndex + 1);
     startSaving(async () => {
       // Written before the call, so it is there when the call throws.
-      skewDraft.save(draft.details);
-      const result = await createTripAction({
-        details: draft.details,
-        look: toTripLook(draft.look),
-        ...moneySent(draft),
-      });
-      skewDraft.clear();
+      const result = await skewDraft.run(draft.details, () =>
+        createTripAction({
+          details: draft.details,
+          look: toTripLook(draft.look),
+          ...moneySent(draft),
+        }),
+      );
       if (result.ok) return; // createTripAction redirects to the new Trip.
       if (result.error !== "invalid") return setProblem({ kind: "failed" });
       const found = errorsFromIssues(result.issues);

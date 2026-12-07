@@ -86,10 +86,7 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
   });
   // Written before the call, so it is there when the call throws; once the server has answered it isn't needed.
   const [state, formAction, isPending] = useActionState<ActionResult | null, FormData>(async (previous, formData) => {
-    draft.save({ amount: formData.get("amount"), dueDate: formData.get("dueDate"), name: formData.get("name") });
-    const result = await action(previous, formData);
-    draft.clear();
-    return result;
+    return draft.run({ amount: formData.get("amount"), dueDate: formData.get("dueDate"), name: formData.get("name") }, () => action(previous, formData));
   }, null);
 
   const errors = formErrors(state, t.new.issues, t.failed, issueGroup, tryLater);

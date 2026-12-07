@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { redirect as realRedirect } from "next/dist/client/components/redirect";
 import type { FormAction } from "../../_components/types";
 import { NewCollectionForm } from "./new-collection-form";
 
@@ -136,6 +137,19 @@ describe("NewCollectionForm", () => {
       renderForm();
       type("จำนวนต่อคน", "1,000");
       await submit();
+      expect(window.sessionStorage.getItem(key())).toBeNull();
+    });
+
+    it("clears the draft when the action ends in a real redirect()", async () => {
+      const action = vi.fn<FormAction>(async () => realRedirect("/trips/t1/collections/c1"));
+      renderForm(action);
+      type("จำนวนต่อคน", "1,000");
+      try {
+        await submit();
+      } catch {
+        // Expected: React rethrows the redirect, as the app's router would take it.
+      }
+      expect(action).toHaveBeenCalledTimes(1);
       expect(window.sessionStorage.getItem(key())).toBeNull();
     });
 

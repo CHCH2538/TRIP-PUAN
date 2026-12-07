@@ -161,17 +161,17 @@ export function SideExpenseForm({
   // Written before the call, so it is there when the call throws; once the server has answered it isn't needed.
   const [state, formAction, isPending] = useActionState<ExpenseActionResult | null, FormData>(async (previous, formData) => {
     const text = (name: string) => String(formData.get(name) ?? "");
-    draft.save({
+    return draft.run(
+      {
       amount: text("amount"),
       title: text("title"),
       categoryId: text("categoryId"),
       member: formData.getAll("member").map(String),
       spentOn: text("spentOn"),
       note: text("note"),
-    });
-    const result = await action(previous, formData);
-    draft.clear();
-    return result;
+      },
+      () => action(previous, formData),
+    );
   }, null);
   // A Left member shows only while ticked: once taken out, they can't be ticked again (as S11).
   const pickable = members.filter((m) => !m.isLeft || chosen.includes(m.memberId));

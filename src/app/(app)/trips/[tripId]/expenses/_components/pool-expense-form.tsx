@@ -229,7 +229,8 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
   // The draft is written before the call, so it is there when the call throws; once the server has answered it isn't needed.
   const [state, formAction, isPending] = useActionState<ExpenseActionResult | null, FormData>(async (previous, formData) => {
     const text = (name: string) => String(formData.get(name) ?? "");
-    draft.save({
+    return draft.run(
+      {
       amount: text("amount"),
       title: text("title"),
       categoryId: text("categoryId"),
@@ -237,10 +238,9 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
       member: formData.getAll("member").map(String),
       spentOn: text("spentOn"),
       note: text("note"),
-    });
-    const result = await action(previous, formData);
-    draft.clear();
-    return result;
+      },
+      () => action(previous, formData),
+    );
   }, null);
   const isLeftId = (id: string) => left.some((m) => m.memberId === id);
   /** One group's ticks change; the other group's stay. */

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { redirect as realRedirect } from "next/dist/client/components/redirect";
 import type { ActionResult } from "@/lib/action-result";
 import { getStrings } from "@/strings";
 
@@ -652,6 +653,22 @@ describe("CreateTripForm keeps what was typed across a deploy (SUC-78)", () => {
     const raw = window.sessionStorage.getItem(key())!;
     expect(JSON.parse(raw).values).toEqual({ name: "โตเกียว 5 วัน", destination: "Tokyo", startDate: "2027-04-03", endDate: "2027-04-07" });
     expect(raw).not.toContain("0812345678");
+  });
+
+  it("clears the draft when createTripAction ends in a real redirect()", async () => {
+    render(<CreateTripForm creatorName="ต้น" maxOpenTrips={20} />);
+    await fillDetails();
+    press(t.next);
+    press(t.next);
+    type(t.money.promptPay, "0812345678");
+    createTripAction.mockImplementationOnce(async () => realRedirect("/trips/t1"));
+    try {
+      await submit();
+    } catch {
+      // Expected: React rethrows the redirect, as the app's router would take it.
+    }
+    expect(createTripAction).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(key())).toBeNull();
   });
 
   it("clears the draft once the server has answered", async () => {

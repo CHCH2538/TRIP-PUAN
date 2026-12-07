@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 
 /**
  * SUC-78: when a new version goes live while a form is open, the Server Action is gone, the call
@@ -139,5 +140,25 @@ export function useSkewDraft(formKey: string, allow: readonly string[], onRestor
   }, [formKey, allow]);
   const save = useCallback((values: Record<string, unknown>) => saveDraft(formKey, allow, values), [formKey, allow]);
   const clear = useCallback(() => clearDraft(formKey), [formKey]);
-  return { restored, save, clear };
+  /**
+   * Saves, calls the action, and clears once the server has answered. A create action that worked ends in
+   * redirect(), which rejects here: that is an answer too, so the draft is cleared before it goes on (a
+   * draft left behind would refill the next blank form and invite a duplicate). Any other throw, such as
+   * the Server Action gone after a deploy, keeps the draft for the reload.
+   */
+  const run = useCallback(
+    async <T,>(values: Record<string, unknown>, call: () => Promise<T>): Promise<T> => {
+      saveDraft(formKey, allow, values);
+      try {
+        const result = await call();
+        clearDraft(formKey);
+        return result;
+      } catch (error) {
+        if (isRedirectError(error)) clearDraft(formKey);
+        throw error;
+      }
+    },
+    [formKey, allow],
+  );
+  return { restored, save, clear, run };
 }
