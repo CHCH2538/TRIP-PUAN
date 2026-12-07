@@ -53,10 +53,31 @@ describe("dedupeReads (SUC-65)", () => {
   it("doesn't keep a failed read: the next caller asks again", async () => {
     const { fake, db, getRow } = setUp();
     const row = { ...DB, tableId: "trips", rowId: "t1" };
-    await expect(db.getRow(row)).rejects.toMatchObject({ code: 404 });
     await fake.db.createRow({ ...row, data: { name: "ญี่ปุ่น" } });
+    getRow.mockRejectedValueOnce(Object.assign(new Error("Server error"), { code: 500 }));
+    await expect(db.getRow(row)).rejects.toMatchObject({ code: 500 });
     expect(await db.getRow(row)).toMatchObject({ $id: "t1" });
     expect(getRow).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a row that isn't there (404) like any other answer, until something writes", async () => {
+    const { db, getRow } = setUp();
+    const row = { ...DB, tableId: "settlements", rowId: "t1" };
+    await Promise.all([expect(db.getRow(row)).rejects.toMatchObject({ code: 404 }), expect(db.getRow(row)).rejects.toMatchObject({ code: 404 })]);
+    await expect(db.getRow(row)).rejects.toMatchObject({ code: 404 });
+    expect(getRow).toHaveBeenCalledTimes(1);
+    await db.createRow({ ...row, data: { tripId: "t1" } });
+    expect(await db.getRow(row)).toMatchObject({ $id: "t1" });
+    expect(getRow).toHaveBeenCalledTimes(2);
+  });
+
+  it("still asks again after a 404 from a list read (only a missing row is an answer)", async () => {
+    const { db, listRows } = setUp();
+    const list = { ...DB, tableId: "members", queries: [Query.equal("tripId", "t1")] };
+    listRows.mockRejectedValueOnce(Object.assign(new Error("Table not found"), { code: 404 }));
+    await expect(db.listRows(list)).rejects.toMatchObject({ code: 404 });
+    expect((await db.listRows(list)).rows).toEqual([]);
+    expect(listRows).toHaveBeenCalledTimes(2);
   });
 
   it("keeps nothing between two databases (two requests)", async () => {

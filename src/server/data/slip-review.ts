@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { ID, Query } from "node-appwrite";
+import { ID } from "node-appwrite";
 import { z } from "zod";
 import type { Satang } from "@/domain/money";
 import { bangkokToday } from "@/domain/trip-phase";
@@ -11,7 +11,8 @@ import { bahtAmount } from "./fields";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { DATABASE_ID, TABLES } from "./schema";
 import { acceptsSlips } from "./settlement";
-import { getPaymentRow, getSlipRow, getWalletRow, listSlipRows, slipImageSrc, SLIP_LIMIT, type PaymentRow, type SlipRow } from "./slips";
+import { listPaymentRowsOfTrip } from "./pool-log";
+import { getPaymentRow, getSlipRow, getWalletRow, listTripSlipRows, slipImageSrc, type SlipRow } from "./slips";
 import { acceptsChanges, getTripRecord, rowId } from "./trips";
 
 /**
@@ -222,18 +223,16 @@ export async function listSlipsToReviewFor(
   const { db } = ctx;
   const [trip, me, wallet] = await Promise.all([getTripRecord(db, tripId), actorMemberRow(ctx, tripId), getWalletRow(db, tripId)]);
   if (!trip || !acceptsChanges(trip) || !me || !wallet || wallet.moneyHolderMemberId !== me.$id) return null;
-  const [slips, members, collections, { rows: payments }, accepting] = await Promise.all([
-    listSlipRows(db, [Query.equal("tripId", tripId), Query.equal("status", "waiting")]),
+  // SUC-65: the Trip's Slips and payments as the Trip home already reads them, then only the waiting ones.
+  const [tripSlips, members, collections, tripPayments, accepting] = await Promise.all([
+    listTripSlipRows(db, tripId),
     listMemberRows(db, tripId),
     listCollectionRows(db, tripId),
-    db.listRows<PaymentRow>({
-      databaseId: DATABASE_ID,
-      tableId: TABLES.payments,
-      queries: [Query.equal("tripId", tripId), Query.equal("status", "waiting"), Query.limit(SLIP_LIMIT)],
-      total: false,
-    }),
+    listPaymentRowsOfTrip(db, tripId, undefined, { withVoided: true }),
     acceptsSlips(db, tripId),
   ]);
+  const slips = tripSlips.filter((s) => s.status === "waiting");
+  const payments = tripPayments.filter((p) => p.status === "waiting");
   const nameOf = new Map(members.map((m) => [m.$id, m.name]));
   const collectionOf = new Map(collections.map((c) => [c.$id, c]));
   const owedOf = new Map(payments.map((p) => [p.$id, p.amountSatang]));
