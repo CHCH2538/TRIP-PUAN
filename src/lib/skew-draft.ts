@@ -128,15 +128,23 @@ export function takeDraft(formKey: string, allow: readonly string[]): DraftValue
  */
 export function useSkewDraft(formKey: string, allow: readonly string[], onRestore: (values: DraftValues) => void) {
   const [restored, setRestored] = useState(false);
-  const restore = useRef(onRestore);
-  useEffect(() => {
-    restore.current = onRestore;
+  // The latest way to put a draft back: the form's own state, then the one line. Kept in a ref so the
+  // take-once effect below runs on mount (and on a new form or page) only, not on every render.
+  const restore = useRef((values: DraftValues) => {
+    onRestore(values);
+    setRestored(true);
   });
   useEffect(() => {
+    restore.current = (values) => {
+      onRestore(values);
+      setRestored(true);
+    };
+  });
+  // sessionStorage exists only in the browser, so the draft is read after mount (a lazy useState would
+  // differ between the server's HTML and the first client render).
+  useEffect(() => {
     const values = takeDraft(formKey, allow);
-    if (!values) return;
-    restore.current(values);
-    setRestored(true);
+    if (values) restore.current(values);
   }, [formKey, allow]);
   const save = useCallback((values: Record<string, unknown>) => saveDraft(formKey, allow, values), [formKey, allow]);
   const clear = useCallback(() => clearDraft(formKey), [formKey]);
