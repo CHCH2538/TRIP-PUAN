@@ -17,7 +17,7 @@ import { LookEditor } from "./_components/look-editor";
 import { lifecycleOpenerIds, TripLifecycleSection } from "./_components/trip-lifecycle-section";
 import { archiveTripAction, deleteTripAction, unarchiveTripAction } from "./actions";
 import { getLocale, getRequestStrings } from "@/server/locale";
-import { ArchiveTripSheet, DeleteTripSheet } from "./_components/settings-sheets";
+import { ArchiveTripSheet, DeleteTripSheet, PreloadSheets } from "./_components/settings-sheets";
 
 // S17 Trip settings: the Trip creator only. Anyone else gets "not found", the same as a Trip they can't
 // see. The look only while the Trip accepts changes; the LINE group link (SUC-16) on a Closed Trip too,
@@ -104,6 +104,7 @@ export default async function TripSettingsPage({ params, searchParams }: PagePro
         deleteHref={sheetHref("delete")}
         unarchiveAction={unarchiveTripAction.bind(null, trip.id)}
       />
+      <PreloadSheets />
       {sheet === "archive" ? (
         <ArchiveTripSheet tripId={trip.id} action={archiveTripAction.bind(null, trip.id)} closeHref={here} openerId={lifecycleOpenerIds.archive} />
       ) : null}

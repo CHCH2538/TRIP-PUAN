@@ -38,6 +38,7 @@ vi.mock("@/server/data/trip-lifecycle", () => ({ getDeleteTripFactsFor: () => fa
 
 // The real sheets in place of the lazy ones, so the page renders them at once here (SUC-107).
 vi.mock("./_components/settings-sheets", async () => ({
+  PreloadSheets: () => null,
   ArchiveTripSheet: (await import("./_components/archive-trip-sheet")).ArchiveTripSheet,
   DeleteTripSheet: (await import("./_components/delete-trip-sheet")).DeleteTripSheet,
 }));

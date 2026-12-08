@@ -28,7 +28,7 @@ import { decisionToastText } from "./_components/decision-toast";
 import { slipBlocker } from "./_components/slip-blocker";
 import { SlipCard, slipOpenerId } from "./_components/slip-card";
 import { confirmSlipAction, rejectSlipAction } from "./actions";
-import { RejectAdvanceSheet, ConfirmSlipSheet, RejectSlipSheet } from "./_components/approval-sheets";
+import { RejectAdvanceSheet, ConfirmSlipSheet, RejectSlipSheet, PreloadSheets } from "./_components/approval-sheets";
 
 // S14 Approvals: the Money holder's queue of waiting Slips, oldest first, then (SUC-22) the Advances
 // waiting for the viewer's approval: only the Money holder decides them, never their own (ADR 0009
@@ -118,6 +118,7 @@ export default async function ApprovalsPage({ params, searchParams }: PageProps<
           ) : undefined;
         }}
       />
+      <PreloadSheets />
       {confirming && !slipBlocker(confirming) ? (
         <ConfirmSlipSheet
           key={confirming.slipId}

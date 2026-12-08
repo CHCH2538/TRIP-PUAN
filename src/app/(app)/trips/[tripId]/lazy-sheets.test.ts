@@ -20,17 +20,22 @@ const staticImports = (source: string) =>
 const isSheet = (spec: string) => /-sheet$/.test(spec) || spec === "@/components/tp/sheet";
 
 describe("pages load sheet code only while a sheet is open (SUC-107)", () => {
-  it.each(PAGES)("$page imports no sheet directly, only its lazy module", ({ page, lazy }) => {
-    const imports = staticImports(read(page));
+  it.each(PAGES)("$page imports no sheet directly, only its lazy module, and preloads it", ({ page, lazy }) => {
+    const source = read(page);
+    const imports = staticImports(source);
     expect(imports.filter(isSheet)).toEqual([]);
     const lazyFromPage = "./" + lazy.slice(page.length - "page.tsx".length).replace(/\.tsx$/, "");
     expect(imports).toContain(lazyFromPage);
+    expect(source).toContain("<PreloadSheets />");
   });
 
-  it.each(PAGES)("$lazy imports its sheets dynamically, never statically", ({ lazy }) => {
+  it.each(PAGES)("$lazy imports its sheets dynamically, never statically, and preloads each one", ({ lazy }) => {
     const source = read(lazy);
-    expect(staticImports(source)).toEqual(["next/dynamic"]);
-    expect(source).toMatch(/import\("[^"]+-sheet"\)/);
+    expect(staticImports(source)).toEqual(["next/dynamic", "@/lib/preload-when-idle"]);
+    const sheets = [...source.matchAll(/dynamic\(\(\) => import\("([^"]+-sheet)"\)/g)].map((m) => m[1]!);
+    expect(sheets.length).toBeGreaterThan(0);
+    const loaders = source.slice(source.indexOf("const loaders"));
+    for (const sheet of sheets) expect(loaders).toContain(`() => import("${sheet}")`);
   });
 
   it("what the Trip home always renders (the close section, the account row) carries no Sheet", () => {

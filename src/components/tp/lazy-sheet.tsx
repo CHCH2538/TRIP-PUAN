@@ -10,7 +10,8 @@ const loadSheet = () => import("./sheet");
  * server like the Sheet. Call `preloadSheet()` once the button that opens it is on screen, so the
  * first tap opens it at once.
  */
-export const LazySheet = dynamic(() => loadSheet().then((m) => m.Sheet));
+// The import() stays written inside dynamic() so Next can preload it for a server-rendered open sheet.
+export const LazySheet = dynamic(() => import("./sheet").then((m) => m.Sheet));
 
 export function preloadSheet() {
   void loadSheet();

@@ -28,7 +28,7 @@ import { CollectionDetail, openerId } from "./_components/collection-detail";
 import { PayBar } from "./_components/pay-bar";
 import { collectionShareText } from "./_components/share-text";
 import { getLocale, getRequestStrings } from "@/server/locale";
-import { DeleteCollectionSheet, EditCollectionSheet, LowerCollectionSheet, RecordPaymentSheet } from "./_components/collection-sheets";
+import { DeleteCollectionSheet, EditCollectionSheet, LowerCollectionSheet, RecordPaymentSheet, PreloadSheets } from "./_components/collection-sheets";
 
 /** Whole days from one "YYYY-MM-DD" to a later one (both Bangkok calendar days). */
 function daysBetween(from: string, to: string): number {
@@ -195,6 +195,7 @@ export default async function CollectionPage({ params, searchParams }: PageProps
         hasPayBar={Boolean(footer)}
       />
       {footer ? <PayBar>{footer}</PayBar> : null}
+      <PreloadSheets />
       {recording ? (
         <RecordPaymentSheet
           key={recording.memberId}

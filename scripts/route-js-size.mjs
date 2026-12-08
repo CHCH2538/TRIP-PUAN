@@ -2,7 +2,7 @@
 //
 // Run after `next build`:
 //   node scripts/route-js-size.mjs           prints a table
-//   node scripts/route-js-size.mjs --check   also fails if a page is over its budget
+//   node scripts/route-js-size.mjs --check   also fails if a page is over its budget, or has none
 //   node scripts/route-js-size.mjs --detail /trips/[tripId] /sign-in
 //                                            lists the biggest modules those pages load
 //
@@ -111,8 +111,10 @@ if (detailRoutes.length) {
 if (check) {
   const over = routes.filter((r) => budget[r.route] !== undefined && r.br / 1024 > budget[r.route]);
   const missing = Object.keys(budget).filter((route) => !routes.some((r) => r.route === route));
+  const unbudgeted = routes.filter((r) => budget[r.route] === undefined);
   for (const r of over) console.error(`Over budget: ${r.route} is ${kb(r.br)} KB, budget ${budget[r.route]} KB.`);
   for (const route of missing) console.error(`Budget names ${route}, but the build has no such page.`);
-  if (over.length || missing.length) process.exit(1);
+  for (const r of unbudgeted) console.error(`No budget for ${r.route} (${kb(r.br)} KB): add one to ${BUDGET_FILE}.`);
+  if (over.length || missing.length || unbudgeted.length) process.exit(1);
   console.log("Every budgeted page is within its budget.");
 }

@@ -32,7 +32,7 @@ import { paymentPath } from "./side-payments/paths";
 import { CloseTripSection } from "./_components/close-trip";
 import { PersonalAccountWaitingBanner } from "./_components/personal-account-waiting-banner";
 import { addExpenseOptions, ADD_EXPENSE_OPENER_ID, anyAddExpense, fromMineHref } from "./_components/add-expense";
-import { AddExpenseSheet, CloseTripSheet } from "./_components/trip-home-sheets";
+import { AddExpenseSheet, CloseTripSheet, PreloadSheets } from "./_components/trip-home-sheets";
 import { TripHome } from "./_components/trip-home";
 import { ReceivingAccountStatus } from "../_components/receiving-account-status";
 import { getLocale, getRequestStrings } from "@/server/locale";
@@ -268,6 +268,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           itinerary: plan ? `${itineraryPath}#${itineraryDayAnchor(plan.today)}` : itineraryPath,
         }}
       />
+      <PreloadSheets />
       {closeSheet}
       {addSheet}
       {closed === "1" && phase === "closed" ? (
