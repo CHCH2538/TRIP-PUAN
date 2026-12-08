@@ -18,8 +18,9 @@ export function setRequestLocale(locale: Locale, strings: Strings): void {
 
 /** The whole UI text in the person's language, for a server component. Client code uses `useText`. */
 export function useStrings(): Strings {
-  const strings = StringsContext ? React.use(StringsContext).strings : requestCell().strings;
-  return strings ?? th; // no provider and no getLocale(): Thai as written, as before SUC-108
+  const { strings, join } = StringsContext ? React.use(StringsContext) : requestCell();
+  // Thai in the browser (the design preview, src/app/dev): joined under the provider, as written without one.
+  return strings ?? (join ? keepCatalogueTogether(th) : th);
 }
 
 /**

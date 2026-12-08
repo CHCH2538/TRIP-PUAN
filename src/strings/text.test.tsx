@@ -47,3 +47,18 @@ describe("useText (SUC-108): a component brings its own Thai areas", () => {
     expect(screen.getByText("en:Trip Puan EN")).toBeTruthy();
   });
 });
+
+describe("useStrings in the browser (design preview only, SUC-108)", () => {
+  it("Thai under the provider is joined, as useText is", async () => {
+    const { useStrings } = await import("./use-strings");
+    function Probe() {
+      return <pre data-testid="whole">{JSON.stringify(useStrings().poolLog)}</pre>;
+    }
+    render(
+      <StringsProvider locale="th">
+        <Probe />
+      </StringsProvider>,
+    );
+    expect(screen.getByTestId("whole").textContent).toBe(JSON.stringify(JSON.parse(JSON.stringify(thPoolLog), (_k, v) => (typeof v === "string" ? keepTogether(v) : v))));
+  });
+});
