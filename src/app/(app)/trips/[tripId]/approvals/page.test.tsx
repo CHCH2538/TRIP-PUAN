@@ -55,6 +55,13 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
+// The real sheets in place of the lazy ones, so the page renders them at once here (SUC-107).
+vi.mock("./_components/approval-sheets", async () => ({
+  RejectAdvanceSheet: (await import("../advances/_components/reject-advance-sheet")).RejectAdvanceSheet,
+  ConfirmSlipSheet: (await import("./_components/confirm-slip-sheet")).ConfirmSlipSheet,
+  RejectSlipSheet: (await import("./_components/reject-slip-sheet")).RejectSlipSheet,
+}));
+
 const { default: ApprovalsPage } = await import("./page");
 
 const props = (query: Record<string, string> = {}) =>

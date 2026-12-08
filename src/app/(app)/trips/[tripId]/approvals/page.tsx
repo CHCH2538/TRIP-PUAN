@@ -19,18 +19,16 @@ import { CelebrationShare } from "../_components/celebration-share";
 import { loadCelebrationShare } from "../_components/load-celebration-share";
 import { approveAdvanceAction, rejectAdvanceAction } from "../advances/actions";
 import { advanceOpenerId } from "../advances/_components/advance-detail";
-import { RejectAdvanceSheet } from "../advances/_components/reject-advance-sheet";
 import { advanceHref } from "../advances/row-data";
 import { SavedToast } from "../collections/[collectionId]/_components/saved-toast";
 import { splitLine } from "../expenses/_components/expense-format";
 import { ReceiptThumb } from "../expenses/_components/receipt-viewer";
 import { AdvanceQueue, type AdvanceToReview } from "./_components/advance-card";
-import { ConfirmSlipSheet } from "./_components/confirm-slip-sheet";
 import { decisionToastText } from "./_components/decision-toast";
-import { RejectSlipSheet } from "./_components/reject-slip-sheet";
 import { slipBlocker } from "./_components/slip-blocker";
 import { SlipCard, slipOpenerId } from "./_components/slip-card";
 import { confirmSlipAction, rejectSlipAction } from "./actions";
+import { RejectAdvanceSheet, ConfirmSlipSheet, RejectSlipSheet } from "./_components/approval-sheets";
 
 // S14 Approvals: the Money holder's queue of waiting Slips, oldest first, then (SUC-22) the Advances
 // waiting for the viewer's approval: only the Money holder decides them, never their own (ADR 0009

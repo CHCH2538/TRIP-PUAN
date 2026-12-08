@@ -13,12 +13,11 @@ import { ReceivingAccountStatus } from "../../_components/receiving-account-stat
 import { format } from "@/strings";
 import { accountChangedToast } from "../promptpay/account-changed-toast";
 import { SavedToast } from "../collections/[collectionId]/_components/saved-toast";
-import { ArchiveTripSheet } from "./_components/archive-trip-sheet";
-import { DeleteTripSheet } from "./_components/delete-trip-sheet";
 import { LookEditor } from "./_components/look-editor";
 import { lifecycleOpenerIds, TripLifecycleSection } from "./_components/trip-lifecycle-section";
 import { archiveTripAction, deleteTripAction, unarchiveTripAction } from "./actions";
 import { getLocale, getRequestStrings } from "@/server/locale";
+import { ArchiveTripSheet, DeleteTripSheet } from "./_components/settings-sheets";
 
 // S17 Trip settings: the Trip creator only. Anyone else gets "not found", the same as a Trip they can't
 // see. The look only while the Trip accepts changes; the LINE group link (SUC-16) on a Closed Trip too,

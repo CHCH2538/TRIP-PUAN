@@ -45,6 +45,14 @@ vi.stubGlobal(
   },
 );
 
+// The real sheets in place of the lazy ones, so the page renders them at once here (SUC-107).
+vi.mock("./_components/collection-sheets", async () => ({
+  DeleteCollectionSheet: (await import("./_components/delete-collection-sheet")).DeleteCollectionSheet,
+  EditCollectionSheet: (await import("./_components/edit-collection-sheet")).EditCollectionSheet,
+  LowerCollectionSheet: (await import("./_components/lower-collection-sheet")).LowerCollectionSheet,
+  RecordPaymentSheet: (await import("./_components/record-payment-sheet")).RecordPaymentSheet,
+}));
+
 const { default: CollectionPage } = await import("./page");
 const t = getStrings().collections;
 
