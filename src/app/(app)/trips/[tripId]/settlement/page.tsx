@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
-import { ChangedNotice, TopBar } from "@/components/tp";
+import { ChangedNotice } from "@/components/tp/changed-notice";
+import { TopBar } from "@/components/tp/top-bar";
 import { settlementProgressCard } from "@/domain/share-cards";
 import { bangkokToday } from "@/domain/trip-phase";
 import { resolveTripColors } from "@/domain/trip-theme";

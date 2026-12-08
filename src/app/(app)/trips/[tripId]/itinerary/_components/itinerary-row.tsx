@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ExternalLink, MapPin } from "lucide-react";
-import { Icon, buttonVariants } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { mapHref, type ItineraryEntry } from "./itinerary-order";

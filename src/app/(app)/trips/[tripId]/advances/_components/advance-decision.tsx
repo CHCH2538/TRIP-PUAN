@@ -3,7 +3,10 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { Check, ReceiptText, TriangleAlert } from "lucide-react";
-import { Button, ChangedNotice, Icon, buttonVariants } from "@/components/tp";
+import { Button } from "@/components/tp/button";
+import { ChangedNotice } from "@/components/tp/changed-notice";
+import { Icon } from "@/components/tp/icon";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { cn } from "@/lib/utils";
 import type { Strings } from "@/strings";
 import { useStrings } from "@/strings/client";

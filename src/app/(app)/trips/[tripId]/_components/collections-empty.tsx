@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Sticker, buttonVariants } from "@/components/tp";
+import { Sticker } from "@/components/tp/sticker";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { useStrings } from "@/strings/use-strings";
 
 /**

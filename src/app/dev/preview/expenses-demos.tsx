@@ -5,7 +5,7 @@
 import { Suspense, useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { buttonVariants } from "@/components/tp";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { tripStyle } from "@/components/tp/trip-style";
 import type { FormAction } from "@/app/(app)/trips/[tripId]/collections/_components/types";
 import { NewCollectionForm } from "@/app/(app)/trips/[tripId]/collections/new/_components/new-collection-form";

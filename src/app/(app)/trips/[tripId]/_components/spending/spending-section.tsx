@@ -4,7 +4,8 @@
 // only: the same total as "ใช้ไป" in the hero.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Check, List as ListIcon } from "lucide-react";
-import { Icon, Section } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
+import { Section } from "@/components/tp/section";
 import { formatBaht } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";

@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Handshake, Landmark } from "lucide-react";
-import { Amount, Icon, List, ListRow, ProgressBar, Section, buttonVariants } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow } from "@/components/tp/list-row";
+import { ProgressBar } from "@/components/tp/progress-bar";
+import { Section } from "@/components/tp/section";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings";
 import { StartSettlement } from "./start-settlement";

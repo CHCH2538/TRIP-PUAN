@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { TopBar } from "@/components/tp";
+import { TopBar } from "@/components/tp/top-bar";
 import { ChangeHistory } from "@/app/(app)/trips/[tripId]/pool-log/history/_components/change-history";
 import { isPreviewEnabled } from "../../enabled";
 import { CHANGES, EXPENSE_CHANGES } from "../../pool-log-fixtures";

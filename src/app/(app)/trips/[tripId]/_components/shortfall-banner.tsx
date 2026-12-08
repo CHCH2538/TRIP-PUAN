@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { Banner, buttonVariants, Icon } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { buttonVariants } from "@/components/tp/button-variants";
+import { Icon } from "@/components/tp/icon";
 import { formatBaht, type Satang } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings";

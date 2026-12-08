@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { Link2, Plus } from "lucide-react";
-import { Icon, List, ListRow, Pill, ResultState, buttonVariants } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow } from "@/components/tp/list-row";
+import { Pill } from "@/components/tp/pill";
+import { ResultState } from "@/components/tp/result-state";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { tripStyle, type TripThemeProp } from "@/components/tp/trip-style";
 import { useStrings } from "@/strings/use-strings";
 

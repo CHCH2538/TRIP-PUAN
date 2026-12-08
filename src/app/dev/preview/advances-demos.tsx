@@ -6,7 +6,12 @@
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Banner, Button, List, Section, TopBar, buttonVariants } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { List } from "@/components/tp/list-row";
+import { Section } from "@/components/tp/section";
+import { TopBar } from "@/components/tp/top-bar";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { tripStyle } from "@/components/tp/trip-style";
 import { AdvanceDetail } from "@/app/(app)/trips/[tripId]/advances/_components/advance-detail";
 import { AdvanceForm, type AdvanceFormProps } from "@/app/(app)/trips/[tripId]/advances/_components/advance-form";

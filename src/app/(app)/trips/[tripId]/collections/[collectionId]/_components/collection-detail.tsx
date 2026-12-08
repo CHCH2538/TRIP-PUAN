@@ -3,7 +3,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowDownToLine, Check, Lock, Pencil, Trash2 } from "lucide-react";
-import { Avatar, Banner, Icon, List, ListRow, Pill, PoolHero, RowIcon, Section, buttonVariants, type TripThemeProp } from "@/components/tp";
+import { Avatar } from "@/components/tp/avatar";
+import { Banner } from "@/components/tp/banner";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
+import { Pill } from "@/components/tp/pill";
+import { PoolHero } from "@/components/tp/pool-hero";
+import { Section } from "@/components/tp/section";
+import { buttonVariants } from "@/components/tp/button-variants";
+import type { TripThemeProp } from "@/components/tp/trip-style";
 import { formatBaht, type Satang } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import { format, getStrings } from "@/strings";

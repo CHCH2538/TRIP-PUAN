@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Check } from "lucide-react";
-import { Banner, ResultState, Section, TopBar, buttonVariants } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { ResultState } from "@/components/tp/result-state";
+import { Section } from "@/components/tp/section";
+import { TopBar } from "@/components/tp/top-bar";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { formatBaht } from "@/domain/money";
 import { formatTime } from "@/domain/dates";
 import { bangkokToday } from "@/domain/trip-phase";

@@ -121,7 +121,7 @@ Members are blobatars (blobatar.dev, MIT): a blob face generated from the name, 
 ## In code
 
 - Tokens: `src/app/globals.css` (raw variables, mapped to Tailwind utilities such as `bg-surface`, `text-ink`, `shadow-offset`, `rounded-0`, `text-amount-lg`, `p-space-4`, `bg-trip`, `text-on-trip`).
-- Components: `src/components/tp` (import from `@/components/tp`). Strings: `src/strings/th/tp.ts` (one file per area in `src/strings/th/`). Theme and sticker names: `src/strings/th/trip-themes.ts` and `stickers.ts`; `src/domain` keeps ids only.
+- Components: `src/components/tp`. Import each from its own file (`@/components/tp/button`): there is no index file, so a page loads only the components it uses (SUC-107). Strings: `src/strings/th/tp.ts` (one file per area in `src/strings/th/`). Theme and sticker names: `src/strings/th/trip-themes.ts` and `stickers.ts`; `src/domain` keeps ids only.
 - Trip colours are stored and passed as a palette key, never a colour: a theme id (`mint`) or a mixer key (`mix-200-sod`, from `mixKey()`). Components take `theme` and resolve it in code (`resolveTripColors()`); an unknown key shows tomato.
 - Amounts are integer satang everywhere (`<Amount satang={1000050} />` shows ฿10,000.50; `1000000` shows ฿10,000). Only display divides by 100. `Satang` and `formatBaht` live in `src/domain/money.ts`.
 - Preview of every component and state, light and dark, and all 36 themes with their contrast: `/dev/preview`. It is on in development and returns 404 on the production deployment (`VERCEL_ENV=production`), always. Other production builds, such as Vercel previews, show it only when `NEXT_PUBLIC_SHOW_PREVIEW=1` is set at build time.

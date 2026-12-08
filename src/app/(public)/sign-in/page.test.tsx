@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LanguageSwitch } from "@/components/tp";
+import { LanguageSwitch } from "@/components/tp/language-switch";
 import type { Actor } from "@/server/data/mutation";
 import type { Locale } from "@/strings/locale";
 import { setLocaleAction } from "../../locale-action";

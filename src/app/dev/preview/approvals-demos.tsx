@@ -4,7 +4,10 @@
 // toast after deciding. The sheets open from `?approvals-sheet=`, as `?confirm=` / `?reject=` do.
 import { Suspense, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Banner, Button, Section, TopBar } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Section } from "@/components/tp/section";
+import { TopBar } from "@/components/tp/top-bar";
 import { tripStyle } from "@/components/tp/trip-style";
 import { ConfirmSlipSheet } from "@/app/(app)/trips/[tripId]/approvals/_components/confirm-slip-sheet";
 import { decisionToastText } from "@/app/(app)/trips/[tripId]/approvals/_components/decision-toast";

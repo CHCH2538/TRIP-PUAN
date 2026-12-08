@@ -10,4 +10,4 @@ A 112×100 glyph that mixes shapes: a 60px disc behind a 76px square holding a 3
 - Action: a Button, or a link styled as one. On a whole screen (flex-1) it sits at the bottom, in thumb reach.
 
 ## Consumer provides
-`<ResultState icon title body tone glyph as action />` from `@/components/tp`. Use `as="h1"` when the result is the whole screen.
+`<ResultState icon title body tone glyph as action />` from `@/components/tp/result-state`. Use `as="h1"` when the result is the whole screen.

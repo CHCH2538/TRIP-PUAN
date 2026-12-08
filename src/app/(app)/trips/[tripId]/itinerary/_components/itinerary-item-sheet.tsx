@@ -4,7 +4,12 @@ import { useActionState, useEffect, useId, useRef, useState, type FormEvent } fr
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Link2, Trash2, Users } from "lucide-react";
-import { Banner, Button, Field, Icon, SelectField, Sheet, TextAreaField, buttonVariants } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Field, SelectField, TextAreaField } from "@/components/tp/field";
+import { Icon } from "@/components/tp/icon";
+import { Sheet } from "@/components/tp/sheet";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import type { Strings } from "@/strings";

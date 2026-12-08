@@ -1,6 +1,7 @@
 // SUC-102 slice 2: the sections the กองกลาง tab adds around the Pool log. Server-safe (no "use client").
 import { HandCoins, Plus, Wallet } from "lucide-react";
-import { List, ListRow, RowIcon, Section } from "@/components/tp";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
+import { Section } from "@/components/tp/section";
 import { formatDate } from "@/domain/dates";
 import { format } from "@/strings";
 import { useLocale, useStrings } from "@/strings/use-strings";

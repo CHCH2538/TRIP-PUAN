@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { LanguageSwitch } from "@/components/tp";
+import { LanguageSwitch } from "@/components/tp/language-switch";
 import { isInsideLine } from "@/lib/inside-line";
 import { isLiffSignInOn } from "@/server/auth/liff-sign-in";
 import { getActor } from "@/server/auth/session";

@@ -3,7 +3,7 @@
 // The S10 celebration plays once per phone for each confirmed Slip, remembered in localStorage by
 // slipId. No server flag (designer-lead decision). After that, a revisit shows the end frame.
 import { useSyncExternalStore } from "react";
-import { Celebration } from "@/components/tp";
+import { Celebration } from "@/components/tp/celebration";
 import { cn } from "@/lib/utils";
 
 type Mode = "unknown" | "play" | "still";

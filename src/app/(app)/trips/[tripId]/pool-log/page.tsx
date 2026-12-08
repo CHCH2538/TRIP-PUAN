@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
-import { buttonVariants, Icon, PoolHero, TopBar } from "@/components/tp";
+import { buttonVariants } from "@/components/tp/button-variants";
+import { Icon } from "@/components/tp/icon";
+import { PoolHero } from "@/components/tp/pool-hero";
+import { TopBar } from "@/components/tp/top-bar";
 import { bangkokToday } from "@/domain/trip-phase";
 import { requireActor } from "@/server/auth/session";
 import { getReadContext } from "@/server/data";

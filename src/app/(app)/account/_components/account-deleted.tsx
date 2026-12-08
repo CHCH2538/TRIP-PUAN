@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { UserRoundX } from "lucide-react";
-import { ResultState, buttonVariants } from "@/components/tp";
+import { ResultState } from "@/components/tp/result-state";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { useStrings } from "@/strings/use-strings";
 
 export type AccountDeletedProps = {

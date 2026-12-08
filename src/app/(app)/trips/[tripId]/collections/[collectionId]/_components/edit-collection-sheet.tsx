@@ -3,7 +3,11 @@
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { History, Lock } from "lucide-react";
-import { Banner, Button, Field, Icon, Sheet } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Field } from "@/components/tp/field";
+import { Icon } from "@/components/tp/icon";
+import { Sheet } from "@/components/tp/sheet";
 import { format } from "@/strings/format";
 import { DueHelp } from "../../_components/due-help";
 import { formErrors } from "../../_components/issues";

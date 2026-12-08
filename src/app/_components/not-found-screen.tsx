@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { ResultState, buttonVariants, type ResultStateProps } from "@/components/tp";
+import { ResultState, type ResultStateProps } from "@/components/tp/result-state";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { useStrings } from "@/strings/use-strings";
 
 export type NotFoundScreenProps = {

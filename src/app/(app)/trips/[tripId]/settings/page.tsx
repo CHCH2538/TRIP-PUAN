@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
-import { List, ListRow, Section, TopBar } from "@/components/tp";
+import { List, ListRow } from "@/components/tp/list-row";
+import { Section } from "@/components/tp/section";
+import { TopBar } from "@/components/tp/top-bar";
 import { formatDateRange, formatDayTime } from "@/domain/dates";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";

@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 import { Wallet, X } from "lucide-react";
-import { Amount, Avatar, Icon, List, ListRow, Pill } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Avatar } from "@/components/tp/avatar";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow } from "@/components/tp/list-row";
+import { Pill } from "@/components/tp/pill";
 import { formatDate } from "@/domain/dates";
 import { format } from "@/strings";
 import { useLocale, useStrings } from "@/strings/use-strings";

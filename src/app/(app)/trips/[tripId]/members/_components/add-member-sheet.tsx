@@ -3,7 +3,13 @@
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { Link as LinkIcon, Plus, Users } from "lucide-react";
-import { Banner, Button, ChangedNotice, Field, Icon, Sheet, Toast, type ChangedNoticeProps } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { ChangedNotice, type ChangedNoticeProps } from "@/components/tp/changed-notice";
+import { Field } from "@/components/tp/field";
+import { Icon } from "@/components/tp/icon";
+import { Sheet } from "@/components/tp/sheet";
+import { Toast } from "@/components/tp/toast";
 import { format } from "@/strings/format";
 import { addNameOnlyMemberAction } from "../actions";
 import { useStrings } from "@/strings/client";

@@ -1,7 +1,11 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Amount, Banner, Button, CheckChoices, Pill, type ChoiceOption } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { CheckChoices, type ChoiceOption } from "@/components/tp/choice";
+import { Pill } from "@/components/tp/pill";
 import { MAX_SIDE_PAYMENT_ITEMS } from "@/domain/side-payments";
 import { formatDate } from "@/domain/dates";
 import { formatBaht, type Satang } from "@/domain/money";

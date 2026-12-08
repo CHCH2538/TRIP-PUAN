@@ -1,7 +1,8 @@
 // No "use client": rows and Expense detail are server components.
 import type { ReactNode } from "react";
 import { ReceiptText, ShieldCheck } from "lucide-react";
-import { Icon, Pill } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
+import { Pill } from "@/components/tp/pill";
 import { formatTime } from "@/domain/dates";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings";

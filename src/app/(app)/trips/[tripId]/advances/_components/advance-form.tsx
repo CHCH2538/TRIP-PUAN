@@ -2,7 +2,10 @@
 
 import type { ReactNode } from "react";
 import { Pencil, Wallet } from "lucide-react";
-import { Avatar, ChangedNotice, Icon, Reason } from "@/components/tp";
+import { Avatar } from "@/components/tp/avatar";
+import { ChangedNotice } from "@/components/tp/changed-notice";
+import { Icon } from "@/components/tp/icon";
+import { Reason } from "@/components/tp/reason";
 import { format } from "@/strings/format";
 import { ExpenseSheetForm } from "../../expenses/_components/pool-expense-form";
 import type { AddCategoryAction, ExpenseCategory, ExpenseMember } from "../../expenses/_components/types";

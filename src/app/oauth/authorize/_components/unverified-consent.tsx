@@ -3,7 +3,12 @@
 import { useActionState, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, Ban, EyeOff, HandCoins, Luggage, ReceiptText, Scale, Send, ShieldAlert, TriangleAlert, Users, Wallet, type LucideIcon } from "lucide-react";
-import { Banner, Button, CheckChoices, FreshSignInRoute, Icon, Section, type FreshSignInPanel } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { CheckChoices } from "@/components/tp/choice";
+import { FreshSignInRoute, type FreshSignInPanel } from "@/components/tp/fresh-sign-in";
+import { Icon } from "@/components/tp/icon";
+import { Section } from "@/components/tp/section";
 import type { ActionResult } from "@/lib/action-result";
 import { format } from "@/strings/format";
 import { getStrings } from "@/strings/thai";

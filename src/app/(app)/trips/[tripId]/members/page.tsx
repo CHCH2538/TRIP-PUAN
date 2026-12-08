@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Link as LinkIcon, Lock, UserRoundPlus } from "lucide-react";
-import { Banner, buttonVariants, Icon, List, ListRow, RowIcon, Section, TopBar } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { buttonVariants } from "@/components/tp/button-variants";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
+import { Section } from "@/components/tp/section";
+import { TopBar } from "@/components/tp/top-bar";
 import { freshSignInHref } from "@/server/auth/fresh-sign-in";
 import { freshSignInRetryFor } from "@/server/auth/fresh-sign-in-retry";
 import { requireActor } from "@/server/auth/session";

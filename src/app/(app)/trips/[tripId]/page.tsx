@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { ChangedNotice } from "@/components/tp";
+import { ChangedNotice } from "@/components/tp/changed-notice";
 import { bangkokToday } from "@/domain/trip-phase";
 import { resolveTripColors } from "@/domain/trip-theme";
 import { appUrl } from "@/server/app-url";

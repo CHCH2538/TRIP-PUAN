@@ -3,7 +3,7 @@
 // SUC-48 fresh LINE sign-in before changing the receiving account (and SUC-54 deleting my account),
 // for the design system preview (dev only). The LINE links point back at this block: nothing signs in.
 import type { ReactNode } from "react";
-import { FreshSignIn, FreshSignInDone } from "@/components/tp";
+import { FreshSignIn, FreshSignInDone } from "@/components/tp/fresh-sign-in";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
 import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import type { FormAction } from "@/app/(app)/trips/[tripId]/collections/_components/types";

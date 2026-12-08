@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { TopBar } from "@/components/tp";
+import { TopBar } from "@/components/tp/top-bar";
 import { formatTime } from "@/domain/dates";
 import { bangkokToday } from "@/domain/trip-phase";
 import { requireActor } from "@/server/auth/session";

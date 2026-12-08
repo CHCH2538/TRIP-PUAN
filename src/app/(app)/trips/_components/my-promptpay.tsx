@@ -3,7 +3,16 @@
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Eye, Lock, RefreshCw, Trash2, Wallet } from "lucide-react";
-import { Avatar, Banner, Button, Field, Icon, List, ListRow, Pill, RadioChoices, SelectField, Sheet, buttonVariants } from "@/components/tp";
+import { Avatar } from "@/components/tp/avatar";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Field, SelectField } from "@/components/tp/field";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow } from "@/components/tp/list-row";
+import { Pill } from "@/components/tp/pill";
+import { RadioChoices } from "@/components/tp/choice";
+import { Sheet } from "@/components/tp/sheet";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { formatDayTime } from "@/domain/dates";
 import { BANK_CODES, isBankCode, parseBankAccountName, parseBankAccountNumber } from "@/domain/bank-account";
 import { maskPromptPayId, parsePromptPayId, type PromptPayId } from "@/domain/promptpay-id";

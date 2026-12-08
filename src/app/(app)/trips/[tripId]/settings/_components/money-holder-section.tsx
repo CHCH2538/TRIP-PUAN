@@ -1,5 +1,8 @@
 import { Landmark, Lock } from "lucide-react";
-import { Avatar, Icon, List, ListRow, Section, type AvatarHead } from "@/components/tp";
+import { Avatar, type AvatarHead } from "@/components/tp/avatar";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow } from "@/components/tp/list-row";
+import { Section } from "@/components/tp/section";
 import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { formatDate } from "@/domain/dates";
 import { format } from "@/strings";

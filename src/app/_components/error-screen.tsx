@@ -4,7 +4,10 @@ import { useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { unstable_isUnrecognizedActionError } from "next/navigation";
 import { RotateCw, TriangleAlert } from "lucide-react";
-import { Button, OfflineState, ResultState, buttonVariants } from "@/components/tp";
+import { Button } from "@/components/tp/button";
+import { OfflineState } from "@/components/tp/offline-state";
+import { ResultState } from "@/components/tp/result-state";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { hasDraftForPage } from "@/lib/skew-draft";
 import { useStrings } from "@/strings/client";
 

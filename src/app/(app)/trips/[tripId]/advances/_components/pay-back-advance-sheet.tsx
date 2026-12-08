@@ -3,7 +3,16 @@
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, TriangleAlert } from "lucide-react";
-import { Amount, AmountField, Avatar, Banner, Button, ChangedNotice, Field, Icon, RadioChoices, Sheet, TextAreaField } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { AmountField } from "@/components/tp/amount-field";
+import { Avatar } from "@/components/tp/avatar";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { ChangedNotice } from "@/components/tp/changed-notice";
+import { Field, TextAreaField } from "@/components/tp/field";
+import { Icon } from "@/components/tp/icon";
+import { RadioChoices } from "@/components/tp/choice";
+import { Sheet } from "@/components/tp/sheet";
 import { bahtParts, formatBaht, parseBaht, type Satang } from "@/domain/money";
 import { dateLabel } from "@/domain/dates";
 import type { ActionResult } from "@/lib/action-result";

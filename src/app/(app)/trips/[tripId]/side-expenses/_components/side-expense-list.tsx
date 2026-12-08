@@ -1,7 +1,11 @@
 // Server-safe (no "use client"). The Side expense rows, the list screen and the Trip home section.
 import Link from "next/link";
 import { HandCoins, Lock, Plus } from "lucide-react";
-import { Amount, Icon, List, ListRow, TopBar, buttonVariants } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow } from "@/components/tp/list-row";
+import { TopBar } from "@/components/tp/top-bar";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { formatBaht } from "@/domain/money";
 import { formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";

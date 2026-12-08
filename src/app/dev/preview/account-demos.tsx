@@ -5,7 +5,8 @@
 import { Suspense, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { LanguageSwitch, buttonVariants } from "@/components/tp";
+import { LanguageSwitch } from "@/components/tp/language-switch";
+import { buttonVariants } from "@/components/tp/button-variants";
 import type { FormAction } from "@/app/(app)/trips/[tripId]/collections/_components/types";
 import { AccountDeleted } from "@/app/(app)/account/_components/account-deleted";
 import { AccountOverview, accountOpenerIds } from "@/app/(app)/account/_components/account-overview";

@@ -3,7 +3,13 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { History, Lock, LogOut, Pencil, Trash2 } from "lucide-react";
-import { Amount, Avatar, Icon, List, ListRow, Pill, RowIcon, Section, TopBar } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Avatar } from "@/components/tp/avatar";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
+import { Pill } from "@/components/tp/pill";
+import { Section } from "@/components/tp/section";
+import { TopBar } from "@/components/tp/top-bar";
 import { formatDate, formatTime } from "@/domain/dates";
 import { format } from "@/strings";
 import { memberLabel, perPersonText } from "../../expenses/_components/expense-format";

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { TopBar } from "@/components/tp";
+import { TopBar } from "@/components/tp/top-bar";
 import { formatDateRange } from "@/domain/dates";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";

@@ -3,7 +3,8 @@
 // SUC-30 the language switch, for the design system preview (dev only). The demo action only flips
 // which one is current; dev's setLocaleAction saves it and shows the page again in that language.
 import { useState, type ReactNode } from "react";
-import { Button, LanguageSwitch } from "@/components/tp";
+import { Button } from "@/components/tp/button";
+import { LanguageSwitch } from "@/components/tp/language-switch";
 import { locales, type Locale } from "@/strings";
 
 function State({ label, children }: { label: string; children: ReactNode }) {

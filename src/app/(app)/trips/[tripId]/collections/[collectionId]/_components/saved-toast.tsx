@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { Toast } from "@/components/tp";
+import { Toast } from "@/components/tp/toast";
 
 /**
  * Another part of the screen (the celebration share) hands its result line here, so the screen keeps one

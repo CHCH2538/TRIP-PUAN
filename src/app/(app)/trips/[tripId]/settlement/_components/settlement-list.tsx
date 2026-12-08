@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
-import { Amount, AvatarStack, List, ListRow, ProgressBar, Section } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { AvatarStack } from "@/components/tp/avatar";
+import { List, ListRow } from "@/components/tp/list-row";
+import { ProgressBar } from "@/components/tp/progress-bar";
+import { Section } from "@/components/tp/section";
 import { format } from "@/strings";
 import { PartyFace, RecalculatedNotice, TransferStatus, partyLabel } from "./settlement-parts";
 import type { SettlementTransfer } from "./types";

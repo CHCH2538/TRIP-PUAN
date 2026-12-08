@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { TripTile } from "@/components/tp";
+import { TripTile } from "@/components/tp/trip-tile";
 import type { Satang } from "@/domain/money";
 import { CloseTripSection, CloseTripSheet, type CloseTripAction, type CloseTripOpenTransfer } from "./close-trip";
 import { homeProps } from "./home-fixtures";

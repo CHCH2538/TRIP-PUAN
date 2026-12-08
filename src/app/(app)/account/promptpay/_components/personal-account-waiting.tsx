@@ -3,7 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, X } from "lucide-react";
-import { Banner, Button, Sheet, Toast } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Sheet } from "@/components/tp/sheet";
+import { Toast } from "@/components/tp/toast";
 import { formatDayTime } from "@/domain/dates";
 import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import type { ActionResult } from "@/lib/action-result";

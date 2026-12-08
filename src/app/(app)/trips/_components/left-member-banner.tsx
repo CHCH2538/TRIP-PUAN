@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight, LogOut } from "lucide-react";
-import { Amount, Icon } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Icon } from "@/components/tp/icon";
 import type { Satang } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import { balanceWord } from "../[tripId]/balance/[memberId]/_components/balance-word";

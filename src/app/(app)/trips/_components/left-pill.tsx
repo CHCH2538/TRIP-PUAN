@@ -1,5 +1,5 @@
 import { LogOut } from "lucide-react";
-import { Pill, type PillProps } from "@/components/tp";
+import { Pill, type PillProps } from "@/components/tp/pill";
 import { format } from "@/strings/format";
 import type { Strings } from "@/strings";
 import { useStrings } from "@/strings/use-strings";

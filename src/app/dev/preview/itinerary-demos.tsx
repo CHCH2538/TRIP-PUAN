@@ -5,7 +5,8 @@
 import { Suspense, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { TopBar, buttonVariants } from "@/components/tp";
+import { TopBar } from "@/components/tp/top-bar";
+import { buttonVariants } from "@/components/tp/button-variants";
 import type { ActionResult } from "@/lib/action-result";
 import type { FormAction } from "@/app/(app)/trips/[tripId]/collections/_components/types";
 import { DeleteItinerarySheet } from "@/app/(app)/trips/[tripId]/itinerary/_components/delete-itinerary-sheet";

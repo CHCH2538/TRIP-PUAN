@@ -2,7 +2,12 @@
 
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Wallet } from "lucide-react";
-import { AmountField, Avatar, Banner, Button, Field, Icon } from "@/components/tp";
+import { AmountField } from "@/components/tp/amount-field";
+import { Avatar } from "@/components/tp/avatar";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Field } from "@/components/tp/field";
+import { Icon } from "@/components/tp/icon";
 import { bahtParts, formatBaht, parseBaht, type Satang } from "@/domain/money";
 import type { ActionResult } from "@/lib/action-result";
 import { useSkewDraft } from "@/lib/skew-draft";

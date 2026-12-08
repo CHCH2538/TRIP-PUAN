@@ -2,7 +2,14 @@
 
 import { useEffect, useId, useRef } from "react";
 import { Plus, UsersRound, Wallet, X } from "lucide-react";
-import { Amount, AmountField, Avatar, Button, Field, Icon, IconButton, RadioChoices } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { AmountField } from "@/components/tp/amount-field";
+import { Avatar } from "@/components/tp/avatar";
+import { Button } from "@/components/tp/button";
+import { Field } from "@/components/tp/field";
+import { Icon } from "@/components/tp/icon";
+import { IconButton } from "@/components/tp/icon-button";
+import { RadioChoices } from "@/components/tp/choice";
 import { parseBaht } from "@/domain/money";
 import { dateLabel } from "@/domain/dates";
 import { format } from "@/strings/format";

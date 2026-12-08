@@ -2,7 +2,8 @@
 
 import { useId, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { Download, TriangleAlert } from "lucide-react";
-import { Icon, buttonVariants } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { isInsideLine } from "@/lib/inside-line";
 import { openInPhoneBrowser } from "@/lib/liff";
 import { cn } from "@/lib/utils";

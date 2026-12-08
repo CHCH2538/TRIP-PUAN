@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { getStrings } from "@/strings";
-import { LanguageSwitch } from "@/components/tp";
+import { LanguageSwitch } from "@/components/tp/language-switch";
 import { StringsProvider } from "@/strings/client";
 import { SignInScene } from "./sign-in-scene";
 

@@ -1,7 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import Image from "next/image";
 import { Plane } from "lucide-react";
-import { Banner, LineSignInLink } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { LineSignInLink } from "@/components/tp/line-sign-in-link";
 import { cn } from "@/lib/utils";
 import { useStrings } from "@/strings/use-strings";
 import styles from "./sign-in-scene.module.css";

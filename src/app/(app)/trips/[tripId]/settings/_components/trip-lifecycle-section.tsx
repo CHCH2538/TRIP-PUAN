@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Archive, Trash2 } from "lucide-react";
-import { Icon, Section, buttonVariants } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
+import { Section } from "@/components/tp/section";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { UnarchiveButton } from "../../../_components/unarchive-button";
 import type { FormAction } from "../../collections/_components/types";
 import { useStrings } from "@/strings/use-strings";

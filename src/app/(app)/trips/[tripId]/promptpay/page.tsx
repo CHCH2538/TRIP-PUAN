@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { FreshSignIn, TopBar } from "@/components/tp";
+import { FreshSignIn } from "@/components/tp/fresh-sign-in";
+import { TopBar } from "@/components/tp/top-bar";
 import { freshSignInHref, isFreshSignIn } from "@/server/auth/fresh-sign-in";
 import { freshSignInRetryFor } from "@/server/auth/fresh-sign-in-retry";
 import { requireActor } from "@/server/auth/session";

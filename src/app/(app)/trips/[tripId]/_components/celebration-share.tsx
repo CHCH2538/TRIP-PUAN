@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
-import { Section, Sticker, Toast } from "@/components/tp";
+import { Section } from "@/components/tp/section";
+import { Sticker } from "@/components/tp/sticker";
+import { Toast } from "@/components/tp/toast";
 import { SCREEN_TOAST_EVENT, type ScreenToastDetail } from "../collections/[collectionId]/_components/saved-toast";
 import type { CelebrationToShareView } from "./load-celebration-share";
 import { ShareToGroupButton } from "./share-to-group-button";

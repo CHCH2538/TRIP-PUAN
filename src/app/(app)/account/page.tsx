@@ -1,4 +1,6 @@
-import { FreshSignIn, LanguageSwitch, TopBar } from "@/components/tp";
+import { FreshSignIn } from "@/components/tp/fresh-sign-in";
+import { LanguageSwitch } from "@/components/tp/language-switch";
+import { TopBar } from "@/components/tp/top-bar";
 import { setLocaleAction } from "@/app/locale-action";
 import { freshSignInHref, isFreshSignIn } from "@/server/auth/fresh-sign-in";
 import { freshSignInRetryFor } from "@/server/auth/fresh-sign-in-retry";

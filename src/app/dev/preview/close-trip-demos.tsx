@@ -3,7 +3,8 @@
 // SUC-28 close a Trip, for the design system preview (dev only). Example people and amounts only.
 import { useState, type ReactNode } from "react";
 import { Archive, Lock } from "lucide-react";
-import { Button, TripTile, TripTiles } from "@/components/tp";
+import { Button } from "@/components/tp/button";
+import { TripTile, TripTiles } from "@/components/tp/trip-tile";
 import type { Satang } from "@/domain/money";
 import {
   CloseTripSection,

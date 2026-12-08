@@ -4,7 +4,8 @@
 // they do when the Trip switcher opens My Trips. Replay remounts the grid with a new key.
 import { useState } from "react";
 import { Lock, RotateCcw } from "lucide-react";
-import { AddTripTile, Button, TripTile, TripTiles, type TripTileProps } from "@/components/tp";
+import { AddTripTile, TripTile, TripTiles, type TripTileProps } from "@/components/tp/trip-tile";
+import { Button } from "@/components/tp/button";
 import { dealt } from "@/app/(app)/(my-trips)/_components/deal";
 
 type Tile = Omit<TripTileProps, "href">;

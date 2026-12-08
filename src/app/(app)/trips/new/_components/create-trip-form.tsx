@@ -2,7 +2,11 @@
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { flushSync } from "react-dom";
-import { Banner, Button, DateRangeField, Field, TopBar } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { DateRangeField } from "@/components/tp/date-range-field";
+import { Field } from "@/components/tp/field";
+import { TopBar } from "@/components/tp/top-bar";
 import type { DateRange } from "@/domain/date-range";
 import { formatDateRange } from "@/domain/dates";
 import { followDestination } from "@/domain/trip-code";

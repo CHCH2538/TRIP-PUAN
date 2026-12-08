@@ -3,7 +3,7 @@
 // A Side expense is the outline instead, in the third shape: a quarter circle. Status never rests
 // on this shape alone: the row's words ("จ่ายโดย…", "ไม่ผ่านกองกลาง") say it too.
 import { HandCoins } from "lucide-react";
-import { Icon } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
 import { cn } from "@/lib/utils";
 import { useStrings } from "@/strings/use-strings";
 

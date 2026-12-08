@@ -3,7 +3,9 @@
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { HandCoins, Users, Wallet } from "lucide-react";
-import { Icon, List, ListRow, Sheet } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow } from "@/components/tp/list-row";
+import { Sheet } from "@/components/tp/sheet";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { useStrings } from "@/strings/client";

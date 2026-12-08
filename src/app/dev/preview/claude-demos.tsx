@@ -5,7 +5,10 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Avatar, TopBar, ViaAppLabel, buttonVariants } from "@/components/tp";
+import { Avatar } from "@/components/tp/avatar";
+import { TopBar } from "@/components/tp/top-bar";
+import { ViaAppLabel } from "@/components/tp/via-app-label";
+import { buttonVariants } from "@/components/tp/button-variants";
 import type { FormAction } from "@/app/(app)/trips/[tripId]/collections/_components/types";
 import { ClaudeConsent, type ClaudeConsentProps } from "@/app/oauth/authorize/_components/claude-consent";
 import { ClaudeConsentError } from "@/app/oauth/authorize/_components/claude-consent-error";

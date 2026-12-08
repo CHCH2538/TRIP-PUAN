@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { flushSync } from "react-dom";
-import { Banner, Button, Section } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Section } from "@/components/tp/section";
 import { isTripCode } from "@/domain/trip-code";
 import type { TripLook } from "@/server/data/trips";
 import { LookPicker } from "../../../_components/look-picker";

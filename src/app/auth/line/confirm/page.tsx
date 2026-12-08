@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { Avatar, Button } from "@/components/tp";
+import { Avatar } from "@/components/tp/avatar";
+import { Button } from "@/components/tp/button";
 import { PENDING_SIGN_IN_COOKIE } from "@/server/auth/login-request";
 import { readPendingSignIn } from "@/server/auth/web-login";
 import { format, getStrings } from "@/strings";

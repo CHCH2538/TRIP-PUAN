@@ -3,7 +3,8 @@
 import { startTransition, useActionState, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Sheet, buttonVariants } from "@/components/tp";
+import { Sheet } from "@/components/tp/sheet";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { PICKED_IMAGE_MAX_BYTES, prepareSlipImage } from "@/lib/slip-image";
 import type { Strings } from "@/strings";
 import { ReceiptField, receiptIssue } from "./receipt-field";

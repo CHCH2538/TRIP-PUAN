@@ -3,7 +3,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowUpRight, History, Pencil, ReceiptText, Trash2, Wallet } from "lucide-react";
-import { Amount, Avatar, Icon, List, ListRow, Pill, Reason, RowIcon, Section, TopBar, buttonVariants } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Avatar } from "@/components/tp/avatar";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
+import { Pill } from "@/components/tp/pill";
+import { Reason } from "@/components/tp/reason";
+import { Section } from "@/components/tp/section";
+import { TopBar } from "@/components/tp/top-bar";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { formatBaht } from "@/domain/money";
 import { formatDate, formatDayTime } from "@/domain/dates";
 import { cn } from "@/lib/utils";

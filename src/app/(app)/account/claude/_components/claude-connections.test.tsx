@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ActionResult } from "@/lib/action-result";
-import { ViaAppLabel } from "@/components/tp";
+import { ViaAppLabel } from "@/components/tp/via-app-label";
 import { format, getStrings } from "@/strings";
 import { ClaudeConnections, type ClaudeConnectionItem } from "./claude-connections";
 

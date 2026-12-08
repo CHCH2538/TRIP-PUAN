@@ -1,7 +1,14 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Archive, Lock, Plus } from "lucide-react";
-import { AddTripTile, Avatar, Button, buttonVariants, Icon, LanguageSwitch, Sticker, TopBar, TripTile, TripTiles, type TripTileProps } from "@/components/tp";
+import { AddTripTile, TripTile, TripTiles, type TripTileProps } from "@/components/tp/trip-tile";
+import { Avatar } from "@/components/tp/avatar";
+import { Button } from "@/components/tp/button";
+import { buttonVariants } from "@/components/tp/button-variants";
+import { Icon } from "@/components/tp/icon";
+import { LanguageSwitch } from "@/components/tp/language-switch";
+import { Sticker } from "@/components/tp/sticker";
+import { TopBar } from "@/components/tp/top-bar";
 import { formatBaht } from "@/domain/money";
 import { formatDateRange } from "@/domain/dates";
 import type { TripPhase } from "@/domain/trip-phase";

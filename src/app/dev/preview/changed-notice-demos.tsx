@@ -3,7 +3,8 @@
 // SUC-76 the "someone changed this" notices, for the design system preview (dev only): each message in
 // Thai and English. One shows at a time, because the notice puts focus on its button as it appears.
 import { useState } from "react";
-import { Button, ChangedNotice } from "@/components/tp";
+import { Button } from "@/components/tp/button";
+import { ChangedNotice } from "@/components/tp/changed-notice";
 import { locales, type Locale, type Strings } from "@/strings";
 import { StringsProvider } from "@/strings/client";
 import { RecalculatedNotice } from "@/app/(app)/trips/[tripId]/settlement/_components/settlement-parts";

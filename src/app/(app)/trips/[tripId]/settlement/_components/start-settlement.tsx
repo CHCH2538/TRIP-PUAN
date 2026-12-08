@@ -2,7 +2,8 @@
 
 import { useActionState } from "react";
 import { Handshake } from "lucide-react";
-import { Banner, Button } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
 import type { FormAction } from "../../collections/_components/types";
 import { useStrings } from "@/strings/client";
 

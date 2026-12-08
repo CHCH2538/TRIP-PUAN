@@ -3,7 +3,12 @@
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TriangleAlert, Wallet } from "lucide-react";
-import { AmountField, Banner, Button, CheckChoices, Icon, Sheet } from "@/components/tp";
+import { AmountField } from "@/components/tp/amount-field";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { CheckChoices } from "@/components/tp/choice";
+import { Icon } from "@/components/tp/icon";
+import { Sheet } from "@/components/tp/sheet";
 import { bahtParts, formatBaht, parseBaht } from "@/domain/money";
 import type { SlipToReview } from "@/server/data/slip-review";
 import { format } from "@/strings/format";

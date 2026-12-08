@@ -3,7 +3,10 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ReceiptText } from "lucide-react";
-import { Amount, Icon, Pill, Section } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Icon } from "@/components/tp/icon";
+import { Pill } from "@/components/tp/pill";
+import { Section } from "@/components/tp/section";
 import type { Satang } from "@/domain/money";
 import { formatTime } from "@/domain/dates";
 import { format } from "@/strings/format";

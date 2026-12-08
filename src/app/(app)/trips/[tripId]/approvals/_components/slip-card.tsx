@@ -2,7 +2,9 @@
 // check, and the two actions. Reads the session's language through useStrings, on either side.
 import Link from "next/link";
 import { Check } from "lucide-react";
-import { Amount, Pill, buttonVariants } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Pill } from "@/components/tp/pill";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { formatTime } from "@/domain/dates";
 import type { SlipToReview } from "@/server/data/slip-review";
 import { format } from "@/strings/format";

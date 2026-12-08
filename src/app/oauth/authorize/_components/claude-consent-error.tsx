@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Unlink, Unplug } from "lucide-react";
-import { ResultState, buttonVariants } from "@/components/tp";
+import { ResultState } from "@/components/tp/result-state";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { getStrings } from "@/strings";
 
 export type ClaudeConsentErrorProps = {

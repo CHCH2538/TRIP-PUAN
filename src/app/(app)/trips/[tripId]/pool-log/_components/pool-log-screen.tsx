@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { History, List as ListIcon, SearchX } from "lucide-react";
-import { Icon, buttonVariants } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { formatBaht } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings";

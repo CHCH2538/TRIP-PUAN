@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
-import { Amount, Banner, Icon, buttonVariants } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Banner } from "@/components/tp/banner";
+import { Icon } from "@/components/tp/icon";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { formatBaht } from "@/domain/money";
 import { format } from "@/strings";
 import { useStrings } from "@/strings/use-strings";

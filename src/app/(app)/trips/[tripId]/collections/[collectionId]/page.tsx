@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Banner, buttonVariants, TopBar } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { buttonVariants } from "@/components/tp/button-variants";
+import { TopBar } from "@/components/tp/top-bar";
 import { collectionName } from "@/domain/collection-name";
 import { formatBaht } from "@/domain/money";
 import { collectionStartedCard } from "@/domain/share-cards";

@@ -1,6 +1,10 @@
 // A server component (client leaves only: Avatar). Presentational only: the Members page passes the rows.
 import { TriangleAlert } from "lucide-react";
-import { Amount, Avatar, Icon, List, ListRow, Pill } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Avatar } from "@/components/tp/avatar";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow } from "@/components/tp/list-row";
+import { Pill } from "@/components/tp/pill";
 import type { Satang } from "@/domain/money";
 import { format, getStrings } from "@/strings";
 import { LeftPill } from "../../../_components/left-pill";

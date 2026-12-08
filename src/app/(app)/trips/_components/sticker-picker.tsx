@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { Sticker } from "@/components/tp";
+import { Sticker } from "@/components/tp/sticker";
 import { STICKER_CATEGORIES, STICKERS, type StickerCategoryId, type StickerId } from "@/domain/stickers";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";

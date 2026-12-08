@@ -2,7 +2,10 @@
 
 import { useId, type ReactNode } from "react";
 import { Landmark, UserRound } from "lucide-react";
-import { Button, Icon, RadioChoices, Sheet } from "@/components/tp";
+import { Button } from "@/components/tp/button";
+import { Icon } from "@/components/tp/icon";
+import { RadioChoices } from "@/components/tp/choice";
+import { Sheet } from "@/components/tp/sheet";
 import { parsePromptPayId, type PromptPayId } from "@/domain/promptpay-id";
 import { cn } from "@/lib/utils";
 import { useStrings } from "@/strings/client";

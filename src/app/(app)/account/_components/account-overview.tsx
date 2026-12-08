@@ -1,7 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Plug, Trash2 } from "lucide-react";
-import { Avatar, Icon, List, ListRow, RowIcon, Section, buttonVariants, type AvatarHead } from "@/components/tp";
+import { Avatar, type AvatarHead } from "@/components/tp/avatar";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
+import { Section } from "@/components/tp/section";
+import { buttonVariants } from "@/components/tp/button-variants";
 import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { useStrings } from "@/strings/use-strings";
 import { MyPromptPayRow } from "../../trips/_components/my-promptpay";

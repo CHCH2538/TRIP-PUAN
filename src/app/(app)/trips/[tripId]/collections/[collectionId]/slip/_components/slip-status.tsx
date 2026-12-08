@@ -2,7 +2,11 @@
 // (client leaf: CelebrateOnce). SlipSender also renders it right after a Slip is sent.
 import Link from "next/link";
 import { Check, Clock, ScanLine, X } from "lucide-react";
-import { Amount, Icon, Pill, Reason, buttonVariants } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Icon } from "@/components/tp/icon";
+import { Pill } from "@/components/tp/pill";
+import { Reason } from "@/components/tp/reason";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { formatBaht } from "@/domain/money";
 import { hasOwnCollectionName } from "@/domain/collection-name";
 import { format } from "@/strings/format";

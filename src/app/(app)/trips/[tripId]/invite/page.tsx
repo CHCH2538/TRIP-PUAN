@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { TopBar } from "@/components/tp";
+import { TopBar } from "@/components/tp/top-bar";
 import { tripInviteCard } from "@/domain/share-cards";
 import { formatDateRange } from "@/domain/dates";
 import { requireActor } from "@/server/auth/session";

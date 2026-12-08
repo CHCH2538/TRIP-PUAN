@@ -1,7 +1,10 @@
 // No hooks: the Trip home and the list page render these on the server.
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { Icon, List, TopBar, buttonVariants } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
+import { List } from "@/components/tp/list-row";
+import { TopBar } from "@/components/tp/top-bar";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { useStrings } from "@/strings/use-strings";
 import { AdvanceRow } from "./advance-row";
 import type { AdvanceRowData, AdvanceState } from "./types";

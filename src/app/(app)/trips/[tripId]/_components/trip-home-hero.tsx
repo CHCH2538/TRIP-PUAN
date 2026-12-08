@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { Archive, CalendarDays, ChevronDown, Clock, Lock, Plus, Settings } from "lucide-react";
-import { buttonVariants, Icon, IconButton, LinkPendingTurn, Pill, Sticker, tripStyle } from "@/components/tp";
+import { buttonVariants } from "@/components/tp/button-variants";
+import { Icon } from "@/components/tp/icon";
+import { IconButton } from "@/components/tp/icon-button";
+import { LinkPendingTurn } from "@/components/tp/link-pending-turn";
+import { Pill } from "@/components/tp/pill";
+import { Sticker } from "@/components/tp/sticker";
+import { tripStyle } from "@/components/tp/trip-style";
 import { formatDate, formatDateRange } from "@/domain/dates";
 import { resolveTripColors, switcherLens } from "@/domain/trip-theme";
 import { format, getStrings } from "@/strings";

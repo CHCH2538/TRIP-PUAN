@@ -19,7 +19,11 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { Banner, Button, CheckChoices, Icon, Section } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { CheckChoices } from "@/components/tp/choice";
+import { Icon } from "@/components/tp/icon";
+import { Section } from "@/components/tp/section";
 import type { ActionResult } from "@/lib/action-result";
 import type { WriteBox } from "@/server/oauth/scopes";
 import { useStrings } from "@/strings/client";

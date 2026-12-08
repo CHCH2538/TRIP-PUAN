@@ -3,35 +3,27 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ArrowDownLeft, ArrowUpRight, CalendarDays, Clock, Home, Link2, Lock, Settings, Trash2, Users, Utensils, Wallet } from "lucide-react";
-import {
-  AddTripTile,
-  Amount,
-  Avatar,
-  AvatarStack,
-  Banner,
-  Button,
-  ChatCard,
-  ChatKV,
-  Cover,
-  DueBlock,
-  IconButton,
-  List,
-  ListRow,
-  Pill,
-  PoolHero,
-  ProgressBar,
-  PromptPayQR,
-  Reason,
-  ResultState,
-  RowIcon,
-  Section,
-  Sticker,
-  TabBar,
-  TopBar,
-  TripTile,
-  TripTiles,
-  buttonVariants,
-} from "@/components/tp";
+import { AddTripTile, TripTile, TripTiles } from "@/components/tp/trip-tile";
+import { Amount } from "@/components/tp/amount";
+import { Avatar, AvatarStack } from "@/components/tp/avatar";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { ChatCard, ChatKV } from "@/components/tp/chat-card";
+import { Cover } from "@/components/tp/cover";
+import { DueBlock } from "@/components/tp/due-block";
+import { IconButton } from "@/components/tp/icon-button";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
+import { Pill } from "@/components/tp/pill";
+import { PoolHero } from "@/components/tp/pool-hero";
+import { ProgressBar } from "@/components/tp/progress-bar";
+import { PromptPayQR } from "@/components/tp/promptpay-qr";
+import { Reason } from "@/components/tp/reason";
+import { ResultState } from "@/components/tp/result-state";
+import { Section } from "@/components/tp/section";
+import { Sticker } from "@/components/tp/sticker";
+import { TabBar } from "@/components/tp/tab-bar";
+import { TopBar } from "@/components/tp/top-bar";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { tripStyle } from "@/components/tp/trip-style";
 import { STICKER_CATEGORIES } from "@/domain/stickers";
 import { THEME_FAMILIES, TRIP_THEMES, contrastRatio } from "@/domain/trip-theme";

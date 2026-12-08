@@ -1,4 +1,4 @@
-import { TopBar } from "@/components/tp";
+import { TopBar } from "@/components/tp/top-bar";
 import { formatDate } from "@/domain/dates";
 import { bangkokDay } from "@/domain/thai-date";
 import { requireActor } from "@/server/auth/session";
