@@ -1,5 +1,5 @@
-// No state or effects: the Trip home, a Member's list and S14 render these on the server. `useStrings` is the
-// session's language on either side (SUC-98); a page awaits getLocale() before it renders them.
+// No state or effects: the Trip home, a Member's list and S14 render these on the server. `useText` is the
+// session's language on either side (SUC-98, SUC-108); a page awaits getLocale() before it renders them.
 import Link from "next/link";
 import { Check, HandCoins } from "lucide-react";
 import { Amount } from "@/components/tp/amount";
@@ -9,13 +9,14 @@ import { ListRow } from "@/components/tp/list-row";
 import { Pill } from "@/components/tp/pill";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/use-strings";
 import { ADVANCE_PILL, payerLabel } from "./advance-format";
 import type { AdvanceRowData, AdvanceState } from "./types";
+import { useText } from "@/strings/text";
+import { advances as thAdvances } from "@/strings/th/advances";
 
 /** The state in a pill: "รออนุมัติ", "อนุมัติแล้ว", "คืนแล้วบางส่วน", "คืนเงินแล้ว", "ไม่อนุมัติ". */
 export function AdvanceStatusPill({ state, className, ownMoney }: { state: AdvanceState; className?: string; ownMoney?: boolean }) {
-  const t = useStrings().advances;
+  const t = useText("advances", thAdvances);
   const { variant, icon } = ADVANCE_PILL[state];
   // SUC-84: nobody approved an own-money cost, so no pill says "approved". It counts at once: "จ่ายเงินตัวเอง".
   if (ownMoney && state === "approved") {
@@ -46,7 +47,7 @@ export type AdvanceRowProps = {
  * because it counts for nobody.
  */
 export function AdvanceRow({ advance, href, id }: AdvanceRowProps) {
-  const t = useStrings().advances;
+  const t = useText("advances", thAdvances);
   const rejected = advance.state === "rejected";
   return (
     <ListRow
@@ -88,7 +89,7 @@ export function PaidBySwitch({
    */
   holder?: { settlementStarted: boolean };
 }) {
-  const s = useStrings().advances;
+  const s = useText("advances", thAdvances);
   const t = holder ? s.paidFrom : s.paidBySwitch;
   const chip =
     "inline-flex min-h-11 items-center justify-center gap-1.5 border-2 border-ink px-3 text-center text-[14px] leading-[1.25] font-semibold no-underline";

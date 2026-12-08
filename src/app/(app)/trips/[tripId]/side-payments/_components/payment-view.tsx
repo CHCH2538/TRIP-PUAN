@@ -14,10 +14,15 @@ import { Toast } from "@/components/tp/toast";
 import { formatBaht, type Satang } from "@/domain/money";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/client";
 import { AccountChangedNotice, type AccountChangedNoticeProps } from "../../../_components/receiving-account";
 import { ReceiverDetails, SaveQrButton, type ReceiverAccount, type RevealAccountAction } from "../../../_components/receiver-details";
 import type { SidePaymentAction, SidePaymentActionResult } from "../actions";
+import { useText } from "@/strings/text";
+import { limits as thLimits } from "@/strings/th/limits";
+import { pay as thPay } from "@/strings/th/pay";
+import { settlement as thSettlement } from "@/strings/th/settlement";
+import { sideExpenses as thSideExpenses } from "@/strings/th/side-expenses";
+import { sidePayments as thSidePayments } from "@/strings/th/side-payments";
 
 export type PaymentData = {
   paymentId: string;
@@ -60,7 +65,12 @@ const none: SidePaymentAction = async () => ({ ok: false, error: "failed" });
 
 /** What a refusal says. `changed` has no line of its own: the page is read again and the generic one shows. */
 function useRefusalLine(result: SidePaymentActionResult | null, senderName: string): string | null {
-  const t = useStrings();
+  const t = {
+    sidePayments: useText("sidePayments", thSidePayments),
+    limits: useText("limits", thLimits),
+    sideExpenses: useText("sideExpenses", thSideExpenses),
+    pay: useText("pay", thPay),
+  };
   if (!result || result.ok) return null;
   switch (result.error) {
     case "settlement_started":
@@ -87,7 +97,7 @@ function Hidden({ data }: { data: PaymentData }) {
 }
 
 function Items({ data, line }: { data: PaymentData; line: string | null }) {
-  const t = useStrings().sidePayments.pay;
+  const t = useText("sidePayments", thSidePayments).pay;
   return (
     <section className="mt-space-5 border-t-2 border-ink pt-3">
       <h2 className="m-0 text-section">{t.itemsTitle}</h2>
@@ -121,7 +131,7 @@ export function PaymentView(props: {
   homeHref: string;
 }) {
   const { data, details, actions } = props;
-  const strings = useStrings();
+  const strings = { sidePayments: useText("sidePayments", thSidePayments), settlement: useText("settlement", thSettlement) };
   const t = strings.sidePayments;
   const router = useRouter();
   const [markState, mark, marking] = useActionState(actions.markSent ?? none, null);

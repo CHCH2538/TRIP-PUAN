@@ -13,7 +13,9 @@ import { DueHelp } from "../../_components/due-help";
 import { formErrors } from "../../_components/issues";
 import { useReturnFocus } from "../../_components/return-focus";
 import type { FormAction } from "../../_components/types";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { collections as thCollections } from "@/strings/th/collections";
+import { limits as thLimits } from "@/strings/th/limits";
 
 export type EditCollectionSheetProps = {
   collection: {
@@ -41,7 +43,7 @@ export type EditCollectionSheetProps = {
 
 /** S08 edit: the Trip creator or Money holder changes the name or the due date. Amounts are lowered elsewhere (SUC-106). */
 export function EditCollectionSheet({ collection, today, action, closeHref, openerId, amountsLock }: EditCollectionSheetProps) {
-  const strings = useStrings();
+  const strings = { collections: useText("collections", thCollections), limits: useText("limits", thLimits) };
   const t = strings.collections;
   const tryLater = strings.limits.tryLater;
   const router = useRouter();

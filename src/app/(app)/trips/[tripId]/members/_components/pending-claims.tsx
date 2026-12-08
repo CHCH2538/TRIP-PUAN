@@ -12,7 +12,8 @@ import type { ActionResult } from "@/lib/action-result";
 import type { MembersPage } from "@/server/data/members";
 import { format } from "@/strings/format";
 import { approveClaimAction, rejectClaimAction } from "../actions";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { members as thMembers } from "@/strings/th/members";
 
 type Props = { tripId: string; claims: MembersPage["pendingClaims"] };
 
@@ -21,7 +22,7 @@ type Props = { tripId: string; claims: MembersPage["pendingClaims"] };
  * They get in only when the Trip creator says OK. Names only; the claimant's LINE user stays on the server.
  */
 export function PendingClaims({ tripId, claims }: Props) {
-  const t = useStrings().members;
+  const t = useText("members", thMembers);
   const [error, setError] = useState<string | ChangedNoticeProps | null>(null);
   const [toast, setToast] = useState("");
   const [pending, startTransition] = useTransition();

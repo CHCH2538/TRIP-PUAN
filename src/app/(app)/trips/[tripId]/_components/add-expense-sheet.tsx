@@ -8,9 +8,10 @@ import { List, ListRow } from "@/components/tp/list-row";
 import { Sheet } from "@/components/tp/sheet";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/client";
 import { useReturnFocus } from "../collections/_components/return-focus";
 import type { AddExpenseOptions } from "./add-expense";
+import { useText } from "@/strings/text";
+import { tripHome as thTripHome } from "@/strings/th/trip-home";
 
 export type AddExpenseSheetProps = {
   /** From addExpenseOptions on the server: an option is only here when its form would accept the viewer. */
@@ -36,7 +37,7 @@ function Lead({ shape, children }: { shape: string; children: ReactNode }) {
 
 /** The sheet the Trip home's "เพิ่มรายจ่าย" opens (`?add=1`). Links only: each form keeps its own checks. */
 export function AddExpenseSheet({ options, hrefs, holderName, noTripAccount = false, closeHref, openerId }: AddExpenseSheetProps) {
-  const t = useStrings().tripHome.addExpense;
+  const t = useText("tripHome", thTripHome).addExpense;
   const router = useRouter();
   useReturnFocus(openerId);
   return (

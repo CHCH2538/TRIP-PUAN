@@ -10,7 +10,8 @@ import { maskPromptPayId, parsePromptPayId, type PromptPayId } from "@/domain/pr
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import type { PromptPayEntry, QrReadResult, QrRefusal, ReadQr } from "./promptpay-entry";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { receivingAccount as thReceivingAccount } from "@/strings/th/receiving-account";
 
 export type PromptPayFieldProps = {
   value: PromptPayEntry;
@@ -38,7 +39,7 @@ type Read = { state: "idle" } | { state: "reading" } | { state: "refused"; reaso
 
 /** "โอนเข้า พร้อมเพย์ xxx-xxx-5678": masked on screen, said as kind plus last digits to screen readers. */
 export function PromptPayTo({ id, template = "to" }: { id: PromptPayId; template?: "to" }) {
-  const t = useStrings().receivingAccount;
+  const t = useText("receivingAccount", thReceivingAccount);
   const masked = maskPromptPayId(id);
   // The masked ID never breaks across lines.
   const [before, after = ""] = t.confirm[template].split("{masked}");
@@ -60,7 +61,7 @@ export function PromptPayTo({ id, template = "to" }: { id: PromptPayId; template
  * Each refusal says why, and that typing still works.
  */
 export function PromptPayField({ value, onChange, readQr, label, help, placeholder, error, names, hadAmountText, className }: PromptPayFieldProps) {
-  const t = useStrings().receivingAccount;
+  const t = useText("receivingAccount", thReceivingAccount);
   const [editing, setEditing] = useState(false);
   const [read, setRead] = useState<Read>({ state: "idle" });
   const fileRef = useRef<HTMLInputElement>(null);

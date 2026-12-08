@@ -12,7 +12,10 @@ import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { accountRowText, receivingMethodText } from "./receiving-method-text";
-import { useLocale, useStrings } from "@/strings/client";
+import { useLocale, useText } from "@/strings/text";
+import { myPromptPay as thMyPromptPay } from "@/strings/th/my-promptpay";
+import { banks as thBanks } from "@/strings/th/banks";
+import { createTrip as thCreateTrip } from "@/strings/th/create-trip";
 
 export type MyPromptPayRowProps = {
   /** The Receiving method on file, masked. null: nothing on file yet. */
@@ -34,7 +37,7 @@ export type MyPromptPayRowProps = {
  * someone who is owed money, and on the website Account (S18). Says what is on file, or why to add one.
  */
 export function MyPromptPayRow({ current, href, name, waiting, className }: MyPromptPayRowProps) {
-  const t = useStrings();
+  const t = { myPromptPay: useText("myPromptPay", thMyPromptPay), banks: useText("banks", thBanks), createTrip: useText("createTrip", thCreateTrip) };
   const locale = useLocale();
   const r = t.myPromptPay.row;
   const line = current ? format(r.set, { account: accountRowText(current, t) }) : r.none;

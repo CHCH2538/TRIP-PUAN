@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import type { Strings } from "@/strings";
 import { ReceiptThumb } from "./receipt-viewer";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { receipts as thReceipts } from "@/strings/th/receipts";
 
 export type ReceiptFieldStatus = "idle" | "uploading" | "failed";
 
@@ -68,7 +69,7 @@ export function ReceiptField({
   error,
   className,
 }: ReceiptFieldProps) {
-  const t = useStrings().receipts;
+  const t = useText("receipts", thReceipts);
   const inputRef = useRef<HTMLInputElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const replaceRef = useRef<HTMLButtonElement>(null);

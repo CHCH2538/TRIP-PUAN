@@ -15,6 +15,12 @@ import { describe, expect, it } from "vitest";
 const SRC = resolve(__dirname, "..");
 const INDEX = join(SRC, "strings", "index.ts");
 const OTHER_CATALOGUES = join(SRC, "strings", "en");
+/**
+ * SUC-108: the whole Thai catalogue is no longer in every page. A client module imports the Thai areas it
+ * reads (`@/strings/th/<area>`) and reads them with `useText(area, thai)`, so each page carries only its
+ * own text. These modules hold every Thai area at once.
+ */
+const WHOLE_THAI = [join(SRC, "strings", "th", "index.ts"), join(SRC, "strings", "thai.ts"), join(SRC, "strings", "use-strings.ts")];
 /** Known exceptions, each with its reason. None now. */
 const KNOWN = new Set<string>();
 
@@ -86,9 +92,14 @@ describe("what the browser bundle holds (SUC-30)", () => {
     expect(clientPathsTo(forbidden, sourceFiles(SRC))).toEqual([]);
   });
 
+  it("no client module reaches the whole Thai catalogue (SUC-108)", () => {
+    const paths = clientPathsTo((p) => WHOLE_THAI.includes(p), sourceFiles(SRC));
+    expect(paths).toEqual([]);
+  });
+
   it("the check finds such a path when there is one", () => {
     // Pretend a module every client tree uses is forbidden: the walk must report it.
-    const use = join(SRC, "strings", "use-strings.ts");
+    const use = join(SRC, "strings", "text.ts");
     expect(clientPathsTo((p) => p === use, sourceFiles(SRC)).length).toBeGreaterThan(0);
   });
 });

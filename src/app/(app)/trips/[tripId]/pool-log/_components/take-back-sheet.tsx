@@ -14,10 +14,12 @@ import { bahtParts, formatBaht, parseBaht, type Satang } from "@/domain/money";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/client";
 import { advanceBlock } from "../../advances/_components/advance-format";
 import type { AdvanceFormAction } from "../../advances/_components/types";
 import { formErrors } from "../../collections/_components/issues";
+import { useText } from "@/strings/text";
+import { advances as thAdvances } from "@/strings/th/advances";
+import { poolLog as thPoolLog } from "@/strings/th/pool-log";
 
 /** What the sheet shows, from `getTakeBackFor` (the data layer works every figure out; the sheet only reads them). */
 export type TakeBackFigures = {
@@ -50,7 +52,7 @@ export type TakeBackSheetProps = {
  * Everyone sees the result in the Pool log, as money out.
  */
 export function TakeBackSheet({ take, action, closeHref }: TakeBackSheetProps) {
-  const s = useStrings();
+  const s = { poolLog: useText("poolLog", thPoolLog), advances: useText("advances", thAdvances) };
   const t = s.poolLog.takeBack;
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(action, null);

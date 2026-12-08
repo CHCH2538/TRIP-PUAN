@@ -3,9 +3,9 @@ import { BedDouble, CupSoda, Shapes, Tag, Ticket, TrainFront, Utensils, type Luc
 import { formatBaht, type Satang } from "@/domain/money";
 import { shareRange, type Share } from "@/domain/split";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
 import type { Strings } from "@/strings";
 import type { DefaultCategoryKey, ExpenseCategory, ExpenseMember } from "./types";
+import { expenses as thExpenses } from "@/strings/th/expenses";
 
 const CATEGORY_ICONS: Record<DefaultCategoryKey, LucideIcon> = {
   food: Utensils,
@@ -21,11 +21,11 @@ export function categoryIcon(category: Pick<ExpenseCategory, "defaultKey">): Luc
   return category.defaultKey ? CATEGORY_ICONS[category.defaultKey] : Tag;
 }
 
-// SUC-30: `t` is the viewer's catalogue (useStrings() or getRequestStrings()). The Thai default stays
+// SUC-30: `t` is the viewer's catalogue (useText() or getRequestStrings()). The Thai default stays
 // only until the Advance and approvals screens (SUC-22) pass theirs.
 
 /** "นุ่น" or "นุ่น (ฉัน)". */
-export function memberLabel(member: ExpenseMember, t: Strings["expenses"] = getStrings().expenses): string {
+export function memberLabel(member: ExpenseMember, t: Strings["expenses"] = thExpenses): string {
   return member.isViewer ? format(t.viewer, { name: member.displayName }) : member.displayName;
 }
 
@@ -36,7 +36,7 @@ export function perPersonText(shares: readonly Share[]): string {
 }
 
 /** "หาร 6 คน · คนละ ฿990" or "หาร 4 คน · คนละ ฿14.85–฿14.86". */
-export function splitLine(shares: readonly Share[], expenses: Strings["expenses"] = getStrings().expenses): string {
+export function splitLine(shares: readonly Share[], expenses: Strings["expenses"] = thExpenses): string {
   const t = expenses.split;
   const { min, max } = shareRange(shares);
   return min === max

@@ -34,7 +34,10 @@ import { DestinationField, placeAirport } from "./destination-field";
 import { fieldErrorText } from "./field-error-text";
 import { MoneyStep } from "./money-step";
 import { stepsBack, useStepHistory } from "./step-history";
-import { useLocale, useStrings } from "@/strings/client";
+import { useLocale, useText } from "@/strings/text";
+import { createTrip as thCreateTrip } from "@/strings/th/create-trip";
+import { errors as thErrors } from "@/strings/th/errors";
+import { tp as thTp } from "@/strings/th/tp";
 
 const EMPTY: CreateTripDraft = {
   details: { name: "", destination: "", startDate: "", endDate: "" },
@@ -74,7 +77,7 @@ export function CreateTripForm({
   initialDates?: DateRange;
 }) {
   const locale = useLocale();
-  const strings = useStrings();
+  const strings = { createTrip: useText("createTrip", thCreateTrip), errors: useText("errors", thErrors), tp: useText("tp", thTp) };
   const t = strings.createTrip;
   const [draft, setDraft] = useState((): CreateTripDraft => ({
     ...EMPTY,

@@ -17,7 +17,11 @@ import { joinNames } from "../../../../_components/left-pill";
 import { DueHelp } from "../../_components/due-help";
 import { formErrors } from "../../_components/issues";
 import type { FormAction } from "../../_components/types";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { collections as thCollections } from "@/strings/th/collections";
+import { errors as thErrors } from "@/strings/th/errors";
+import { leftMember as thLeftMember } from "@/strings/th/left-member";
+import { limits as thLimits } from "@/strings/th/limits";
 
 export type NewCollectionMember = { memberId: string; displayName: string };
 
@@ -71,7 +75,12 @@ function previewTotal(members: NewCollectionMember[], amount: string, overrides:
 
 /** S07: start a Collection. Same amount for everyone, with an optional per-Member override list. */
 export function NewCollectionForm({ members, leftMembers = [], collectionNumber, defaultDueDate, today, topUp, action }: NewCollectionFormProps) {
-  const strings = useStrings();
+  const strings = {
+    collections: useText("collections", thCollections),
+    limits: useText("limits", thLimits),
+    errors: useText("errors", thErrors),
+    leftMember: useText("leftMember", thLeftMember),
+  };
   const t = strings.collections;
   const tryLater = strings.limits.tryLater;
   // Controlled fields: React resets uncontrolled ones after every submit, and an error must keep them.

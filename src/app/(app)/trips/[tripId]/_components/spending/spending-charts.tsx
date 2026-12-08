@@ -13,7 +13,8 @@ import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { barPercent, categoryRows, DAY_FULL_MAX, daySeries, sortCategories, wholePercents, type DayPoint } from "./spending-model";
 import type { SpendingCategory, SpendingDay } from "./types";
-import { useLocale, useStrings } from "@/strings/use-strings";
+import { useLocale, useText } from "@/strings/text";
+import { spending as thSpending } from "@/strings/th/spending";
 
 const OUTLINE = "shadow-[inset_0_0_0_2px_var(--color-ink)]";
 
@@ -30,7 +31,7 @@ export type SpendingByCategoryProps = {
  * spent. A row links to the Pool log for that category; the folded row opens the table.
  */
 export function SpendingByCategory({ categories, onShowAll }: SpendingByCategoryProps) {
-  const t = useStrings().spending;
+  const t = useText("spending", thSpending);
   const rows = categoryRows(categories);
   const max = Math.max(0, ...rows.map((r) => (r.kind === "category" ? r.category.satang : r.satang)));
   const rowClass =
@@ -113,7 +114,7 @@ function compactLabel(point: DayPoint, index: number, count: number): string {
  */
 export function SpendingByDay({ days, today, beforeTripSatang = 0 }: SpendingByDayProps) {
   const locale = useLocale();
-  const t = useStrings().spending;
+  const t = useText("spending", thSpending);
   const s = daySeries(days, today);
   const n = s.points.length;
   if (n === 0) return null;
@@ -224,7 +225,7 @@ export type SpendingCategoryTableProps = { categories: SpendingCategory[]; ref?:
 
 /** Every category (none folded), its amount and % of what was spent, then the total. */
 export function SpendingCategoryTable({ categories, ref }: SpendingCategoryTableProps) {
-  const t = useStrings().spending;
+  const t = useText("spending", thSpending);
   const sorted = sortCategories(categories);
   const percents = wholePercents(sorted.map((c) => c.satang));
   const total = sorted.reduce((sum, c) => sum + c.satang, 0);
@@ -279,7 +280,7 @@ export type SpendingDayTableProps = SpendingByDayProps & { ref?: Ref<HTMLTableEl
 /** Each Trip day with its amount, "วันนี้" and "ยังไม่ถึง" in words, then the total and the daily average. */
 export function SpendingDayTable({ days, today, beforeTripSatang = 0, ref }: SpendingDayTableProps) {
   const locale = useLocale();
-  const t = useStrings().spending;
+  const t = useText("spending", thSpending);
   const s = daySeries(days, today);
   const total = s.daysSatang + beforeTripSatang;
   return (

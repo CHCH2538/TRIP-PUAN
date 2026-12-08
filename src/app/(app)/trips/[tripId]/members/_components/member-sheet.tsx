@@ -18,7 +18,9 @@ import type { getStrings } from "@/strings";
 import { LeftPill } from "../../../_components/left-pill";
 import type { FormAction } from "../../collections/_components/types";
 import { cancelMoneyHolderRequestAction, proposeMoneyHolderAction, removeMemberAction } from "../actions";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { leftMember as thLeftMember } from "@/strings/th/left-member";
+import { members as thMembers } from "@/strings/th/members";
 
 export type SheetStep = "actions" | "remove" | "holder" | "leave";
 
@@ -132,8 +134,8 @@ export function MemberSheet({
   bringBackAction,
   calls,
 }: Props) {
-  const t = useStrings().members;
-  const l = useStrings().leftMember;
+  const t = useText("members", thMembers);
+  const l = useText("leftMember", thLeftMember);
   const leaveFormId = useId();
   const backFormId = useId();
   const router = useRouter();

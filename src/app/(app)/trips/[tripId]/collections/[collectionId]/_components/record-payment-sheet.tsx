@@ -18,7 +18,9 @@ import { format } from "@/strings/format";
 import { formErrors } from "../../_components/issues";
 import { useReturnFocus } from "../../_components/return-focus";
 import type { FormAction } from "../../_components/types";
-import { useLocale, useStrings } from "@/strings/client";
+import { useLocale, useText } from "@/strings/text";
+import { collections as thCollections } from "@/strings/th/collections";
+import { limits as thLimits } from "@/strings/th/limits";
 
 export type RecordPaymentSheetProps = {
   member: { memberId: string; displayName: string };
@@ -52,7 +54,7 @@ const NOTE_MAX = 200;
 /** S08 record: the Trip creator or Money holder records a payment by hand (cash, a lost Slip, a part payment). */
 export function RecordPaymentSheet({ member, owedSatang, today, action, closeHref, openerId, holderName, requestKey }: RecordPaymentSheetProps) {
   const locale = useLocale();
-  const strings = useStrings();
+  const strings = { collections: useText("collections", thCollections), limits: useText("limits", thLimits) };
   const t = strings.collections;
   const tryLater = strings.limits.tryLater;
   const router = useRouter();

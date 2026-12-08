@@ -10,7 +10,8 @@ import type { ShareMessage } from "@/domain/share-cards";
 import { canShareToLine, shareToLine } from "@/lib/liff";
 import { clearPendingShare, liffShareUrl, pendingSharePosition } from "@/lib/liff-share-link";
 import { cn } from "@/lib/utils";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { share as thShare } from "@/strings/th/share";
 
 type Props = {
   /** What LINE sends with shareTargetPicker: a share card (C1, C2...) or text. */
@@ -36,7 +37,7 @@ type Props = {
  * `data-share-button` is on every share button, so each knows its place among them on the page.
  */
 export function ShareToGroupButton({ messages, fallbackUrl, label, className, onResult }: Props) {
-  const t = useStrings().share;
+  const t = useText("share", thShare);
   const id = useId();
   const [canShare, setCanShare] = useState(false);
   const [liffUrl, setLiffUrl] = useState<string | null>(null);

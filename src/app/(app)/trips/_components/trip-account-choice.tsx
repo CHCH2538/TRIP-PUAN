@@ -8,9 +8,12 @@ import { RadioChoices } from "@/components/tp/choice";
 import { Sheet } from "@/components/tp/sheet";
 import { parsePromptPayId, type PromptPayId } from "@/domain/promptpay-id";
 import { cn } from "@/lib/utils";
-import { useStrings } from "@/strings/client";
 import type { AccountChoice, PromptPayEntry, ReadQr } from "./promptpay-entry";
 import { PromptPayField } from "./promptpay-field";
+import { useText } from "@/strings/text";
+import { createTrip as thCreateTrip } from "@/strings/th/create-trip";
+import { myPromptPay as thMyPromptPay } from "@/strings/th/my-promptpay";
+import { receivingAccount as thReceivingAccount } from "@/strings/th/receiving-account";
 
 export type TripAccountChoiceProps = {
   account: AccountChoice;
@@ -58,7 +61,7 @@ export function TripAccountChoice({
   names,
   className,
 }: TripAccountChoiceProps) {
-  const t = useStrings().createTrip.money;
+  const t = useText("createTrip", thCreateTrip).money;
   const ids = { label: useId(), help: useId() };
   const typedId = promptPay.kind === "typed" ? parsePromptPayId(promptPay.text) : null;
   return (
@@ -106,7 +109,7 @@ export function TripAccountChoice({
  * Trip's first account. Nothing here comes from the server. `confirm`: the save button.
  */
 export function TypedAccountReadBack({ id, onClose, confirm }: { id: PromptPayId; onClose: () => void; confirm: ReactNode }) {
-  const strings = useStrings();
+  const strings = { myPromptPay: useText("myPromptPay", thMyPromptPay), receivingAccount: useText("receivingAccount", thReceivingAccount) };
   const t = strings.myPromptPay.confirm;
   return (
     <Sheet

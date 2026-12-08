@@ -17,7 +17,9 @@ import type { getStrings } from "@/strings";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import { memberLabel } from "./expense-format";
 import type { ExpenseActionResult, ExpenseFormAction, ExpenseMember } from "./types";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { expenses as thExpenses } from "@/strings/th/expenses";
+import { receipts as thReceipts } from "@/strings/th/receipts";
 
 type Strings = ReturnType<typeof getStrings>["receipts"];
 
@@ -60,7 +62,7 @@ export type WaiveReceiptSheetProps = {
  * will see, and that it can be undone. Not a destructive style: nothing is lost.
  */
 export function WaiveReceiptSheet({ tripId, expense, viewer, action, closeHref, openerId }: WaiveReceiptSheetProps) {
-  const strings = useStrings();
+  const strings = { receipts: useText("receipts", thReceipts), expenses: useText("expenses", thExpenses) };
   const t = strings.receipts;
   const router = useRouter();
   useReturnFocus(openerId);
@@ -151,7 +153,7 @@ export type UndoReceiptWaiverProps = {
  * only brings the mark back, and waiving again is one tap.
  */
 export function UndoReceiptWaiver({ tripId, expenseId, action }: UndoReceiptWaiverProps) {
-  const strings = useStrings();
+  const strings = { receipts: useText("receipts", thReceipts), expenses: useText("expenses", thExpenses) };
   const t = strings.receipts;
   const [state, formAction, isPending] = useActionState(action, null);
   const error = waiverError(state, t, strings.expenses.closed, t.waived.undoFailed);

@@ -12,7 +12,8 @@ import { format } from "@/strings/format";
 import { SpendingByCategory, SpendingByDay, SpendingCategoryTable, SpendingDayTable } from "./spending-charts";
 import { daySeries } from "./spending-model";
 import type { SpendingData } from "./types";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { spending as thSpending } from "@/strings/th/spending";
 
 export type SpendingView = "category" | "day";
 
@@ -80,7 +81,7 @@ export function SpendingSection({
   initialTable = false,
   remember = true,
 }: SpendingSectionProps) {
-  const t = useStrings().spending;
+  const t = useText("spending", thSpending);
   const [local, setLocal] = useState<Choice>({ view: initialView, table: initialTable });
   const saved = parse(useSyncExternalStore(subscribe, readRaw, readServer));
   const { view, table } = remember && saved ? saved : local;

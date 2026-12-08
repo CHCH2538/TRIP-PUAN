@@ -25,7 +25,12 @@ import { formErrors, type FormErrors } from "../../collections/_components/issue
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import { bahtText, categoryKey, memberLabel, splitLine } from "./expense-format";
 import type { AddCategoryAction, ExpenseActionResult, ExpenseCategory, ExpenseFormAction, ExpenseMember } from "./types";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { errors as thErrors } from "@/strings/th/errors";
+import { expenses as thExpenses } from "@/strings/th/expenses";
+import { leftMember as thLeftMember } from "@/strings/th/left-member";
+import { limits as thLimits } from "@/strings/th/limits";
+import { noTripAccount as thNoTripAccount } from "@/strings/th/no-trip-account";
 
 const TITLE_MAX = 80;
 const NOTE_MAX = 200;
@@ -196,7 +201,13 @@ export function ExpenseSheetForm(props: ExpenseSheetFormProps) {
   const { members, categories, defaultCategoryId, today, initial, addCategory, action, closeHref, openerId, paidBySlot, receiptSlot, setHolder } = props;
   useReturnFocus(openerId);
   const copy = props.kind === "advance" ? props.copy : null;
-  const strings = useStrings();
+  const strings = {
+    expenses: useText("expenses", thExpenses),
+    limits: useText("limits", thLimits),
+    noTripAccount: useText("noTripAccount", thNoTripAccount),
+    errors: useText("errors", thErrors),
+    leftMember: useText("leftMember", thLeftMember),
+  };
   const t = strings.expenses;
   const router = useRouter();
   const isEdit = initial !== undefined;

@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import type { getStrings } from "@/strings";
 import type { SettlementParty, SettlementStatus } from "./types";
-import { useLocale, useStrings } from "@/strings/use-strings";
+import { useLocale, useText } from "@/strings/text";
+import { settlement as thSettlement } from "@/strings/th/settlement";
 
 type Strings = ReturnType<typeof getStrings>["settlement"];
 
@@ -37,7 +38,7 @@ export function PartyFace({ party, size = "md", className }: { party: Settlement
 
 /** The status as a word and an icon: dashed for not yet, clock for told, ink tick for received. */
 export function TransferStatus({ status }: { status: SettlementStatus }) {
-  const t = useStrings().settlement.status;
+  const t = useText("settlement", thSettlement).status;
   if (status === "received") return <Pill variant="paid">{t.received}</Pill>;
   if (status === "sent") return <Pill variant="wait">{t.sent}</Pill>;
   return <Pill variant="unpaid">{t.todo}</Pill>;
@@ -46,6 +47,6 @@ export function TransferStatus({ status }: { status: SettlementStatus }) {
 /** A record changed after the Settlement was made. Sun, like any wait: nothing is wrong, nothing was lost. */
 export function RecalculatedNotice({ on, className }: { on: string; className?: string }) {
   const locale = useLocale();
-  const t = useStrings().settlement.recalculated;
+  const t = useText("settlement", thSettlement).recalculated;
   return <Banner variant="info" icon={RefreshCw} title={format(t.title, { date: formatDate(on, locale) })} body={t.body} className={className} />;
 }

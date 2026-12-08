@@ -2,7 +2,8 @@ import { LogOut } from "lucide-react";
 import { Pill, type PillProps } from "@/components/tp/pill";
 import { format } from "@/strings/format";
 import type { Strings } from "@/strings";
-import { useStrings } from "@/strings/use-strings";
+import { useText } from "@/strings/text";
+import { leftMember as thLeftMember } from "@/strings/th/left-member";
 
 /**
  * "ออกจากทริปแล้ว" (SUC-26), on every row that names a Left member: the Members list, pickers,
@@ -10,7 +11,7 @@ import { useStrings } from "@/strings/use-strings";
  * colour alone, and never the dashed "owes" or the tomato alert look (leaving is not a problem).
  */
 export function LeftPill(props: Omit<PillProps, "variant" | "icon" | "children">) {
-  const t = useStrings().leftMember;
+  const t = useText("leftMember", thLeftMember);
   return (
     <Pill icon={LogOut} {...props}>
       {t.pill}

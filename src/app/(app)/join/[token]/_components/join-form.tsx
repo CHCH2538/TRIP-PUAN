@@ -11,7 +11,9 @@ import { RadioChoices } from "@/components/tp/choice";
 import { RowIcon } from "@/components/tp/list-row";
 import { format } from "@/strings/format";
 import { joinTripAction } from "../actions";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { limits as thLimits } from "@/strings/th/limits";
+import { members as thMembers } from "@/strings/th/members";
 
 const NEW_PERSON = "new";
 
@@ -28,7 +30,7 @@ type Props = {
  * someone new is always a choice and is the default, so nobody takes a name by accident.
  */
 export function JoinForm({ token, inviterName, unclaimed, maxOpenTrips }: Props) {
-  const strings = useStrings();
+  const strings = { members: useText("members", thMembers), limits: useText("limits", thLimits) };
   const t = strings.members.join;
   const router = useRouter();
   const [choice, setChoice] = useState(NEW_PERSON);

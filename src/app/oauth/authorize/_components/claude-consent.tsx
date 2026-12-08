@@ -26,8 +26,10 @@ import { Icon } from "@/components/tp/icon";
 import { Section } from "@/components/tp/section";
 import type { ActionResult } from "@/lib/action-result";
 import type { WriteBox } from "@/server/oauth/scopes";
-import { useStrings } from "@/strings/client";
 import { format } from "@/strings/format";
+import { useText } from "@/strings/text";
+import { claudeConnection as thClaudeConnection } from "@/strings/th/claude-connection";
+import { limits as thLimits } from "@/strings/th/limits";
 
 type FormAction = (state: ActionResult | null, formData: FormData) => Promise<ActionResult>;
 
@@ -90,7 +92,7 @@ export function Point({ icon, children }: { icon: LucideIcon; children: string }
  * time, never skipped. Reads top to bottom on a phone; the buttons sit at the foot, in thumb reach.
  */
 export function ClaudeConsent({ client, signedInAs, loopback, returnsToHost, asks, allowAction, denyAction, error }: ClaudeConsentProps) {
-  const strings = useStrings();
+  const strings = { claudeConnection: useText("claudeConnection", thClaudeConnection), limits: useText("limits", thLimits) };
   const t = strings.claudeConnection.consent;
   const titleId = useId();
   const allowFormId = useId();

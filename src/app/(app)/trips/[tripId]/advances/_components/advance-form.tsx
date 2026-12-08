@@ -9,12 +9,13 @@ import { Reason } from "@/components/tp/reason";
 import { format } from "@/strings/format";
 import { ExpenseSheetForm } from "../../expenses/_components/pool-expense-form";
 import type { AddCategoryAction, ExpenseCategory, ExpenseMember } from "../../expenses/_components/types";
-import { useStrings } from "@/strings/client";
 import { approversLine, payerLabel } from "./advance-format";
 import { PaidBySwitch } from "./advance-row";
 import type { AdvanceFormAction } from "./types";
 import { formatBaht, type Satang } from "@/domain/money";
 import type { ApproversView } from "@/server/data/advances";
+import { useText } from "@/strings/text";
+import { advances as thAdvances } from "@/strings/th/advances";
 
 export type AdvanceFormProps = {
   /** Sent as the form's hidden `tripId`. */
@@ -86,7 +87,7 @@ export function AdvanceForm({
   ownMoney,
   ...form
 }: AdvanceFormProps) {
-  const t = useStrings().advances;
+  const t = useText("advances", thAdvances);
   const changed = t.changed;
   const f = t.form;
   const isEdit = form.initial !== undefined;

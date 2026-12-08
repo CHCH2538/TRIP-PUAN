@@ -15,7 +15,8 @@ import type { ActionResult } from "@/lib/action-result";
 import { format } from "@/strings/format";
 import { ShareToGroupButton } from "../../_components/share-to-group-button";
 import { createInviteLinkAction, turnOffInviteLinkAction } from "../actions";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { members as thMembers } from "@/strings/th/members";
 
 type Props = {
   tripId: string;
@@ -32,7 +33,7 @@ type Props = {
 
 /** S04 for the Trip creator: copy or share the link, turn it off (after a confirm), make a new one. */
 export function InvitePanel({ tripId, link, state, created }: Props) {
-  const t = useStrings().members;
+  const t = useText("members", thMembers);
   const confirmId = useId();
   /** One toast for the whole screen: copy, a new link, and the share result (A-30). */
   const [toast, setToast] = useState<{ message: string; isSent?: boolean } | null>(null);

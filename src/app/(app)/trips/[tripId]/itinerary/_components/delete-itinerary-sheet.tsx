@@ -11,7 +11,8 @@ import { buttonVariants } from "@/components/tp/button-variants";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import type { FormAction } from "../../collections/_components/types";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { itinerary as thItinerary } from "@/strings/th/itinerary";
 
 export type DeleteItinerarySheetProps = {
   /** Sent as the form's hidden `tripId`. */
@@ -30,7 +31,7 @@ export type DeleteItinerarySheetProps = {
 
 /** The delete step for one Itinerary item. Plain about it: everyone stops seeing it, and it can't come back. */
 export function DeleteItinerarySheet({ tripId, item, action, closeHref, listHref = closeHref }: DeleteItinerarySheetProps) {
-  const t = useStrings().itinerary;
+  const t = useText("itinerary", thItinerary);
   const d = t.delete;
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(action, null);

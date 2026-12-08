@@ -6,7 +6,8 @@ import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Icon } from "./icon";
 import { buttonVariants, type ButtonVariants } from "./button-variants";
-import { useStrings } from "@/strings/use-strings";
+import { useText } from "@/strings/text";
+import { tp as thTp } from "@/strings/th/tp";
 
 export type ButtonProps = ComponentProps<"button"> &
   ButtonVariants & {
@@ -36,7 +37,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const inert = Boolean(busy || disabled);
-  const busyDefault = useStrings().tp.busy;
+  const busyDefault = useText("tp", thTp).busy;
   const label = busyLabel ?? busyDefault;
 
   // aria-disabled (not `disabled`) keeps a busy button focusable, so keyboard focus is not lost.

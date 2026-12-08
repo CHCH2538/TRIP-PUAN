@@ -9,8 +9,9 @@ import type { Strings } from "@/strings";
 import { ColourPicker } from "./colour-picker";
 import { shuffleLook, suggestedCode, themeKey, typeCode, type LookDraft } from "./look-draft";
 import { categoryOf, StickerPicker } from "./sticker-picker";
-import { useLocale, useStrings } from "@/strings/client";
 import type { Locale } from "@/strings/locale";
+import { useLocale, useText } from "@/strings/text";
+import { createTrip as thCreateTrip } from "@/strings/th/create-trip";
 
 export type LookPickerProps = {
   value: LookDraft;
@@ -40,7 +41,7 @@ function airportHelp(destination: string, t: Strings["createTrip"]["look"], loca
  * sticker. The same picker on Create trip and Trip settings.
  */
 export function LookPicker({ value, onChange, destination, picked, preview, codeError }: LookPickerProps) {
-  const t = useStrings().createTrip.look;
+  const t = useText("createTrip", thCreateTrip).look;
   const locale = useLocale();
   const [category, setCategory] = useState(() => categoryOf(value.sticker));
   const suggestion = picked?.code ?? suggestTripCode(destination);

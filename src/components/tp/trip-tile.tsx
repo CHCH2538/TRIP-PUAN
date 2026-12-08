@@ -8,7 +8,8 @@ import { liftOnPress } from "./lift";
 import { Pill, type PillVariant } from "./pill";
 import { Sticker } from "./sticker";
 import { tripStyle, type TripThemeProp } from "./trip-style";
-import { useStrings } from "@/strings/use-strings";
+import { useText } from "@/strings/text";
+import { tp as thTp } from "@/strings/th/tp";
 
 /** Two tiles per row; a wide tile (the Trip in progress) takes the full row. */
 export function TripTiles({ className, ...props }: ComponentProps<"ul">) {
@@ -110,7 +111,7 @@ export function AddTripTile({
   className?: string;
   style?: CSSProperties;
 }) {
-  const t = useStrings().tp;
+  const t = useText("tp", thTp);
   return (
     <li className={className} style={style}>
       <Link

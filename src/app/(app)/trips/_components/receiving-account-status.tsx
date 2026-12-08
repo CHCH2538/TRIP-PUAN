@@ -10,8 +10,9 @@ import { Toast } from "@/components/tp/toast";
 import { formatDayTime } from "@/domain/dates";
 import type { RecentReceivingAccountChange, WaitingReceivingAccount } from "@/server/data/pool-wallets";
 import { format } from "@/strings/format";
-import { useLocale, useStrings } from "@/strings/use-strings";
 import { cancelReceivingAccountChangeAction } from "../[tripId]/promptpay/cancel-action";
+import { useLocale, useText } from "@/strings/text";
+import { receivingAccount as thReceivingAccount } from "@/strings/th/receiving-account";
 
 export type ReceivingAccountStatusProps = {
   tripId: string;
@@ -31,7 +32,7 @@ export type ReceivingAccountStatusProps = {
  * cancelling outlives the refresh that removes the banner.
  */
 export function ReceivingAccountStatus({ tripId, waiting, recent, aboveTabBar, className }: ReceivingAccountStatusProps) {
-  const strings = useStrings();
+  const strings = { receivingAccount: useText("receivingAccount", thReceivingAccount) };
   const t = strings.receivingAccount;
   const locale = useLocale();
   const when = (iso: string) => formatDayTime(iso, locale);

@@ -15,10 +15,13 @@ import { formatDate } from "@/domain/dates";
 import type { ActionIssue } from "@/lib/action-result";
 import type { ItineraryItemsOutside, TripDatesLock, TripDetailsView } from "@/server/data/trip-details";
 import type { Strings } from "@/strings";
-import { useLocale, useStrings } from "@/strings/client";
 import { format } from "@/strings/format";
 import type { Locale } from "@/strings/locale";
 import { updateTripDetailsAction } from "../actions";
+import { useLocale, useText } from "@/strings/text";
+import { createTrip as thCreateTrip } from "@/strings/th/create-trip";
+import { limits as thLimits } from "@/strings/th/limits";
+import { trip as thTrip } from "@/strings/th/trip";
 
 /** What shows above the fields: a Banner, or for `locked` a ChangedNotice. */
 type Notice =
@@ -53,7 +56,7 @@ function itemsLine({ count, items }: ItineraryItemsOutside, t: Strings["trip"]["
  * Create trip's own modules: the same paths and codes, the same lines under the same fields.
  */
 export function TripDetailsForm({ details }: { details: TripDetailsView }) {
-  const strings = useStrings();
+  const strings = { trip: useText("trip", thTrip), createTrip: useText("createTrip", thCreateTrip), limits: useText("limits", thLimits) };
   const locale = useLocale();
   const t = strings.trip.details;
   const labels = strings.createTrip.details;
@@ -160,7 +163,7 @@ export function TripDetailsForm({ details }: { details: TripDetailsView }) {
   );
 }
 
-function bannerText(notice: Exclude<Notice, { kind: "locked" }>, strings: Strings, locale: Locale): { title: string; body?: string } {
+function bannerText(notice: Exclude<Notice, { kind: "locked" }>, strings: Pick<Strings, "trip" | "limits" | "createTrip">, locale: Locale): { title: string; body?: string } {
   const t = strings.trip.details;
   switch (notice.kind) {
     case "itinerary":

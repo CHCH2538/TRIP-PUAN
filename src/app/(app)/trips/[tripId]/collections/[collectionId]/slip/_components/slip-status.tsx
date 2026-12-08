@@ -10,13 +10,13 @@ import { buttonVariants } from "@/components/tp/button-variants";
 import { formatBaht } from "@/domain/money";
 import { hasOwnCollectionName } from "@/domain/collection-name";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
 import type { Strings } from "@/strings";
 import { CelebrateOnce } from "./celebrate-once";
 import { formatTime } from "@/domain/dates";
 import { SlipDetails, SlipGlyph, SlipResult, SlipThumb, safeSlipSrc } from "./slip-result";
 import type { SlipContext, SlipState } from "./types";
-import { useLocale, useStrings } from "@/strings/use-strings";
+import { useLocale, useText } from "@/strings/text";
+import { slip as thSlip } from "@/strings/th/slip";
 
 export type SlipStatusProps = SlipContext & {
   slip: Exclude<SlipState, { status: "none" }>;
@@ -27,13 +27,13 @@ export type SlipStatusProps = SlipContext & {
 };
 
 // SUC-30: the Thai default for `t` stays only until approvals (SUC-22) passes the viewer's.
-export function collectionLabel(collectionNumber: number, collectionName: string | undefined, t: Strings["slip"] = getStrings().slip): string {
+export function collectionLabel(collectionNumber: number, collectionName: string | undefined, t: Strings["slip"] = thSlip): string {
   return hasOwnCollectionName(collectionName, collectionNumber) ? collectionName!.trim() : format(t.collection, { number: collectionNumber });
 }
 
 export function SlipStatus({ slip, newSlipHref, localPreviewSrc, ...context }: SlipStatusProps) {
   const locale = useLocale();
-  const t = useStrings().slip;
+  const t = useText("slip", thSlip);
   const holder = context.holder.displayName;
   const collection = collectionLabel(context.collectionNumber, context.collectionName, t);
   const backToTrip = (primary: boolean) => (

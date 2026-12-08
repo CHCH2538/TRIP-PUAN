@@ -4,8 +4,8 @@ import { useId, useState, type ChangeEvent, type ComponentProps, type ReactNode 
 import { ChevronDown, TriangleAlert, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/strings/locale";
-import { useLocale } from "@/strings/use-strings";
 import { Icon } from "./icon";
+import { useLocale } from "@/strings/text";
 
 type ShellProps = {
   label: ReactNode;

@@ -4,13 +4,15 @@ import { useActionState } from "react";
 import { Banner } from "@/components/tp/banner";
 import { Button } from "@/components/tp/button";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/client";
 import type { SidePaymentAction } from "../actions";
+import { useText } from "@/strings/text";
+import { sideExpenses as thSideExpenses } from "@/strings/th/side-expenses";
+import { sidePayments as thSidePayments } from "@/strings/th/side-payments";
 
 export type DetailCancel = { paymentId: string; step: number; senderName: string };
 
 function One({ cancel, action, sideExpenseId }: { cancel: DetailCancel; action: SidePaymentAction; sideExpenseId: string }) {
-  const t = useStrings();
+  const t = { sidePayments: useText("sidePayments", thSidePayments), sideExpenses: useText("sideExpenses", thSideExpenses) };
   const [state, run, pending] = useActionState(action, null);
   const refused = state && !state.ok ? state.error : null;
   return (

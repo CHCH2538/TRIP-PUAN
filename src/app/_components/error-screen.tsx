@@ -9,7 +9,9 @@ import { OfflineState } from "@/components/tp/offline-state";
 import { ResultState } from "@/components/tp/result-state";
 import { buttonVariants } from "@/components/tp/button-variants";
 import { hasDraftForPage } from "@/lib/skew-draft";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { errors as thErrors } from "@/strings/th/errors";
+import { tp as thTp } from "@/strings/th/tp";
 
 function subscribe(onChange: () => void) {
   window.addEventListener("online", onChange);
@@ -48,7 +50,7 @@ export type ErrorScreenProps = {
  *   version. No link to ทริปของฉัน here: it would keep the old JavaScript too.
  */
 export function ErrorScreen({ retry, error }: ErrorScreenProps) {
-  const strings = useStrings();
+  const strings = { errors: useText("errors", thErrors), tp: useText("tp", thTp) };
   const t = strings.errors;
   const offline = strings.tp.offline;
   const online = useOnline();

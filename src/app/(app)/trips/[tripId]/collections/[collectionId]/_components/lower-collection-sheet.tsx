@@ -15,10 +15,12 @@ import { lowerAllSummary, lowerOneExtra } from "@/domain/lower-collection";
 import { formatBaht, type Satang } from "@/domain/money";
 import { parsePartAmount } from "@/domain/part-pay";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/client";
 import { LeftPill } from "../../../../_components/left-pill";
 import { useReturnFocus } from "../../_components/return-focus";
 import type { LowerCollectionState } from "../../actions";
+import { useText } from "@/strings/text";
+import { collections as thCollections } from "@/strings/th/collections";
+import { limits as thLimits } from "@/strings/th/limits";
 
 /** A Member's row as the sheet needs it: what they owe now and what they have paid. Exempt Members owe 0. */
 export type LowerSheetMember = {
@@ -62,7 +64,7 @@ const FIELD_ERRORS = new Set(["empty", "not_number", "too_small", "not_lower", "
  * Collection that changed meanwhile is refused and the screen reloads.
  */
 export function LowerCollectionSheet({ collection, members, action, closeHref, openerId }: LowerCollectionSheetProps) {
-  const strings = useStrings();
+  const strings = { collections: useText("collections", thCollections), limits: useText("limits", thLimits) };
   const t = strings.collections.lower;
   const router = useRouter();
   useReturnFocus(openerId);

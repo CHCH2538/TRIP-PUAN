@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { Icon } from "@/components/tp/icon";
 import { bangkokDay } from "@/domain/thai-date";
 import { formatDate } from "@/domain/dates";
-import { useLocale } from "@/strings/use-strings";
+import { useLocale } from "@/strings/text";
 
 /** Splits items (already newest first) into Bangkok days, keeping their order. */
 export function groupByDay<T extends { at: string }>(items: T[]): Array<{ day: string; items: T[] }> {

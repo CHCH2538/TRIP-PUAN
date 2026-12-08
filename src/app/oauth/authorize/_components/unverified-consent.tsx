@@ -11,8 +11,10 @@ import { Icon } from "@/components/tp/icon";
 import { Section } from "@/components/tp/section";
 import type { ActionResult } from "@/lib/action-result";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
 import { errorOf, Point } from "./claude-consent";
+import { claudeConnection as thClaudeConnection } from "@/strings/th/claude-connection";
+import { limits as thLimits } from "@/strings/th/limits";
+import { reauth as thReauth } from "@/strings/th/reauth";
 
 type FormAction = (state: ActionResult | null, formData: FormData) => Promise<ActionResult>;
 
@@ -68,7 +70,7 @@ type SummaryProps = Asker & {
  * can read, what it never gets, that it can't change anything, where the data goes and for how long.
  */
 function Summary({ host, path, claimedName, signedInAs, askedWrite, titleId }: SummaryProps) {
-  const consent = getStrings().claudeConnection.consent;
+  const consent = thClaudeConnection.consent;
   const t = consent.unverified;
   const read: [LucideIcon, string][] = [
     [Luggage, consent.read.trips],
@@ -137,7 +139,7 @@ function Summary({ host, path, claimedName, signedInAs, askedWrite, titleId }: S
 }
 
 function GoesTo({ host }: { host: string }) {
-  const t = getStrings().claudeConnection.consent.unverified;
+  const t = thClaudeConnection.consent.unverified;
   return (
     <p className="m-0 text-center text-small font-semibold">
       <WithHost text={t.goesTo} host={host} />
@@ -161,7 +163,7 @@ export type UnverifiedConsentProps = Omit<SummaryProps, "titleId"> & {
  * page comes back from the browser's back/forward cache.
  */
 export function UnverifiedConsent({ allowAction, denyAction, ...asker }: UnverifiedConsentProps) {
-  const consent = getStrings().claudeConnection.consent;
+  const consent = thClaudeConnection.consent;
   const t = consent.unverified;
   const titleId = useId();
   const hintId = useId();
@@ -186,7 +188,7 @@ export function UnverifiedConsent({ allowAction, denyAction, ...asker }: Unverif
       : issue === "required"
         ? { title: t.tickFirst }
         : shownError === "rateLimited"
-          ? { title: getStrings().limits.tryLater }
+          ? { title: thLimits.tryLater }
           : shownError === "invalid"
             ? { title: consent.invalid.body }
             : shownError
@@ -248,7 +250,7 @@ export type UnverifiedLimitProps = Omit<SummaryProps, "titleId"> & { denyAction:
  * where they can disconnect one and then start again from the app.
  */
 export function UnverifiedLimit({ denyAction, ...asker }: UnverifiedLimitProps) {
-  const consent = getStrings().claudeConnection.consent;
+  const consent = thClaudeConnection.consent;
   const t = consent.unverified;
   const titleId = useId();
   const [denyState, deny, denying] = useActionState(denyAction, null);
@@ -289,7 +291,7 @@ export type UnverifiedFreshSignInProps = Asker & {
  * "Don't allow", which goes back to the app. A courtesy, not the guard: Allow checks the 10 minutes again.
  */
 export function UnverifiedFreshSignIn({ host, returnsToHost, startUrl, notProven, denyAction }: UnverifiedFreshSignInProps) {
-  const strings = getStrings();
+  const strings = { claudeConnection: thClaudeConnection, reauth: thReauth };
   const t = strings.claudeConnection.consent.unverified;
   const titleId = useId();
   const [denyState, deny, denying] = useActionState(denyAction, null);
