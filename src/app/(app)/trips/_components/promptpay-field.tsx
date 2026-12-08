@@ -2,7 +2,10 @@
 
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Check, QrCode, ShieldCheck, Upload } from "lucide-react";
-import { Banner, Button, Field, Icon } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Field } from "@/components/tp/field";
+import { Icon } from "@/components/tp/icon";
 import { maskPromptPayId, parsePromptPayId, type PromptPayId } from "@/domain/promptpay-id";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";

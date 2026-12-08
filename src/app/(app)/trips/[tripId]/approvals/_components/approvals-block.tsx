@@ -2,7 +2,12 @@
 // The Slips waiting, oldest first, then the Advances waiting for the viewer (SUC-22), and one way on: S14.
 import Link from "next/link";
 import { Clock } from "lucide-react";
-import { Amount, Avatar, Icon, List, ListRow, Section, buttonVariants } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Avatar } from "@/components/tp/avatar";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow } from "@/components/tp/list-row";
+import { Section } from "@/components/tp/section";
+import { buttonVariants } from "@/components/tp/button-variants";
 import type { Satang } from "@/domain/money";
 import { formatTime } from "@/domain/dates";
 import type { SlipToReview } from "@/server/data/slip-review";

@@ -1,4 +1,5 @@
-import { Skeleton, SkeletonStatus, TopBar } from "@/components/tp";
+import { Skeleton, SkeletonStatus } from "@/components/tp/skeleton";
+import { TopBar } from "@/components/tp/top-bar";
 import { cn } from "@/lib/utils";
 import { useStrings } from "@/strings/use-strings";
 

@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { ArchiveRestore } from "lucide-react";
-import { Button } from "@/components/tp";
+import { Button } from "@/components/tp/button";
 import { cn } from "@/lib/utils";
 import type { FormAction } from "../[tripId]/collections/_components/types";
 import { useStrings } from "@/strings/client";

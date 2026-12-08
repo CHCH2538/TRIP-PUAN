@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { Wallet } from "lucide-react";
-import { Banner, TopBar } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { TopBar } from "@/components/tp/top-bar";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getPayFor } from "@/server/data/payments";

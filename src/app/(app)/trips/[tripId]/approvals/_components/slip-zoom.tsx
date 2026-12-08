@@ -1,7 +1,7 @@
 "use client";
 
 import { Maximize2 } from "lucide-react";
-import { Icon } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
 import { useStrings } from "@/strings/client";
 import { ReceiptViewer } from "../../expenses/_components/receipt-viewer";
 import { SlipThumb, safeSlipSrc } from "../../collections/[collectionId]/slip/_components/slip-result";

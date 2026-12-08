@@ -3,15 +3,11 @@
 // SUC-28 close a Trip, for the design system preview (dev only). Example people and amounts only.
 import { useState, type ReactNode } from "react";
 import { Archive, Lock } from "lucide-react";
-import { Button, TripTile, TripTiles } from "@/components/tp";
+import { Button } from "@/components/tp/button";
+import { TripTile, TripTiles } from "@/components/tp/trip-tile";
 import type { Satang } from "@/domain/money";
-import {
-  CloseTripSection,
-  CloseTripSheet,
-  type CloseTripAction,
-  type CloseTripOpenTransfer,
-  type CloseTripSheetProps,
-} from "@/app/(app)/trips/[tripId]/_components/close-trip";
+import { CloseTripSection, type CloseTripAction, type CloseTripOpenTransfer } from "@/app/(app)/trips/[tripId]/_components/close-trip";
+import { CloseTripSheet, type CloseTripSheetProps } from "@/app/(app)/trips/[tripId]/_components/close-trip-sheet";
 import { getStrings } from "@/strings";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

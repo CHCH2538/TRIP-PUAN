@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { TopBar } from "@/components/tp";
+import { TopBar } from "@/components/tp/top-bar";
 import { tripStyle } from "@/components/tp/trip-style";
 import { PoolLogScreen } from "@/app/(app)/trips/[tripId]/pool-log/_components/pool-log-screen";
 import { poolLogMoreHref, readPoolLogFilters } from "@/app/(app)/trips/[tripId]/pool-log/_components/pool-log-href";

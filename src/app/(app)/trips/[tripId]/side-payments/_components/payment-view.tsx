@@ -3,7 +3,14 @@
 import { useActionState, useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Clock, Send } from "lucide-react";
-import { Amount, Banner, Button, Icon, Pill, PromptPayQR, Sheet, Toast } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Icon } from "@/components/tp/icon";
+import { Pill } from "@/components/tp/pill";
+import { PromptPayQR } from "@/components/tp/promptpay-qr";
+import { Sheet } from "@/components/tp/sheet";
+import { Toast } from "@/components/tp/toast";
 import { formatBaht, type Satang } from "@/domain/money";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
 import { format } from "@/strings/format";

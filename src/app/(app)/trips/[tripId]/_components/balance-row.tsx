@@ -1,4 +1,6 @@
-import { Amount, Avatar, List, ListRow } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Avatar } from "@/components/tp/avatar";
+import { List, ListRow } from "@/components/tp/list-row";
 import type { HomeBalance } from "./types";
 import { useStrings } from "@/strings/use-strings";
 

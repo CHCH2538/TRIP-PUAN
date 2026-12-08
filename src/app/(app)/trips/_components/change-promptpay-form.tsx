@@ -3,7 +3,11 @@
 import { useActionState, useId, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
-import { Banner, Button, Icon, Sheet, buttonVariants } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Icon } from "@/components/tp/icon";
+import { Sheet } from "@/components/tp/sheet";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { maskPromptPayId } from "@/domain/promptpay-id";
 import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { cn } from "@/lib/utils";

@@ -5,7 +5,8 @@
 import { Suspense, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Button, buttonVariants } from "@/components/tp";
+import { Button } from "@/components/tp/button";
+import { buttonVariants } from "@/components/tp/button-variants";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
 import type { FormAction } from "@/app/(app)/trips/[tripId]/collections/_components/types";

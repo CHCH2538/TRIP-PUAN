@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { ArrowUpRight, ReceiptText } from "lucide-react";
-import { Amount, Button, Icon, buttonVariants } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Button } from "@/components/tp/button";
+import { Icon } from "@/components/tp/icon";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings";
 import { memberName } from "./pool-log-list";

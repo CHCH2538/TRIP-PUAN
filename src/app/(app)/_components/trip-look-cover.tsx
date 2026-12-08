@@ -1,4 +1,4 @@
-import { Cover, type CoverProps } from "@/components/tp";
+import { Cover, type CoverProps } from "@/components/tp/cover";
 import { mixKey } from "@/domain/trip-theme";
 import type { TripLook } from "@/server/data/trips";
 

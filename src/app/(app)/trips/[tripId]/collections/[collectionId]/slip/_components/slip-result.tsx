@@ -2,7 +2,7 @@
 // both sides can render them. ui-v1 `.res`, `.glyph` and `.kvs`.
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Icon } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
 import { cn } from "@/lib/utils";
 
 export type SlipGlyphProps = {

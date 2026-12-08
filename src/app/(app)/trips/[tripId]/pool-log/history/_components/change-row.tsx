@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 import { ArrowRight, Ban, Trash2 } from "lucide-react";
-import { Amount, Avatar, Icon, Pill, Reason, ViaAppLabel } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Avatar } from "@/components/tp/avatar";
+import { Icon } from "@/components/tp/icon";
+import { Pill } from "@/components/tp/pill";
+import { Reason } from "@/components/tp/reason";
+import { ViaAppLabel } from "@/components/tp/via-app-label";
 import { formatBaht } from "@/domain/money";
 import { bangkokDay } from "@/domain/thai-date";
 import { dateLabel, formatDate, formatDateRange, formatTime } from "@/domain/dates";

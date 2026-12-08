@@ -3,7 +3,8 @@
 // SUC-12 Send a Slip in the preview (dev only): every S09 upload and S10 state, on the page's TopBar.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
-import { Button, TopBar } from "@/components/tp";
+import { Button } from "@/components/tp/button";
+import { TopBar } from "@/components/tp/top-bar";
 import { tripStyle } from "@/components/tp/trip-style";
 import { resetCelebrateOnce } from "@/app/(app)/trips/[tripId]/collections/[collectionId]/slip/_components/celebrate-once";
 import { SlipSender } from "@/app/(app)/trips/[tripId]/collections/[collectionId]/slip/_components/slip-sender";

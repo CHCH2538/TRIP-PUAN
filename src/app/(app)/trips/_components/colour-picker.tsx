@@ -2,7 +2,9 @@
 
 import { useId, useState } from "react";
 import { Dices } from "lucide-react";
-import { Button, RadioChoices, tripStyle, type TripThemeProp } from "@/components/tp";
+import { Button } from "@/components/tp/button";
+import { RadioChoices } from "@/components/tp/choice";
+import { tripStyle, type TripThemeProp } from "@/components/tp/trip-style";
 import { TONES, TRIP_THEMES, type Tone } from "@/domain/trip-theme";
 import { cn } from "@/lib/utils";
 import type { TripLook } from "@/server/data/trips";

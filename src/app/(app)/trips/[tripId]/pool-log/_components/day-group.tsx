@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Icon } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
 import { bangkokDay } from "@/domain/thai-date";
 import { formatDate } from "@/domain/dates";
 import { useLocale } from "@/strings/use-strings";

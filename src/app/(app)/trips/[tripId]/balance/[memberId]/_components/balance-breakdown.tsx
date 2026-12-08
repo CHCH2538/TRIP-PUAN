@@ -10,15 +10,11 @@ import {
   List as ListIcon,
   type LucideIcon,
 } from "lucide-react";
-import {
-  Amount,
-  Icon,
-  List,
-  ListRow,
-  RowIcon,
-  Section,
-  TopBar,
-} from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
+import { Section } from "@/components/tp/section";
+import { TopBar } from "@/components/tp/top-bar";
 import { formatBaht } from "@/domain/money";
 import { dateLabel, formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";

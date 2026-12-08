@@ -1,7 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Check } from "lucide-react";
-import { Banner, ChangedNotice, List, ResultState, Section, TopBar, buttonVariants } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { ChangedNotice } from "@/components/tp/changed-notice";
+import { List } from "@/components/tp/list-row";
+import { ResultState } from "@/components/tp/result-state";
+import { Section } from "@/components/tp/section";
+import { TopBar } from "@/components/tp/top-bar";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { formatBaht } from "@/domain/money";
 import { bangkokToday } from "@/domain/trip-phase";
 import { requireActor } from "@/server/auth/session";

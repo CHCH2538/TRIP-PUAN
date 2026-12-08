@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { parsePromptPayId } from "@/domain/promptpay-id";
 import { promptPayPayload } from "@/domain/promptpay-qr";
@@ -41,5 +42,13 @@ describe("readQrInBrowser", () => {
   it("says it couldn't read the picture when the reader fails", async () => {
     readBarcodes.mockRejectedValueOnce(new Error("decode"));
     expect(await readQrInBrowser(image())).toEqual({ ok: false, reason: "damaged" });
+  });
+});
+
+describe("the reader's code", () => {
+  it("loads only when a picture is read, never with the page (SUC-107)", () => {
+    const source = readFileSync(new URL("./read-qr.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/^import[^;]*from "zxing-wasm/m);
+    expect(source).toContain('import("zxing-wasm/reader")');
   });
 });

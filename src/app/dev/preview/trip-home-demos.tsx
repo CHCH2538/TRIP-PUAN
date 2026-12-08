@@ -2,7 +2,9 @@
 // A server component, like TripHome. Each demo sits in a phone frame whose transform pins the
 // fixed tab bar inside it.
 import type { ReactNode } from "react";
-import { Banner, Section, Toast } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Section } from "@/components/tp/section";
+import { Toast } from "@/components/tp/toast";
 import { TripHome } from "@/app/(app)/trips/[tripId]/_components/trip-home";
 import { collection, homeProps, whoPaid } from "@/app/(app)/trips/[tripId]/_components/home-fixtures";
 import type { HomePool, TripHomeProps } from "@/app/(app)/trips/[tripId]/_components/types";

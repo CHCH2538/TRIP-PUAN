@@ -6,7 +6,7 @@
 import { Suspense, useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { buttonVariants } from "@/components/tp";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { tripStyle } from "@/components/tp/trip-style";
 import { splitEqually } from "@/domain/split";
 import { cn } from "@/lib/utils";

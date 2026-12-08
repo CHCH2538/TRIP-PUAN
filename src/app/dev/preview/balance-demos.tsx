@@ -14,7 +14,7 @@ import {
   BalanceSummary,
   type BalanceSummaryRow,
 } from "@/app/(app)/trips/[tripId]/members/_components/balance-summary";
-import { TopBar } from "@/components/tp";
+import { TopBar } from "@/components/tp/top-bar";
 
 function State({
   id,

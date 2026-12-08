@@ -3,7 +3,12 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LogIn, Plus } from "lucide-react";
-import { Avatar, Banner, Button, ChangedNotice, RadioChoices, RowIcon, type ChangedNoticeProps } from "@/components/tp";
+import { Avatar } from "@/components/tp/avatar";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { ChangedNotice, type ChangedNoticeProps } from "@/components/tp/changed-notice";
+import { RadioChoices } from "@/components/tp/choice";
+import { RowIcon } from "@/components/tp/list-row";
 import { format } from "@/strings/format";
 import { joinTripAction } from "../actions";
 import { useStrings } from "@/strings/client";

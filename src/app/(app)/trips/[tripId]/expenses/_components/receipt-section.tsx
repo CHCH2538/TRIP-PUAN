@@ -1,7 +1,9 @@
 // No "use client": Expense detail (S13) is a server component; the thumbnail and undo are client leaves.
 import Link from "next/link";
 import { Camera, ShieldCheck } from "lucide-react";
-import { Icon, Section, buttonVariants } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
+import { Section } from "@/components/tp/section";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings";
 import { ReceiptMissingPill, ReceiptWaivedLine } from "./receipt-mark";

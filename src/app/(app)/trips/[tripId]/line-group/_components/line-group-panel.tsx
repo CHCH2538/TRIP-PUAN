@@ -2,7 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { Copy, KeyRound, Unlink } from "lucide-react";
-import { Banner, Button, Field, Pill, Section, Toast } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Field } from "@/components/tp/field";
+import { Pill } from "@/components/tp/pill";
+import { Section } from "@/components/tp/section";
+import { Toast } from "@/components/tp/toast";
 import type { ActionResult } from "@/lib/action-result";
 import { format } from "@/strings/format";
 import { createGroupLinkCodeAction, unlinkGroupAction } from "../actions";

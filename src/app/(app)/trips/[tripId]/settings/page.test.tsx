@@ -36,6 +36,13 @@ vi.mock("./actions", () => ({ archiveTripAction: lifecycleAction, unarchiveTripA
 const facts = vi.fn(async () => ({ memberCount: 4, poolSatang: 1_250_000, hasOpenBalance: true, hasMoney: true }));
 vi.mock("@/server/data/trip-lifecycle", () => ({ getDeleteTripFactsFor: () => facts() }));
 
+// The real sheets in place of the lazy ones, so the page renders them at once here (SUC-107).
+vi.mock("./_components/settings-sheets", async () => ({
+  PreloadSheets: () => null,
+  ArchiveTripSheet: (await import("./_components/archive-trip-sheet")).ArchiveTripSheet,
+  DeleteTripSheet: (await import("./_components/delete-trip-sheet")).DeleteTripSheet,
+}));
+
 const { default: TripSettingsPage } = await import("./page");
 const strings = getStrings();
 

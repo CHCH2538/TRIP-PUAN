@@ -6,7 +6,12 @@ import { startTransition, useActionState, useEffect, useId, useRef, useState, ty
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Camera, ImageIcon, Lock, TriangleAlert, X } from "lucide-react";
-import { Amount, Banner, Button, Icon, Reason, buttonVariants } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Icon } from "@/components/tp/icon";
+import { Reason } from "@/components/tp/reason";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { formatDate } from "@/domain/dates";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";

@@ -2,7 +2,13 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { CalendarDays, Clock, Handshake, List as ListIcon, Lock, UserRoundCheck, UserRoundPlus, Users, Wallet } from "lucide-react";
-import { Amount, Avatar, Banner, buttonVariants, Icon, List, ListRow, RowIcon, Section } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Avatar } from "@/components/tp/avatar";
+import { Banner } from "@/components/tp/banner";
+import { buttonVariants } from "@/components/tp/button-variants";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
+import { Section } from "@/components/tp/section";
 import { format, getStrings } from "@/strings";
 import { addExpenseOptions, anyAddExpense } from "./add-expense";
 import { BalanceRow } from "./balance-row";

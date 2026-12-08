@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
-import { Icon, Sheet } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
+import { Sheet } from "@/components/tp/sheet";
 import { formatDate } from "@/domain/dates";
 import { digestWindow } from "@/domain/pool-digest";
 import { cn } from "@/lib/utils";

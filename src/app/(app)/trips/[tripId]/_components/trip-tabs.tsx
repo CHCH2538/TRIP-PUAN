@@ -1,5 +1,5 @@
 import { CalendarDays, Home, Users, Wallet } from "lucide-react";
-import { TabBar, type TabItem } from "@/components/tp";
+import { TabBar, type TabItem } from "@/components/tp/tab-bar";
 import { format } from "@/strings/format";
 import type { HomePhase } from "./types";
 import { useStrings } from "@/strings/use-strings";

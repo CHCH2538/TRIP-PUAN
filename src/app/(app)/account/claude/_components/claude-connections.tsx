@@ -2,7 +2,13 @@
 
 import { useActionState, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ShieldAlert, Unplug } from "lucide-react";
-import { Banner, Button, List, ListRow, Pill, ResultState, Sheet, Toast } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { List, ListRow } from "@/components/tp/list-row";
+import { Pill } from "@/components/tp/pill";
+import { ResultState } from "@/components/tp/result-state";
+import { Sheet } from "@/components/tp/sheet";
+import { Toast } from "@/components/tp/toast";
 import type { FormAction } from "../../../trips/[tripId]/collections/_components/types";
 import type { WriteBox } from "@/server/oauth/scopes";
 import { useStrings } from "@/strings/client";

@@ -1,7 +1,8 @@
 // SUC-14 Pool log and change history for the design system preview (dev only): every state.
 // The live screen with working filters is at /dev/preview/pool-log.
 import type { ReactNode } from "react";
-import { Section, TopBar } from "@/components/tp";
+import { Section } from "@/components/tp/section";
+import { TopBar } from "@/components/tp/top-bar";
 import { tripStyle } from "@/components/tp/trip-style";
 import { PoolLogScreen } from "@/app/(app)/trips/[tripId]/pool-log/_components/pool-log-screen";
 import { poolLogMoreHref } from "@/app/(app)/trips/[tripId]/pool-log/_components/pool-log-href";

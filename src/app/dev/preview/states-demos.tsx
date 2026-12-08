@@ -1,7 +1,7 @@
 // S19, S20 and the loading screens for the design system preview (dev only). Each one is the real route
 // file, framed at phone size from /dev/preview/states/<slug>; open the link to see it full screen.
 import Link from "next/link";
-import { Skeleton, SkeletonStatus } from "@/components/tp";
+import { Skeleton, SkeletonStatus } from "@/components/tp/skeleton";
 import { STATE_SCREENS } from "./states/screens";
 
 export function StatesDemos() {

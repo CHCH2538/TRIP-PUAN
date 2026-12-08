@@ -2,7 +2,10 @@
 
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { Check, Share2, X } from "lucide-react";
-import { Button, buttonVariants, Icon, Toast } from "@/components/tp";
+import { Button } from "@/components/tp/button";
+import { buttonVariants } from "@/components/tp/button-variants";
+import { Icon } from "@/components/tp/icon";
+import { Toast } from "@/components/tp/toast";
 import type { ShareMessage } from "@/domain/share-cards";
 import { canShareToLine, shareToLine } from "@/lib/liff";
 import { clearPendingShare, liffShareUrl, pendingSharePosition } from "@/lib/liff-share-link";

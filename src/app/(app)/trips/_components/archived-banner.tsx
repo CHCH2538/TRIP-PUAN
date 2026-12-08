@@ -1,5 +1,5 @@
 import { Archive } from "lucide-react";
-import { Icon } from "@/components/tp";
+import { Icon } from "@/components/tp/icon";
 import { cn } from "@/lib/utils";
 import type { FormAction } from "../[tripId]/collections/_components/types";
 import { UnarchiveButton } from "./unarchive-button";

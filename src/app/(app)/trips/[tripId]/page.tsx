@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { ChangedNotice } from "@/components/tp";
+import { ChangedNotice } from "@/components/tp/changed-notice";
 import { bangkokToday } from "@/domain/trip-phase";
 import { resolveTripColors } from "@/domain/trip-theme";
 import { appUrl } from "@/server/app-url";
@@ -16,7 +16,7 @@ import { myRejectionsFor } from "@/server/data/slips";
 import { getTripHomeFor } from "@/server/data/trip-home";
 import { format } from "@/strings";
 import { themeKey } from "../_components/look-draft";
-import { MyPromptPayRow } from "../_components/my-promptpay";
+import { MyPromptPayRow } from "../_components/my-promptpay-row";
 import { receivingMethodText } from "../_components/receiving-method-text";
 import { ApprovalsBlock } from "./approvals/_components/approvals-block";
 import { SavedToast } from "./collections/[collectionId]/_components/saved-toast";
@@ -29,10 +29,10 @@ import { ShareToGroupButton } from "./_components/share-to-group-button";
 import { itineraryDayAnchor, todayItinerary } from "./itinerary/_components/itinerary-order";
 import { SidePaymentsAwaiting } from "./side-payments/_components/home-sections";
 import { paymentPath } from "./side-payments/paths";
-import { CloseTripSection, CloseTripSheet } from "./_components/close-trip";
+import { CloseTripSection } from "./_components/close-trip";
 import { PersonalAccountWaitingBanner } from "./_components/personal-account-waiting-banner";
 import { addExpenseOptions, ADD_EXPENSE_OPENER_ID, anyAddExpense, fromMineHref } from "./_components/add-expense";
-import { AddExpenseSheet } from "./_components/add-expense-sheet";
+import { AddExpenseSheet, CloseTripSheet, PreloadSheets } from "./_components/trip-home-sheets";
 import { TripHome } from "./_components/trip-home";
 import { ReceivingAccountStatus } from "../_components/receiving-account-status";
 import { getLocale, getRequestStrings } from "@/server/locale";
@@ -268,6 +268,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           itinerary: plan ? `${itineraryPath}#${itineraryDayAnchor(plan.today)}` : itineraryPath,
         }}
       />
+      <PreloadSheets />
       {closeSheet}
       {addSheet}
       {closed === "1" && phase === "closed" ? (

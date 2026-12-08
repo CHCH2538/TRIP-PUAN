@@ -1,6 +1,10 @@
 import { notFound } from "next/navigation";
 import { Landmark } from "lucide-react";
-import { Avatar, Icon, List, ListRow, Section, TopBar } from "@/components/tp";
+import { Avatar } from "@/components/tp/avatar";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow } from "@/components/tp/list-row";
+import { Section } from "@/components/tp/section";
+import { TopBar } from "@/components/tp/top-bar";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { listMembersFor } from "@/server/data/members";

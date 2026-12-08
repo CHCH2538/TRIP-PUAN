@@ -1,4 +1,4 @@
-import { TopBar } from "@/components/tp";
+import { TopBar } from "@/components/tp/top-bar";
 import { getStrings } from "@/strings";
 import { ClaudeConsentError } from "./_components/claude-consent-error";
 

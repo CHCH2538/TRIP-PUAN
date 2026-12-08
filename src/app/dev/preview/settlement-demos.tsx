@@ -3,7 +3,10 @@
 // SUC-27 the Settlement, for the design system preview (dev only). Example people and amounts only.
 import { useState, type ReactNode } from "react";
 import { Share2, Wallet } from "lucide-react";
-import { Button, Icon, List, ListRow, TopBar } from "@/components/tp";
+import { Button } from "@/components/tp/button";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow } from "@/components/tp/list-row";
+import { TopBar } from "@/components/tp/top-bar";
 import type { Satang } from "@/domain/money";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
 import type { PayDetails } from "@/app/(app)/trips/[tripId]/settlement/pay-details";

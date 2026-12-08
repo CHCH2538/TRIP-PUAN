@@ -1,6 +1,6 @@
 // Pure helpers shared by the Advance screens (no "use client": rows, detail and sheets all use them).
 import { Check, CircleCheckBig, Clock, X, type LucideIcon } from "lucide-react";
-import type { PillVariant } from "@/components/tp";
+import type { PillVariant } from "@/components/tp/pill";
 import type { Satang } from "@/domain/money";
 import type { ApproversView } from "@/server/data/advances";
 import type { Strings } from "@/strings";

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowDownLeft, ArrowUpRight, HandCoins } from "lucide-react";
-import { Amount, List, ListRow, RowIcon } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
 import { bangkokDay } from "@/domain/thai-date";
 import { formatDate } from "@/domain/dates";
 import { hasOwnCollectionName } from "@/domain/collection-name";

@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { Banner, Button } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
 import { format } from "@/strings/format";
 import { useStrings } from "@/strings/client";
 import type { SidePaymentAction } from "../actions";

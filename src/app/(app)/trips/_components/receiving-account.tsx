@@ -1,5 +1,7 @@
 import { Landmark, RefreshCw } from "lucide-react";
-import { Banner, Icon, List, ListRow } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow } from "@/components/tp/list-row";
 import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { formatDate } from "@/domain/dates";
 import { format } from "@/strings/format";

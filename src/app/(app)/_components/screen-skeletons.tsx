@@ -3,7 +3,7 @@
 // route params and no data, so Trip colours and names show as plain bones. Titles that don't depend on
 // data are real text, outside the status.
 import type { ReactNode } from "react";
-import { Skeleton, SkeletonStatus, SkeletonTopBar } from "@/components/tp";
+import { Skeleton, SkeletonStatus, SkeletonTopBar } from "@/components/tp/skeleton";
 import { cn } from "@/lib/utils";
 import { useStrings } from "@/strings/use-strings";
 

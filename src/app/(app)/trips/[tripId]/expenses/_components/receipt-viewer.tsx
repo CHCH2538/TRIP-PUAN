@@ -3,7 +3,8 @@
 import { useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { Dialog } from "radix-ui";
 import { ImageOff, Maximize2, X } from "lucide-react";
-import { ChangedNotice, Icon } from "@/components/tp";
+import { ChangedNotice } from "@/components/tp/changed-notice";
+import { Icon } from "@/components/tp/icon";
 import { cn } from "@/lib/utils";
 import { safeReceiptSrc } from "./receipt-src";
 import { useStrings } from "@/strings/client";

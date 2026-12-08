@@ -1,5 +1,8 @@
 import { Landmark, RefreshCw } from "lucide-react";
-import { Avatar, Banner, Icon, Pill } from "@/components/tp";
+import { Avatar } from "@/components/tp/avatar";
+import { Banner } from "@/components/tp/banner";
+import { Icon } from "@/components/tp/icon";
+import { Pill } from "@/components/tp/pill";
 import { formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";

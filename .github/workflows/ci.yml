@@ -38,3 +38,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+      # First-load JavaScript per page, compressed (SUC-107). Fails if a page grows past its budget
+      # in scripts/route-js-budget.json. The table also lands in the run's summary.
+      - name: JavaScript size per page
+        shell: bash
+        run: node scripts/route-js-size.mjs --check | tee -a "$GITHUB_STEP_SUMMARY"

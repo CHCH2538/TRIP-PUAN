@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Field, TripTile, TripTiles } from "@/components/tp";
+import { Field } from "@/components/tp/field";
+import { TripTile, TripTiles } from "@/components/tp/trip-tile";
 import { suggestTripCode, tripCodeAirport } from "@/domain/trip-code";
 import { format } from "@/strings/format";
 import type { Strings } from "@/strings";

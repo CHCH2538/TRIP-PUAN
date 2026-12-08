@@ -1,5 +1,6 @@
 import { TriangleAlert } from "lucide-react";
-import { Amount, Icon } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Icon } from "@/components/tp/icon";
 import { formatBaht, type Satang } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import type { PoolLogTotals as Totals } from "./types";

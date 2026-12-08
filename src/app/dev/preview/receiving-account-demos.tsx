@@ -3,7 +3,7 @@
 // SUC-48 the Money holder's receiving account, for the design system preview (dev only).
 // The QR reader here is fake: pick what the next upload returns, then upload any picture.
 import { useState, type ReactNode } from "react";
-import { Button } from "@/components/tp";
+import { Button } from "@/components/tp/button";
 import type { MaskedBankAccount } from "@/domain/bank-account";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
 import type { MaskedReceivingMethod } from "@/domain/receiving-method";

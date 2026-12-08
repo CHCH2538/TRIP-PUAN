@@ -3,7 +3,13 @@
 import { useActionState, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
-import { Amount, AmountField, Banner, Button, ChangedNotice, Icon, Sheet } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { AmountField } from "@/components/tp/amount-field";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { ChangedNotice } from "@/components/tp/changed-notice";
+import { Icon } from "@/components/tp/icon";
+import { Sheet } from "@/components/tp/sheet";
 import { bahtParts, formatBaht, parseBaht, type Satang } from "@/domain/money";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";

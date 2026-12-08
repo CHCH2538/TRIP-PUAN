@@ -2,18 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { Check, X } from "lucide-react";
-import {
-  Banner,
-  Button,
-  ChangedNotice,
-  FreshSignInRoute,
-  freshSignInIntro,
-  freshSignInTitle,
-  Section,
-  Toast,
-  type ChangedNoticeProps,
-  type FreshSignInPanel,
-} from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { ChangedNotice, type ChangedNoticeProps } from "@/components/tp/changed-notice";
+import { FreshSignInRoute, freshSignInIntro, freshSignInTitle, type FreshSignInPanel } from "@/components/tp/fresh-sign-in";
+import { Section } from "@/components/tp/section";
+import { Toast } from "@/components/tp/toast";
 import { format } from "@/strings/format";
 import { emptyPromptPayEntry, tripAccountSent, type AccountChoice, type PromptPayEntry, type ReadQr } from "../../../_components/promptpay-entry";
 import { readQrInBrowser } from "../../../_components/read-qr";

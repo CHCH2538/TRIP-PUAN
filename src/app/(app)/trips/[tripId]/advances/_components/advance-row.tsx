@@ -2,7 +2,11 @@
 // session's language on either side (SUC-98); a page awaits getLocale() before it renders them.
 import Link from "next/link";
 import { Check, HandCoins } from "lucide-react";
-import { Amount, Avatar, Icon, ListRow, Pill } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Avatar } from "@/components/tp/avatar";
+import { Icon } from "@/components/tp/icon";
+import { ListRow } from "@/components/tp/list-row";
+import { Pill } from "@/components/tp/pill";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { useStrings } from "@/strings/use-strings";

@@ -3,24 +3,19 @@
 // Interactive demos for the design system preview (dev only).
 import { useEffect, useState } from "react";
 import { ChevronDown, Link2, Plus, RotateCcw } from "lucide-react";
-import {
-  Avatar,
-  Button,
-  Celebration,
-  CheckChoices,
-  DateRangeField,
-  Field,
-  Glass,
-  OfflineState,
-  QuickPick,
-  QuickPicks,
-  RadioChoices,
-  Reason,
-  RowIcon,
-  Sheet,
-  TextAreaField,
-  Toast,
-} from "@/components/tp";
+import { Avatar } from "@/components/tp/avatar";
+import { Button } from "@/components/tp/button";
+import { Celebration } from "@/components/tp/celebration";
+import { CheckChoices, RadioChoices } from "@/components/tp/choice";
+import { DateRangeField } from "@/components/tp/date-range-field";
+import { Field, TextAreaField } from "@/components/tp/field";
+import { Glass } from "@/components/tp/glass";
+import { OfflineState } from "@/components/tp/offline-state";
+import { QuickPick, QuickPicks } from "@/components/tp/quick-pick";
+import { Reason } from "@/components/tp/reason";
+import { RowIcon } from "@/components/tp/list-row";
+import { Sheet } from "@/components/tp/sheet";
+import { Toast } from "@/components/tp/toast";
 import { TONES, contrastRatio, mixKey, mixTheme, type Tone } from "@/domain/trip-theme";
 import { tripStyle } from "@/components/tp/trip-style";
 import { getStrings } from "@/strings";

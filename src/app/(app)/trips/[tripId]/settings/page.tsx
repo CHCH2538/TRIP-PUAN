@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
-import { List, ListRow, Section, TopBar } from "@/components/tp";
+import { List, ListRow } from "@/components/tp/list-row";
+import { Section } from "@/components/tp/section";
+import { TopBar } from "@/components/tp/top-bar";
 import { formatDateRange, formatDayTime } from "@/domain/dates";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
@@ -11,12 +13,11 @@ import { ReceivingAccountStatus } from "../../_components/receiving-account-stat
 import { format } from "@/strings";
 import { accountChangedToast } from "../promptpay/account-changed-toast";
 import { SavedToast } from "../collections/[collectionId]/_components/saved-toast";
-import { ArchiveTripSheet } from "./_components/archive-trip-sheet";
-import { DeleteTripSheet } from "./_components/delete-trip-sheet";
 import { LookEditor } from "./_components/look-editor";
 import { lifecycleOpenerIds, TripLifecycleSection } from "./_components/trip-lifecycle-section";
 import { archiveTripAction, deleteTripAction, unarchiveTripAction } from "./actions";
 import { getLocale, getRequestStrings } from "@/server/locale";
+import { ArchiveTripSheet, DeleteTripSheet, PreloadSheets } from "./_components/settings-sheets";
 
 // S17 Trip settings: the Trip creator only. Anyone else gets "not found", the same as a Trip they can't
 // see. The look only while the Trip accepts changes; the LINE group link (SUC-16) on a Closed Trip too,
@@ -103,6 +104,7 @@ export default async function TripSettingsPage({ params, searchParams }: PagePro
         deleteHref={sheetHref("delete")}
         unarchiveAction={unarchiveTripAction.bind(null, trip.id)}
       />
+      <PreloadSheets />
       {sheet === "archive" ? (
         <ArchiveTripSheet tripId={trip.id} action={archiveTripAction.bind(null, trip.id)} closeHref={here} openerId={lifecycleOpenerIds.archive} />
       ) : null}

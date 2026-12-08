@@ -3,7 +3,14 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Clock, Lock, LogOut, Send, Undo2, Wallet, X, type LucideIcon } from "lucide-react";
-import { Avatar, Banner, Button, ChangedNotice, Icon, List, ListRow, RowIcon, Sheet, Toast, type ChangedNoticeProps } from "@/components/tp";
+import { Avatar } from "@/components/tp/avatar";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { ChangedNotice, type ChangedNoticeProps } from "@/components/tp/changed-notice";
+import { Icon } from "@/components/tp/icon";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
+import { Sheet } from "@/components/tp/sheet";
+import { Toast } from "@/components/tp/toast";
 import type { ActionResult } from "@/lib/action-result";
 import type { MemberView } from "@/server/data/members";
 import { format } from "@/strings/format";

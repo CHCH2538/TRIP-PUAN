@@ -5,7 +5,8 @@
 import Link from "next/link";
 import type { CSSProperties, Ref } from "react";
 import { ChevronRight } from "lucide-react";
-import { Amount, Icon } from "@/components/tp";
+import { Amount } from "@/components/tp/amount";
+import { Icon } from "@/components/tp/icon";
 import { formatBaht, type Satang } from "@/domain/money";
 import { formatDate, formatDateRange } from "@/domain/dates";
 import { cn } from "@/lib/utils";

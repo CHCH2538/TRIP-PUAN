@@ -2,7 +2,7 @@
 
 // S09 Pay sheet (SUC-11) in the preview: each button opens one state. Dev only.
 import { useState } from "react";
-import { Button } from "@/components/tp";
+import { Button } from "@/components/tp/button";
 import { PaySheet, type PaySheetProps } from "@/app/(app)/trips/[tripId]/collections/[collectionId]/pay/_components/pay-sheet";
 import { maskPromptPayId } from "@/domain/promptpay-id";
 import { sampleQrSvg } from "./fixtures";

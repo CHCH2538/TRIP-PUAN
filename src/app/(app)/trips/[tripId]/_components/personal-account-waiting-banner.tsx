@@ -1,5 +1,5 @@
 import { Clock } from "lucide-react";
-import { Banner } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
 import { formatDayTime } from "@/domain/dates";
 import { format } from "@/strings/format";
 import { useLocale, useStrings } from "@/strings/use-strings";

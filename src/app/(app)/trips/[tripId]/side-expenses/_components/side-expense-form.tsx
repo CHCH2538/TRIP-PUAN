@@ -4,7 +4,15 @@ import { useActionState, useCallback, useEffect, useId, useRef, useState, type R
 import { useRouter } from "next/navigation";
 import { RadioGroup } from "radix-ui";
 import { Check, History, LogOut, TriangleAlert } from "lucide-react";
-import { AmountField, Avatar, Banner, Button, CheckChoices, Field, Icon, Pill, Sheet, TextAreaField } from "@/components/tp";
+import { AmountField } from "@/components/tp/amount-field";
+import { Avatar } from "@/components/tp/avatar";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { CheckChoices } from "@/components/tp/choice";
+import { Field, TextAreaField } from "@/components/tp/field";
+import { Icon } from "@/components/tp/icon";
+import { Pill } from "@/components/tp/pill";
+import { Sheet } from "@/components/tp/sheet";
 import { formatBaht, parseBaht, type Satang } from "@/domain/money";
 import { splitEqually } from "@/domain/split";
 import type { ActionResult } from "@/lib/action-result";

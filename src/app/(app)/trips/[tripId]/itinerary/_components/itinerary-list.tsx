@@ -3,7 +3,12 @@
 import { useActionState, useEffect, useOptimistic, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowDownToLine, ArrowUp, CalendarDays, Check, ListOrdered, Pencil, Plus } from "lucide-react";
-import { Banner, Icon, IconButton, List, Pill, buttonVariants } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Icon } from "@/components/tp/icon";
+import { IconButton } from "@/components/tp/icon-button";
+import { List } from "@/components/tp/list-row";
+import { Pill } from "@/components/tp/pill";
+import { buttonVariants } from "@/components/tp/button-variants";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";

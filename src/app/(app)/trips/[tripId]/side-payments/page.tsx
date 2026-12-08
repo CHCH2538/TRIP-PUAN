@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { TopBar } from "@/components/tp";
+import { TopBar } from "@/components/tp/top-bar";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getSidePaymentChoicesFor } from "@/server/data/side-payment-views";

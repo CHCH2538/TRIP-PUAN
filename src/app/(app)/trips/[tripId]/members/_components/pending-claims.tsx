@@ -1,7 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Banner, Button, ChangedNotice, List, ListRow, RowIcon, Section, Toast, type ChangedNoticeProps } from "@/components/tp";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { ChangedNotice, type ChangedNoticeProps } from "@/components/tp/changed-notice";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
+import { Section } from "@/components/tp/section";
+import { Toast } from "@/components/tp/toast";
 import { Check, Clock } from "lucide-react";
 import type { ActionResult } from "@/lib/action-result";
 import type { MembersPage } from "@/server/data/members";

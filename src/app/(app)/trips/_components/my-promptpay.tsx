@@ -2,9 +2,14 @@
 
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Eye, Lock, RefreshCw, Trash2, Wallet } from "lucide-react";
-import { Avatar, Banner, Button, Field, Icon, List, ListRow, Pill, RadioChoices, SelectField, Sheet, buttonVariants } from "@/components/tp";
-import { formatDayTime } from "@/domain/dates";
+import { ArrowRight, Check, Eye, Lock, RefreshCw, Trash2 } from "lucide-react";
+import { Banner } from "@/components/tp/banner";
+import { Button } from "@/components/tp/button";
+import { Field, SelectField } from "@/components/tp/field";
+import { Icon } from "@/components/tp/icon";
+import { RadioChoices } from "@/components/tp/choice";
+import { Sheet } from "@/components/tp/sheet";
+import { buttonVariants } from "@/components/tp/button-variants";
 import { BANK_CODES, isBankCode, parseBankAccountName, parseBankAccountNumber } from "@/domain/bank-account";
 import { maskPromptPayId, parsePromptPayId, type PromptPayId } from "@/domain/promptpay-id";
 import type { MaskedReceivingMethod, ReceivingMethodKind } from "@/domain/receiving-method";
@@ -15,70 +20,10 @@ import { format } from "@/strings/format";
 import type { FormAction } from "../[tripId]/collections/_components/types";
 import { emptyPromptPayEntry, type PromptPayEntry, type ReadQr } from "./promptpay-entry";
 import { PromptPayField } from "./promptpay-field";
-import { accountRowText, receivingMethodText } from "./receiving-method-text";
-import { useLocale, useStrings } from "@/strings/client";
+import { receivingMethodText } from "./receiving-method-text";
+import { useStrings } from "@/strings/client";
 
-export type MyPromptPayRowProps = {
-  /** The Receiving method on file, masked. null: nothing on file yet. */
-  current: MaskedReceivingMethod | null;
-  /** The Personal account's screen. */
-  href: string;
-  /** The person's own name: with an account on file, their avatar leads the row (designer 12326). */
-  name?: string;
-  /**
-   * SUC-95: a replaced account still waiting (getMyPersonalAccountFor), masked. The sub line names it and
-   * when it starts, with a wait pill under it. Only the person's own screen passes it.
-   */
-  waiting?: { method: MaskedReceivingMethod; effectiveAt: string } | null;
-  className?: string;
-};
-
-/**
- * The way in to the Member's own Personal account (SUC-38): on Members (S16), on the Settlement for
- * someone who is owed money, and on the website Account (S18). Says what is on file, or why to add one.
- */
-export function MyPromptPayRow({ current, href, name, waiting, className }: MyPromptPayRowProps) {
-  const t = useStrings();
-  const locale = useLocale();
-  const r = t.myPromptPay.row;
-  const line = current ? format(r.set, { account: accountRowText(current, t) }) : r.none;
-  const sub = waiting ? (
-    <>
-      {format(r.waiting, { newMasked: receivingMethodText(waiting.method, t), when: formatDayTime(waiting.effectiveAt, locale) })}
-      <Pill variant="wait" className="mt-1.5 flex w-fit">
-        {r.waitingPill}
-      </Pill>
-    </>
-  ) : (
-    line
-  );
-  return (
-    <List className={className}>
-      <ListRow
-        href={href}
-        lead={
-          current && name ? (
-            <Avatar name={name} still className="size-10" />
-          ) : (
-            <span
-              aria-hidden="true"
-              className={cn(
-                "grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink",
-                // Nothing on file: the outline goes dashed, like anything still missing.
-                !current && "border-dashed",
-              )}
-            >
-              <Icon icon={Wallet} size={20} />
-            </span>
-          )
-        }
-        title={r.title}
-        sub={sub}
-        chevron
-      />
-    </List>
-  );
-}
+export { MyPromptPayRow, type MyPromptPayRowProps } from "./my-promptpay-row";
 
 /** The account on file as one line: a PromptPay in its own masked form, a bank account as bank and last 4. */
 const lineOf = (method: MaskedReceivingMethod, strings: Strings) => (method.kind === "bank" ? receivingMethodText(method, strings) : method.masked);

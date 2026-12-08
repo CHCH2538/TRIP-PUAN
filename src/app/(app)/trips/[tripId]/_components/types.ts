@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { TripThemeProp } from "@/components/tp";
+import type { TripThemeProp } from "@/components/tp/trip-style";
 import type { Satang } from "@/domain/money";
 import type { StickerId } from "@/domain/stickers";
 import type { PaymentStatus } from "@/domain/collections";
