@@ -3,12 +3,12 @@ import { useId } from "react";
 import { ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Strings } from "@/strings";
-import { getStrings } from "@/strings/thai";
 import { Banner } from "./banner";
 import { buttonVariants } from "./button-variants";
 import { FreshSignInNoPassword } from "./fresh-sign-in-no-password";
 import { Icon } from "./icon";
 import { LineSignInLink } from "./line-sign-in-link";
+import { reauth as thReauth } from "@/strings/th/reauth";
 
 /**
  * The risky step behind the gate: changing a Trip's receiving account or my own PromptPay (SUC-48),
@@ -108,7 +108,7 @@ export function FreshSignInRoute({ t, startUrl, notProven }: { t: Strings["reaut
  * checks the 10 minutes again on submit: this screen is a courtesy, not the guard.
  */
 export function FreshSignIn({ reason, startUrl, cancelHref, error, notProven, className }: FreshSignInProps) {
-  const t = getStrings().reauth;
+  const t = thReauth;
   const titleId = useId();
   return (
     <section aria-labelledby={titleId} className={cn("flex flex-1 flex-col pb-6", className)}>
@@ -152,6 +152,6 @@ export type FreshSignInDoneProps = {
  * minutes. Show it once, on the return (dev decides, e.g. from a `reauth=done` flag it sets).
  */
 export function FreshSignInDone({ reason, className }: FreshSignInDoneProps) {
-  const t = getStrings().reauth;
+  const t = thReauth;
   return <Banner variant="info" live="status" icon={ShieldCheck} title={t.done[reason]} className={cn("mt-3", className)} />;
 }

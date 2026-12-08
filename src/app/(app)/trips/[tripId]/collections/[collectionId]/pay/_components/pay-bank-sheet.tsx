@@ -15,9 +15,11 @@ import { buttonVariants } from "@/components/tp/button-variants";
 import type { Satang } from "@/domain/money";
 import { formatDate } from "@/domain/dates";
 import { format } from "@/strings/format";
-import { useLocale, useStrings } from "@/strings/client";
 import { AccountChangedNotice, type AccountChangedNoticeProps } from "../../../../../_components/receiving-account";
 import { ReceiverDetails, type ReceiverAccount, type RevealAccountAction } from "../../../../../_components/receiver-details";
+import { useLocale, useText } from "@/strings/text";
+import { pay as thPay } from "@/strings/th/pay";
+import { slip as thSlip } from "@/strings/th/slip";
 
 export type PayBankSheetProps = {
   satang: Satang;                    // the Member's exact amount still owed
@@ -39,7 +41,7 @@ export type PayBankSheetProps = {
 
 export function PayBankSheet({ satang, collectionNumber, collectionName, dueDate, isEarly, holder, revealAction, slipHref, closeHref, accountChanged, accountChanging }: PayBankSheetProps) {
   const locale = useLocale();
-  const strings = useStrings();
+  const strings = { pay: useText("pay", thPay), slip: useText("slip", thSlip) };
   const t = strings.pay;
   const router = useRouter();
   const [open, setOpen] = useState(true);

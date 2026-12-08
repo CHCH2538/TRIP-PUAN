@@ -12,9 +12,10 @@ import { buttonVariants } from "@/components/tp/button-variants";
 import { formatBaht } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/client";
 import { advanceBlock } from "./advance-format";
 import type { Advance, AdvanceFormAction } from "./types";
+import { useText } from "@/strings/text";
+import { advances as thAdvances } from "@/strings/th/advances";
 
 export type DeleteAdvanceSheetProps = {
   tripId: string;
@@ -32,9 +33,9 @@ export type DeleteAdvanceSheetProps = {
 
 /** The confirm step, as the Pool expense's: says what changes, and that Change history keeps it. */
 export function DeleteAdvanceSheet({ tripId, advance, counted, action, closeHref }: DeleteAdvanceSheetProps) {
-  const t = useStrings().advances;
+  const t = useText("advances", thAdvances);
   // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
-  const changed = useStrings().advances.changed;
+  const changed = useText("advances", thAdvances).changed;
   const d = t.delete;
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(action, null);

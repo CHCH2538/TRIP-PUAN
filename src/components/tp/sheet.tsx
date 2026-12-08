@@ -12,7 +12,8 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer";
 import { IconButton } from "./icon-button";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { tp as thTp } from "@/strings/th/tp";
 
 export type SheetProps = {
   /** Controlled open state. Leave out (with `trigger`) to let the sheet manage itself. */
@@ -45,7 +46,7 @@ export function Sheet({
   footer,
   className,
 }: SheetProps) {
-  const t = useStrings().tp;
+  const t = useText("tp", thTp);
   // A controlled sheet with no `trigger` (opened from a row, a step in the URL) has nothing for Radix to
   // return focus to, so remember what had focus when it opened.
   const opener = useRef<HTMLElement | null>(null);

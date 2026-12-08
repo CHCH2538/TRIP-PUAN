@@ -21,19 +21,26 @@ import type { FormAction } from "../[tripId]/collections/_components/types";
 import { emptyPromptPayEntry, type PromptPayEntry, type ReadQr } from "./promptpay-entry";
 import { PromptPayField } from "./promptpay-field";
 import { receivingMethodText } from "./receiving-method-text";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { banks as thBanks } from "@/strings/th/banks";
+import { myPromptPay as thMyPromptPay } from "@/strings/th/my-promptpay";
+import { receivingAccount as thReceivingAccount } from "@/strings/th/receiving-account";
 
 export { MyPromptPayRow, type MyPromptPayRowProps } from "./my-promptpay-row";
 
 /** The account on file as one line: a PromptPay in its own masked form, a bank account as bank and last 4. */
-const lineOf = (method: MaskedReceivingMethod, strings: Strings) => (method.kind === "bank" ? receivingMethodText(method, strings) : method.masked);
+const lineOf = (method: MaskedReceivingMethod, strings: Pick<Strings, "banks" | "myPromptPay">) => (method.kind === "bank" ? receivingMethodText(method, strings) : method.masked);
 
 /**
  * "ตอนนี้รับเงินเข้า": the Receiving method in use, masked, as a ruled note (SUC-74). A bank account adds
  * its shortened account name. `action`: the เปลี่ยน button, on the form.
  */
 export function PersonalAccountOnFile({ method, action }: { method: MaskedReceivingMethod; action?: ReactNode }) {
-  const strings = useStrings();
+  const strings = {
+    myPromptPay: useText("myPromptPay", thMyPromptPay),
+    receivingAccount: useText("receivingAccount", thReceivingAccount),
+    banks: useText("banks", thBanks),
+  };
   const t = strings.myPromptPay;
   const bank = method.kind === "bank";
   return (
@@ -91,7 +98,7 @@ type FieldPath = "promptPayId" | "bankCode" | "bankAccountNumber" | "bankAccount
 type FieldErrors = Partial<Record<FieldPath, string>>;
 
 /** The server's answer as messages: under the field an issue names, else one line on top. */
-function errorsOf(state: ActionResult | null, strings: Strings): { fields: FieldErrors; form?: string } {
+function errorsOf(state: ActionResult | null, strings: Pick<Strings, "myPromptPay" | "receivingAccount">): { fields: FieldErrors; form?: string } {
   const t = strings.myPromptPay;
   if (!state || state.ok) return { fields: {} };
   // forbidden only if someone else's: never reachable from the UI, so it reads as a failure.
@@ -118,7 +125,11 @@ const emptyBank = { code: "", number: "", name: "" };
  * loses no money, so it is the normal button style.
  */
 export function MyPromptPayForm({ current, saveAction, removeAction, readQr, cancelHref, waitHours, waitsAfterRemove = false }: MyPromptPayFormProps) {
-  const strings = useStrings();
+  const strings = {
+    myPromptPay: useText("myPromptPay", thMyPromptPay),
+    receivingAccount: useText("receivingAccount", thReceivingAccount),
+    banks: useText("banks", thBanks),
+  };
   const t = strings.myPromptPay;
   const [editing, setEditing] = useState(current === null);
   const [kind, setKind] = useState<ReceivingMethodKind>(current?.kind ?? "promptpay");

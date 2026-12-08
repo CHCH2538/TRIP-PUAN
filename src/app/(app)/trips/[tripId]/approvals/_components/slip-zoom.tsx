@@ -2,9 +2,10 @@
 
 import { Maximize2 } from "lucide-react";
 import { Icon } from "@/components/tp/icon";
-import { useStrings } from "@/strings/client";
 import { ReceiptViewer } from "../../expenses/_components/receipt-viewer";
 import { SlipThumb, safeSlipSrc } from "../../collections/[collectionId]/slip/_components/slip-result";
+import { useText } from "@/strings/text";
+import { approvals as thApprovals } from "@/strings/th/approvals";
 
 /**
  * SUC-75: the Slip in Approvals as a button that opens it full screen, so the Money holder can check
@@ -13,7 +14,7 @@ import { SlipThumb, safeSlipSrc } from "../../collections/[collectionId]/slip/_c
  * route), so who may see it does not change. A src safeSlipSrc refuses renders nothing, as SlipThumb.
  */
 export function SlipZoom({ src, alt, size = "md" }: { src: string; alt: string; size?: "sm" | "md" }) {
-  const t = useStrings().approvals.slipViewer;
+  const t = useText("approvals", thApprovals).slipViewer;
   const safeSrc = safeSlipSrc(src);
   if (safeSrc === null) return null;
   return (

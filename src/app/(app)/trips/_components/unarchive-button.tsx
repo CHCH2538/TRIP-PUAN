@@ -5,7 +5,8 @@ import { ArchiveRestore } from "lucide-react";
 import { Button } from "@/components/tp/button";
 import { cn } from "@/lib/utils";
 import type { FormAction } from "../[tripId]/collections/_components/types";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { tripLifecycle as thTripLifecycle } from "@/strings/th/trip-lifecycle";
 
 export type UnarchiveButtonProps = {
   /** Sent as the form's hidden `tripId`. */
@@ -21,7 +22,7 @@ export type UnarchiveButtonProps = {
 
 /** "เอาทริปกลับมา": one press, no confirm. Bringing a Trip back loses nothing. */
 export function UnarchiveButton({ tripId, action, block, className }: UnarchiveButtonProps) {
-  const t = useStrings().tripLifecycle;
+  const t = useText("tripLifecycle", thTripLifecycle);
   const [state, formAction, isPending] = useActionState(action, null);
   const error = state?.ok === false ? (state.error === "forbidden" ? t.forbidden : t.settings.unarchiveFailed) : null;
   return (

@@ -14,8 +14,12 @@ import { bahtForPaste, bahtParts, formatBaht, type Satang } from "@/domain/money
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/client";
 import { saveQrImage } from "../[tripId]/collections/[collectionId]/pay/_components/save-qr";
+import { useText } from "@/strings/text";
+import { banks as thBanks } from "@/strings/th/banks";
+import { limits as thLimits } from "@/strings/th/limits";
+import { pay as thPay } from "@/strings/th/pay";
+import { receiverDetails as thReceiverDetails } from "@/strings/th/receiver-details";
 
 /**
  * A receiver's Receiving method as a page may carry it (ADR 0008 §7.1): the last 4 digits, and for a bank
@@ -62,7 +66,12 @@ function NoticeToast({ notice, onDismiss, place }: { notice: Notice | null; onDi
  * for that one save and not kept: every tap asks the server again.
  */
 export function SaveQrButton({ svg, fileName, toast = "tabBar", className }: { svg: string | LoadQrAction; fileName: string; toast?: ToastPlace; className?: string }) {
-  const strings = useStrings();
+  const strings = {
+    pay: useText("pay", thPay),
+    limits: useText("limits", thLimits),
+    receiverDetails: useText("receiverDetails", thReceiverDetails),
+    banks: useText("banks", thBanks),
+  };
   const t = strings.pay;
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -162,7 +171,12 @@ export type ReceiverDetailsProps = {
  * the clipboard does it show, once, in a sheet that forgets it on close (ADR 0008 §7.3, §7.4).
  */
 export function ReceiverDetails({ name, satang, account, emptyNote, revealAction, qr, toast = "tabBar", className }: ReceiverDetailsProps) {
-  const strings = useStrings();
+  const strings = {
+    pay: useText("pay", thPay),
+    limits: useText("limits", thLimits),
+    receiverDetails: useText("receiverDetails", thReceiverDetails),
+    banks: useText("banks", thBanks),
+  };
   const t = strings.receiverDetails;
   const router = useRouter();
   const [busy, setBusy] = useState(false);

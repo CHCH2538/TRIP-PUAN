@@ -12,13 +12,16 @@ import { Sheet } from "@/components/tp/sheet";
 import { bahtParts, formatBaht, parseBaht } from "@/domain/money";
 import type { SlipToReview } from "@/server/data/slip-review";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/use-strings";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { FormAction } from "../../collections/_components/types";
 import { SlipZoom } from "./slip-zoom";
 import { collectionLabel } from "../../collections/[collectionId]/slip/_components/slip-status";
 import { slipSenderName } from "./slip-blocker";
+import { useText } from "@/strings/text";
+import { approvals as thApprovals } from "@/strings/th/approvals";
+import { limits as thLimits } from "@/strings/th/limits";
+import { slip as thSlip } from "@/strings/th/slip";
 
 export type ConfirmSlipSheetProps = {
   slip: SlipToReview;
@@ -37,7 +40,7 @@ export type ConfirmSlipSheetProps = {
  * one with no Collection, needs the "found it in my bank app" tick; the server refuses it without.
  */
 export function ConfirmSlipSheet({ slip, action, closeHref, openerId, sentTime }: ConfirmSlipSheetProps) {
-  const strings = useStrings();
+  const strings = { approvals: useText("approvals", thApprovals), limits: useText("limits", thLimits), slip: useText("slip", thSlip) };
   const t = strings.approvals;
   const c = t.confirm;
   const router = useRouter();

@@ -12,7 +12,8 @@ import { buttonVariants } from "@/components/tp/button-variants";
 import { cn } from "@/lib/utils";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { FormAction } from "../../collections/_components/types";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { tripLifecycle as thTripLifecycle } from "@/strings/th/trip-lifecycle";
 
 export type ArchiveTripSheetProps = {
   /** Sent as the form's hidden `tripId`. */
@@ -33,7 +34,7 @@ export type ArchiveTripSheetProps = {
  * Not a destructive style: nothing is lost.
  */
 export function ArchiveTripSheet({ tripId, action, closeHref, openerId }: ArchiveTripSheetProps) {
-  const t = useStrings().tripLifecycle;
+  const t = useText("tripLifecycle", thTripLifecycle);
   const router = useRouter();
   useReturnFocus(openerId);
   const [state, formAction, isPending] = useActionState(action, null);

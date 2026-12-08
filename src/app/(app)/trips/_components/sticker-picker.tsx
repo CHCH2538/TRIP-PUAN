@@ -6,7 +6,9 @@ import { STICKER_CATEGORIES, STICKERS, type StickerCategoryId, type StickerId } 
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { arrowTo } from "./arrow-keys";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { createTrip as thCreateTrip } from "@/strings/th/create-trip";
+import { stickers as thStickers } from "@/strings/th/stickers";
 
 export function categoryOf(sticker: StickerId): StickerCategoryId {
   return STICKERS.find((s) => s.id === sticker)?.category ?? STICKER_CATEGORIES[0].id;
@@ -22,7 +24,7 @@ type Props = {
 
 /** 84 stickers in six tabs; one is the Trip's. */
 export function StickerPicker({ sticker, onChange, category, onCategoryChange }: Props) {
-  const t = useStrings();
+  const t = { createTrip: useText("createTrip", thCreateTrip), stickers: useText("stickers", thStickers) };
   const ids = useId();
   const labelId = `${ids}-label`;
   const tab = STICKER_CATEGORIES.find((c) => c.id === category) ?? STICKER_CATEGORIES[0];

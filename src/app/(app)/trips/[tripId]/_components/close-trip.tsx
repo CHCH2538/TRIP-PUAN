@@ -9,7 +9,8 @@ import type { Satang } from "@/domain/money";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { closeTrip as thCloseTrip } from "@/strings/th/close-trip";
 
 /** A Settlement transfer nobody has confirmed yet, as the close sheet lists it. Names already as the list shows them. */
 export type CloseTripOpenTransfer = {
@@ -45,7 +46,7 @@ export type CloseTripSectionProps = {
  * is allowed but not the way to go.
  */
 export function CloseTripSection({ canClose, received, total, creatorName, sheetHref, openerId }: CloseTripSectionProps) {
-  const t = useStrings().closeTrip.section;
+  const t = useText("closeTrip", thCloseTrip).section;
   const ready = received >= total;
   if (!canClose) {
     return ready ? (

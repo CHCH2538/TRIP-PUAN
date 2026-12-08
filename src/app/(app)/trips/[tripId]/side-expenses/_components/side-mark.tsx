@@ -5,7 +5,8 @@
 import { HandCoins } from "lucide-react";
 import { Icon } from "@/components/tp/icon";
 import { cn } from "@/lib/utils";
-import { useStrings } from "@/strings/use-strings";
+import { useText } from "@/strings/text";
+import { sideExpenses as thSideExpenses } from "@/strings/th/side-expenses";
 
 /** The lead tile of a Side expense row: an ink-outlined quarter circle, the icon tucked into its square corner. */
 export function SideTile({ className }: { className?: string }) {
@@ -27,7 +28,7 @@ export function SideTile({ className }: { className?: string }) {
  * circle cut by its corner. Says, before anything else, that the Pool wallet is not touched.
  */
 export function SideNote({ className, compact }: { className?: string; compact?: boolean }) {
-  const t = useStrings().sideExpenses.note;
+  const t = useText("sideExpenses", thSideExpenses).note;
   return (
     <div className={cn("relative overflow-hidden border-l-4 border-ink py-3 pr-14 pl-4", className)}>
       <span aria-hidden="true" className="absolute top-0 right-0 size-11 rounded-bl-full bg-sun" />

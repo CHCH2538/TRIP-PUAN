@@ -4,13 +4,13 @@
  * default as text; that counts as the default too. A name someone typed is shown as typed.
  */
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
 import type { Strings } from "@/strings";
+import { collections as thCollections } from "@/strings/th/collections";
 
 /** False for no name, or the Thai default for this Collection's number. */
 export function hasOwnCollectionName(name: string | null | undefined, number: number): boolean {
   const typed = name?.trim();
-  return Boolean(typed) && typed !== format(getStrings().collections.defaultName, { number });
+  return Boolean(typed) && typed !== format(thCollections.defaultName, { number });
 }
 
 export function collectionName(name: string | null | undefined, number: number, strings: Strings): string {

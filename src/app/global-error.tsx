@@ -2,9 +2,10 @@
 
 import { useEffect } from "react";
 import { Anuphan, Unbounded } from "next/font/google";
-import { useStrings } from "@/strings/client";
 import { ErrorScreen } from "@/app/_components/error-screen";
 import "./globals.css";
+import { useText } from "@/strings/text";
+import { app as thApp } from "@/strings/th/app";
 
 // Only when the root layout itself fails: this file replaces it, so it brings its own html, body,
 // styles and fonts (the same as layout.tsx) and the same 430px frame.
@@ -13,7 +14,7 @@ const display = Unbounded({ subsets: ["latin"], variable: "--font-unbounded", di
 
 export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
   // Replaces the root layout, so no StringsProvider is above it: this is the Thai default.
-  const strings = useStrings();
+  const strings = { app: useText("app", thApp) };
   useEffect(() => {
     console.error(error);
   }, [error]);

@@ -20,9 +20,10 @@ import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
-import { useLocale, useStrings } from "@/strings/client";
 import { advanceBlock } from "./advance-format";
 import type { Advance, AdvanceFormAction } from "./types";
+import { useLocale, useText } from "@/strings/text";
+import { advances as thAdvances } from "@/strings/th/advances";
 
 export type PayBackAdvanceSheetProps = {
   tripId: string;
@@ -57,7 +58,7 @@ const NOTE_MAX = 200;
  */
 export function PayBackAdvanceSheet({ tripId, advance, owedSatang, today, action, closeHref, openerId, slipSlot }: PayBackAdvanceSheetProps) {
   const locale = useLocale();
-  const t = useStrings().advances;
+  const t = useText("advances", thAdvances);
   const changed = t.changed;
   const p = t.payBack;
   const router = useRouter();

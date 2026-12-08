@@ -10,15 +10,24 @@ import { MAX_SIDE_PAYMENT_ITEMS } from "@/domain/side-payments";
 import { formatDate } from "@/domain/dates";
 import { formatBaht, type Satang } from "@/domain/money";
 import { format } from "@/strings/format";
-import { useLocale, useStrings } from "@/strings/client";
 import type { SidePaymentAction, SidePaymentActionResult } from "../actions";
+import { useLocale, useText } from "@/strings/text";
+import { limits as thLimits } from "@/strings/th/limits";
+import { pay as thPay } from "@/strings/th/pay";
+import { sideExpenses as thSideExpenses } from "@/strings/th/side-expenses";
+import { sidePayments as thSidePayments } from "@/strings/th/side-payments";
 
 export type ChooseBill = { sideExpenseId: string; title: string; spentOn: string; shareCount: number; satang: Satang; inPayment: boolean };
 export type ChooseGroup = { payeeId: string; payeeName: string; bills: ChooseBill[]; alsoOwesMeSatang: Satang };
 
 /** A refusal's own line; anything else is the generic one. */
 function RefusalLine({ result }: { result: SidePaymentActionResult | null }) {
-  const t = useStrings();
+  const t = {
+    sidePayments: useText("sidePayments", thSidePayments),
+    limits: useText("limits", thLimits),
+    sideExpenses: useText("sideExpenses", thSideExpenses),
+    pay: useText("pay", thPay),
+  };
   if (!result || result.ok) return null;
   const line =
     result.error === "too_big"
@@ -39,7 +48,7 @@ function RefusalLine({ result }: { result: SidePaymentActionResult | null }) {
  * amount out again from its own share rows.
  */
 function PayerBox({ group, action, preselected }: { group: ChooseGroup; action: SidePaymentAction; preselected: boolean }) {
-  const t = useStrings().sidePayments.choose;
+  const t = useText("sidePayments", thSidePayments).choose;
   const locale = useLocale();
   const tickable = group.bills.filter((b) => !b.inPayment);
   const [ticked, setTicked] = useState<string[]>(() => (preselected ? tickable.map((b) => b.sideExpenseId) : []));
@@ -96,7 +105,7 @@ function PayerBox({ group, action, preselected }: { group: ChooseGroup; action: 
  * changes, only the line that says so.
  */
 export function ChooseBills({ groups, preselectPayeeId, canPay, settlementStarted, createAction }: { groups: ChooseGroup[]; preselectPayeeId?: string; canPay: boolean; settlementStarted: boolean; createAction: SidePaymentAction }) {
-  const t = useStrings().sidePayments.choose;
+  const t = useText("sidePayments", thSidePayments).choose;
   return (
     <div>
       <p className="m-0 mt-2 text-body text-pretty">{t.lead}</p>

@@ -1,45 +1,26 @@
-// No "use client" and no "server-only": components that render on either side read their text here.
+// No "use client" and no "server-only": server components and server code read the whole catalogue here.
 //
-// - In a client component (browser or SSR), React has createContext: the text comes from the
-//   StringsProvider the root layout puts at the top (src/strings/client.tsx).
-// - In a server component, React's server build has no context. The page above already awaited
-//   getLocale() (src/server/locale.ts), which put this request's language in a per-request cell
-//   (React cache: one object per server render, never shared between requests).
-//
-// Only Thai is imported here, so a client bundle carries no other catalogue: another language comes
-// from the provider (browser) or from getLocale() (server).
+// SUC-108: this module imports every Thai area, so client code never reaches it (client-bundle.test.ts).
+// A client component reads one area at a time with `useText(area, thai)` from `@/strings/text`.
 import * as React from "react";
 import type { Strings } from ".";
 import { keepCatalogueTogether } from "./keep-together";
-import { defaultLocale, type Locale } from "./locale";
+import type { Locale } from "./locale";
+import { requestCell, StringsContext } from "./text";
 import { th } from "./th";
 
-type Current = { locale: Locale; strings: Strings };
-/** What a render reads on the server: `strings` is joined for display (SUC-99), `raw` is the catalogue as written. */
-type RequestCell = Current & { raw: Strings };
-
-/** Null in React's server build, which has no context. */
-export const StringsContext =
-  "createContext" in React && typeof React.createContext === "function"
-    ? React.createContext<Current>({ locale: defaultLocale, strings: th })
-    : null;
-
-/** This request's language on the server, set by getLocale(). Outside a server render: Thai. */
-const requestCell = React.cache((): RequestCell => ({ locale: defaultLocale, strings: th, raw: th }));
+export { useLocale, useText } from "./text";
 
 /** Server only, from getLocale(): the language and catalogue for the rest of this render. */
 export function setRequestLocale(locale: Locale, strings: Strings): void {
   Object.assign(requestCell(), { locale, strings: keepCatalogueTogether(strings), raw: strings }); // SUC-99: glossary terms never wrap
 }
 
-/** The person's language, in any component. */
-export function useLocale(): Locale {
-  return StringsContext ? React.use(StringsContext).locale : requestCell().locale;
-}
-
-/** The UI text in the person's language, in any component. */
+/** The whole UI text in the person's language, for a server component. Client code uses `useText`. */
 export function useStrings(): Strings {
-  return StringsContext ? React.use(StringsContext).strings : requestCell().strings;
+  const { strings, join } = StringsContext ? React.use(StringsContext) : requestCell();
+  // Thai in the browser (the design preview, src/app/dev): joined under the provider, as written without one.
+  return strings ?? (join ? keepCatalogueTogether(th) : th);
 }
 
 /**
@@ -47,7 +28,7 @@ export function useStrings(): Strings {
  * page renders, after it awaited getLocale(). Thai outside a server render.
  */
 export function getRequestStrings(): Strings {
-  return requestCell().strings;
+  return requestCell().strings ?? th;
 }
 
 /**
@@ -56,5 +37,5 @@ export function getRequestStrings(): Strings {
  * reads this one.
  */
 export function getRawRequestStrings(): Strings {
-  return requestCell().raw;
+  return requestCell().raw ?? th;
 }

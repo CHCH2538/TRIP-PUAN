@@ -26,7 +26,8 @@ import {
   type ItineraryEntry,
 } from "./itinerary-order";
 import { ItineraryRow } from "./itinerary-row";
-import { useLocale, useStrings } from "@/strings/client";
+import { useLocale, useText } from "@/strings/text";
+import { itinerary as thItinerary } from "@/strings/th/itinerary";
 
 export type ItineraryListProps = {
   /** Sent as each move form's hidden `tripId`. */
@@ -67,7 +68,7 @@ function DayHead({
   addHref?: string;
   addLabel?: string;
 }) {
-  const t = useStrings().itinerary;
+  const t = useText("itinerary", thItinerary);
   return (
     <div className="flex min-h-11 items-center gap-2.5">
       {/* วันนี้ is part of the heading, so heading navigation hears it too. */}
@@ -104,7 +105,7 @@ function DayHead({
  */
 export function ItineraryList({ tripId, startDate, endDate, today, items, canEdit, basePath, moveAction }: ItineraryListProps) {
   const locale = useLocale();
-  const t = useStrings().itinerary;
+  const t = useText("itinerary", thItinerary);
   const [optimistic, applyMove] = useOptimistic<ItineraryEntry[], Move>(items, (list, move) => moveItem(list, move.itemId, move.direction));
   const [moved, setMoved] = useState<Move | null>(null);
   const [state, moveFormAction] = useActionState<ActionResult | null, FormData>(async (previous, formData) => {

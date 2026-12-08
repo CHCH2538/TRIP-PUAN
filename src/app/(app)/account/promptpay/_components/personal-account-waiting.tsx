@@ -10,9 +10,12 @@ import { Toast } from "@/components/tp/toast";
 import { formatDayTime } from "@/domain/dates";
 import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import type { ActionResult } from "@/lib/action-result";
-import { useLocale, useStrings } from "@/strings/client";
 import { format } from "@/strings/format";
 import { receivingMethodText } from "../../../trips/_components/receiving-method-text";
+import { useLocale, useText } from "@/strings/text";
+import { myPromptPay as thMyPromptPay } from "@/strings/th/my-promptpay";
+import { receivingAccount as thReceivingAccount } from "@/strings/th/receiving-account";
+import { banks as thBanks } from "@/strings/th/banks";
 
 export type PersonalAccountWaitingProps = {
   /** The replaced Receiving method still waiting (getMyPersonalAccountFor), masked. null: nothing waits. */
@@ -33,7 +36,11 @@ export type PersonalAccountWaitingProps = {
  * outlives the refresh that removes the banner.
  */
 export function PersonalAccountWaiting({ waiting, current, waitHours, cancelAction, className }: PersonalAccountWaitingProps) {
-  const strings = useStrings();
+  const strings = {
+    myPromptPay: useText("myPromptPay", thMyPromptPay),
+    receivingAccount: useText("receivingAccount", thReceivingAccount),
+    banks: useText("banks", thBanks),
+  };
   const t = strings.myPromptPay.wait;
   const p = strings.receivingAccount.pending;
   const locale = useLocale();

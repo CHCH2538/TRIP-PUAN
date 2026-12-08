@@ -7,7 +7,8 @@ import { ChangedNotice } from "@/components/tp/changed-notice";
 import { Icon } from "@/components/tp/icon";
 import { cn } from "@/lib/utils";
 import { safeReceiptSrc } from "./receipt-src";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { receipts as thReceipts } from "@/strings/th/receipts";
 
 export type ReceiptViewerProps = {
   /** The Receipt image: an object URL, the private image route or a signed URL (see safeReceiptSrc). */
@@ -44,7 +45,7 @@ type Swipe = { x: number; y: number; dy: number; lastY: number; lastAt: number; 
  * image is a plain <img> (the route is private and no-store; next/image would cache it on our server).
  */
 export function ReceiptViewer({ src, alt, trigger, open, onOpenChange, labels }: ReceiptViewerProps) {
-  const t = { ...useStrings().receipts.viewer, ...labels };
+  const t = { ...useText("receipts", thReceipts).viewer, ...labels };
   const safeSrc = safeReceiptSrc(src);
   // Keyed by src, so a new src (a fresh signed URL) tries again.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -185,7 +186,7 @@ export type ReceiptThumbProps = {
  * edges and an ink rule, like the Slip thumbnail, so a photo never reads as a card.
  */
 export function ReceiptThumb({ src, alt, size = "md", className }: ReceiptThumbProps) {
-  const t = useStrings().receipts;
+  const t = useText("receipts", thReceipts);
   const safeSrc = safeReceiptSrc(src);
   return (
     <ReceiptViewer

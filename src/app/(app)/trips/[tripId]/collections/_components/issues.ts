@@ -1,5 +1,5 @@
 import type { ActionResult } from "@/lib/action-result";
-import { getStrings } from "@/strings/thai";
+import { limits as thLimits } from "@/strings/th/limits";
 
 /** Messages for one field, keyed by issue code. */
 type CodeMessages = Readonly<Record<string, string>>;
@@ -21,7 +21,7 @@ export function formErrors(
   failed: string,
   group: (path: string) => string = (path) => path,
   // SUC-30: the Thai default stays only until the Advance and approval sheets (SUC-22) pass the viewer's.
-  tryLater: string = getStrings().limits.tryLater,
+  tryLater: string = thLimits.tryLater,
 ): FormErrors {
   const fields = new Map<string, string>();
   if (!state || state.ok) return { fields };

@@ -11,7 +11,8 @@ import { Toast } from "@/components/tp/toast";
 import type { ActionResult } from "@/lib/action-result";
 import { format } from "@/strings/format";
 import { createGroupLinkCodeAction, unlinkGroupAction } from "../actions";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { lineGroup as thLineGroup } from "@/strings/th/line-group";
 
 type Props = {
   tripId: string;
@@ -24,7 +25,7 @@ type Props = {
 
 /** ผูกกลุ่ม LINE for the Trip creator: get a code to type in the group, or unlink the group. */
 export function LineGroupPanel({ tripId, isLinked, code, closed }: Props) {
-  const t = useStrings().lineGroup;
+  const t = useText("lineGroup", thLineGroup);
   const [toast, setToast] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();

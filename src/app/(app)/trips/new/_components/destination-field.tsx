@@ -8,7 +8,8 @@ import { highlightMatch, loadPlaceIndex, searchKey, searchPlaces, type PlaceInde
 import { cn } from "@/lib/utils";
 import type { Strings } from "@/strings";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { createTrip as thCreateTrip } from "@/strings/th/create-trip";
 
 /** A row's line 2: "สนามบินคันไซ" on a Thai row, the airport's English name on an English one. */
 export function placeAirport(row: PlaceMatch, look: Strings["createTrip"]["look"]): string {
@@ -33,7 +34,7 @@ export function DestinationField({
   help?: ReactNode;
   error?: ReactNode;
 }) {
-  const t = useStrings().createTrip;
+  const t = useText("createTrip", thCreateTrip);
   const base = useId();
   const ids = { help: `${base}-help`, error: `${base}-error`, list: `${base}-list` };
   const rootRef = useRef<HTMLDivElement>(null);

@@ -13,7 +13,11 @@ import { emptyPromptPayEntry, tripAccountSent, type AccountChoice, type PromptPa
 import { readQrInBrowser } from "../../../_components/read-qr";
 import { promptPayIdOf, TripAccountChoice, TypedAccountReadBack } from "../../../_components/trip-account-choice";
 import { acceptMoneyHolderAction, declineMoneyHolderRequestAction } from "../actions";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { members as thMembers } from "@/strings/th/members";
+import { myPromptPay as thMyPromptPay } from "@/strings/th/my-promptpay";
+import { reauth as thReauth } from "@/strings/th/reauth";
+import { receivingAccount as thReceivingAccount } from "@/strings/th/receiving-account";
 
 type Props = {
   tripId: string;
@@ -44,7 +48,12 @@ type Props = {
  * with no request so its toast outlives the refresh that removes the prompt.
  */
 export function HolderRequest({ tripId, request, personalAccount, reauthHref, notProven, readQr = readQrInBrowser }: Props) {
-  const t = useStrings();
+  const t = {
+    members: useText("members", thMembers),
+    receivingAccount: useText("receivingAccount", thReceivingAccount),
+    reauth: useText("reauth", thReauth),
+    myPromptPay: useText("myPromptPay", thMyPromptPay),
+  };
   const r = t.members.request;
   // Dropped when the server says there is no Personal account to copy any more.
   const [personal, setPersonal] = useState(personalAccount);

@@ -13,8 +13,9 @@ import { Pill } from "@/components/tp/pill";
 import { Sheet } from "@/components/tp/sheet";
 import { format } from "@/strings/format";
 import { useReturnFocus } from "../collections/_components/return-focus";
-import { useStrings } from "@/strings/client";
 import type { CloseTripAction, CloseTripOpenTransfer } from "./close-trip";
+import { useText } from "@/strings/text";
+import { closeTrip as thCloseTrip } from "@/strings/th/close-trip";
 
 export type CloseTripSheetProps = {
   /** Sent as the form's hidden `tripId`. */
@@ -43,7 +44,7 @@ export type CloseTripSheetProps = {
  * Not a destructive style: nothing is deleted, but it can't be undone, so it says so.
  */
 export function CloseTripSheet({ tripId, version, open, total, action, closeHref, openerId }: CloseTripSheetProps) {
-  const t = useStrings().closeTrip;
+  const t = useText("closeTrip", thCloseTrip);
   const router = useRouter();
   useReturnFocus(openerId);
   const [state, formAction, pending] = useActionState(action, null);

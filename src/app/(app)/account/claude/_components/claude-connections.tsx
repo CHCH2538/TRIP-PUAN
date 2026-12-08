@@ -11,8 +11,9 @@ import { Sheet } from "@/components/tp/sheet";
 import { Toast } from "@/components/tp/toast";
 import type { FormAction } from "../../../trips/[tripId]/collections/_components/types";
 import type { WriteBox } from "@/server/oauth/scopes";
-import { useStrings } from "@/strings/client";
 import { format } from "@/strings/format";
+import { useText } from "@/strings/text";
+import { claudeConnection as thClaudeConnection } from "@/strings/th/claude-connection";
 
 /** One live connection, as the page lists it. Dates come in already formatted (Thai or English). */
 export type ClaudeConnectionItem = {
@@ -62,7 +63,7 @@ function nameOf(c: ClaudeConnectionItem) {
 }
 
 function ConnectionRow({ connection: c, action, startOpen }: { connection: ClaudeConnectionItem; action: FormAction; startOpen: boolean }) {
-  const t = useStrings().claudeConnection.settings;
+  const t = useText("claudeConnection", thClaudeConnection).settings;
   const formId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -160,7 +161,7 @@ function ConnectionRow({ connection: c, action, startOpen }: { connection: Claud
  * Only the signed-in person's own connections are ever passed in.
  */
 export function ClaudeConnections({ connections, disconnectAction, justDisconnected = false, confirmId, lostWrite = false }: ClaudeConnectionsProps) {
-  const t = useStrings().claudeConnection.settings;
+  const t = useText("claudeConnection", thClaudeConnection).settings;
   const lead = useRef<HTMLParagraphElement>(null);
   const [done, setDone] = useState(justDisconnected);
   const [focusTick, setFocusTick] = useState(0);

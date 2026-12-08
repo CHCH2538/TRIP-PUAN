@@ -4,7 +4,8 @@ import { join, relative, resolve } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { getStrings } from ".";
-import { StringsProvider, useStrings } from "./client";
+import { StringsProvider, useText } from "./client";
+import { poolLog as thPoolLog } from "./th/pool-log";
 import { KEEP_TOGETHER_TERMS, keepCatalogueTogether, keepTogether } from "./keep-together";
 import { en } from "./en";
 import { th } from "./th";
@@ -99,7 +100,7 @@ describe("the seams screens read", () => {
   const raw = getStrings("th").poolLog.title;
 
   function Title() {
-    return <p data-testid="title">{useStrings().poolLog.title}</p>;
+    return <p data-testid="title">{useText("poolLog", thPoolLog).title}</p>;
   }
 
   it("StringsProvider hands client components the joined Thai text", () => {
@@ -148,7 +149,7 @@ describe("no way round the seam", () => {
     // The data layer (names, categories, search) and the share-text builders read getRawRequestStrings().
     const readsJoined = files
       .filter((file) => /^server\/data\//.test(relative(SRC, file)) || /share-text\.ts$/.test(file))
-      .filter((file) => !/\.test\.tsx?$/.test(file) && /\b(getRequestStrings|useStrings)\(/.test(readFileSync(file, "utf8")))
+      .filter((file) => !/\.test\.tsx?$/.test(file) && /\b(getRequestStrings|useStrings|useText)\(/.test(readFileSync(file, "utf8")))
       .map((file) => relative(SRC, file));
     expect(readsJoined).toEqual([]);
   });

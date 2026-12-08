@@ -2,7 +2,8 @@ import type { ComponentProps } from "react";
 import { format } from "@/strings/format";
 import { cn } from "@/lib/utils";
 import { Avatar, type AvatarHead } from "./avatar";
-import { useStrings } from "@/strings/use-strings";
+import { useText } from "@/strings/text";
+import { tp as thTp } from "@/strings/th/tp";
 
 export type ReasonProps = Omit<ComponentProps<"div">, "children"> & {
   /** The Money holder who wrote it. Blank when nobody is known: then no avatar is drawn. */
@@ -18,7 +19,7 @@ export type ReasonProps = Omit<ComponentProps<"div">, "children"> & {
 export function Reason({ name, head, text, heading, className, ...props }: ReasonProps) {
   // A blank name would draw a faceless avatar for nobody; leave the space to the words instead.
   const hasName = name.trim() !== "";
-  const t = useStrings().tp;
+  const t = useText("tp", thTp);
   return (
     <div
       className={cn(

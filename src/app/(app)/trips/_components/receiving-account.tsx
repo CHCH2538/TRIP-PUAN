@@ -5,8 +5,13 @@ import { List, ListRow } from "@/components/tp/list-row";
 import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { formatDate } from "@/domain/dates";
 import { format } from "@/strings/format";
-import { useLocale, useStrings } from "@/strings/use-strings";
 import { accountRowText } from "./receiving-method-text";
+import { useLocale, useText } from "@/strings/text";
+import { moneyHolder as thMoneyHolder } from "@/strings/th/money-holder";
+import { receivingAccount as thReceivingAccount } from "@/strings/th/receiving-account";
+import { banks as thBanks } from "@/strings/th/banks";
+import { myPromptPay as thMyPromptPay } from "@/strings/th/my-promptpay";
+import { createTrip as thCreateTrip } from "@/strings/th/create-trip";
 
 export type ReceivingAccountRowProps = {
   /** The Trip account, masked. null: none yet (a Trip created with "decide later"), so the row opens the first set. */
@@ -23,7 +28,13 @@ export type ReceivingAccountRowProps = {
  * (designer 12326), so the two never look alike. The sub-line says who pays into it and may wrap.
  */
 export function ReceivingAccountRow({ method, href, sub }: ReceivingAccountRowProps) {
-  const strings = useStrings();
+  const strings = {
+    receivingAccount: useText("receivingAccount", thReceivingAccount),
+    moneyHolder: useText("moneyHolder", thMoneyHolder),
+    banks: useText("banks", thBanks),
+    myPromptPay: useText("myPromptPay", thMyPromptPay),
+    createTrip: useText("createTrip", thCreateTrip),
+  };
   const t = strings.receivingAccount;
   return (
     <List>
@@ -57,7 +68,7 @@ export type AccountChangedNoticeProps = {
  */
 export function AccountChangedNotice({ holderName, changedOn, bank, className }: AccountChangedNoticeProps) {
   const locale = useLocale();
-  const t = useStrings().receivingAccount.notice;
+  const t = useText("receivingAccount", thReceivingAccount).notice;
   return (
     <Banner
       variant="info"

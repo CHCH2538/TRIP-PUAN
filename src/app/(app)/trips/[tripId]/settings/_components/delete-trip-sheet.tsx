@@ -15,7 +15,8 @@ import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { FormAction } from "../../collections/_components/types";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { tripLifecycle as thTripLifecycle } from "@/strings/th/trip-lifecycle";
 
 export type DeleteTripSheetProps = {
   /** Sent as the form's hidden `tripId`. */
@@ -69,7 +70,7 @@ export function DeleteTripSheet({
   closeHref,
   openerId,
 }: DeleteTripSheetProps) {
-  const t = useStrings().tripLifecycle;
+  const t = useText("tripLifecycle", thTripLifecycle);
   const d = t.delete;
   const router = useRouter();
   useReturnFocus(openerId);

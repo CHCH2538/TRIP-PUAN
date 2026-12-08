@@ -1,5 +1,5 @@
 import { dateLabel } from "@/domain/dates";
-import { useLocale } from "@/strings/use-strings";
+import { useLocale } from "@/strings/text";
 
 /**
  * Under a native date input, which writes the date in the phone's own format: the chosen date in

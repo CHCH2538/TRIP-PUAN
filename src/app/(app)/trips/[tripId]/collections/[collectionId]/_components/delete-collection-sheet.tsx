@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { useReturnFocus } from "../../_components/return-focus";
 import type { FormAction } from "../../_components/types";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { collections as thCollections } from "@/strings/th/collections";
 
 export type DeleteCollectionSheetProps = {
   collection: { collectionId: string; collectionNumber: number; name: string | null };
@@ -29,7 +30,7 @@ export type DeleteCollectionSheetProps = {
 
 /** S08 delete: the confirm step. Says what happens, and that Change history keeps it. */
 export function DeleteCollectionSheet({ collection, action, closeHref, openerId }: DeleteCollectionSheetProps) {
-  const t = useStrings().collections;
+  const t = useText("collections", thCollections);
   const router = useRouter();
   useReturnFocus(openerId);
   const [state, formAction, isPending] = useActionState(action, null);

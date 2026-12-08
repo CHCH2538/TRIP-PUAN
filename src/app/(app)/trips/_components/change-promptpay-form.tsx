@@ -16,7 +16,11 @@ import type { FormAction } from "../[tripId]/collections/_components/types";
 import { emptyPromptPayEntry, type AccountChoice, type PromptPayEntry, type ReadQr } from "./promptpay-entry";
 import { receivingMethodText } from "./receiving-method-text";
 import { promptPayIdOf, TripAccountChoice, TypedAccountReadBack } from "./trip-account-choice";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { myPromptPay as thMyPromptPay } from "@/strings/th/my-promptpay";
+import { pay as thPay } from "@/strings/th/pay";
+import { receivingAccount as thReceivingAccount } from "@/strings/th/receiving-account";
+import { banks as thBanks } from "@/strings/th/banks";
 
 export type ChangePromptPayFormProps = {
   /** Sent as the form's hidden `tripId`. */
@@ -53,7 +57,12 @@ export type ChangePromptPayFormProps = {
  * account here or anywhere (ADR 0008 section 5).
  */
 export function ChangePromptPayForm({ tripId, current, personalAccount, action, readQr, cancelHref, waits = false, pendingNote }: ChangePromptPayFormProps) {
-  const strings = useStrings();
+  const strings = {
+    receivingAccount: useText("receivingAccount", thReceivingAccount),
+    pay: useText("pay", thPay),
+    myPromptPay: useText("myPromptPay", thMyPromptPay),
+    banks: useText("banks", thBanks),
+  };
   const t = strings.receivingAccount;
   const c = t.change;
   // A replace opens on today's field; a first set on the Personal account when one is saved, as Create Trip does.

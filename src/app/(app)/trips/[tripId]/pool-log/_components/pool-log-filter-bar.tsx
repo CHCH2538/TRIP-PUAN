@@ -11,7 +11,9 @@ import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { poolLogHref } from "./pool-log-href";
 import type { PoolLogDirection, PoolLogFilterOptions, PoolLogFilters } from "./types";
-import { useLocale, useStrings } from "@/strings/client";
+import { useLocale, useText } from "@/strings/text";
+import { leftMember as thLeftMember } from "@/strings/th/left-member";
+import { poolLog as thPoolLog } from "@/strings/th/pool-log";
 
 export type PoolLogFilterBarProps = {
   /** "/trips/<tripId>/pool-log". */
@@ -45,7 +47,7 @@ function FilterChip({
 }) {
   const [open, setOpen] = useState(false);
   const chosen = options.find((o) => o.value === current);
-  const t = useStrings().poolLog.filters;
+  const t = useText("poolLog", thPoolLog).filters;
   const rows: Array<Option & { href: string; on: boolean }> = [
     { value: "", label: allLabel, href: hrefFor(undefined), on: !chosen },
     ...options.map((o) => ({ ...o, href: hrefFor(o.value), on: o.value === chosen?.value })),
@@ -92,7 +94,7 @@ function FilterChip({
  * เงินออก shows as on while one is set; เงินเข้า and ทั้งหมด clear it.
  */
 function DirectionChips({ basePath, filters }: { basePath: string; filters: PoolLogFilters }) {
-  const t = useStrings().poolLog.filters.dir;
+  const t = useText("poolLog", thPoolLog).filters.dir;
   const current: PoolLogDirection | undefined = filters.dir ?? (filters.category ? "out" : undefined);
   const chips: Array<{ key: string; label: string; on: boolean; href: string }> = [
     { key: "all", label: t.all, on: !current, href: poolLogHref(basePath, filters, { dir: undefined, category: undefined, limit: undefined }) },
@@ -123,7 +125,7 @@ function DirectionChips({ basePath, filters }: { basePath: string; filters: Pool
  */
 export function PoolLogFilterBar({ basePath, filters, options, className }: PoolLogFilterBarProps) {
   const locale = useLocale();
-  const strings = useStrings();
+  const strings = { poolLog: useText("poolLog", thPoolLog), leftMember: useText("leftMember", thLeftMember) };
   const t = strings.poolLog;
   const href = (key: Key) => (value: string | undefined) =>
     poolLogHref(basePath, filters, {

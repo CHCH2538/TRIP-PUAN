@@ -26,7 +26,11 @@ import { bahtText, memberLabel, splitLine } from "../../expenses/_components/exp
 import type { ExpenseActionResult } from "../../expenses/_components/types";
 import { SideNote } from "./side-mark";
 import type { ExpenseCategory, ExpenseMember, SideExpenseFormAction } from "./types";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { errors as thErrors } from "@/strings/th/errors";
+import { expenses as thExpenses } from "@/strings/th/expenses";
+import { limits as thLimits } from "@/strings/th/limits";
+import { sideExpenses as thSideExpenses } from "@/strings/th/side-expenses";
 
 const TITLE_MAX = 80;
 const NOTE_MAX = 200;
@@ -139,7 +143,12 @@ export function SideExpenseForm({
   closeHref,
   openerId,
 }: SideExpenseFormProps) {
-  const strings = useStrings();
+  const strings = {
+    sideExpenses: useText("sideExpenses", thSideExpenses),
+    limits: useText("limits", thLimits),
+    expenses: useText("expenses", thExpenses),
+    errors: useText("errors", thErrors),
+  };
   const t = strings.sideExpenses;
   const router = useRouter();
   useReturnFocus(openerId);

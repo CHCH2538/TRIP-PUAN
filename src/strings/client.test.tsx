@@ -2,14 +2,15 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { getStrings, type Strings } from ".";
-import { StringsProvider, useLocale, useStrings } from "./client";
+import { StringsProvider, useLocale, useText } from "./client";
+import { app as thApp } from "./th/app";
 
 afterEach(cleanup);
 
 function Probe() {
   return (
     <p>
-      {useLocale()}:{useStrings().app.name}
+      {useLocale()}:{useText("app", thApp).name}
     </p>
   );
 }

@@ -15,13 +15,16 @@ import { formatBaht } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import type { SlipToReview } from "@/server/data/slip-review";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/use-strings";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { FormAction } from "../../collections/_components/types";
 import { SlipZoom } from "./slip-zoom";
 import { collectionLabel } from "../../collections/[collectionId]/slip/_components/slip-status";
 import { slipSenderName } from "./slip-blocker";
+import { useText } from "@/strings/text";
+import { approvals as thApprovals } from "@/strings/th/approvals";
+import { limits as thLimits } from "@/strings/th/limits";
+import { slip as thSlip } from "@/strings/th/slip";
 
 export type RejectSlipSheetProps = {
   slip: SlipToReview;
@@ -42,7 +45,7 @@ const REASON_MAX = 200;
  * editable sentence in the field; the preview shows it as the Member will.
  */
 export function RejectSlipSheet({ slip, holderName, action, closeHref, openerId, sentTime }: RejectSlipSheetProps) {
-  const strings = useStrings();
+  const strings = { approvals: useText("approvals", thApprovals), limits: useText("limits", thLimits), slip: useText("slip", thSlip) };
   const t = strings.approvals;
   const r = t.rejectSheet;
   const router = useRouter();

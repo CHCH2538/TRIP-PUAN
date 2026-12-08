@@ -23,8 +23,11 @@ import { format } from "@/strings/format";
 import { formatDate } from "@/domain/dates";
 import { saveQrImage } from "./save-qr";
 import { AccountChangedNotice, type AccountChangedNoticeProps } from "../../../../../_components/receiving-account";
-import { useLocale, useStrings } from "@/strings/client";
 import type { PartPayQrState } from "../../../actions";
+import { useLocale, useText } from "@/strings/text";
+import { errors as thErrors } from "@/strings/th/errors";
+import { limits as thLimits } from "@/strings/th/limits";
+import { pay as thPay } from "@/strings/th/pay";
 
 /** SUC-105: "ทำ QR ใหม่", a useActionState action bound on the server to this Trip and Collection. */
 export type PartPayQrAction = (state: PartPayQrState | null, formData: FormData) => Promise<PartPayQrState>;
@@ -67,7 +70,7 @@ export function PaySheet({
   partPayAction,
 }: PaySheetProps) {
   const locale = useLocale();
-  const strings = useStrings();
+  const strings = { pay: useText("pay", thPay), limits: useText("limits", thLimits), errors: useText("errors", thErrors) };
   const t = strings.pay;
   const router = useRouter();
   const [open, setOpen] = useState(true);

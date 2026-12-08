@@ -5,7 +5,8 @@ import { buttonVariants } from "@/components/tp/button-variants";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { mapHref, type ItineraryEntry } from "./itinerary-order";
-import { useStrings } from "@/strings/use-strings";
+import { useText } from "@/strings/text";
+import { itinerary as thItinerary } from "@/strings/th/itinerary";
 
 export type ItineraryRowProps = {
   item: ItineraryEntry;
@@ -20,7 +21,7 @@ export type ItineraryRowProps = {
  * as written (line breaks kept), and the map link as a round button that leaves the app.
  */
 export function ItineraryRow({ item, trailing, showMap = true }: ItineraryRowProps) {
-  const t = useStrings().itinerary;
+  const t = useText("itinerary", thItinerary);
   const map = showMap ? mapHref(item.mapUrl) : undefined;
   return (
     <li className="flex items-start gap-3 border-b border-line py-3">

@@ -8,9 +8,10 @@ import { formatDate, formatDateRange } from "@/domain/dates";
 import { bangkokToday } from "@/domain/trip-phase";
 import { format } from "@/strings/format";
 import type { Locale } from "@/strings/locale";
-import { useLocale, useStrings } from "@/strings/use-strings";
 import { Button } from "./button";
 import { Sheet } from "./sheet";
+import { useLocale, useText } from "@/strings/text";
+import { tp as thTp } from "@/strings/th/tp";
 
 /** A picked range in words with its length: "28 ธ.ค. 2569 – 2 ม.ค. 2570 · 6 วัน". `template` has {range} and {days}. */
 export function rangeWithDays(template: string, range: DateRange, locale: Locale): string {
@@ -36,7 +37,7 @@ export type DateRangeSheetProps = {
  * confirmed with the button, so a mistaken second tap never lands silently.
  */
 export function DateRangeSheet({ open, onOpenChange, title, value, onValueChange, onUse, today }: DateRangeSheetProps) {
-  const t = useStrings().tp.dateRange;
+  const t = useText("tp", thTp).dateRange;
   const locale = useLocale();
   const complete = Boolean(value.start && value.end);
   return (
@@ -67,7 +68,7 @@ export function DateRangeSheet({ open, onOpenChange, title, value, onValueChange
 
 /** วันไป or วันกลับ. The box the next tap fills has the ink border. */
 function ReadOut({ label, date, next }: { label: string; date: string; next: boolean }) {
-  const t = useStrings().tp.dateRange;
+  const t = useText("tp", thTp).dateRange;
   const locale = useLocale();
   return (
     <div className={cn("border-2 px-3 py-2", next ? "border-ink" : "border-line")}>
@@ -95,7 +96,7 @@ const KEY_MOVES: Readonly<Record<string, (day: string) => string>> = {
  * move it by day and by week, Page Up and Page Down by month; Enter or Space picks, as on any button.
  */
 function Calendar({ value, today, onPick }: { value: DateRange; today: string; onPick: (day: string) => void }) {
-  const t = useStrings().tp.dateRange;
+  const t = useText("tp", thTp).dateRange;
   const locale = useLocale();
   const baseId = useId();
   const rootRef = useRef<HTMLDivElement>(null);

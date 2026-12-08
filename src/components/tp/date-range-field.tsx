@@ -4,10 +4,11 @@ import { useState, type ReactNode } from "react";
 import { CalendarDays, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { DateRange } from "@/domain/date-range";
-import { useLocale, useStrings } from "@/strings/use-strings";
 import { DateRangeSheet, rangeWithDays } from "./date-range-sheet";
 import { boxClass, FieldMessage, useFieldIds } from "./field";
 import { Icon } from "./icon";
+import { useLocale, useText } from "@/strings/text";
+import { tp as thTp } from "@/strings/th/tp";
 
 export type DateRangeFieldProps = {
   /** Also the sheet's title. */
@@ -36,7 +37,7 @@ export type DateRangeFieldProps = {
  * (SUC-88). Single dates (a Collection's due date) stay a Field with type="date".
  */
 export function DateRangeField({ label, start, end, onChange, help, error, locked, today, id, className }: DateRangeFieldProps) {
-  const t = useStrings().tp.dateRange;
+  const t = useText("tp", thTp).dateRange;
   const locale = useLocale();
   const ids = useFieldIds(id);
   const [open, setOpen] = useState(false);

@@ -1,8 +1,8 @@
 import { TRIP_MAX_DAYS } from "@/domain/trip-input-limits";
 import { format } from "@/strings/format";
-import { getStrings } from "@/strings/thai";
 import type { Strings } from "@/strings";
 import { isCollectionField, type FieldError, type FieldErrors, type FieldName } from "./create-trip-steps";
+import { receivingAccount as thReceivingAccount } from "@/strings/th/receiving-account";
 
 /** The message under a field: says the fix (design system Field). */
 export function fieldErrorText(t: Strings["createTrip"]["errors"], errors: FieldErrors, field: FieldName): string | undefined {
@@ -21,7 +21,7 @@ export function fieldErrorText(t: Strings["createTrip"]["errors"], errors: Field
       return t.code;
     case "promptPayId":
       // SUC-53: one message for every screen that saves a PromptPay, kept with the receiving account.
-      if (error === "unavailable") return getStrings().receivingAccount.unavailable;
+      if (error === "unavailable") return thReceivingAccount.unavailable;
       return error === "required" ? t.promptPayRequired : error === "qr" ? t.promptPayQr : t.promptPayInvalid;
     default:
       // name or destination

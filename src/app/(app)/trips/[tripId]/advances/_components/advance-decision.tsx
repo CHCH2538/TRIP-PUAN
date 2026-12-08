@@ -9,9 +9,10 @@ import { Icon } from "@/components/tp/icon";
 import { buttonVariants } from "@/components/tp/button-variants";
 import { cn } from "@/lib/utils";
 import type { Strings } from "@/strings";
-import { useStrings } from "@/strings/client";
 import { advanceBlock } from "./advance-format";
 import type { AdvanceFormAction } from "./types";
+import { useText } from "@/strings/text";
+import { advances as thAdvances } from "@/strings/th/advances";
 
 export type AdvanceDecisionProps = {
   tripId: string;
@@ -42,9 +43,9 @@ export type AdvanceDecisionProps = {
  * can't undo, so it has no confirm step; rejecting needs words for the payer.
  */
 export function AdvanceDecision({ tripId, advanceId, approveAction, hasReceiptOrWaiver, rejectHref, rejectId, size = "sm" }: AdvanceDecisionProps) {
-  const t = useStrings().advances;
+  const t = useText("advances", thAdvances);
   // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
-  const changedCopy = useStrings().advances.changed;
+  const changedCopy = useText("advances", thAdvances).changed;
   const [state, formAction, isPending] = useActionState(approveAction, null);
   // The answer the person already reloaded past, so the fresh Advance shows without it.
   const [cleared, setCleared] = useState<typeof state>(null);

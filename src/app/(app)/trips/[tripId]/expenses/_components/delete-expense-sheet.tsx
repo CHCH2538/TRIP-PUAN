@@ -12,7 +12,8 @@ import { formatBaht, type Satang } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import type { ExpenseFormAction } from "./types";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { expenses as thExpenses } from "@/strings/th/expenses";
 
 export type DeleteExpenseSheetProps = {
   expense: { expenseId: string; title: string; satang: Satang };
@@ -27,7 +28,7 @@ export type DeleteExpenseSheetProps = {
 
 /** S13 delete: the confirm step. Says the money goes back to the Pool wallet, and that Change history keeps it. */
 export function DeleteExpenseSheet({ expense, action, closeHref }: DeleteExpenseSheetProps) {
-  const t = useStrings().expenses;
+  const t = useText("expenses", thExpenses);
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(action, null);
   const formId = useId();

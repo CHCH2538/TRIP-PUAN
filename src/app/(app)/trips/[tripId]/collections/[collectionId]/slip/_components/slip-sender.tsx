@@ -21,7 +21,9 @@ import { PICKED_IMAGE_MAX_BYTES, prepareSlipImage } from "@/lib/slip-image";
 import { SlipGlyph, SlipResult, SlipThumb } from "./slip-result";
 import { SlipStatus } from "./slip-status";
 import type { SlipAction, SlipContext, SlipOutcome, SlipView } from "./types";
-import { useLocale, useStrings } from "@/strings/client";
+import { useLocale, useText } from "@/strings/text";
+import { limits as thLimits } from "@/strings/th/limits";
+import { slip as thSlip } from "@/strings/th/slip";
 
 export type SlipSenderProps = SlipContext & {
   /** Bound by the page to this Trip and Collection. The form sends no IDs. */
@@ -39,7 +41,7 @@ const objectUrl = (file: File) => (typeof URL.createObjectURL === "function" ? U
 
 export function SlipSender({ action, previousRejection, ...context }: SlipSenderProps) {
   const locale = useLocale();
-  const strings = useStrings();
+  const strings = { slip: useText("slip", thSlip), limits: useText("limits", thLimits) };
   const t = strings.slip;
   const tryLater = strings.limits.tryLater;
   const router = useRouter();

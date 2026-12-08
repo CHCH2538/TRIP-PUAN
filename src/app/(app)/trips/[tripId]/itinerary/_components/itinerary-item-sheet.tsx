@@ -17,7 +17,9 @@ import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { FormAction } from "../../collections/_components/types";
 import { MAP_URL_MAX, NOTE_MAX, TITLE_MAX, dayLabel, dayNumber, isMapUrl, tripDays, type ItineraryEntry } from "./itinerary-order";
-import { useLocale, useStrings } from "@/strings/client";
+import { useLocale, useText } from "@/strings/text";
+import { itinerary as thItinerary } from "@/strings/th/itinerary";
+import { limits as thLimits } from "@/strings/th/limits";
 
 export type ItineraryItemSheetProps = {
   /** Sent as the form's hidden `tripId`. */
@@ -68,7 +70,7 @@ export function ItineraryItemSheet({
   deleteHref,
   openerId,
 }: ItineraryItemSheetProps) {
-  const strings = useStrings();
+  const strings = { itinerary: useText("itinerary", thItinerary), limits: useText("limits", thLimits) };
   const t = strings.itinerary;
   const tryLater = strings.limits.tryLater;
   const locale = useLocale();

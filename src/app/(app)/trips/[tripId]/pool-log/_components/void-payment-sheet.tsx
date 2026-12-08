@@ -14,8 +14,10 @@ import type { Satang } from "@/domain/money";
 import { formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
-import { useLocale, useStrings } from "@/strings/client";
 import type { FormAction } from "../../collections/_components/types";
+import { useLocale, useText } from "@/strings/text";
+import { poolLog as thPoolLog } from "@/strings/th/pool-log";
+import { voidPayment as thVoidPayment } from "@/strings/th/void-payment";
 
 export type VoidPaymentSheetProps = {
   /** The payment as recorded (getVoidPaymentFor). */
@@ -40,7 +42,7 @@ const REASON_MAX = 200;
  */
 export function VoidPaymentSheet({ payment, action, closeHref, collectionHref }: VoidPaymentSheetProps) {
   const locale = useLocale();
-  const s = useStrings();
+  const s = { voidPayment: useText("voidPayment", thVoidPayment), poolLog: useText("poolLog", thPoolLog) };
   const t = s.voidPayment.sheet;
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(action, null);

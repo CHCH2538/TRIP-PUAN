@@ -12,11 +12,12 @@ import { Sheet } from "@/components/tp/sheet";
 import { Toast } from "@/components/tp/toast";
 import { format } from "@/strings/format";
 import { addNameOnlyMemberAction } from "../actions";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { members as thMembers } from "@/strings/th/members";
 
 /** S16 "add": the Trip creator adds a name-only Member. */
 export function AddMemberSheet({ tripId }: { tripId: string }) {
-  const t = useStrings().members;
+  const t = useText("members", thMembers);
   const formId = useId();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");

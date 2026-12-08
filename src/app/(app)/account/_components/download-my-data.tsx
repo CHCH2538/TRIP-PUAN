@@ -7,7 +7,8 @@ import { buttonVariants } from "@/components/tp/button-variants";
 import { isInsideLine } from "@/lib/inside-line";
 import { openInPhoneBrowser } from "@/lib/liff";
 import { cn } from "@/lib/utils";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { account as thAccount } from "@/strings/th/account";
 
 type Step = "idle" | "preparing" | "ready" | "failed" | "cantSave";
 
@@ -45,7 +46,7 @@ const notOnTheServer = () => false;
  * browser saves the file and no sheet opens, so there is no line.
  */
 export function DownloadMyData({ href }: { href: string }) {
-  const t = useStrings().account.data;
+  const t = useText("account", thAccount).data;
   const [step, setStep] = useState<Step>("idle");
   const kept = useRef<File | null>(null);
   const insideLine = useSyncExternalStore(neverChanges, insideLineNow, notOnTheServer);

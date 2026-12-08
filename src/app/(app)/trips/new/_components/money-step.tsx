@@ -16,7 +16,9 @@ import { format } from "@/strings/format";
 import type { PromptPayEntry, ReadQr } from "../../_components/promptpay-entry";
 import { TripAccountChoice } from "../../_components/trip-account-choice";
 import type { AccountChoice, CollectionDraft, HolderChoice } from "./create-trip-steps";
-import { useLocale, useStrings } from "@/strings/client";
+import { useLocale, useText } from "@/strings/text";
+import { createTrip as thCreateTrip } from "@/strings/th/create-trip";
+import { noTripAccount as thNoTripAccount } from "@/strings/th/no-trip-account";
 
 /** Where focus goes once the Collections list has re-rendered after an add or a remove. */
 type FocusAfter = { kind: "amount" | "remove"; key: number } | { kind: "add" };
@@ -82,7 +84,7 @@ export function MoneyStep({
   collectionError,
 }: Props) {
   const locale = useLocale();
-  const strings = useStrings();
+  const strings = { createTrip: useText("createTrip", thCreateTrip), noTripAccount: useText("noTripAccount", thNoTripAccount) };
   const t = strings.createTrip.money;
   const none = strings.noTripAccount.create;
   const ids = { holder: useId(), note: useId() };

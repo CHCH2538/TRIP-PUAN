@@ -9,7 +9,8 @@ import { Toast } from "@/components/tp/toast";
 import { SCREEN_TOAST_EVENT, type ScreenToastDetail } from "../collections/[collectionId]/_components/saved-toast";
 import type { CelebrationToShareView } from "./load-celebration-share";
 import { ShareToGroupButton } from "./share-to-group-button";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { share as thShare } from "@/strings/th/share";
 
 /**
  * SUC-45: "แชร์ในกลุ่ม" for the celebration card the bot couldn't push, on the confirmation's result.
@@ -19,7 +20,7 @@ import { useStrings } from "@/strings/client";
  * focus and goes with the section, so focus moves to the screen's title rather than dropping to <body>.
  */
 export function CelebrationShare({ share }: { share: CelebrationToShareView }) {
-  const t = useStrings().share.celebration;
+  const t = useText("share", thShare).celebration;
   const router = useRouter();
   const [isShared, setIsShared] = useState(false);
   const [ownToast, setOwnToast] = useState<ScreenToastDetail | null>(null);

@@ -3,7 +3,8 @@
 import { WifiOff } from "lucide-react";
 import { Button } from "./button";
 import { ResultState } from "./result-state";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { tp as thTp } from "@/strings/th/tp";
 
 export type OfflineStateProps = {
   onRetry: () => void;
@@ -19,7 +20,7 @@ export type OfflineStateProps = {
  * A ResultState with the tomato disc.
  */
 export function OfflineState({ onRetry, retrying = false, as = "h2", className }: OfflineStateProps) {
-  const t = useStrings().tp.offline;
+  const t = useText("tp", thTp).offline;
   return (
     <ResultState
       icon={WifiOff}

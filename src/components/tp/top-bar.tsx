@@ -3,7 +3,8 @@ import { ArrowLeft } from "lucide-react";
 import { format } from "@/strings/format";
 import { cn } from "@/lib/utils";
 import { IconButton } from "./icon-button";
-import { useStrings } from "@/strings/use-strings";
+import { useText } from "@/strings/text";
+import { tp as thTp } from "@/strings/th/tp";
 
 export type TopBarProps = {
   title: ReactNode;
@@ -22,7 +23,7 @@ export type TopBarProps = {
 
 /** The header of every screen that isn't the Trip home: back, title, optional trailing action. */
 export function TopBar({ title, backHref, onBack, trailing, steps, as: Heading = "h1", className }: TopBarProps) {
-  const t = useStrings().tp;
+  const t = useText("tp", thTp);
   const hasBack = Boolean(backHref || onBack);
   return (
     <div className={className}>

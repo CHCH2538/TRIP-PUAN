@@ -14,10 +14,11 @@ import { Sheet } from "@/components/tp/sheet";
 import { buttonVariants } from "@/components/tp/button-variants";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
-import { useStrings } from "@/strings/client";
 import { useReturnFocus } from "../../trips/[tripId]/collections/_components/return-focus";
 import type { FormAction } from "../../trips/[tripId]/collections/_components/types";
 import { matchesDeletePhrase } from "./delete-phrase";
+import { useText } from "@/strings/text";
+import { account as thAccount } from "@/strings/th/account";
 
 /** A Trip that isn't Closed and still needs this person. */
 export type DeleteBlocker = {
@@ -80,7 +81,7 @@ function Point({ icon, children }: { icon: LucideIcon; children: string }) {
  * typed before the danger button wakes up). Calm, like deleting a Trip: it's their right.
  */
 export function DeleteAccountSheet({ blockers, action, closeHref, freshSignInSlot, openerId, defaultTyped = "" }: DeleteAccountSheetProps) {
-  const t = useStrings().account;
+  const t = useText("account", thAccount);
   const c = t.confirm;
   const router = useRouter();
   useReturnFocus(openerId);

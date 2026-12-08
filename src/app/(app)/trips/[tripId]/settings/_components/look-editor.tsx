@@ -11,7 +11,9 @@ import type { TripLook } from "@/server/data/trips";
 import { LookPicker } from "../../../_components/look-picker";
 import { lookDraftFrom, toTripLook } from "../../../_components/look-draft";
 import { updateTripLookAction } from "../../../actions";
-import { useStrings } from "@/strings/client";
+import { useText } from "@/strings/text";
+import { createTrip as thCreateTrip } from "@/strings/th/create-trip";
+import { trip as thTrip } from "@/strings/th/trip";
 
 type Props = {
   tripId: string;
@@ -22,7 +24,7 @@ type Props = {
 
 /** S17: the Trip creator changes the code, colour or sticker with the same picker as Create trip. */
 export function LookEditor({ tripId, look, destination, preview }: Props) {
-  const strings = useStrings();
+  const strings = { trip: useText("trip", thTrip), createTrip: useText("createTrip", thCreateTrip) };
   const t = strings.trip.settings;
   const router = useRouter();
   const [draft, setDraft] = useState(() => lookDraftFrom(look, destination));

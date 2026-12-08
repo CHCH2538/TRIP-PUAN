@@ -22,7 +22,8 @@ import { ReceiverDetails, SaveQrButton } from "../../../_components/receiver-det
 import type { PayDetails } from "../pay-details";
 import { PartyFace, actorName, partyName } from "./settlement-parts";
 import { confirmerName, roleOf, type SettlementAction, type SettlementActionResult, type SettlementQr, type SettlementTransfer } from "./types";
-import { useLocale, useStrings } from "@/strings/client";
+import { useLocale, useText } from "@/strings/text";
+import { settlement as thSettlement } from "@/strings/th/settlement";
 
 export type TransferSheetProps = {
   transfer: SettlementTransfer;
@@ -75,7 +76,7 @@ export type TransferSheetProps = {
 export function TransferSheet(props: TransferSheetProps) {
   const locale = useLocale();
   const { transfer: x, today, closeHref } = props;
-  const t = useStrings().settlement;
+  const t = useText("settlement", thSettlement);
   const router = useRouter();
   useReturnFocus(props.openerId);
   const [open, setOpen] = useState(true);

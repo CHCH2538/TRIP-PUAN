@@ -19,9 +19,10 @@ import { format } from "@/strings/format";
 import { formErrors } from "../../collections/_components/issues";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { ActionResult } from "@/lib/action-result";
-import { useStrings } from "@/strings/client";
 import { advanceBlock } from "./advance-format";
 import type { Advance, AdvanceFormAction } from "./types";
+import { useText } from "@/strings/text";
+import { advances as thAdvances } from "@/strings/th/advances";
 
 export type RejectAdvanceSheetProps = {
   tripId: string;
@@ -47,9 +48,9 @@ const REASON_MAX = 200;
  * "ไม่อนุมัติ".
  */
 export function RejectAdvanceSheet({ tripId, advance, deciderName, action, closeHref, openerId }: RejectAdvanceSheetProps) {
-  const t = useStrings().advances;
+  const t = useText("advances", thAdvances);
   // SUC-76: the notice in the reader's language (the rest of this file waits for SUC-30).
-  const changed = useStrings().advances.changed;
+  const changed = useText("advances", thAdvances).changed;
   const r = t.reject;
   const router = useRouter();
   useReturnFocus(openerId);
