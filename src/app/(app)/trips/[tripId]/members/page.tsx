@@ -17,7 +17,7 @@ import { listMembersFor } from "@/server/data/members";
 import { getHolderRequestCancelledFor, getMoneyHolderRequestFor, getTripAccountFor } from "@/server/data/pool-wallets";
 import { format } from "@/strings";
 import { toastOf } from "../../../account/promptpay/hrefs";
-import { MyPromptPayRow } from "../../_components/my-promptpay";
+import { MyPromptPayRow } from "../../_components/my-promptpay-row";
 import { ReceivingAccountRow } from "../../_components/receiving-account";
 import { accountRowText } from "../../_components/receiving-method-text";
 import { accountChangedToast } from "../promptpay/account-changed-toast";

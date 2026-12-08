@@ -8,6 +8,9 @@ const cancelAction = vi.fn<(tripId: string) => Promise<ActionResult>>();
 vi.mock("../[tripId]/promptpay/cancel-action", () => ({ cancelReceivingAccountChangeAction: (tripId: string) => cancelAction(tripId) }));
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+// The real Sheet in place of the lazy one, so a tap opens it at once here (lazy-sheet.test.tsx covers the loading).
+const preloadSheet = vi.fn();
+vi.mock("@/components/tp/lazy-sheet", async () => ({ LazySheet: (await import("@/components/tp/sheet")).Sheet, preloadSheet: () => preloadSheet() }));
 
 const { ReceivingAccountStatus } = await import("./receiving-account-status");
 
@@ -65,6 +68,15 @@ describe("ReceivingAccountStatus (SUC-62 §4)", () => {
     expect(text()).toContain("โอนเข้าบัญชีเดิมลงท้าย 5678 ได้ตามปกติ บัญชีใหม่ลงท้าย 5432 เริ่มใช้ 7 ธ.ค. 02:30\u00a0น.");
     expect(text()).toContain("บอกแพรหรือต้นให้กดยกเลิก");
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("SUC-107: loads the cancel sheet's code only where the cancel button shows", () => {
+    preloadSheet.mockClear();
+    render(<ReceivingAccountStatus tripId="t1" waiting={waiting(false)} />);
+    expect(preloadSheet).not.toHaveBeenCalled();
+    cleanup();
+    render(<ReceivingAccountStatus tripId="t1" waiting={waiting(true)} />);
+    expect(preloadSheet).toHaveBeenCalledTimes(1);
   });
 
   it("never shows more than the last 4 digits of either account", () => {

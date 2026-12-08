@@ -8,7 +8,7 @@ import { Section } from "@/components/tp/section";
 import { buttonVariants } from "@/components/tp/button-variants";
 import type { MaskedReceivingMethod } from "@/domain/receiving-method";
 import { useStrings } from "@/strings/use-strings";
-import { MyPromptPayRow } from "../../trips/_components/my-promptpay";
+import { MyPromptPayRow } from "../../trips/_components/my-promptpay-row";
 import { DownloadMyData } from "./download-my-data";
 
 /** IDs of the links that open a sheet, so focus goes back to them when it closes (useReturnFocus). */

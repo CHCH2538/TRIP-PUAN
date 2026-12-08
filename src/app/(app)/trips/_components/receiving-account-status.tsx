@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, RefreshCw, X } from "lucide-react";
 import { Banner } from "@/components/tp/banner";
 import { Button } from "@/components/tp/button";
-import { Sheet } from "@/components/tp/sheet";
+import { LazySheet, preloadSheet } from "@/components/tp/lazy-sheet";
 import { Toast } from "@/components/tp/toast";
 import { formatDayTime } from "@/domain/dates";
 import type { RecentReceivingAccountChange, WaitingReceivingAccount } from "@/server/data/pool-wallets";
@@ -40,6 +40,11 @@ export function ReceivingAccountStatus({ tripId, waiting, recent, aboveTabBar, c
   const [failed, setFailed] = useState(false);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const canCancel = Boolean(waiting?.canCancel);
+  // The sheet's code loads with the cancel button, not with every page this sits on (SUC-107).
+  useEffect(() => {
+    if (canCancel) preloadSheet();
+  }, [canCancel]);
 
   const cancel = () =>
     startTransition(async () => {
@@ -110,7 +115,7 @@ export function ReceivingAccountStatus({ tripId, waiting, recent, aboveTabBar, c
     <>
       {banner}
       {waiting?.canCancel && confirming ? (
-        <Sheet
+        <LazySheet
           open
           onOpenChange={(open) => !open && !pending && setConfirming(false)}
           title={t.pending.sheet.title}
@@ -126,7 +131,7 @@ export function ReceivingAccountStatus({ tripId, waiting, recent, aboveTabBar, c
           }
         >
           <p className="m-0 mt-2 text-body">{format(t.pending.sheet.body, { oldLast4: waiting.oldLast4 })}</p>
-        </Sheet>
+        </LazySheet>
       ) : null}
       {/* Mounted while there is something to cancel, and kept while its line shows, so it is announced (Toast). */}
       {waiting?.canCancel || toast ? (

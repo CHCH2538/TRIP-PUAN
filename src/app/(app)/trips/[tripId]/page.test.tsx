@@ -84,6 +84,11 @@ vi.mock("./settlement/actions", () => ({
   loadPayQrAction: (...args: unknown[]) => loadPayQrAction(...args),
 }));
 vi.mock("./settlement/close-actions", () => ({ closeTripAction: vi.fn() }));
+// The real sheets in place of the lazy ones, so the page renders them at once here (trip-home-sheets.test.ts covers the split).
+vi.mock("./_components/trip-home-sheets", async () => ({
+  AddExpenseSheet: (await import("./_components/add-expense-sheet")).AddExpenseSheet,
+  CloseTripSheet: (await import("./_components/close-trip-sheet")).CloseTripSheet,
+}));
 
 const page = await import("./page");
 const { default: TripPage } = page;
