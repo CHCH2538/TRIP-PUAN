@@ -43,4 +43,4 @@ jobs:
       # in scripts/route-js-budget.json. The table also lands in the run's summary.
       - name: JavaScript size per page
         shell: bash
-        run: node scripts/route-js-size.mjs --check | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node scripts/route-js-size.mjs --check --detail "/sign-in" "/trips/[tripId]" "/trips/[tripId]/collections/[collectionId]" | tee -a "$GITHUB_STEP_SUMMARY"
