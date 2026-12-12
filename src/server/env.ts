@@ -49,6 +49,22 @@ const appOriginEnvSchema = z.object({
  */
 export const readAppOriginEnv = (source?: EnvSource): z.output<typeof appOriginEnvSchema> => parseEnv(appOriginEnvSchema, source);
 
+const lineAddFriendEnvSchema = z.object({
+  // The bot's add-friend link from LINE Official Account Manager (Gain friends > Add friend button),
+  // such as https://lin.ee/AbCd123. Not secret. Blank or anything that isn't a LINE link means "none":
+  // /welcome then offers sign-in only and the closed-Trip card keeps its one button.
+  LINE_ADD_FRIEND_URL: z
+    .string()
+    .trim()
+    .regex(/^https:\/\/(lin\.ee|line\.me)\/[A-Za-z0-9@%._~/?=&-]+$/)
+    .optional()
+    .catch(undefined),
+});
+
+/** The bot's add-friend link, or null when it isn't set (launch plan, Dec 2026). Server only. */
+export const readLineAddFriendUrl = (source?: EnvSource): string | null =>
+  parseEnv(lineAddFriendEnvSchema, source).LINE_ADD_FRIEND_URL ?? null;
+
 /** LINE Login channel settings, read only when someone signs in. */
 export const readLineLoginEnv = (source?: EnvSource): LineLoginEnv => parseEnv(lineLoginEnvSchema, source);
 

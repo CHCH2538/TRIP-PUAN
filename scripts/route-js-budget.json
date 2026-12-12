@@ -11,6 +11,7 @@
     "/liff-endpoint": 139,
     "/link-trip": 150,
     "/oauth/authorize": 186,
+    "/privacy": 140,
     "/sign-in": 148,
     "/trips/[tripId]": 182,
     "/trips/[tripId]/advances": 159,
@@ -38,6 +39,7 @@
     "/trips/[tripId]/side-expenses/[sideExpenseId]": 203,
     "/trips/[tripId]/side-payments": 172,
     "/trips/[tripId]/side-payments/[paymentId]": 195,
-    "/trips/new": 226
+    "/trips/new": 226,
+    "/welcome": 145
   }
 }
