@@ -11,6 +11,7 @@ import { usePreloadWhenIdle } from "@/lib/preload-when-idle";
  */
 
 export const DeleteCollectionSheet = dynamic(() => import("./delete-collection-sheet").then((m) => m.DeleteCollectionSheet));
+export const StopPlanSheet = dynamic(() => import("./stop-plan-sheet").then((m) => m.StopPlanSheet));
 export const EditCollectionSheet = dynamic(() => import("./edit-collection-sheet").then((m) => m.EditCollectionSheet));
 export const LowerCollectionSheet = dynamic(() => import("./lower-collection-sheet").then((m) => m.LowerCollectionSheet));
 export const RecordPaymentSheet = dynamic(() => import("./record-payment-sheet").then((m) => m.RecordPaymentSheet));
@@ -20,6 +21,7 @@ const loaders = [
   () => import("./edit-collection-sheet"),
   () => import("./lower-collection-sheet"),
   () => import("./record-payment-sheet"),
+  () => import("./stop-plan-sheet"),
 ];
 
 /** Render once on the page: fetches the sheets' code after the page has loaded and the browser is idle. */

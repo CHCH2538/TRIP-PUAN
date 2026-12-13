@@ -242,3 +242,38 @@ describe("onBehalfConfirmers: who confirms a transfer to a Name-only Member (SUC
     expect(onBehalfConfirmers({ members: twoNameOnly, creatorMemberId: "ton", payerMemberId: "pa" })).toEqual({ by: "payer", memberIds: [] });
   });
 });
+
+describe("a bill paid partly from the Pool wallet and partly by the Money holder's own money", () => {
+  // The owner's case: the Pool wallet holds ฿2,000 (฿500 from each of four), and a ฿4,500 food bill is
+  // paid ฿2,000 from it and ฿2,500 from the Money holder's own money. Everyone shares the bill equally.
+  const ids = ["holder", "b", "c", "d"];
+  const paidIn = ids.map((memberId) => ({ memberId, satang: 50_000 }));
+  const sharesOf = (total: number) => splitEqually(total, ids);
+  // Each of the other three owes the Money holder ฿625: the ฿2,500 they covered, less their own ฿625.
+  const expected: SettlementTransfer[] = [
+    { fromMemberId: "b", toMemberId: "holder", satang: 62_500 },
+    { fromMemberId: "c", toMemberId: "holder", satang: 62_500 },
+    { fromMemberId: "d", toMemberId: "holder", satang: 62_500 },
+  ];
+
+  it("recorded as one ฿4,500 Pool expense: the wallet goes to 0, a ฿2,500 Shortfall, paid back to the Money holder", () => {
+    const balances = memberBalances(ids, { ...none, payments: paidIn, shares: sharesOf(450_000) });
+    const pool = poolWalletFigures({ inSatang: 200_000, outSatang: 450_000 });
+    expect(pool).toEqual({ walletSatang: 0, shortfallSatang: 250_000 });
+    expect(balances.get("holder")?.balanceSatang).toBe(-62_500);
+    expect(settlementTransfers({ balances, pool, moneyHolderMemberId: "holder", completed: [] })).toEqual(expected);
+  });
+
+  it("recorded as a ฿2,000 Pool expense and a ฿2,500 own-money cost: the same transfers, counted once", () => {
+    const balances = memberBalances(ids, {
+      ...none,
+      payments: paidIn,
+      shares: sharesOf(200_000),
+      advances: [{ paidByMemberId: "holder", satang: 250_000, status: "approved", shares: sharesOf(250_000) }],
+    });
+    const pool = poolWalletFigures({ inSatang: 200_000, outSatang: 200_000 });
+    expect(pool).toEqual({ walletSatang: 0, shortfallSatang: 0 });
+    expect(balances.get("holder")?.balanceSatang).toBe(187_500);
+    expect(settlementTransfers({ balances, pool, moneyHolderMemberId: "holder", completed: [] })).toEqual(expected);
+  });
+});

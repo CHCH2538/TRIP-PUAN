@@ -19,6 +19,14 @@ export function newCollectionInput(tripId: string, formData: FormData) {
   return { tripId, name: text(formData, "name"), amount: text(formData, "amount"), dueDate: text(formData, "dueDate"), amounts };
 }
 
+/** S07 "ทุกเดือน" (ADR 0012): `repeat=monthly` sends the plan's two stops as well. */
+export const isMonthly = (formData: FormData) => text(formData, "repeat") === "monthly";
+
+/** ADR 0012: the New Collection fields, plus the last date and the target per Member (both may be empty). */
+export function monthlyCollectionInput(tripId: string, formData: FormData) {
+  return { ...newCollectionInput(tripId, formData), untilDate: text(formData, "untilDate"), target: text(formData, "target") };
+}
+
 /** S07: the mutation reports a Member's amount as `amounts.<memberId>`; the form calls it `amount.<memberId>`. */
 export function toNewCollectionResult(result: ActionResult<unknown>): ActionResult {
   if (result.ok) return { ok: true, data: undefined };

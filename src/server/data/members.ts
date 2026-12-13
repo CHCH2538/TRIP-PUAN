@@ -10,7 +10,8 @@ import { findInviteTripId, inviteToken } from "./invites";
 import { isDeletedAccount, shownName } from "./member-name";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { hasMoneyRecorded as hasPaymentRecorded } from "./payments";
-import { hasAdvancePaid, hasExpenseShare, inTransaction } from "./pool-expenses";
+import { planAmountChanges, stagePlanAmounts, writePlanAmountsLater, type PlanAmountChange } from "./monthly-collections";
+import { hasAdvancePaid, hasExpenseShare, inTransaction, TRANSACTION_MAX_OPERATIONS } from "./pool-expenses";
 import { clearPendingHolderIf, getMoneyHolderMemberId, getPendingHolderMemberId, moneyHolderLock } from "./pool-wallets";
 import { DATABASE_ID, TABLES } from "./schema";
 import { hasSideExpenseRecord } from "./side-expenses";
@@ -247,18 +248,26 @@ export const joinTrip = defineMutation({
       return { tripId, pending };
     }
 
+    // Change history (SUC-61): member_joined, the joiner as its Member, in the same transaction.
+    const memberId = ID.unique();
+    const memberName = name.slice(0, 80);
+    const joiner = { memberId, memberName };
+    // SUC-109: ฿0 on the monthly plan months already due, in the same transaction (ADR 0012).
+    const planChanges = await planAmountChanges(db, tripId, memberId, "joined");
+    let later: PlanAmountChange[] = [];
     try {
-      // Change history (SUC-61): member_joined, the joiner as its Member, in the same transaction.
-      const memberId = ID.unique();
-      const memberName = name.slice(0, 80);
       await inTransaction(db, async (transactionId) => {
         await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.members, rowId: memberId, data: { tripId, userId, name: memberName }, transactionId });
         await addChange(db, { tripId, memberId, memberName, action: "member_joined", targetId: memberId }, transactionId);
+        later = await stagePlanAmounts(db, tripId, memberId, joiner, planChanges, transactionId, TRANSACTION_MAX_OPERATIONS - 2);
       });
     } catch (error) {
       // The unique (tripId, userId) index: a second tap got there first, and the person is in.
       if (!isConflict(error)) throw error;
+      return { tripId, pending: false };
     }
+    // Outside the try (security review L3): a failure here is reported, never taken for a second tap.
+    await writePlanAmountsLater(db, tripId, memberId, joiner, later);
     return { tripId, pending: false };
   },
 });
@@ -273,6 +282,10 @@ export const addNameOnlyMember = defineMutation({
     const me = await actorMemberRow(ctx, input.tripId);
     if (!me) throw new ForbiddenError("addNameOnlyMember");
     const memberId = ID.unique();
+    // SUC-109: as for a Member who joins by the Invite link, ฿0 on the plan months already due.
+    const planChanges = await planAmountChanges(db, input.tripId, memberId, "joined");
+    const byMe = { memberId: me.$id, memberName: me.name };
+    let later: PlanAmountChange[] = [];
     await inTransaction(db, async (transactionId) => {
       await db.createRow({
         databaseId: DATABASE_ID,
@@ -282,7 +295,9 @@ export const addNameOnlyMember = defineMutation({
         transactionId,
       });
       await addChange(db, { tripId: input.tripId, memberId: me.$id, memberName: me.name, action: "member_added", targetId: memberId }, transactionId);
+      later = await stagePlanAmounts(db, input.tripId, memberId, byMe, planChanges, transactionId, TRANSACTION_MAX_OPERATIONS - 2);
     });
+    await writePlanAmountsLater(db, input.tripId, memberId, byMe, later);
   },
 });
 
@@ -364,8 +379,14 @@ async function returningNow(ctx: Ctx, tripId: string, memberId: string) {
   return { me, member };
 }
 
-/** Sets or clears `leftAt`, with its Change history row in the same transaction. */
+/**
+ * Sets or clears `leftAt`, with its Change history row in the same transaction. SUC-109 (ADR 0012): leaving
+ * also sets ฿0 on the monthly plan months not yet due; coming back puts back what they owed before.
+ */
 async function setLeft(db: Ctx["db"], tripId: string, me: MemberRow, member: MemberRow, leftAt: string | null): Promise<void> {
+  const planChanges = await planAmountChanges(db, tripId, member.$id, leftAt ? "left" : "back");
+  const byMe = { memberId: me.$id, memberName: me.name };
+  let later: PlanAmountChange[] = [];
   await inTransaction(db, async (transactionId) => {
     await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.members, rowId: member.$id, data: { leftAt }, transactionId });
     await addChange(
@@ -373,7 +394,9 @@ async function setLeft(db: Ctx["db"], tripId: string, me: MemberRow, member: Mem
       { tripId, memberId: me.$id, memberName: me.name, action: leftAt ? "member_left" : "member_brought_back", targetId: member.$id },
       transactionId,
     );
+    later = await stagePlanAmounts(db, tripId, member.$id, byMe, planChanges, transactionId, TRANSACTION_MAX_OPERATIONS - 2);
   });
+  await writePlanAmountsLater(db, tripId, member.$id, byMe, later);
 }
 
 const leftMemberInput = z.object({ tripId: rowId, memberId: rowId });

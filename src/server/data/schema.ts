@@ -222,6 +222,9 @@ export const SCHEMA: TableSpec[] = [
       { key: "originMemberId", type: "varchar", size: ID_SIZE, required: false },
       { key: "originKey", type: "varchar", size: 64, required: false },
       // ---- end SUC-89
+      // SUC-109 / ADR 0012: the monthly plan this Collection is one month of. Empty: a one-off Collection.
+      // Set once, when the plan is made, and never changed. Every month of one plan has the same ID.
+      { key: "planId", type: "varchar", size: ID_SIZE, required: false },
     ],
     indexes: [
       { key: "trip_number", type: "unique", columns: ["tripId", "number"] },
@@ -239,6 +242,10 @@ export const SCHEMA: TableSpec[] = [
       { key: "memberId", type: "varchar", size: ID_SIZE, required: true },
       // This Member's own amount for the Collection, when it differs from the Collection's. 0 = exempt.
       { key: "amountSatang", type: "integer", required: true, min: 0, max: MAX_SATANG },
+      // SUC-109 / ADR 0012: set only on a monthly plan month that leaving put at ฿0, to what the Member owed
+      // before (their own amount, or the month's). Bringing them back puts it back and clears it. Empty: any
+      // other row, so a ฿0 the Trip creator chose stays when a Member comes back.
+      { key: "leftFromSatang", type: "integer", required: false, min: 0, max: MAX_SATANG },
     ],
     indexes: [
       { key: "collection_member", type: "unique", columns: ["collectionId", "memberId"] },

@@ -29,8 +29,23 @@ type MemberRow = Models.Row & {
   /** SUC-26: set while the Member is a Left member. Absent on rows written before the column existed. */
   leftAt?: string | null;
 };
-type CollectionRow = Models.Row & { tripId: string; number: number; name: string | null; dueDate: string; amountSatang: number } & RecordOrigin;
-type AmountRow = Models.Row & { tripId: string; collectionId: string; memberId: string; amountSatang: number };
+type CollectionRow = Models.Row & {
+  tripId: string;
+  number: number;
+  name: string | null;
+  dueDate: string;
+  amountSatang: number;
+  /** SUC-109: the monthly plan this Collection is a month of (ADR 0012). Absent or null: a one-off Collection. */
+  planId?: string | null;
+} & RecordOrigin;
+type AmountRow = Models.Row & {
+  tripId: string;
+  collectionId: string;
+  memberId: string;
+  amountSatang: number;
+  /** SUC-109: what the Member owed before leaving put this plan month at ฿0. Empty otherwise. */
+  leftFromSatang?: number | null;
+};
 type PaymentRow = Models.Row & {
   tripId: string;
   collectionId: string;
@@ -117,7 +132,7 @@ export async function listAmountRowsOfTrip(db: Ctx["db"], tripId: string): Promi
   return rows;
 }
 
-async function listPaymentRows(db: Ctx["db"], collectionId: string): Promise<PaymentRow[]> {
+export async function listPaymentRows(db: Ctx["db"], collectionId: string): Promise<PaymentRow[]> {
   const { rows } = await db.listRows<PaymentRow>({
     databaseId: DATABASE_ID,
     tableId: TABLES.payments,
@@ -317,6 +332,11 @@ export type CollectionView = {
   canManage: boolean;
   /** Nothing is paid or waiting against it yet. */
   canDelete: boolean;
+  /**
+   * SUC-109 (ADR 0012): set when this Collection is a month of a monthly plan. `futureMonths`: the plan's
+   * months due after today, the most that stopping the plan removes (months with a payment stay).
+   */
+  plan?: { futureMonths: number } | null;
   /** A new Money holder has been asked and hasn't answered: no payment can be confirmed until then. */
   isHolderChangePending: boolean;
   holderName: string | null;
@@ -382,6 +402,9 @@ export async function getCollectionFor(
     members: rows,
     canManage: acceptsChanges(trip) && canManageMoney(trip, me, holderId),
     canDelete: payments.length === 0,
+    plan: collection.planId
+      ? { futureMonths: (await listCollectionRows(db, tripId)).filter((c) => c.planId === collection.planId && c.dueDate > today).length }
+      : null,
     isHolderChangePending: pendingHolderId !== null,
     holderName: holderId ? (nameOf.get(holderId) ?? null) : null,
   };
