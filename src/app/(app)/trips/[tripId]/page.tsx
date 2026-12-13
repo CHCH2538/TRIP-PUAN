@@ -128,7 +128,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         tripName: home.trip.name,
         colors: resolveTripColors(themeKey(home.trip.look.theme)),
         statuses: settlement.transfers.map((x) => x.status),
-        urls: { settlement: appUrl(settlementPath(tripId)), trip: appUrl(tripPath) },
+        urls: { settlement: appUrl(settlementPath(tripId)), trip: appUrl(tripPath), nextTrip: appUrl("/welcome?from=closed") },
       });
       shareButton = <ShareToGroupButton messages={share.messages} fallbackUrl={share.fallbackUrl} label={getRequestStrings().share.inGroup} />;
     }

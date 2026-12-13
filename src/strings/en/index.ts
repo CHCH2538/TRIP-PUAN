@@ -50,6 +50,8 @@ import { receiverDetails } from "./receiver-details";
 import { sidePayments } from "./side-payments";
 import { tripThemes } from "./trip-themes";
 import { voidPayment } from "./void-payment";
+import { welcome } from "./welcome";
+import { privacy } from "./privacy";
 
 export const en = {
   app,
@@ -62,6 +64,8 @@ export const en = {
   leftMember,
   createTrip,
   signIn,
+  welcome,
+  privacy,
   reauth,
   tp,
   tripThemes,

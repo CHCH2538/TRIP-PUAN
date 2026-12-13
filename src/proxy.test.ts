@@ -86,3 +86,37 @@ describe("proxy: the LIFF endpoint, / with liff.state (SUC-42, ADR 0003)", () =>
     expect(new URL(getRedirectUrl(response)!).pathname).toBe("/sign-in");
   });
 });
+
+describe("proxy: the landing page for a signed-out visitor at the site root (launch plan, Dec 2026)", () => {
+  it("outside LINE, signed out: / goes to /welcome", () => {
+    const response = proxy(request("https://trippuan.example/", BROWSER));
+    expect(getRedirectUrl(response)).toBe("https://trippuan.example/welcome");
+  });
+
+  it("outside LINE, signed in: / is My Trips", () => {
+    const response = proxy(request("https://trippuan.example/", BROWSER, "tp_session=s"));
+    expect(getRedirectUrl(response)).toBeNull();
+  });
+
+  it("inside LINE, signed out: / still signs in straight away", () => {
+    const response = proxy(request("https://trippuan.example/", IN_LINE));
+    expect(new URL(getRedirectUrl(response)!).pathname).toBe("/sign-in");
+  });
+
+  it("with any query, / signs in as before, so the query is kept", () => {
+    const response = proxy(request("https://trippuan.example/?from=x", BROWSER));
+    const target = new URL(getRedirectUrl(response)!);
+    expect(target.pathname).toBe("/sign-in");
+    expect(target.searchParams.get("returnTo")).toBe("/?from=x");
+  });
+
+  it.each(["/welcome", "/privacy"])("%s opens with no session", (path) => {
+    expect(getRedirectUrl(proxy(request(`https://trippuan.example${path}`, BROWSER)))).toBeNull();
+    expect(getRedirectUrl(proxy(request(`https://trippuan.example${path}`, IN_LINE)))).toBeNull();
+  });
+
+  it("any other private page still signs in first", () => {
+    const response = proxy(request("https://trippuan.example/trips/t1", BROWSER));
+    expect(new URL(getRedirectUrl(response)!).pathname).toBe("/sign-in");
+  });
+});

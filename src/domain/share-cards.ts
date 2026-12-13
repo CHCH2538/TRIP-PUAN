@@ -42,6 +42,14 @@ const button = (label: string, uri: string): Flex => ({
   height: "md",
   action: { type: "uri", label, uri },
 });
+/** A quiet second action under the primary: navy text, no fill. */
+const linkButton = (label: string, uri: string): Flex => ({
+  type: "button",
+  style: "link",
+  color: C.navy,
+  height: "sm",
+  action: { type: "uri", label, uri },
+});
 /** Key on the left in muted, value bold on the right; rows split by a rule. */
 const kvList = (rows: Array<[string, string]>, firstMargin?: string): Flex[] =>
   rows.flatMap(([k, v], i) => {
@@ -175,6 +183,11 @@ export type SettlementClosedCardInput = {
   colors: TripColors;
   /** Opens the Closed home (S06d). */
   url: string;
+  /**
+   * The landing page (launch plan, Dec 2026): a second, quieter button so friends in the group who
+   * don't use Trip Puan yet can start their next Trip. Left out, the card keeps its one button.
+   */
+  nextTripUrl?: string;
 };
 
 /** A progress bar: an 8px #E6E1D6 track, the fill in the Trip colour, or navy when that is too light on white. */
@@ -220,6 +233,8 @@ export function settlementClosedCard(input: SettlementClosedCardInput): FlexShar
   return card(format(t.alt, { trip: input.tripName, title: t.title }), {
     header: head(input.tripName, t.title, input.colors),
     body: [text(t.everyone, { size: "15px", weight: "bold" })],
-    footer: button(t.open, input.url),
+    footer: input.nextTripUrl
+      ? vbox([button(t.open, input.url), linkButton(t.nextTrip, input.nextTripUrl)], { spacing: "sm" })
+      : button(t.open, input.url),
   });
 }
