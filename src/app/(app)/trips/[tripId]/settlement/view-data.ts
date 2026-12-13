@@ -50,8 +50,8 @@ export function settlementShareFor(input: {
   tripName: string;
   colors: TripColors;
   statuses: readonly SettlementStatus[];
-  /** C6 and C7a open the Settlement; C7b opens the Trip home. */
-  urls: { settlement: string; trip: string };
+  /** C6 and C7a open the Settlement; C7b opens the Trip home, and the landing page when nextTrip is given. */
+  urls: { settlement: string; trip: string; nextTrip?: string };
 }): { messages: FlexShareMessage[]; fallbackUrl: string } {
   const { tripName, colors, urls } = input;
   const totalCount = input.statuses.length;
@@ -60,7 +60,7 @@ export function settlementShareFor(input: {
   let url = urls.settlement;
   if (totalCount === 0 || (input.phase === "closed" && doneCount === totalCount)) {
     url = urls.trip;
-    card = settlementClosedCard({ tripName, colors, url });
+    card = settlementClosedCard({ tripName, colors, url, nextTripUrl: urls.nextTrip });
   } else if (input.phase === "settling" && doneCount === 0) {
     card = settlementStartedCard({ tripName, colors, transferCount: totalCount, url });
   } else {

@@ -103,6 +103,17 @@ describe("settlementClosedCard (C7b)", () => {
   it("matches its snapshot", () => {
     expect(settlementClosedCard(closed)).toMatchSnapshot();
   });
+
+  it("with nextTripUrl: a quiet second button to the landing page, under the summary button (launch plan, Dec 2026)", () => {
+    const next = "https://trippuan.example/welcome?from=closed";
+    const card = settlementClosedCard({ ...closed, nextTripUrl: next });
+    expect(uris(card)).toEqual([url, next]);
+    expect(readable(card.contents)).toContain("ใช้ทริปป่วนกับทริปหน้า");
+    const footer = JSON.stringify((card.contents as { footer: unknown }).footer);
+    expect(footer).toContain('"style":"primary"');
+    expect(footer).toContain('"style":"link"');
+    expect(Math.min(...sizes(card))).toBeGreaterThanOrEqual(13);
+  });
 });
 
 describe("the head (C1, C2, C6, C7)", () => {

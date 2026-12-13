@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isInsideLine } from "@/lib/inside-line";
 import { SESSION_COOKIE } from "@/server/auth/cookies";
 import { isPublicPath } from "@/server/auth/public-paths";
 import { liffEndpointResponse } from "@/server/liff-endpoint";
@@ -19,6 +20,11 @@ function route(request: NextRequest, requestHeaders: Headers) {
   const liffEndpoint = liffEndpointResponse(request, requestHeaders);
   if (liffEndpoint) return liffEndpoint;
   if (isPublicPath(pathname) || request.cookies.has(SESSION_COOKIE)) return NextResponse.next({ request: { headers: requestHeaders } });
+  // A signed-out visitor at the bare site root, outside LINE (a link in a post, a search result), meets the
+  // landing page first; it has its own sign-in button. Inside LINE, and with any query, / signs in as before.
+  if (pathname === "/" && search === "" && !isInsideLine(request.headers.get("user-agent"))) {
+    return NextResponse.redirect(new URL("/welcome", request.url));
+  }
   const signIn = new URL("/sign-in", request.url);
   signIn.searchParams.set("returnTo", `${pathname}${search}`);
   return NextResponse.redirect(signIn);

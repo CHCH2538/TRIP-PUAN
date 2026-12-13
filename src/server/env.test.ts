@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { parseEnv, readAppOriginEnv, readAppwriteEnv, readLineBotEnv, readLineLoginEnv, readPromptPayKeyEnv } from "./env";
+import { parseEnv, readAppOriginEnv, readAppwriteEnv, readLineAddFriendUrl, readLineBotEnv, readLineLoginEnv, readPromptPayKeyEnv } from "./env";
 
 describe("readAppOriginEnv", () => {
   it("defaults to the production site and refuses a non-URL", () => {
@@ -12,6 +12,21 @@ describe("readAppOriginEnv", () => {
 
   it("ignores a NEXT_PUBLIC_ name: the origin is read on the server only", () => {
     expect(readAppOriginEnv({ NEXT_PUBLIC_APP_ORIGIN: "https://evil.example" }).APP_ORIGIN).toBe("https://trippuan.vercel.app");
+  });
+});
+
+describe("readLineAddFriendUrl", () => {
+  it("is the bot's LINE add-friend link, trimmed", () => {
+    expect(readLineAddFriendUrl({ LINE_ADD_FRIEND_URL: " https://lin.ee/AbCd123 \n" })).toBe("https://lin.ee/AbCd123");
+    expect(readLineAddFriendUrl({ LINE_ADD_FRIEND_URL: "https://line.me/R/ti/p/@123abcde" })).toBe("https://line.me/R/ti/p/@123abcde");
+  });
+
+  it("is null when unset, blank, or not a LINE https link, so no button points anywhere else", () => {
+    expect(readLineAddFriendUrl({})).toBeNull();
+    expect(readLineAddFriendUrl({ LINE_ADD_FRIEND_URL: "" })).toBeNull();
+    expect(readLineAddFriendUrl({ LINE_ADD_FRIEND_URL: "http://lin.ee/AbCd123" })).toBeNull();
+    expect(readLineAddFriendUrl({ LINE_ADD_FRIEND_URL: "https://lin.ee.evil.example/x" })).toBeNull();
+    expect(readLineAddFriendUrl({ LINE_ADD_FRIEND_URL: "javascript:alert(1)" })).toBeNull();
   });
 });
 

@@ -56,6 +56,7 @@ export const share = {
     alt: "{trip}: {title}",
     everyone: "Everyone's settled up",
     open: "See the Trip summary",
+    nextTrip: "Use Trip Puan for your next Trip",
   },
 
   /**

@@ -54,4 +54,15 @@ describe("settlementShareFor (which card the Trip home shares, from the counts t
     const share = settlementShareFor({ ...base, phase: "settling", statuses: ["received", "todo"] });
     expect(share.fallbackUrl).toBe(`https://line.me/R/share?text=${encodeURIComponent(`เชียงใหม่: เคลียร์แล้ว 1 จาก 2 รายการ\n${base.urls.settlement}`)}`);
   });
+
+  it("C7b carries the landing page link when the page passes one; C6 and C7a never do (launch plan, Dec 2026)", () => {
+    const nextTrip = "https://trippuan.example/welcome?from=closed";
+    const withNext = { ...base, urls: { ...base.urls, nextTrip } };
+    const uris = (share: ReturnType<typeof settlementShareFor>) => JSON.stringify(share.messages).match(/"uri":"[^"]*"/g);
+    expect(uris(settlementShareFor({ ...withNext, phase: "closed", statuses: ["received"] }))).toEqual([
+      '"uri":"https://trippuan.example/trips/t1"',
+      `"uri":"${nextTrip}"`,
+    ]);
+    expect(uris(settlementShareFor({ ...withNext, phase: "settling", statuses: ["todo"] }))).toEqual(['"uri":"https://trippuan.example/trips/t1/settlement"']);
+  });
 });
