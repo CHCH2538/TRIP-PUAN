@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { redirect as realRedirect } from "next/dist/client/components/redirect";
 import type { FormAction } from "../../_components/types";
 import { NewCollectionForm } from "./new-collection-form";
 
+beforeAll(() => {
+  // jsdom has no ResizeObserver; the "เก็บกี่ครั้ง" choice (ADR 0012) measures itself with one.
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
 afterEach(cleanup);
 
 const members = [
@@ -200,5 +208,36 @@ describe("NewCollectionForm", () => {
     renderForm();
     expect((screen.getByLabelText("จำนวนต่อคน") as HTMLInputElement).value).toBe("");
     expect(screen.queryByText(/ปิดยอดที่ขาด/)).toBeNull();
+  });
+});
+
+describe("NewCollectionForm: every month (ADR 0012)", () => {
+  it("shows the plan as it is typed and sends the two stops with repeat=monthly", async () => {
+    const action = renderForm();
+    fireEvent.click(screen.getByRole("radio", { name: "ทุกเดือน" }));
+    type("จำนวนต่อคนต่อเดือน", "500");
+    fireEvent.change(screen.getByLabelText("ครบกำหนดครั้งแรก"), { target: { value: "2027-01-31" } });
+    type(/เก็บจนครบคนละ/, "1200");
+    expect(screen.getByText(/เก็บ 3 ครั้ง ครั้งสุดท้าย/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.submit(screen.getByRole("button", { name: "เริ่มเก็บทุกเดือน" }).closest("form")!);
+    });
+    const sent = action.mock.calls[0]![1] as FormData;
+    expect(sent.get("repeat")).toBe("monthly");
+    expect(sent.get("target")).toBe("1200");
+    expect(sent.get("untilDate")).toBe("");
+  });
+
+  it("offers no monthly choice on a Shortfall top-up", () => {
+    render(
+      <NewCollectionForm
+        members={members}
+        collectionNumber={2}
+        defaultDueDate="2027-01-15"
+        topUp={{ shortfallSatang: 120_000, suggestedPerMemberSatang: 40_000 }}
+        action={vi.fn(ok)}
+      />,
+    );
+    expect(screen.queryByRole("radio", { name: "ทุกเดือน" })).toBeNull();
   });
 });

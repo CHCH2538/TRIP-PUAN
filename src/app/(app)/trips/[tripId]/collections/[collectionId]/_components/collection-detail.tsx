@@ -2,7 +2,7 @@
 // it out of "use client" files; a client parent would need a plain href base instead.
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowDownToLine, Check, Lock, Pencil, Trash2 } from "lucide-react";
+import { ArrowDownToLine, CalendarX2, Check, Lock, Pencil, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/tp/avatar";
 import { Banner } from "@/components/tp/banner";
 import { Icon } from "@/components/tp/icon";
@@ -45,7 +45,13 @@ export type CollectionDetailProps = {
    * Settlement (SUC-106): without it there is no row. `deleteHref` only while delete is allowed
    * (canDelete: nobody has paid or sent a Slip); without it the delete row shows, disabled, with why.
    */
-  manage?: { editHref: string; lowerHref?: string; deleteHref?: string };
+  manage?: {
+    editHref: string;
+    lowerHref?: string;
+    deleteHref?: string;
+    /** SUC-109: the Trip creator, on a month of a monthly plan with months still to come. Without it there is no row. */
+    stopPlan?: { href: string; futureMonths: number };
+  };
   /**
    * After a payment is recorded by hand (`?recorded=<memberId>`): that Member's name, the amount
    * just recorded and what they still owe. Shows the "saved" toast once, then clears the query.
@@ -63,6 +69,7 @@ export const openerId = {
   edit: "collection-edit",
   lower: "collection-lower",
   delete: "collection-delete",
+  stopPlan: "collection-stop-plan",
 };
 
 /** Unpaid Members first: that is what people open this screen to check. */
@@ -207,6 +214,16 @@ function ManageSection({ manage, t }: { manage: NonNullable<CollectionDetailProp
             sub={t.deleteBlocked}
           />
         )}
+        {manage.stopPlan ? (
+          <ListRow
+            id={openerId.stopPlan}
+            lead={<RowIcon icon={CalendarX2} />}
+            title={t.stopPlan}
+            sub={format(t.stopPlanSub, { count: manage.stopPlan.futureMonths })}
+            href={manage.stopPlan.href}
+            chevron
+          />
+        ) : null}
       </List>
     </Section>
   );

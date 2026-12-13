@@ -97,6 +97,10 @@ _Avoid_: Settle-up, payout, refund
 A request for every Member to pay a stated amount into the Pool wallet by a due date. A Trip can have several, and the amount can differ per Member.
 _Avoid_: Round, fundraising, call for money
 
+**Monthly plan**:
+A set of Collections made together, one per month on the same day, until a last date or until each Member reaches a target amount. Each month is its own Collection; the Trip creator can stop the plan, which removes the months ahead that have no Payment.
+_Avoid_: Subscription, recurring payment, instalments
+
 **Payment**:
 Money a Member sends into the Pool wallet against a Collection. It counts once it is confirmed, from a checked Slip or by the Money holder recording it.
 _Avoid_: Contribution, deposit, top-up

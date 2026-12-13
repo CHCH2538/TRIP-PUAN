@@ -39,6 +39,8 @@ import { getLocale, getRequestStrings } from "@/server/locale";
 
 /** `?deleted=<number>` from deleteCollectionAction: a Collection number (1–1000), nothing else. */
 const DELETED = /^[1-9]\d{0,3}$/;
+/** `?planStopped=<count>` from stopMonthlyPlanAction (SUC-109): how many months went, 0 to 24. */
+const PLAN_STOPPED = /^(?:0|[1-9]\d?)$/;
 /** The "ปิดทริป" link's id: focus comes back to it when the close sheet shuts. */
 const CLOSE_OPENER_ID = "close-trip";
 
@@ -54,7 +56,7 @@ export const unstable_dynamicStaleTime = 30;
 export default async function TripPage({ params, searchParams }: PageProps<"/trips/[tripId]">) {
   await getLocale();
   const { tripId } = await params;
-  const { deleted, deletedAdvance, close, closed, add } = await searchParams;
+  const { deleted, deletedAdvance, close, closed, add, planStopped } = await searchParams;
   const tripPath = `/trips/${encodeURIComponent(tripId)}`;
   await requireActor(tripPath);
   const ctx = await getReadContext();
@@ -84,6 +86,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const strings = getRequestStrings();
   const collectionPath = (collectionId: string) => `${tripPath}/collections/${encodeURIComponent(collectionId)}`;
   const deletedNumber = typeof deleted === "string" && DELETED.test(deleted) ? Number(deleted) : null;
+  const stoppedCount = typeof planStopped === "string" && PLAN_STOPPED.test(planStopped) ? Number(planStopped) : null;
   const waiting = queue?.slips ?? [];
   // As S14: the viewer's own Advance waits for someone else, so it isn't theirs to count.
   const advancesWaiting = (pendingAdvances ?? [])
@@ -275,6 +278,12 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         <SavedToast message={strings.closeTrip.toast} clearHref={tripPath} aboveTabBar />
       ) : deletedNumber !== null ? (
         <SavedToast message={format(strings.collections.deleted, { number: deletedNumber })} aboveTabBar />
+      ) : stoppedCount !== null ? (
+        <SavedToast
+          message={stoppedCount > 0 ? format(strings.collections.planStopped, { count: stoppedCount }) : strings.collections.planStoppedNone}
+          clearHref={tripPath}
+          aboveTabBar
+        />
       ) : deletedAdvance === "1" ? (
         <SavedToast message={strings.advances.toast.deleted} clearHref={tripPath} aboveTabBar />
       ) : null}

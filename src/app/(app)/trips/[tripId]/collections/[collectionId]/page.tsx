@@ -23,12 +23,12 @@ import { ReceivingAccountStatus } from "../../../_components/receiving-account-s
 import { CelebrationShare } from "../../_components/celebration-share";
 import { loadCelebrationShare } from "../../_components/load-celebration-share";
 import { ShareToGroupButton } from "../../_components/share-to-group-button";
-import { deleteCollectionAction, lowerCollectionAmountAction, recordPaymentAction, updateCollectionAction } from "../actions";
+import { deleteCollectionAction, lowerCollectionAmountAction, recordPaymentAction, stopMonthlyPlanAction, updateCollectionAction } from "../actions";
 import { CollectionDetail, openerId } from "./_components/collection-detail";
 import { PayBar } from "./_components/pay-bar";
 import { collectionShareText } from "./_components/share-text";
 import { getLocale, getRequestStrings } from "@/server/locale";
-import { DeleteCollectionSheet, EditCollectionSheet, LowerCollectionSheet, RecordPaymentSheet, PreloadSheets } from "./_components/collection-sheets";
+import { DeleteCollectionSheet, EditCollectionSheet, LowerCollectionSheet, RecordPaymentSheet, PreloadSheets, StopPlanSheet } from "./_components/collection-sheets";
 
 /** Whole days from one "YYYY-MM-DD" to a later one (both Bangkok calendar days). */
 function daysBetween(from: string, to: string): number {
@@ -85,6 +85,9 @@ export default async function CollectionPage({ params, searchParams }: PageProps
   const isLowering = canLower && query.lower === "1";
   const isEditing = view.canManage && query.edit === "1";
   const isDeleting = view.canManage && view.canDelete && query.delete === "1";
+  // SUC-109 (ADR 0012): only the Trip creator stops a monthly plan, while it has months still to come.
+  const canStopPlan = trip.isCreator && view.canManage && Boolean(me) && !me?.isLeft && (view.plan?.futureMonths ?? 0) > 0;
+  const isStoppingPlan = canStopPlan && query.stopPlan === "1";
 
   let shareSlot;
   if (view.canManage) {
@@ -183,6 +186,7 @@ export default async function CollectionPage({ params, searchParams }: PageProps
                 editHref: `${path}?edit=1`,
                 lowerHref: canLower ? `${path}?lower=1` : undefined,
                 deleteHref: view.canDelete ? `${path}?delete=1` : undefined,
+                stopPlan: canStopPlan ? { href: `${path}?stopPlan=1`, futureMonths: view.plan!.futureMonths } : undefined,
               }
             : undefined
         }
@@ -240,6 +244,14 @@ export default async function CollectionPage({ params, searchParams }: PageProps
           action={deleteCollectionAction.bind(null, tripId, collectionId)}
           closeHref={path}
           openerId={openerId.delete}
+        />
+      ) : null}
+      {isStoppingPlan ? (
+        <StopPlanSheet
+          futureMonths={view.plan!.futureMonths}
+          action={stopMonthlyPlanAction.bind(null, tripId, collectionId)}
+          closeHref={path}
+          openerId={openerId.stopPlan}
         />
       ) : null}
     </main>

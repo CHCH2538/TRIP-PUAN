@@ -8,12 +8,14 @@ import { parsePartAmount, type PartAmountError } from "@/domain/part-pay";
 import { revealAccount } from "@/server/account-reveal";
 import { getDataContext, runAction } from "@/server/data";
 import { createCollection, deleteCollection, lowerCollectionAmount, settlementStartedForMember, updateCollection } from "@/server/data/collections";
+import { createMonthlyCollections, stopMonthlyPlan } from "@/server/data/monthly-collections";
 import { ForbiddenError, InvalidInputError } from "@/server/data/mutation";
 import { getPartPayQrFor, recordPayment, revealTripAccountForCollection, type RevealedTripAccount } from "@/server/data/payments";
 import { checkLimit, WRITES_PER_MINUTE } from "@/server/limits";
+import { getLocale, stringsFor } from "@/server/locale";
 import { celebrateAfterConfirm } from "@/server/line/celebrations";
 import { qrSvg } from "@/server/qr-svg";
-import { editCollectionInput, newCollectionInput, recordPaymentInput, toNewCollectionResult } from "./form-data";
+import { editCollectionInput, isMonthly, monthlyCollectionInput, newCollectionInput, recordPaymentInput, toNewCollectionResult } from "./form-data";
 
 // The page binds tripId (and collectionId). Bound values come back from the browser, so the data
 // layer checks them like any other input: authorize decides, never these arguments.
@@ -21,8 +23,20 @@ import { editCollectionInput, newCollectionInput, recordPaymentInput, toNewColle
 const collectionPath = (tripId: string, collectionId: string) =>
   `/trips/${encodeURIComponent(tripId)}/collections/${encodeURIComponent(collectionId)}`;
 
-/** S07: start a Collection, then land on it with the share prompt (S08 created). */
+/**
+ * S07: start a Collection, then land on it with the share prompt (S08 created). With "ทุกเดือน"
+ * (ADR 0012) the plan's Collections are made at once, and the share prompt opens on the first one.
+ */
 export async function createCollectionAction(tripId: string, _state: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  if (isMonthly(formData)) {
+    const input = monthlyCollectionInput(tripId, formData);
+    // A plan with no typed name is called "ออมรายเดือน" (in the creator's language), so its months read "ออมรายเดือน 2/6".
+    if (!input.name.trim()) input.name = stringsFor(await getLocale()).collections.new.monthly.defaultName;
+    const monthly = await runAction(createMonthlyCollections, input);
+    if (!monthly.ok) return toNewCollectionResult(monthly);
+    revalidatePath("/trips/[tripId]", "layout");
+    redirect(`${collectionPath(tripId, monthly.data.collectionIds[0]!)}?created=1`);
+  }
   const result = await runAction(createCollection, newCollectionInput(tripId, formData));
   if (!result.ok) return toNewCollectionResult(result);
   revalidatePath("/trips/[tripId]", "layout");
@@ -70,6 +84,14 @@ export async function deleteCollectionAction(tripId: string, collectionId: strin
   if (!result.ok) return result;
   revalidatePath("/trips/[tripId]", "layout");
   redirect(`/trips/${encodeURIComponent(tripId)}?deleted=${result.data.collectionNumber}`);
+}
+
+/** SUC-109 (ADR 0012): the Trip creator stops the monthly plan this Collection is a month of, then lands on the Trip home. */
+export async function stopMonthlyPlanAction(tripId: string, collectionId: string): Promise<ActionResult> {
+  const result = await runAction(stopMonthlyPlan, { tripId, collectionId });
+  if (!result.ok) return result;
+  revalidatePath("/trips/[tripId]", "layout");
+  redirect(`/trips/${encodeURIComponent(tripId)}?planStopped=${result.data.removed}`);
 }
 
 /**
