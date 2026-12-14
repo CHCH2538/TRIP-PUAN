@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { parseBaht } from "@/domain/money";
+import { parseBaht, type Satang } from "@/domain/money";
 import { bangkokToday, isCalendarDate } from "@/domain/trip-phase";
 import { MAX_SATANG } from "./schema";
 
@@ -78,4 +78,28 @@ export const choice = <const T extends readonly [string, ...string[]]>(options: 
   z.unknown().transform((value, ctx): T[number] => {
     if (typeof value === "string" && (options as readonly string[]).includes(value)) return value;
     return fail(ctx, "required");
+  });
+
+// ADR 0012 / SUC-111: the two stops of a repeating plan, on S07 and on the Create trip money step.
+
+/** The last due date: empty means none (null), otherwise a calendar day. */
+export const untilDate = z
+  .string()
+  .optional()
+  .transform((text, ctx) => {
+    if (!text) return null;
+    if (!isCalendarDate(text)) return fail(ctx, "invalid");
+    return text;
+  });
+
+/** The target per Member: empty means none (null), otherwise more than ฿0. */
+export const targetAmount = z
+  .string()
+  .optional()
+  .transform((text, ctx): Satang | null => {
+    if (!text?.trim()) return null;
+    const satang = parseBaht(text);
+    if (satang === null || satang > MAX_SATANG) return fail(ctx, "invalid");
+    if (satang < 1) return fail(ctx, "too_small");
+    return satang;
   });

@@ -82,6 +82,23 @@ describe("createMonthlyCollections", () => {
     ]);
   });
 
+  it("SUC-111: a weekly plan asks every 7 days, until the last date", async () => {
+    const tripId = await newTrip();
+    const { collectionIds } = await createMonthlyCollections.execute(ton(), input(tripId, { cadence: "weekly", dueDate: "2027-01-29", untilDate: "2027-02-19", name: "ออมรายสัปดาห์" }));
+    expect(collectionIds).toHaveLength(4);
+    expect(collections()).toEqual([
+      { number: 1, name: "ออมรายสัปดาห์ 1/4", dueDate: "2027-01-29", amountSatang: 50_000 },
+      { number: 2, name: "ออมรายสัปดาห์ 2/4", dueDate: "2027-02-05", amountSatang: 50_000 },
+      { number: 3, name: "ออมรายสัปดาห์ 3/4", dueDate: "2027-02-12", amountSatang: 50_000 },
+      { number: 4, name: "ออมรายสัปดาห์ 4/4", dueDate: "2027-02-19", amountSatang: 50_000 },
+    ]);
+    expect(new Set(fake.tables("collections").map((c) => c.planId)).size).toBe(1);
+    // 24 weeks at most, as months.
+    expect(await issuesOf(createMonthlyCollections.execute(ton(), input(tripId, { cadence: "weekly", untilDate: "2027-12-31" })))).toEqual([
+      { path: "stop", code: "too_many" },
+    ]);
+  });
+
   it("stops at the last date when it comes before the target, and numbers after the Trip's last Collection", async () => {
     const tripId = await newTrip();
     await createCollection.execute(ton(), { tripId, name: "", amount: "2,000", dueDate: "2027-01-10" });

@@ -29,13 +29,13 @@ type MemberRow = Models.Row & {
   /** SUC-26: set while the Member is a Left member. Absent on rows written before the column existed. */
   leftAt?: string | null;
 };
-type CollectionRow = Models.Row & {
+export type CollectionRow = Models.Row & {
   tripId: string;
   number: number;
   name: string | null;
   dueDate: string;
   amountSatang: number;
-  /** SUC-109: the monthly plan this Collection is a month of (ADR 0012). Absent or null: a one-off Collection. */
+  /** SUC-109: the plan this Collection is a round of (ADR 0012; weekly or monthly, SUC-111). Absent or null: a one-off Collection. */
   planId?: string | null;
 } & RecordOrigin;
 type AmountRow = Models.Row & {
@@ -284,16 +284,18 @@ type NewCollectionMember = { memberId: string; displayName: string };
 export async function getNewCollectionFor(
   ctx: Ctx,
   tripId: string,
-): Promise<{ members: NewCollectionMember[]; leftMembers: NewCollectionMember[]; collectionNumber: number } | null> {
+): Promise<{ members: NewCollectionMember[]; leftMembers: NewCollectionMember[]; collectionNumber: number; tripStartDate: string | null } | null> {
   if (!(await creatorOrMoneyHolderOfOpenTrip(ctx, tripId))) return null;
   // SUC-86: no form for a Collection that can't be started (createCollection's gate).
   if (!(await poolWalletRoles(ctx.db, tripId)).hasTripAccount) return null;
-  const [members, collections] = await Promise.all([listMemberRows(ctx.db, tripId), listCollectionRows(ctx.db, tripId)]);
+  const [members, collections, trip] = await Promise.all([listMemberRows(ctx.db, tripId), listCollectionRows(ctx.db, tripId), getTripRecord(ctx.db, tripId)]);
   const toView = (m: MemberRow): NewCollectionMember => ({ memberId: m.$id, displayName: m.name });
   return {
     members: members.filter((m) => !isLeftMember(m)).map(toView),
     leftMembers: members.filter(isLeftMember).map(toView),
     collectionNumber: nextCollectionNumber(collections.map((c) => c.number)),
+    // SUC-111: a repeating plan's "until" date starts here.
+    tripStartDate: trip?.startDate ?? null,
   };
 }
 

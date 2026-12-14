@@ -30,8 +30,11 @@ const collectionPath = (tripId: string, collectionId: string) =>
 export async function createCollectionAction(tripId: string, _state: ActionResult | null, formData: FormData): Promise<ActionResult> {
   if (isMonthly(formData)) {
     const input = monthlyCollectionInput(tripId, formData);
-    // A plan with no typed name is called "ออมรายเดือน" (in the creator's language), so its months read "ออมรายเดือน 2/6".
-    if (!input.name.trim()) input.name = stringsFor(await getLocale()).collections.new.monthly.defaultName;
+    // A plan with no typed name is called "ออมรายเดือน" / "ออมรายสัปดาห์" (in the creator's language), so its rounds read "ออมรายเดือน 2/6".
+    if (!input.name.trim()) {
+      const names = stringsFor(await getLocale()).collections.new.monthly;
+      input.name = input.cadence === "weekly" ? names.weeklyDefaultName : names.defaultName;
+    }
     const monthly = await runAction(createMonthlyCollections, input);
     if (!monthly.ok) return toNewCollectionResult(monthly);
     revalidatePath("/trips/[tripId]", "layout");

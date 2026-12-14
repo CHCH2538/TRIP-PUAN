@@ -10,12 +10,15 @@ import { Field } from "@/components/tp/field";
 import { Icon } from "@/components/tp/icon";
 import { IconButton } from "@/components/tp/icon-button";
 import { RadioChoices } from "@/components/tp/choice";
-import { parseBaht } from "@/domain/money";
+import { formatBaht, parseBaht } from "@/domain/money";
 import { dateLabel } from "@/domain/dates";
+import { monthlyCollections } from "@/domain/monthly-collections";
+import { isCalendarDate } from "@/domain/trip-phase";
+import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import type { PromptPayEntry, ReadQr } from "../../_components/promptpay-entry";
 import { TripAccountChoice } from "../../_components/trip-account-choice";
-import type { AccountChoice, CollectionDraft, HolderChoice } from "./create-trip-steps";
+import { newCollectionDraft, type AccountChoice, type CollectionDraft, type CollectionField, type HolderChoice } from "./create-trip-steps";
 import { useLocale, useText } from "@/strings/text";
 import { createTrip as thCreateTrip } from "@/strings/th/create-trip";
 import { noTripAccount as thNoTripAccount } from "@/strings/th/no-trip-account";
@@ -39,21 +42,57 @@ type Props = {
   collections: CollectionDraft[];
   onCollectionsChange: (collections: CollectionDraft[]) => void;
   /** The message under a collection's field, by its position. */
-  collectionError: (index: number, field: "amount" | "dueDate") => string | undefined;
+  collectionError: (index: number, field: CollectionField) => string | undefined;
+  /** SUC-111: the Trip's start date from the details step: a new round's "until" date starts there. */
+  startDate: string;
 };
+
+/** SUC-111: the once / weekly / monthly pills, as S07's (native radios: no Radix radio group on this page). */
+const segmentClass = cn(
+  "flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-full border-2 border-ink bg-surface-raised px-1.5",
+  "text-[14px] leading-none font-semibold whitespace-nowrap text-ink",
+  "has-checked:bg-ink has-checked:text-surface has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink",
+);
+
+/**
+ * SUC-111: a repeating round's plan as the server will make it (ADR 0012). A preview only. Null while a field
+ * is empty or not valid yet, or the plan can't be made; a one-off round is its own amount, one time.
+ */
+function roundPlan(collection: CollectionDraft) {
+  const amountSatang = collection.amount.trim() ? parseBaht(collection.amount) : null;
+  if (!amountSatang || amountSatang < 1) return null;
+  if (collection.repeat === "once") return { count: 1, totalSatang: amountSatang, last: { dueDate: collection.dueDate, amountSatang }, isLastSmaller: false };
+  const targetSatang = collection.target.trim() ? parseBaht(collection.target) : null;
+  if (!isCalendarDate(collection.dueDate)) return null;
+  if (collection.target.trim() && (!targetSatang || targetSatang < 1)) return null;
+  if (collection.untilDate && !isCalendarDate(collection.untilDate)) return null;
+  const plan = monthlyCollections({
+    cadence: collection.repeat,
+    firstDueDate: collection.dueDate,
+    amountSatang,
+    untilDate: collection.untilDate || null,
+    targetSatang,
+  });
+  if (!plan.ok) return null;
+  const last = plan.collections.at(-1)!;
+  const totalSatang = plan.collections.reduce((sum, c) => sum + c.amountSatang, 0);
+  return { count: plan.collections.length, totalSatang, last, isLastSmaller: last.amountSatang < amountSatang };
+}
 
 /**
  * What every Member pays across the planned Collections: a preview only, the server parses again.
  * A Collection still blank (just added) doesn't hide the line; one that doesn't read as baht does.
+ * SUC-111: a repeating round counts all of its Collections (Ch: "the whole round"), and hides the line
+ * until its plan can be worked out.
  */
 function perPersonTotal(collections: CollectionDraft[]) {
   let total = 0;
   let counted = 0;
   for (const collection of collections) {
     if (!collection.amount.trim()) continue;
-    const satang = parseBaht(collection.amount);
-    if (satang === null) return null;
-    total += satang;
+    const plan = roundPlan(collection);
+    if (plan === null) return null;
+    total += plan.totalSatang;
     counted += 1;
   }
   return counted > 0 ? total : null;
@@ -82,6 +121,7 @@ export function MoneyStep({
   collections,
   onCollectionsChange,
   collectionError,
+  startDate,
 }: Props) {
   const locale = useLocale();
   const strings = { createTrip: useText("createTrip", thCreateTrip), noTripAccount: useText("noTripAccount", thNoTripAccount) };
@@ -108,7 +148,7 @@ export function MoneyStep({
   const add = () => {
     const key = Math.max(0, ...collections.map((c) => c.key)) + 1;
     focusAfter.current = { kind: "amount", key };
-    onCollectionsChange([...collections, { key, amount: "", dueDate: "" }]);
+    onCollectionsChange([...collections, newCollectionDraft(key, startDate)]);
   };
   // After a remove, focus the X of the Collection before it (or the new first one), else Add.
   const remove = (index: number) => {
@@ -170,6 +210,8 @@ export function MoneyStep({
         <legend className="p-0 text-label">{t.collections}</legend>
         {collections.map((collection, index) => {
           const title = format(t.collection, { number: index + 1 });
+          const repeats = collection.repeat !== "once";
+          const plan = repeats ? roundPlan(collection) : null;
           return (
             <div
               key={collection.key}
@@ -187,25 +229,71 @@ export function MoneyStep({
                   onClick={() => remove(index)}
                 />
               </div>
+              <fieldset className="m-0 mt-1 flex min-w-0 gap-2 border-0 p-0">
+                <legend className="sr-only">{t.repeat.label}</legend>
+                {(["once", "weekly", "monthly"] as const).map((value) => (
+                  <label key={value} className={segmentClass}>
+                    <input
+                      type="radio"
+                      name={`repeat-${collection.key}`}
+                      value={value}
+                      checked={collection.repeat === value}
+                      onChange={() => change(collection.key, { repeat: value })}
+                      className="sr-only"
+                    />
+                    {t.repeat[value]}
+                  </label>
+                ))}
+              </fieldset>
               {/* One column on phones: a native date input needs about 170px to show a whole date. Two
                   columns once the row is wide enough for both. */}
               <div className="grid grid-cols-1 gap-x-2.5 @min-[22rem]:grid-cols-2 [&>*]:mt-1.5 [&>*]:min-w-0 [&>*]:grid-cols-[minmax(0,1fr)] [&>*>span]:px-2.5">
                 <AmountField
-                  label={t.collectionAmount}
+                  label={collection.repeat === "weekly" ? t.perWeek : collection.repeat === "monthly" ? t.perMonth : t.collectionAmount}
                   value={collection.amount}
                   data-focus="amount"
                   onValueChange={(amount) => change(collection.key, { amount })}
                   error={collectionError(index, "amount")}
                 />
                 <Field
-                  label={t.collectionDue}
+                  label={repeats ? t.firstDue : t.collectionDue}
                   type="date"
                   value={collection.dueDate}
                   onChange={(e) => change(collection.key, { dueDate: e.target.value })}
                   help={dateLabel(collection.dueDate, locale)}
                   error={collectionError(index, "dueDate")}
                 />
+                {repeats ? (
+                  <>
+                    <Field
+                      label={t.until}
+                      type="date"
+                      min={collection.dueDate || undefined}
+                      value={collection.untilDate}
+                      onChange={(e) => change(collection.key, { untilDate: e.target.value })}
+                      help={dateLabel(collection.untilDate, locale)}
+                      error={collectionError(index, "untilDate") ?? collectionError(index, "stop")}
+                    />
+                    <AmountField
+                      label={t.target}
+                      value={collection.target}
+                      onValueChange={(target) => change(collection.key, { target })}
+                      error={collectionError(index, "target")}
+                    />
+                  </>
+                ) : null}
               </div>
+              {repeats ? (
+                <p role="status" className="m-0 mt-2 text-small font-semibold">
+                  {plan
+                    ? format(plan.isLastSmaller ? t.planLastSmaller : t.plan, {
+                        count: plan.count,
+                        date: dateLabel(plan.last.dueDate, locale) ?? plan.last.dueDate,
+                        amount: formatBaht(plan.last.amountSatang),
+                      })
+                    : t.stopHelp}
+                </p>
+              ) : null}
             </div>
           );
         })}

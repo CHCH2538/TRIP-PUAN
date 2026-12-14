@@ -10,7 +10,7 @@ import { Field } from "@/components/tp/field";
 import { Icon } from "@/components/tp/icon";
 import { dateLabel } from "@/domain/dates";
 import { bahtParts, formatBaht, parseBaht, type Satang } from "@/domain/money";
-import { monthlyCollections } from "@/domain/monthly-collections";
+import { monthlyCollections, type PlanCadence } from "@/domain/monthly-collections";
 import { isCalendarDate } from "@/domain/trip-phase";
 import type { ActionResult } from "@/lib/action-result";
 import { useSkewDraft } from "@/lib/skew-draft";
@@ -45,10 +45,12 @@ export type NewCollectionFormProps = {
    * to whole baht. Prefills the amount and says why.
    */
   topUp?: { shortfallSatang: Satang; suggestedPerMemberSatang: Satang };
+  /** SUC-111: a repeating plan's "until" date starts at the Trip's start date ("YYYY-MM-DD"), when it is still ahead. */
+  defaultUntilDate?: string;
   /**
    * The Server Action. FormData: `name` (may be empty), `amount` (baht text for everyone),
    * `dueDate` ("YYYY-MM-DD") and `amount.<memberId>` only for Members whose amount was changed.
-   * ADR 0012: `repeat` ("once" | "monthly"), and with "monthly" `untilDate` and `target` (either may be empty).
+   * ADR 0012: `repeat` ("once" | "weekly" | "monthly"), and when it repeats `untilDate` and `target` (either may be empty).
    */
   action: FormAction;
 };
@@ -56,7 +58,7 @@ export type NewCollectionFormProps = {
 /** SUC-78: what is kept across a deploy, by name. */
 const DRAFT_FIELDS = ["amount", "dueDate", "name", "repeat", "untilDate", "target"] as const;
 
-/** ADR 0012: the once / monthly pills, as RadioChoices' segmented layout. The focus ring follows the hidden radio. */
+/** ADR 0012 / SUC-111: the once / weekly / monthly pills, as RadioChoices' segmented layout. The focus ring follows the hidden radio. */
 const segmentClass = cn(
   "flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-full border-2 border-ink bg-surface-raised px-1.5",
   "text-[14px] leading-none font-semibold whitespace-nowrap text-ink",
@@ -88,20 +90,29 @@ function previewTotal(members: NewCollectionMember[], amount: string, overrides:
  * ADR 0012: the monthly plan as the server will make it, to show before saving. A preview only: the server
  * works it out again. Null while a field is empty or not valid yet, or the plan can't be made.
  */
-function previewPlan(amount: string, dueDate: string, untilDate: string, target: string) {
+function previewPlan(cadence: PlanCadence, amount: string, dueDate: string, untilDate: string, target: string) {
   const amountSatang = amount.trim() ? parseBaht(amount) : null;
   const targetSatang = target.trim() ? parseBaht(target) : null;
   if (!amountSatang || amountSatang < 1 || !isCalendarDate(dueDate)) return null;
   if (target.trim() && (!targetSatang || targetSatang < 1)) return null;
   if (untilDate && !isCalendarDate(untilDate)) return null;
-  const plan = monthlyCollections({ firstDueDate: dueDate, amountSatang, untilDate: untilDate || null, targetSatang });
+  const plan = monthlyCollections({ cadence, firstDueDate: dueDate, amountSatang, untilDate: untilDate || null, targetSatang });
   if (!plan.ok) return null;
   const last = plan.collections.at(-1)!;
   return { count: plan.collections.length, last, isLastSmaller: last.amountSatang < amountSatang };
 }
 
 /** S07: start a Collection. Same amount for everyone, with an optional per-Member override list. */
-export function NewCollectionForm({ members, leftMembers = [], collectionNumber, defaultDueDate, today, topUp, action }: NewCollectionFormProps) {
+export function NewCollectionForm({
+  members,
+  leftMembers = [],
+  collectionNumber,
+  defaultDueDate,
+  defaultUntilDate,
+  today,
+  topUp,
+  action,
+}: NewCollectionFormProps) {
   const strings = {
     collections: useText("collections", thCollections),
     limits: useText("limits", thLimits),
@@ -118,10 +129,13 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
   const [name, setName] = useState("");
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   // ADR 0012: a top-up covers one Shortfall, so it is always one Collection.
-  const [repeat, setRepeat] = useState<"once" | "monthly">("once");
-  const [untilDate, setUntilDate] = useState("");
+  const [repeat, setRepeat] = useState<"once" | PlanCadence>("once");
+  const [untilDate, setUntilDate] = useState(defaultUntilDate ?? "");
   const [target, setTarget] = useState("");
-  const isMonthly = repeat === "monthly" && !topUp;
+  const cadence: PlanCadence | null = repeat === "once" || topUp ? null : repeat;
+  const isMonthly = cadence !== null;
+  const isWeekly = cadence === "weekly";
+  const plans = t.new.monthly;
   const [open, setOpen] = useState(false);
 
   // SUC-78: a new version went live while the form was open. The reload puts back what was typed, once.
@@ -130,7 +144,7 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
     if (typeof saved.amount === "string") setAmount(saved.amount);
     if (typeof saved.dueDate === "string") setDueDate(saved.dueDate);
     if (typeof saved.name === "string") setName(saved.name);
-    if (saved.repeat === "monthly") setRepeat("monthly");
+    if (saved.repeat === "monthly" || saved.repeat === "weekly") setRepeat(saved.repeat);
     if (typeof saved.untilDate === "string") setUntilDate(saved.untilDate);
     if (typeof saved.target === "string") setTarget(saved.target);
   });
@@ -163,9 +177,10 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
   const defaultName = format(t.defaultName, { number: collectionNumber });
   const preview = previewTotal(members, amount, overrides);
   const changedCount = members.filter((m) => overrides[m.memberId]?.trim()).length;
-  const plan = isMonthly ? previewPlan(amount, dueDate, untilDate, target) : null;
+  const plan = cadence ? previewPlan(cadence, amount, dueDate, untilDate, target) : null;
+  const planName = isWeekly ? plans.weeklyDefaultName : plans.defaultName;
   const planLine = plan
-    ? format(plan.isLastSmaller ? t.new.monthly.planLastSmaller : t.new.monthly.plan, {
+    ? format(plan.isLastSmaller ? plans.planLastSmaller : plans.plan, {
         count: plan.count,
         date: dateLabel(plan.last.dueDate, locale) ?? plan.last.dueDate,
         amount: formatBaht(plan.last.amountSatang),
@@ -200,7 +215,7 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
         // 9 KB to this page's first load (scripts/route-js-budget.json), for two choices.
         <fieldset className="m-0 mt-3 flex min-w-0 gap-2 border-0 p-0">
           <legend className="sr-only">{t.new.repeat.label}</legend>
-          {(["once", "monthly"] as const).map((value) => (
+          {(["once", "weekly", "monthly"] as const).map((value) => (
             <label key={value} className={segmentClass}>
               <input
                 type="radio"
@@ -217,7 +232,7 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
       )}
 
       <AmountField
-        label={isMonthly ? t.new.monthly.amountLabel : t.new.amountLabel}
+        label={isWeekly ? plans.weeklyAmountLabel : isMonthly ? plans.amountLabel : t.new.amountLabel}
         name="amount"
         value={amount}
         onValueChange={setAmount}
@@ -278,30 +293,30 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
       ) : null}
 
       <Field
-        label={isMonthly ? t.new.monthly.dueLabel : t.new.dueLabel}
+        label={isMonthly ? plans.dueLabel : t.new.dueLabel}
         name="dueDate"
         type="date"
         min={today}
         value={dueDate}
         onChange={(event) => setDueDate(event.target.value)}
         error={errors.fields.get("dueDate")}
-        help={<DueHelp date={dueDate} help={isMonthly ? t.new.monthly.dueHelp : t.new.dueHelp} />}
+        help={<DueHelp date={dueDate} help={isWeekly ? plans.weeklyDueHelp : isMonthly ? plans.dueHelp : t.new.dueHelp} />}
       />
 
       {isMonthly ? (
         <>
           <Field
-            label={t.new.monthly.untilLabel}
+            label={plans.untilLabel}
             name="untilDate"
             type="date"
             min={dueDate || today}
             value={untilDate}
             onChange={(event) => setUntilDate(event.target.value)}
             error={errors.fields.get("untilDate") ?? errors.fields.get("stop")}
-            help={<DueHelp date={untilDate} help={t.new.monthly.stopHelp} />}
+            help={<DueHelp date={untilDate} help={plans.stopHelp} />}
           />
           <AmountField
-            label={t.new.monthly.targetLabel}
+            label={plans.targetLabel}
             name="target"
             value={target}
             onValueChange={setTarget}
@@ -319,15 +334,15 @@ export function NewCollectionForm({ members, leftMembers = [], collectionNumber,
         label={t.new.nameLabel}
         name="name"
         autoComplete="off"
-        placeholder={isMonthly ? t.new.monthly.defaultName : defaultName}
+        placeholder={isMonthly ? planName : defaultName}
         value={name}
         onChange={(event) => setName(event.target.value)}
         error={errors.fields.get("name")}
-        help={plan ? format(t.new.monthly.nameHelp, { name: t.new.monthly.defaultName, count: plan.count }) : format(t.new.nameHelp, { name: defaultName })}
+        help={plan ? format(plans.nameHelp, { name: planName, count: plan.count }) : format(t.new.nameHelp, { name: defaultName })}
       />
 
       <Button type="submit" block busy={isPending} busyLabel={t.new.saving} className="mt-6">
-        {isMonthly ? t.new.monthly.submit : t.new.submit}
+        {isWeekly ? plans.weeklySubmit : isMonthly ? plans.submit : t.new.submit}
       </Button>
     </form>
   );

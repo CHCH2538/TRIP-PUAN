@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTablesDb } from "@/test/fake-tables-db";
 import { createCollection } from "../data/collections";
+import { createMonthlyCollections } from "../data/monthly-collections";
 import { createGroupLinkCode, linkGroup } from "../data/group-links";
 import { addNameOnlyMember, joinTrip } from "../data/members";
 import type { Actor, MutationContext } from "../data/mutation";
@@ -117,6 +118,32 @@ describe("sendCollectionReminders", () => {
     await run(14);
     expect(altText()).toContain("พรุ่งนี้ครบกำหนด");
     expect(fake.tables("reminders_sent")).toEqual([expect.objectContaining({ kind: "1-day", date: "2027-01-14" })]);
+  });
+
+  // SUC-111: Ch picked one reminder a week for weekly plans, the day before each due date.
+  it("a weekly plan's rounds get the 1-day reminder only; a monthly plan's get both", async () => {
+    const { tripId } = await newTrip();
+    // Weekly: 22 and 29 Jan. Monthly: 22 Jan and 22 Feb. (The one-off Collection is due 15 Jan.)
+    await createMonthlyCollections.execute(as(TON), { tripId, name: "", cadence: "weekly", amount: "100", dueDate: "2027-01-22", untilDate: "2027-01-29", target: "" });
+    await createMonthlyCollections.execute(as(TON), { tripId, name: "", cadence: "monthly", amount: "100", dueDate: "2027-01-22", untilDate: "2027-02-22", target: "" });
+    const planOf = (cadence: "weekly" | "monthly") => {
+      const plans = fake.tables("collections").filter((c) => c.planId && c.dueDate === "2027-01-29");
+      const weeklyPlan = plans[0]!.planId;
+      return fake.tables("collections").filter((c) => (cadence === "weekly" ? c.planId === weeklyPlan : c.planId && c.planId !== weeklyPlan)).map((c) => c.$id);
+    };
+    await run(19); // 3 days before 22 Jan
+    await run(21); // 1 day before 22 Jan
+    await run(26); // 3 days before 29 Jan
+    await run(28); // 1 day before 29 Jan
+    const sent = (ids: string[]) => fake.tables("reminders_sent").filter((r) => ids.includes(r.collectionId as string)).map((r) => [r.kind, r.date]);
+    expect(sent(planOf("weekly"))).toEqual([
+      ["1-day", "2027-01-21"],
+      ["1-day", "2027-01-28"],
+    ]);
+    expect(sent(planOf("monthly"))).toEqual([
+      ["3-days", "2027-01-19"],
+      ["1-day", "2027-01-21"],
+    ]);
   });
 
   it("sends nothing on other days: at most 2 reminders per Collection", async () => {

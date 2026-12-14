@@ -301,6 +301,7 @@ export function CreateTripForm({
             collections={draft.collections}
             onCollectionsChange={setCollections}
             collectionError={(index, field) => errorFor(`collections.${index}.${field}`)}
+            startDate={draft.details.startDate}
           />
         )}
 
