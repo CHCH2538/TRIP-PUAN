@@ -97,8 +97,8 @@ _Avoid_: Settle-up, payout, refund
 A request for every Member to pay a stated amount into the Pool wallet by a due date. A Trip can have several, and the amount can differ per Member.
 _Avoid_: Round, fundraising, call for money
 
-**Monthly plan**:
-A set of Collections made together, one per month on the same day, until a last date or until each Member reaches a target amount. Each month is its own Collection; the Trip creator can stop the plan, which removes the months ahead that have no Payment.
+**Monthly plan** (also **Weekly plan**, SUC-111):
+A set of Collections made together, one per month on the same day (or one every week), until a last date or until each Member reaches a target amount. Each round is its own Collection; the Trip creator can stop the plan, which removes the rounds ahead that have no Payment. Can be made on S07 or as a repeating round while creating a Trip.
 _Avoid_: Subscription, recurring payment, instalments
 
 **Payment**:

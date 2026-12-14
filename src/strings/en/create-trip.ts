@@ -89,6 +89,22 @@ export const createTrip = {
     addCollection: "Add a Collection",
     total: "Total per person",
     collectionsHelp: "Everyone pays the same. Members see every Collection when they join, and the bot reminds them before each due date. You can skip this and add Collections later on the Trip page.",
+    /** SUC-111: a round is one Collection, or repeats every week or month (ADR 0012), as on S07. */
+    repeat: {
+      label: "How often",
+      once: "Once",
+      weekly: "Every week",
+      monthly: "Every month",
+    },
+    perWeek: "Per person each week",
+    perMonth: "Per person each month",
+    firstDue: "First due date",
+    until: "Collect until (optional)",
+    target: "Stop when each person has paid (optional)",
+    stopHelp: "Fill in at least one. With both, it stops at whichever comes first.",
+    /** The live plan under a repeating round: how many, the last due date, and the last round's amount. */
+    plan: "{count} {count|Collection|Collections}, the last on {date}",
+    planLastSmaller: "{count} {count|Collection|Collections}, the last on {date} for {amount}",
   },
   errors: {
     name: "Enter a Trip name",
@@ -114,6 +130,22 @@ export const createTrip = {
       required: "Pick a due date",
       invalid: "Pick a date from the calendar",
       past: "Due date must be today or later",
+    },
+    /** SUC-111: a repeating round's stops, as S07 says them. */
+    collectionUntil: {
+      invalid: "Pick a date from the calendar",
+      before_first: "The last date can't be before the first due date",
+    },
+    collectionTarget: {
+      invalid: "Enter a number, like 6,000",
+      too_small: "Enter an amount over ฿0",
+    },
+    collectionStop: {
+      required: "Enter a last date, or an amount to collect in all",
+      too_many: "24 rounds at most. Pick an earlier date or a bigger amount each round.",
+      too_big: "Too many Collections to save at once. Use fewer rounds and add the rest on the Trip page later.",
+      too_many_plans: "Up to 3 repeating rounds",
+      invalid: "Check this round again",
     },
   },
 } as const satisfies Strings["createTrip"];

@@ -12,8 +12,8 @@ export const collections = {
   /** The Trip home toast after a Collection is deleted (`?deleted=<number>`). */
   deleted: "Collection {number} deleted",
   /** SUC-109: the Trip home toast after a monthly plan is stopped (`?planStopped=<count>`). */
-  planStopped: "Monthly collecting stopped: {count} later {count|month|months} removed",
-  planStoppedNone: "No month could be removed: someone has already paid ahead.",
+  planStopped: "Plan stopped: {count} later {count|round|rounds} removed",
+  planStoppedNone: "No round could be removed: someone has already paid ahead.",
 
   /** S08 created: the message LINE's share screen pre-fills. Never a Balance. */
   share: {
@@ -45,6 +45,7 @@ export const collections = {
     repeat: {
       label: "How often",
       once: "Once",
+      weekly: "Every week",
       monthly: "Every month",
     },
     monthly: {
@@ -57,10 +58,15 @@ export const collections = {
       /** The live plan under the fields: how many, the last due date, and the last month's amount. */
       plan: "{count} {count|Collection|Collections}, the last on {date}",
       planLastSmaller: "{count} {count|Collection|Collections}, the last on {date} for {amount}",
-      nameHelp: "Each month's name ends in 1/{count}, 2/{count}… · Leave blank to use {name}. This name shows in the LINE group too, so don't put a person's name in it.",
+      nameHelp: "Each round's name ends in 1/{count}, 2/{count}… · Leave blank to use {name}. This name shows in the LINE group too, so don't put a person's name in it.",
       submit: "Start collecting monthly",
       /** The plan's name when none is typed; each month adds " 1/6" and so on. */
       defaultName: "Monthly savings",
+      /** SUC-111: the same fields for a weekly plan. Weekly rounds get one reminder, the day before. */
+      weeklyAmountLabel: "Amount per person each week",
+      weeklyDueHelp: "Same day every week · The bot reminds the day before each due date.",
+      weeklySubmit: "Start collecting weekly",
+      weeklyDefaultName: "Weekly savings",
     },
     issues: {
       amount: {
@@ -89,9 +95,9 @@ export const collections = {
       },
       stop: {
         required: "Add a last date, or an amount to reach",
-        too_many: "24 months at most. Pick an earlier date or a bigger monthly amount.",
-        too_big: "Too much to save at once. Use fewer months, or fewer changed amounts.",
-        too_many_plans: "This Trip already has 3 monthly plans running. Stop one before you make another.",
+        too_many: "24 rounds at most. Pick an earlier date or a bigger amount each round.",
+        too_big: "Too much to save at once. Use fewer rounds, or fewer changed amounts.",
+        too_many_plans: "This Trip already has 3 repeating plans running. Stop one before you make another.",
       },
       other: "Check this field again",
     },
@@ -163,8 +169,8 @@ export const collections = {
       deleteOk: "You can delete it: nobody has paid yet.",
       deleteBlocked: "Can't delete it: someone has paid or sent a Slip.",
       /** SUC-109: the Trip creator only, on a month of a monthly plan that still has months to come. */
-      stopPlan: "Stop collecting monthly",
-      stopPlanSub: "Removes the {count} later {count|month|months} nobody has paid",
+      stopPlan: "Stop this plan",
+      stopPlanSub: "Removes the {count} later {count|round|rounds} nobody has paid",
     },
   },
 
@@ -260,9 +266,9 @@ export const collections = {
 
   /** SUC-109 (ADR 0012): stop a monthly plan. The Trip creator only. */
   stopPlan: {
-    title: "Stop collecting monthly?",
-    body: "Later months nobody has paid or sent a Slip for are removed ({count} at most). Months already due, or that someone paid, stay as they are, and everything stays in the Change history.",
-    confirm: "Stop collecting monthly",
+    title: "Stop this plan?",
+    body: "Later rounds nobody has paid or sent a Slip for are removed ({count} at most). Rounds already due, or that someone paid, stay as they are, and everything stays in the Change history.",
+    confirm: "Stop the plan",
     cancel: "Cancel",
     stopping: "Stopping…",
   },

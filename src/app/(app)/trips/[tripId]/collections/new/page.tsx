@@ -20,6 +20,7 @@ export default async function NewCollectionPage({ params, searchParams }: PagePr
   const ctx = await getDataContext();
   const [form, topUp] = await Promise.all([getNewCollectionFor(ctx, tripId), wantsTopUp === "1" ? getTopUpFor(ctx, tripId) : null]);
   if (!form) notFound();
+  const today = bangkokToday();
 
   return (
     <main className="flex flex-1 flex-col pb-8">
@@ -29,7 +30,8 @@ export default async function NewCollectionPage({ params, searchParams }: PagePr
         leftMembers={form.leftMembers}
         collectionNumber={form.collectionNumber}
         topUp={topUp ?? undefined}
-        today={bangkokToday()}
+        today={today}
+        defaultUntilDate={form.tripStartDate && form.tripStartDate >= today ? form.tripStartDate : undefined}
         action={createCollectionAction.bind(null, tripId)}
       />
     </main>

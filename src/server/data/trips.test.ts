@@ -174,6 +174,67 @@ describe("createTrip", () => {
     ]);
   });
 
+  // SUC-111: a round can repeat weekly or monthly (ADR 0012), saved as one plan of ordinary Collections.
+  it("saves a repeating round as its plan's Collections, named and sharing one planId, numbered in round order", async () => {
+    const { tripId } = await createTrip.execute(creator(), {
+      ...newTrip(),
+      planNames: { weekly: "ออมรายสัปดาห์", monthly: "ออมรายเดือน" },
+      collections: [
+        { amount: "1,000", dueDate: "2027-01-02" },
+        { amount: "500", dueDate: "2027-01-08", repeat: "weekly", untilDate: "2027-04-03", target: "1,200" },
+        { amount: "2,000", dueDate: "2027-01-31", repeat: "monthly", untilDate: "2027-03-31", target: "" },
+      ],
+    });
+    const rows = fake.tables("collections").sort((a, b) => Number(a.number) - Number(b.number));
+    expect(rows.map((c) => [c.number, c.name, c.dueDate, c.amountSatang])).toEqual([
+      [1, null, "2027-01-02", 100000],
+      [2, "ออมรายสัปดาห์ 1/3", "2027-01-08", 50000],
+      [3, "ออมรายสัปดาห์ 2/3", "2027-01-15", 50000],
+      [4, "ออมรายสัปดาห์ 3/3", "2027-01-22", 20000],
+      [5, "ออมรายเดือน 1/3", "2027-01-31", 200000],
+      [6, "ออมรายเดือน 2/3", "2027-02-28", 200000],
+      [7, "ออมรายเดือน 3/3", "2027-03-31", 200000],
+    ]);
+    expect(rows.every((c) => c.tripId === tripId)).toBe(true);
+    expect(rows[0]!.planId ?? null).toBeNull();
+    const weeklyPlan = rows[1]!.planId;
+    const monthlyPlan = rows[4]!.planId;
+    expect(weeklyPlan).toEqual(expect.any(String));
+    expect(monthlyPlan).toEqual(expect.any(String));
+    expect(weeklyPlan).not.toBe(monthlyPlan);
+    expect(rows.slice(1, 4).every((c) => c.planId === weeklyPlan)).toBe(true);
+    expect(rows.slice(4).every((c) => c.planId === monthlyPlan)).toBe(true);
+    expect(fake.tables("change_history").filter((c) => c.action === "collection_created")).toHaveLength(7);
+    expect(fake.openTransactions()).toBe(0);
+  });
+
+  it("refuses a repeating round that can't be made, on its own fields, and saves nothing", async () => {
+    const round = { amount: "500", dueDate: "2027-01-08", repeat: "weekly" as const, untilDate: "", target: "" };
+    const refused = (collections: object[]) =>
+      createTrip.execute(creator(), { ...newTrip(), collections }).catch((e: unknown) => (e as InvalidInputError).issues);
+    expect(await refused([round])).toEqual([{ path: "collections.0.stop", code: "required" }]);
+    expect(await refused([{ ...round, untilDate: "2027-01-01" }])).toEqual([{ path: "collections.0.untilDate", code: "before_first" }]);
+    expect(await refused([{ ...round, untilDate: "2027-12-31" }])).toEqual([{ path: "collections.0.stop", code: "too_many" }]);
+    expect(await refused([{ ...round, target: "0" }])).toEqual([{ path: "collections.0.target", code: "too_small" }]);
+    const plan = { ...round, untilDate: "2027-02-05" };
+    expect(await refused([plan, plan, plan, plan])).toEqual([{ path: "collections.3.stop", code: "too_many_plans" }]);
+    // 24 weeks twice is 48 Collections: more than one save holds (5 + 2 each, of 100).
+    const long = { ...round, untilDate: "2027-06-18" };
+    expect(await refused([long, long])).toEqual([{ path: "collections.1.stop", code: "too_big" }]);
+    expect(fake.tables("trips")).toEqual([]);
+  });
+
+  it("fits the most Collections one save holds", async () => {
+    const long = { amount: "500", dueDate: "2027-01-08", repeat: "weekly" as const, untilDate: "2027-06-18", target: "" }; // 24 weeks
+    await createTrip.execute(creator(), { ...newTrip(), collections: [long, { ...long, untilDate: "2027-06-11" }] }); // 24 + 23 = 47
+    expect(fake.tables("collections")).toHaveLength(47);
+  });
+
+  it("a one-off round ignores repeat fields it doesn't use", async () => {
+    await createTrip.execute(creator(), { ...newTrip(), collections: [{ amount: "1", dueDate: "2027-01-15", repeat: "once", untilDate: "2027-02-01", target: "9" }] });
+    expect(fake.tables("collections")).toEqual([expect.objectContaining({ number: 1, name: null, dueDate: "2027-01-15" })]);
+  });
+
   it("allows no collections at all", async () => {
     await createTrip.execute(creator(), newTrip());
     await createTrip.execute(creator(), { ...newTrip({ name: "อีกทริป" }), collections: [] });

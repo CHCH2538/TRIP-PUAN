@@ -2,8 +2,9 @@ import "server-only";
 import type { TablesDB } from "node-appwrite";
 import { collectionTotals } from "@/domain/collections";
 import { groupCollectionName } from "@/domain/group-disclosure";
+import { planCadence } from "@/domain/monthly-collections";
 import { bangkokToday } from "@/domain/trip-phase";
-import { listAmountRows, listCollectionsDueOn, listMemberRows, standingOf } from "../data/collections";
+import { listAmountRows, listCollectionRows, listCollectionsDueOn, listMemberRows, standingOf, type CollectionRow } from "../data/collections";
 import { tablesDb } from "../data/db";
 import { findGroupIdForTrip } from "../data/group-links";
 import { listPaymentRowsOfTrip } from "../data/pool-log";
@@ -26,6 +27,9 @@ import { sendPush } from "./push";
  * before the push, so a rerun on the same day, or two runs at once, never sends twice. A push skipped
  * for the quota or refused by LINE keeps its marker and is not retried that day.
  *
+ * SUC-111: a weekly plan's Collections (ADR 0013) get the 1-day reminder only, so a plan that asks every
+ * week sends one push a week, not two (Ch's pick). The cadence is read from the plan's own due dates.
+ *
  * Logs counts only: never a group ID, a name, an amount or a message.
  */
 
@@ -39,6 +43,13 @@ const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:
 
 export type ReminderRun = { sent: number; skipped: number };
 
+/** SUC-111: whether this Collection is a round of a weekly plan (its plan's due dates are 7 days apart). */
+async function isWeeklyPlan(db: TablesDB, collection: CollectionRow): Promise<boolean> {
+  if (!collection.planId) return false;
+  const plan = (await listCollectionRows(db, collection.tripId)).filter((c) => c.planId === collection.planId);
+  return planCadence(plan.map((c) => c.dueDate)) === "weekly";
+}
+
 export async function sendCollectionReminders(deps: Deps, now: Date = new Date()): Promise<ReminderRun> {
   const { db } = deps;
   const today = bangkokToday(now);
@@ -48,6 +59,7 @@ export async function sendCollectionReminders(deps: Deps, now: Date = new Date()
 
   for (const collection of due) {
     const { kind, daysLeft } = kindOf.get(collection.dueDate)!;
+    if (kind === "3-days" && (await isWeeklyPlan(db, collection))) continue;
     const trip = await getTripRecord(db, collection.tripId);
     if (!trip || !acceptsChanges(trip)) continue;
     if (!(await findGroupIdForTrip(db, trip.id))) continue;

@@ -3,6 +3,7 @@ import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import { standingOf } from "@/domain/collections";
 import type { Satang } from "@/domain/money";
+import { plannedCollections } from "@/domain/planned-rounds";
 import { STICKERS } from "@/domain/stickers";
 import { bangkokDay } from "@/domain/thai-date";
 import { isTripCode } from "@/domain/trip-code";
@@ -11,7 +12,7 @@ import { bangkokToday, isCalendarDate, tripGroup, tripPhase, type TripGroup, typ
 import { TONES, TRIP_THEMES, type Tone } from "@/domain/trip-theme";
 import { hashedRowId, MAX_OPEN_TRIPS, MAX_TRIPS_CREATED_PER_HOUR } from "../limits";
 import { addChange } from "./change-history";
-import { bahtAmount, dueDate } from "./fields";
+import { bahtAmount, dueDate, optionalName, targetAmount, untilDate } from "./fields";
 import { newInviteToken } from "./invite-token";
 import { defineMutation, InvalidInputError, type MutationContext } from "./mutation";
 import { NO_TRIP_ACCOUNT_YET, sealedTripAccount } from "./receiving-method";
@@ -71,8 +72,20 @@ const newTripDetails = tripDetailsInput.superRefine((details, ctx) => {
   refuse("endDate", tripRangeIssue(details.startDate, details.endDate));
 });
 
-/** At most this many Collections can be planned while creating a Trip (S03). */
+/** At most this many rounds can be planned while creating a Trip (S03). A repeating round makes more Collections. */
 export const MAX_PLANNED_COLLECTIONS = 12;
+
+/** Room for " 12/24" after a plan's name, inside the 60 the column holds (as S07). */
+const PLAN_NAME_MAX = 54;
+
+/** SUC-111: a round on the money step. Without `repeat` it is one Collection, as before. */
+const plannedRound = z.object({
+  amount: bahtAmount,
+  dueDate,
+  repeat: z.enum(["once", "weekly", "monthly"]).default("once"),
+  untilDate,
+  target: targetAmount,
+});
 
 /**
  * Everything the Create trip steps collect. The Money holder is the creator: the only Member yet.
@@ -86,18 +99,45 @@ export const MAX_PLANNED_COLLECTIONS = 12;
  */
 export const createTripInput = z
   .object({
-    collections: z.array(z.object({ amount: bahtAmount, dueDate })).max(MAX_PLANNED_COLLECTIONS).default([]),
+    collections: z.array(plannedRound).max(MAX_PLANNED_COLLECTIONS).default([]),
+    /** SUC-111: a repeating round's name, in the creator's language (the action fills these in). */
+    planNames: z.object({ weekly: optionalName(PLAN_NAME_MAX), monthly: optionalName(PLAN_NAME_MAX) }).optional(),
     details: newTripDetails,
     look: tripLookInput,
     ...newTripAccountFields,
   })
   .transform((sent, ctx) => {
-    const { collections, details, look } = sent;
+    const { details, look } = sent;
     const account = newTripAccountChoiceOf(sent, ctx);
-    if (sent.tripAccount === "later" && collections.length > 0) {
+    if (sent.tripAccount === "later" && sent.collections.length > 0) {
       ctx.addIssue({ code: "custom", path: ["collections"], params: { code: "no_account" } });
       return z.NEVER;
     }
+    // SUC-111: a repeating round becomes its plan's Collections here, with ADR 0012's rules.
+    const planned = plannedCollections(
+      sent.collections.map((round) => ({
+        repeat: round.repeat,
+        amountSatang: round.amount,
+        dueDate: round.dueDate,
+        untilDate: round.repeat === "once" ? null : round.untilDate,
+        targetSatang: round.repeat === "once" ? null : round.target,
+      })),
+    );
+    if (!planned.ok) {
+      for (const problem of planned.problems) {
+        ctx.addIssue({ code: "custom", path: ["collections", problem.round, problem.path], params: { code: problem.code } });
+      }
+      return z.NEVER;
+    }
+    const names = { weekly: sent.planNames?.weekly ?? null, monthly: sent.planNames?.monthly ?? null };
+    const collections = planned.collections.map(({ dueDate, amountSatang, round, plan }) => ({
+      dueDate,
+      amount: amountSatang,
+      round,
+      // "ออมรายเดือน 2/6", as S07 names a plan's Collections.
+      name: plan && names[plan.cadence] ? `${names[plan.cadence]} ${plan.index + 1}/${plan.count}` : null,
+      repeats: plan !== null,
+    }));
     return { collections, details, look, account };
   });
 
@@ -541,13 +581,20 @@ export const createTrip = defineMutation({
         data: { tripId, token: newInviteToken() },
         transactionId,
       });
+      // SUC-111: each repeating round is one plan: its Collections share one planId (ADR 0012).
+      const planIds = new Map<number, string>();
       for (const [index, collection] of input.collections.entries()) {
         const collectionId = ID.unique();
+        let planId: string | undefined;
+        if (collection.repeats) {
+          planId = planIds.get(collection.round) ?? ID.unique();
+          planIds.set(collection.round, planId);
+        }
         await db.createRow({
           databaseId: DATABASE_ID,
           tableId: TABLES.collections,
           rowId: collectionId,
-          data: { tripId, number: index + 1, name: null, dueDate: collection.dueDate, amountSatang: collection.amount },
+          data: { tripId, number: index + 1, name: collection.name, dueDate: collection.dueDate, amountSatang: collection.amount, ...(planId && { planId }) },
           transactionId,
         });
         await addChange(
@@ -559,6 +606,7 @@ export const createTrip = defineMutation({
             action: "collection_created",
             targetId: collectionId,
             fields: [
+              ...(collection.name ? [{ field: "name", after: collection.name }] : []),
               { field: "dueDate", after: collection.dueDate },
               { field: "amountSatang", after: collection.amount },
             ],

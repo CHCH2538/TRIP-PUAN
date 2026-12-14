@@ -9,7 +9,17 @@ export function fieldErrorText(t: Strings["createTrip"]["errors"], errors: Field
   const error: FieldError | undefined = errors[field];
   if (!error) return undefined;
   if (isCollectionField(field)) {
-    const messages: Readonly<Record<string, string>> = field.endsWith(".amount") ? t.collectionAmount : t.collectionDue;
+    const kind = field.slice(field.lastIndexOf(".") + 1);
+    const messages: Readonly<Record<string, string>> =
+      kind === "amount"
+        ? t.collectionAmount
+        : kind === "untilDate"
+          ? t.collectionUntil
+          : kind === "target"
+            ? t.collectionTarget
+            : kind === "stop"
+              ? t.collectionStop
+              : t.collectionDue;
     return messages[error] ?? messages.invalid;
   }
   switch (field) {

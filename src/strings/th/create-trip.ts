@@ -88,6 +88,22 @@ export const createTrip = {
     addCollection: "เพิ่มรอบเก็บเงิน",
     total: "รวมต่อคน",
     collectionsHelp: "ทุกคนจ่ายเท่ากัน สมาชิกเห็นทุกรอบตอนเข้าร่วม บอทเตือนก่อนครบกำหนดแต่ละรอบ ข้ามไปก่อนแล้วเพิ่มทีหลังในหน้าทริปก็ได้",
+    /** SUC-111: a round is one Collection, or repeats every week or month (ADR 0012), as on S07. */
+    repeat: {
+      label: "เก็บกี่ครั้ง",
+      once: "ครั้งเดียว",
+      weekly: "ทุกสัปดาห์",
+      monthly: "ทุกเดือน",
+    },
+    perWeek: "ต่อคนต่อสัปดาห์",
+    perMonth: "ต่อคนต่อเดือน",
+    firstDue: "ครบกำหนดครั้งแรก",
+    until: "เก็บถึงวันที่ (ไม่ใส่ก็ได้)",
+    target: "เก็บจนครบคนละ (ไม่ใส่ก็ได้)",
+    stopHelp: "ใส่อย่างน้อยหนึ่งช่อง ถ้าใส่ทั้งสองช่อง จะหยุดเมื่อถึงอันไหนก่อน",
+    /** The live plan under a repeating round: how many, the last due date, and the last round's amount. */
+    plan: "เก็บ {count} ครั้ง ครั้งสุดท้าย {date}",
+    planLastSmaller: "เก็บ {count} ครั้ง ครั้งสุดท้าย {date} จ่าย {amount}",
   },
   errors: {
     name: "ใส่ชื่อทริป",
@@ -113,6 +129,22 @@ export const createTrip = {
       required: "เลือกวันครบกำหนด",
       invalid: "เลือกวันจากปฏิทิน",
       past: "วันครบกำหนดต้องเป็นวันนี้หรือหลังจากนี้",
+    },
+    /** SUC-111: a repeating round's stops, as S07 says them. */
+    collectionUntil: {
+      invalid: "เลือกวันจากปฏิทิน",
+      before_first: "วันสุดท้ายต้องไม่ก่อนวันครบกำหนดครั้งแรก",
+    },
+    collectionTarget: {
+      invalid: "ใส่เป็นตัวเลข เช่น 6,000",
+      too_small: "ใส่จำนวนเงินมากกว่า ฿0",
+    },
+    collectionStop: {
+      required: "ใส่วันที่เก็บถึง หรือจำนวนที่ต้องเก็บให้ครบ",
+      too_many: "เก็บได้ไม่เกิน 24 ครั้ง ลดวันที่ หรือเพิ่มจำนวนต่อครั้ง",
+      too_big: "รอบเก็บเงินเยอะเกินกว่าจะบันทึกทีเดียว ลดจำนวนครั้ง แล้วเพิ่มที่เหลือในหน้าทริปทีหลัง",
+      too_many_plans: "สร้างรอบที่เก็บซ้ำได้ไม่เกิน 3 รอบ",
+      invalid: "เช็กรอบนี้อีกครั้ง",
     },
   },
 };

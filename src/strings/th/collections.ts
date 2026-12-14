@@ -9,9 +9,9 @@ export const collections = {
   failed: "บันทึกไม่สำเร็จ ลองอีกครั้ง",
   /** The Trip home toast after a Collection is deleted (`?deleted=<number>`). */
   deleted: "ลบเก็บเงินรอบที่\u00a0{number} แล้ว",
-  /** SUC-109: the Trip home toast after a monthly plan is stopped (`?planStopped=<count>`). */
-  planStopped: "หยุดเก็บทุกเดือนแล้ว ลบ {count} เดือนข้างหน้า",
-  planStoppedNone: "ไม่มีเดือนไหนลบได้ เพราะมีคนจ่ายล่วงหน้าแล้ว",
+  /** SUC-109: the Trip home toast after a weekly or monthly plan is stopped (`?planStopped=<count>`). */
+  planStopped: "หยุดแผนเก็บแล้ว ลบ {count} ครั้งข้างหน้า",
+  planStoppedNone: "ไม่มีครั้งไหนลบได้ เพราะมีคนจ่ายล่วงหน้าแล้ว",
 
   /** S08 created: the message LINE's share screen pre-fills. Never a Balance. */
   share: {
@@ -39,10 +39,11 @@ export const collections = {
     errorSummary: "แก้ {count} ช่องก่อนเริ่มเก็บเงิน",
     /** The Shortfall prompt (`?topUp=1`): the amount is prefilled with the Shortfall per Member. */
     topUp: "เก็บเพิ่มเพื่อปิดเงินที่ขาด {amount}",
-    /** ADR 0012: one Collection, or the same amount on the same day every month. */
+    /** ADR 0012 / SUC-111: one Collection, or the same amount every week or on the same day every month. */
     repeat: {
       label: "เก็บกี่ครั้ง",
       once: "ครั้งเดียว",
+      weekly: "ทุกสัปดาห์",
       monthly: "ทุกเดือน",
     },
     monthly: {
@@ -55,10 +56,15 @@ export const collections = {
       /** The live plan under the fields: how many, the last due date, and the last month's amount. */
       plan: "เก็บ {count} ครั้ง ครั้งสุดท้าย {date}",
       planLastSmaller: "เก็บ {count} ครั้ง ครั้งสุดท้าย {date} จ่าย {amount}",
-      nameHelp: "ชื่อแต่ละเดือนจะต่อท้ายด้วย 1/{count}, 2/{count}… · ไม่ใส่ จะใช้ชื่อ {name} · ชื่อนี้ขึ้นในกลุ่ม LINE ด้วย อย่าใส่ชื่อคน",
+      nameHelp: "ชื่อแต่ละครั้งจะต่อท้ายด้วย 1/{count}, 2/{count}… · ไม่ใส่ จะใช้ชื่อ {name} · ชื่อนี้ขึ้นในกลุ่ม LINE ด้วย อย่าใส่ชื่อคน",
       submit: "เริ่มเก็บทุกเดือน",
       /** The plan's name when none is typed; each month adds " 1/6" and so on. */
       defaultName: "ออมรายเดือน",
+      /** SUC-111: the same fields for a weekly plan. Weekly rounds get one reminder, the day before. */
+      weeklyAmountLabel: "จำนวนต่อคนต่อสัปดาห์",
+      weeklyDueHelp: "เก็บวันเดียวกันทุกสัปดาห์ · บอทเตือน 1 วันก่อนครบกำหนดทุกครั้ง",
+      weeklySubmit: "เริ่มเก็บทุกสัปดาห์",
+      weeklyDefaultName: "ออมรายสัปดาห์",
     },
     issues: {
       amount: {
@@ -87,9 +93,9 @@ export const collections = {
       },
       stop: {
         required: "ใส่วันที่เก็บถึง หรือจำนวนที่ต้องเก็บให้ครบ",
-        too_many: "เก็บได้ไม่เกิน 24 เดือน ลดวันที่ หรือเพิ่มจำนวนต่อเดือน",
-        too_big: "บันทึกทีเดียวไม่ไหว ลดจำนวนเดือน หรือจำนวนคนที่ปรับรายคน",
-        too_many_plans: "ทริปนี้มีแผนเก็บทุกเดือนอยู่ 3 แผนแล้ว หยุดแผนเดิมก่อน แล้วค่อยสร้างใหม่",
+        too_many: "เก็บได้ไม่เกิน 24 ครั้ง ลดวันที่ หรือเพิ่มจำนวนต่อครั้ง",
+        too_big: "บันทึกทีเดียวไม่ไหว ลดจำนวนครั้ง หรือจำนวนคนที่ปรับรายคน",
+        too_many_plans: "ทริปนี้มีแผนเก็บซ้ำอยู่ 3 แผนแล้ว หยุดแผนเดิมก่อน แล้วค่อยสร้างใหม่",
       },
       other: "เช็กช่องนี้อีกครั้ง",
     },
@@ -161,9 +167,9 @@ export const collections = {
       delete: "ลบรอบเก็บเงินนี้",
       deleteOk: "ลบได้ เพราะยังไม่มีใครจ่าย",
       deleteBlocked: "ลบไม่ได้ เพราะมีคนจ่ายหรือส่งสลิปแล้ว",
-      /** SUC-109: the Trip creator only, on a month of a monthly plan that still has months to come. */
-      stopPlan: "หยุดเก็บทุกเดือน",
-      stopPlanSub: "ลบ {count} เดือนข้างหน้าที่ยังไม่มีใครจ่าย",
+      /** SUC-109: the Trip creator only, on a round of a weekly or monthly plan that still has rounds to come. */
+      stopPlan: "หยุดแผนเก็บนี้",
+      stopPlanSub: "ลบ {count} ครั้งข้างหน้าที่ยังไม่มีใครจ่าย",
     },
   },
 
@@ -259,9 +265,9 @@ export const collections = {
 
   /** SUC-109 (ADR 0012): stop a monthly plan. The Trip creator only. */
   stopPlan: {
-    title: "หยุดเก็บทุกเดือน?",
-    body: "เดือนข้างหน้าที่ยังไม่มีใครจ่ายหรือส่งสลิปจะถูกลบ ({count} เดือน) เดือนที่ถึงกำหนดแล้วหรือมีคนจ่ายแล้วยังอยู่เหมือนเดิม และทุกอย่างยังอยู่ในประวัติการแก้ไข",
-    confirm: "หยุดเก็บทุกเดือน",
+    title: "หยุดแผนเก็บนี้?",
+    body: "ครั้งข้างหน้าที่ยังไม่มีใครจ่ายหรือส่งสลิปจะถูกลบ ({count} ครั้ง) ครั้งที่ถึงกำหนดแล้วหรือมีคนจ่ายแล้วยังอยู่เหมือนเดิม และทุกอย่างยังอยู่ในประวัติการแก้ไข",
+    confirm: "หยุดแผนเก็บ",
     cancel: "ยกเลิก",
     stopping: "กำลังหยุด…",
   },

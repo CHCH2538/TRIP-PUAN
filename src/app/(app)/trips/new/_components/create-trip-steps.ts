@@ -1,8 +1,9 @@
-import { parseBaht } from "@/domain/money";
+import { parseBaht, type Satang } from "@/domain/money";
+import { plannedCollections, type RoundRepeat } from "@/domain/planned-rounds";
 import { parsePromptPayId } from "@/domain/promptpay-id";
 import { isTripCode } from "@/domain/trip-code";
 import { tripDateIssue, tripRangeIssue, tripTextIssue } from "@/domain/trip-input-limits";
-import { bangkokToday } from "@/domain/trip-phase";
+import { bangkokToday, isCalendarDate } from "@/domain/trip-phase";
 import type { ActionIssue } from "@/lib/action-result";
 import type { LookDraft } from "../../_components/look-draft";
 import { tripAccountSent, type AccountChoice, type PromptPayEntry } from "../../_components/promptpay-entry";
@@ -11,8 +12,21 @@ import { tripAccountSent, type AccountChoice, type PromptPayEntry } from "../../
 export const STEPS = ["details", "look", "money"] as const;
 export type Step = (typeof STEPS)[number];
 
-/** A Collection planned on the money step: baht per person as typed, and a due date. */
-export type CollectionDraft = { key: number; amount: string; dueDate: string };
+/**
+ * A round planned on the money step: baht per person as typed, and a due date. SUC-111: a round can repeat
+ * every week or month until a last date (starts at the Trip's start date) or a target per person, or both.
+ */
+export type CollectionDraft = { key: number; amount: string; dueDate: string; repeat: RoundRepeat; untilDate: string; target: string };
+
+/** A new round: one Collection. Its last date, if it is made to repeat, starts at the Trip's start date. */
+export const newCollectionDraft = (key: number, startDate: string): CollectionDraft => ({
+  key,
+  amount: "",
+  dueDate: "",
+  repeat: "once",
+  untilDate: startDate,
+  target: "",
+});
 
 /** SUC-86, "who holds the Pool money": the creator, or someone else / not sure yet (no Trip account yet). */
 export type HolderChoice = "me" | "later";
@@ -33,10 +47,13 @@ export type CreateTripDraft = {
   collections: CollectionDraft[];
 };
 
+/** A one-off round sends its amount and due date; a repeating one its stops as well (SUC-111). */
+type RoundSent = { amount: string; dueDate: string } | { amount: string; dueDate: string; repeat: "weekly" | "monthly"; untilDate: string; target: string };
+
 type MoneySent =
   | { tripAccount: "later"; collections: [] }
-  | { tripAccount: "personal"; collections: { amount: string; dueDate: string }[] }
-  | ({ tripAccount: "separate"; collections: { amount: string; dueDate: string }[] } & ({ promptPayQr: string } | { promptPayId: string }));
+  | { tripAccount: "personal"; collections: RoundSent[] }
+  | ({ tripAccount: "separate"; collections: RoundSent[] } & ({ promptPayQr: string } | { promptPayId: string }));
 
 /**
  * What the money step sends (createTripInput, trip-account.ts). "later" sends no account and no
@@ -45,12 +62,18 @@ type MoneySent =
  */
 export function moneySent(draft: Pick<CreateTripDraft, "holder" | "account" | "promptPay" | "collections">): MoneySent {
   if (draft.holder === "later") return { tripAccount: "later", collections: [] };
-  const collections = draft.collections.map(({ amount, dueDate }) => ({ amount, dueDate }));
+  const collections = draft.collections.map(({ amount, dueDate, repeat, untilDate, target }): RoundSent =>
+    repeat === "once" ? { amount, dueDate } : { amount, dueDate, repeat, untilDate, target },
+  );
   return { ...tripAccountSent(draft.account, draft.promptPay), collections };
 }
 
-/** A collection's field, by its position: the server reports `collections.<index>.amount`. */
-export type CollectionFieldName = `collections.${number}.amount` | `collections.${number}.dueDate`;
+/**
+ * A round's field, by its position: the server reports `collections.<index>.amount`. SUC-111: a repeating
+ * round's `untilDate`, `target`, and `stop` (the plan as a whole: no stop, too long, too many plans or rounds).
+ */
+export type CollectionField = "amount" | "dueDate" | "untilDate" | "target" | "stop";
+export type CollectionFieldName = `collections.${number}.${CollectionField}`;
 /** `dates`: the Trip's start and end, picked together in one field (SUC-88). */
 export type FieldName = "name" | "destination" | "dates" | "code" | "promptPayId" | CollectionFieldName;
 /**
@@ -58,7 +81,22 @@ export type FieldName = "name" | "destination" | "dates" | "code" | "promptPayId
  * `unavailable`: the server can't save a PromptPay right now (SUC-53); try again later.
  * `tooFar`, `tooLong`, `badCharacter`: the Trip input limits (SUC-93, src/domain/trip-input-limits.ts).
  */
-export type FieldError = "required" | "invalid" | "beforeStart" | "too_small" | "past" | "qr" | "unavailable" | "tooFar" | "tooLong" | "badCharacter";
+export type FieldError =
+  | "required"
+  | "invalid"
+  | "beforeStart"
+  | "too_small"
+  | "past"
+  | "qr"
+  | "unavailable"
+  | "tooFar"
+  | "tooLong"
+  | "badCharacter"
+  // SUC-111, a repeating round (ADR 0012's codes).
+  | "before_first"
+  | "too_many"
+  | "too_big"
+  | "too_many_plans";
 export type FieldErrors = Partial<Record<FieldName, FieldError>>;
 
 const FIELD_STEP: Record<Exclude<FieldName, CollectionFieldName>, Step> = {
@@ -99,19 +137,40 @@ export function checkStep(step: Step, draft: CreateTripDraft, today: string = ba
       if (!draft.promptPay.text.trim()) errors.promptPayId = "required";
       else if (!parsePromptPayId(draft.promptPay.text)) errors.promptPayId = "invalid";
     }
-    draft.collections.forEach((collection, index) => {
+    const rounds = draft.collections.map((collection, index) => {
       const satang = collection.amount.trim() ? parseBaht(collection.amount) : undefined;
       if (satang === undefined) errors[`collections.${index}.amount`] = "required";
       else if (satang === null) errors[`collections.${index}.amount`] = "invalid";
       else if (satang === 0) errors[`collections.${index}.amount`] = "too_small";
       if (!collection.dueDate) errors[`collections.${index}.dueDate`] = "required";
+      if (collection.repeat === "once") return { satang, target: null, untilDate: null };
+      const target = collection.target.trim() ? parseBaht(collection.target) : undefined;
+      if (target === null) errors[`collections.${index}.target`] = "invalid";
+      else if (target === 0) errors[`collections.${index}.target`] = "too_small";
+      if (collection.untilDate && !isCalendarDate(collection.untilDate)) errors[`collections.${index}.untilDate`] = "invalid";
+      return { satang, target, untilDate: collection.untilDate || null };
     });
+    // SUC-111: with every field readable, the plans themselves (the server runs the same function).
+    if (Object.keys(errors).every((field) => !isCollectionField(field as FieldName))) {
+      const planned = plannedCollections(
+        draft.collections.map((collection, index) => ({
+          repeat: collection.repeat,
+          amountSatang: rounds[index]!.satang as Satang,
+          dueDate: collection.dueDate,
+          untilDate: rounds[index]!.untilDate,
+          targetSatang: rounds[index]!.target ?? null,
+        })),
+      );
+      if (!planned.ok) {
+        for (const problem of planned.problems) errors[`collections.${problem.round}.${problem.path}`] ??= problem.code;
+      }
+    }
   }
   return errors;
 }
 
-const COLLECTION_PATH = /^collections\.\d+\.(amount|dueDate)$/;
-const COLLECTION_CODES: readonly string[] = ["required", "invalid", "too_small", "past"];
+const COLLECTION_PATH = /^collections\.\d+\.(amount|dueDate|untilDate|target|stop)$/;
+const COLLECTION_CODES: readonly string[] = ["required", "invalid", "too_small", "past", "before_first", "too_many", "too_big", "too_many_plans"];
 
 function fieldError(path: string, code: string): [FieldName, FieldError] | null {
   switch (path) {

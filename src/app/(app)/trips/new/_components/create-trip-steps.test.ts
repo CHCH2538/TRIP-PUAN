@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getStrings } from "@/strings";
-import { checkStep, errorsFromIssues, moneySent, type CreateTripDraft } from "./create-trip-steps";
+import { checkStep, errorsFromIssues, moneySent, newCollectionDraft, type CollectionDraft, type CreateTripDraft } from "./create-trip-steps";
 import { fieldErrorText } from "./field-error-text";
 
 const draft: CreateTripDraft = {
@@ -50,21 +50,21 @@ describe("checkStep", () => {
   it("money (SUC-86): 'use my Personal account' needs no PromptPay ID; planned collections are still checked", () => {
     const personal = { ...draft, account: "personal" as const, promptPay: { kind: "typed" as const, text: "" } };
     expect(checkStep("money", personal)).toEqual({});
-    expect(checkStep("money", { ...personal, collections: [{ key: 1, amount: "", dueDate: "2027-01-15" }] })).toEqual({ "collections.0.amount": "required" });
+    expect(checkStep("money", { ...personal, collections: [{ key: 1, amount: "", dueDate: "2027-01-15", repeat: "once" as const, untilDate: "", target: "" }] })).toEqual({ "collections.0.amount": "required" });
   });
 
   it("money (SUC-86): 'someone else' has nothing to check, whatever was typed before the choice", () => {
-    const later = { ...draft, holder: "later" as const, promptPay: { kind: "typed" as const, text: "12345" }, collections: [{ key: 1, amount: "", dueDate: "" }] };
+    const later = { ...draft, holder: "later" as const, promptPay: { kind: "typed" as const, text: "12345" }, collections: [{ key: 1, amount: "", dueDate: "", repeat: "once" as const, untilDate: "", target: "" }] };
     expect(checkStep("money", later)).toEqual({});
     expect(checkStep("money", { ...later, account: "personal" })).toEqual({});
   });
 
   it("money: each planned collection needs an amount above ฿0 and a due date", () => {
     const collections = [
-      { key: 1, amount: "10,000", dueDate: "2027-01-15" },
-      { key: 2, amount: "", dueDate: "" },
-      { key: 3, amount: "ten", dueDate: "2027-03-01" },
-      { key: 4, amount: "0", dueDate: "2027-03-01" },
+      { key: 1, amount: "10,000", dueDate: "2027-01-15", repeat: "once" as const, untilDate: "", target: "" },
+      { key: 2, amount: "", dueDate: "", repeat: "once" as const, untilDate: "", target: "" },
+      { key: 3, amount: "ten", dueDate: "2027-03-01", repeat: "once" as const, untilDate: "", target: "" },
+      { key: 4, amount: "0", dueDate: "2027-03-01", repeat: "once" as const, untilDate: "", target: "" },
     ];
     expect(checkStep("money", { ...draft, collections })).toEqual({
       "collections.1.amount": "required",
@@ -76,7 +76,7 @@ describe("checkStep", () => {
 });
 
 describe("moneySent (SUC-86): what the money step sends", () => {
-  const collections = [{ key: 7, amount: "500", dueDate: "2027-01-15" }];
+  const collections = [{ key: 7, amount: "500", dueDate: "2027-01-15", repeat: "once" as const, untilDate: "", target: "" }];
   const typed = { kind: "typed" as const, text: "0812345678" };
   const qr = { kind: "qr" as const, payload: "example-qr-text", id: { kind: "phone" as const, value: "0812345678" }, hadAmount: false };
 
@@ -214,5 +214,56 @@ describe("the Trip input limits on the details step (SUC-93): the form mirrors t
     // The older messages are as they were.
     expect(fieldErrorText(t.th, { name: "required" }, "name")).toBe(t.th.name);
     expect(fieldErrorText(t.th, { dates: "beforeStart" }, "dates")).toBe(t.th.beforeStart);
+  });
+});
+
+// SUC-111: a round can repeat weekly or monthly until a last date or a target (ADR 0012's rules).
+describe("repeating rounds (SUC-111)", () => {
+  const round = (over: Partial<CollectionDraft> = {}): CollectionDraft => ({
+    key: 1,
+    amount: "500",
+    dueDate: "2027-01-01",
+    repeat: "weekly",
+    untilDate: "2027-01-22",
+    target: "",
+    ...over,
+  });
+  const personal = { ...draft, account: "personal" as const, promptPay: { kind: "typed" as const, text: "" } };
+  const money = (collections: CollectionDraft[]) => checkStep("money", { ...personal, collections });
+
+  it("a new round starts once, with its last date at the Trip's start", () => {
+    expect(newCollectionDraft(3, "2027-04-03")).toEqual({ key: 3, amount: "", dueDate: "", repeat: "once", untilDate: "2027-04-03", target: "" });
+  });
+
+  it("a plan that can be made passes", () => {
+    expect(money([round()])).toEqual({});
+    expect(money([round({ repeat: "monthly", untilDate: "", target: "1,200" })])).toEqual({});
+  });
+
+  it("points at the stop that's wrong", () => {
+    expect(money([round({ untilDate: "", target: "" })])).toEqual({ "collections.0.stop": "required" });
+    expect(money([round({ untilDate: "2026-12-31" })])).toEqual({ "collections.0.untilDate": "before_first" });
+    expect(money([round({ untilDate: "2027-12-31" })])).toEqual({ "collections.0.stop": "too_many" });
+    expect(money([round({ target: "abc" })])).toEqual({ "collections.0.target": "invalid" });
+    expect(money([round(), round({ key: 2 }), round({ key: 3 }), round({ key: 4 })])).toEqual({ "collections.3.stop": "too_many_plans" });
+    const long = round({ untilDate: "2027-06-11" }); // 24 weeks
+    expect(money([long, { ...long, key: 2 }])).toEqual({ "collections.1.stop": "too_big" });
+  });
+
+  it("a one-off round ignores the stops it no longer shows", () => {
+    expect(money([round({ repeat: "once", untilDate: "", target: "abc" })])).toEqual({});
+  });
+
+  it("sends a repeating round's stops, and a one-off round as before", () => {
+    const sent = moneySent({ holder: "me", account: "personal", promptPay: { kind: "typed", text: "" }, collections: [round({ target: "2,000" }), round({ repeat: "once" })] });
+    expect(sent.collections).toEqual([
+      { amount: "500", dueDate: "2027-01-01", repeat: "weekly", untilDate: "2027-01-22", target: "2,000" },
+      { amount: "500", dueDate: "2027-01-01" },
+    ]);
+  });
+
+  it("maps the server's stop codes to the round's fields", () => {
+    expect(errorsFromIssues([{ path: "collections.2.stop", code: "too_big" }]).errors).toEqual({ "collections.2.stop": "too_big" });
+    expect(errorsFromIssues([{ path: "collections.0.untilDate", code: "before_first" }]).errors).toEqual({ "collections.0.untilDate": "before_first" });
   });
 });

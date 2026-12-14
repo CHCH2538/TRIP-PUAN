@@ -2,9 +2,9 @@ import "server-only";
 import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import { nextCollectionNumber } from "@/domain/collections";
-import { parseBaht, type Satang } from "@/domain/money";
-import { monthlyCollections } from "@/domain/monthly-collections";
-import { bangkokToday, isCalendarDate } from "@/domain/trip-phase";
+import type { Satang } from "@/domain/money";
+import { MAX_OPEN_PLANS, monthlyCollections } from "@/domain/monthly-collections";
+import { bangkokToday } from "@/domain/trip-phase";
 import { addChange } from "./change-history";
 import {
   actorMemberRow,
@@ -18,11 +18,11 @@ import {
   listPaymentRows,
   poolWalletRoles,
 } from "./collections";
-import { bahtAmount, dueDate, memberBahtAmount, optionalName } from "./fields";
+import { bahtAmount, dueDate, memberBahtAmount, optionalName, targetAmount, untilDate } from "./fields";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { inTransaction, TRANSACTION_MAX_OPERATIONS } from "./pool-expenses";
 import { originOf } from "./record-origin";
-import { DATABASE_ID, MAX_COLLECTION_NUMBER, MAX_SATANG, TABLES } from "./schema";
+import { DATABASE_ID, MAX_COLLECTION_NUMBER, TABLES } from "./schema";
 import { rowId } from "./trips";
 
 /**
@@ -39,35 +39,8 @@ import { rowId } from "./trips";
  * refused (`stop` / `too_big`) before anything is staged.
  */
 
-function fail(ctx: z.RefinementCtx, code: string): typeof z.NEVER {
-  ctx.addIssue({ code: "custom", message: code, params: { code } });
-  return z.NEVER;
-}
-
-/** The last due date: empty means none (null), otherwise a calendar day. */
-const untilDate = z
-  .string()
-  .optional()
-  .transform((text, ctx) => {
-    if (!text) return null;
-    if (!isCalendarDate(text)) return fail(ctx, "invalid");
-    return text;
-  });
-
-/** The target per Member: empty means none (null), otherwise more than ฿0. */
-const targetAmount = z
-  .string()
-  .optional()
-  .transform((text, ctx): Satang | null => {
-    if (!text?.trim()) return null;
-    const satang = parseBaht(text);
-    if (satang === null || satang > MAX_SATANG) return fail(ctx, "invalid");
-    if (satang < 1) return fail(ctx, "too_small");
-    return satang;
-  });
-
-/** Plans with a month still ahead that one Trip may have at once (security review M3, reminder pushes). */
-export const MAX_OPEN_PLANS = 3;
+/** Plans with a round still ahead that one Trip may have at once (security review M3, reminder pushes). */
+export { MAX_OPEN_PLANS };
 
 /** Room for " 12/24" after a typed name, inside the 60 the column holds. */
 const NAME_MAX = 54;
@@ -80,7 +53,9 @@ export const createMonthlyCollections = defineMutation({
   input: z.object({
     tripId: rowId,
     name: optionalName(NAME_MAX),
-    /** Each month, per Member. */
+    /** Every week or every month (SUC-111). Left out: every month. */
+    cadence: z.enum(["weekly", "monthly"]).default("monthly"),
+    /** Each week or month, per Member. */
     amount: bahtAmount,
     /** The first due date; its day of the month repeats. */
     dueDate,
@@ -93,6 +68,7 @@ export const createMonthlyCollections = defineMutation({
   run: async (ctx, input): Promise<{ collectionIds: string[] }> => {
     const { db } = ctx;
     const plan = monthlyCollections({
+      cadence: input.cadence,
       firstDueDate: input.dueDate,
       amountSatang: input.amount,
       untilDate: input.untilDate,
