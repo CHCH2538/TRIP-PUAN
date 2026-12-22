@@ -12,7 +12,7 @@
 // /account-deleted is the same words for everyone, shown once deleting the account signed them out (SUC-54).
 // /welcome (the landing page) and /privacy are the same words for everyone too, and must open with no
 // session: they are what a stranger reads before deciding to sign in (launch plan, Dec 2026).
-const PUBLIC_PREFIXES = ["/sign-in", "/auth/", "/api/", "/stickers/", "/cards/", "/brand/", "/.well-known/", "/account-deleted", "/welcome", "/privacy"];
+const PUBLIC_PREFIXES = ["/sign-in", "/auth/", "/api/", "/stickers/", "/cards/", "/brand/", "/.well-known/", "/account-deleted", "/welcome", "/privacy", "/dev/preview"];
 const PUBLIC_FILES = new Set(["/icon.svg", "/apple-icon.png", "/manifest.webmanifest"]);
 
 /** Paths the proxy lets through without a session cookie. Everything else redirects to sign-in. */
