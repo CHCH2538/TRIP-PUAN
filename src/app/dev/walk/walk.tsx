@@ -19,6 +19,10 @@ async function load(frame: HTMLIFrameElement, url: string): Promise<Document | n
   });
   const doc = frame.contentDocument;
   if (!doc) return null;
+  // A phone's scrollbars take no width; this browser's do.
+  const bars = doc.createElement("style");
+  bars.textContent = "*{scrollbar-width:none!important}*::-webkit-scrollbar{display:none!important}";
+  doc.head.append(bars);
   await Promise.race([doc.fonts.ready, wait(4000)]);
   // Streaming: a page still on its skeleton says so with aria-busy.
   for (let i = 0; i < 20 && doc.querySelector("[aria-busy=true]") && !url.includes("/states/"); i++) await wait(250);
@@ -158,66 +162,70 @@ export function Walk({ shots, errors, info }: { shots: Shot[]; errors: string[];
       setReport(`FINISHED ${picked.length} shots, ${found.size} kinds\n${q.get("quiet") ? "" : notes.join("\n")}\n====\n${body.join("\n")}`);
     };
 
-    // ?wall=0-30&l=th&w=375&per=5  every page of every shot, laid out in rows; #<row> slides to a row.
-    const wall = async (spec: string) => {
+    const H = 960;
+    const pagesOf = (doc: Document) => {
+      const dialog = [...doc.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1);
+      const inner = dialog && [...dialog.querySelectorAll<HTMLElement>("*")].find((e) => /auto|scroll/.test(doc.defaultView!.getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 24);
+      const total = inner ? inner.scrollHeight : dialog ? 0 : doc.scrollingElement!.scrollHeight;
+      const view = inner ? inner.clientHeight : H;
+      return total > view + 24 ? 1 + Math.ceil((total - view) / (view - (inner ? 40 : 60))) : 1;
+    };
+    const planKey = (lang: string, w: number) => `plan:${lang}:${w}`;
+
+    // ?plan=0-60&l=th&w=375  counts the screens of each page and keeps the list in this browser.
+    const plan = async (spec: string) => {
       const [from, to] = spec.split("-").map(Number);
-      const picked = q.get("only") ? q.get("only")!.split(",").map((id) => shots.find((s) => s.id === id)).filter((s): s is Shot => Boolean(s)) : shots.slice(from, to! + 1);
-      const widths = (q.get("w") ?? "375").split(",").map(Number);
-      const langs = (q.get("l") ?? "th").split(",");
-      const h = 960;
-      const most = Number(q.get("pages") ?? 4);
-      document.documentElement.style.overflow = "hidden";
-      document.body.style.overflow = "hidden";
-      host.setAttribute("aria-hidden", "true");
-      host.style.cssText = `display:flex;flex-wrap:wrap;gap:0 5px;align-content:flex-start;width:${Number(q.get("per") ?? 5) * (widths[0]! + 5)}px`;
-      const slide = () => { host.style.transform = `translateY(-${Number(location.hash.slice(1) || 0) * (h + 20)}px)`; };
-      addEventListener("hashchange", slide);
-      slide();
-      const jobs = picked.flatMap((shot) => langs.flatMap((lang) => widths.map((w) => {
-        const slot = document.createElement("div");
-        slot.style.display = "contents";
-        host.append(slot);
-        return { shot, lang, w, slot };
-      })));
+      const lang = q.get("l") ?? "th";
+      const w = Number(q.get("w") ?? 375);
+      const saved: Record<string, number> = JSON.parse(localStorage.getItem(planKey(lang, w)) ?? "{}");
+      const jobs = shots.slice(from, to! + 1);
       const all = jobs.length;
-      const tile = (slot: HTMLElement, w: number, label: string) => {
-        const box = document.createElement("div");
-        box.style.cssText = `width:${w}px;height:${h + 20}px;font:11px/18px monospace;overflow:hidden`;
-        const f = document.createElement("iframe");
-        f.style.cssText = `display:block;width:${w}px;height:${h}px;border:0;outline:1px solid #bbb`;
-        box.append(f, label);
-        slot.append(box);
-        return f;
-      };
+      const odd: string[] = [];
       let done = 0;
-      const worker = async () => {
-        for (let job = jobs.shift(); job; job = jobs.shift()) {
-          const { shot, lang, w, slot } = job;
-          let pages = 1;
-          for (let page = 0; page < pages; page++) {
-            const f = tile(slot, w, `${shot.id} ${lang} ${w} p${page}`);
-            const doc = await load(f, withLang(shot.u, lang));
-            if (!doc) continue;
-            only(doc, shot.b);
-            await wait(60);
-            if (page === 0) {
-              const dialog = [...doc.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1);
-              const inner = dialog && [...dialog.querySelectorAll<HTMLElement>("*")].find((e) => /auto|scroll/.test(doc.defaultView!.getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 24);
-              const total = inner ? inner.scrollHeight : dialog ? 0 : doc.scrollingElement!.scrollHeight;
-              const view = inner ? inner.clientHeight : h;
-              if (total > view + 24) pages = Math.min(most, 1 + Math.ceil((total - view) / (view - (inner ? 40 : 60))));
-            }
-            scrollTo(doc, page, h);
-          }
-          done++;
-          setReport(`WALL ${done} of ${all}, tiles ${host.querySelectorAll("iframe").length}`);
+      await Promise.all(Array.from({ length: Number(q.get("p") ?? 6) }, async () => {
+        const f = make(w, H);
+        for (let shot = jobs.shift(); shot; shot = jobs.shift()) {
+          const doc = await load(f, withLang(shot.u, lang));
+          if (!doc) odd.push(shot.id);
+          else { only(doc, shot.b); await wait(60); saved[shot.id] = pagesOf(doc); }
+          setReport(`PLANNING ${++done} of ${all}`);
         }
-      };
-      await Promise.all(Array.from({ length: Number(q.get("p") ?? 5) }, worker));
-      setReport(`FULL ${all} shots, tiles ${host.querySelectorAll("iframe").length}`);
+        f.remove();
+      }));
+      localStorage.setItem(planKey(lang, w), JSON.stringify(saved));
+      setReport(`PLANNED ${Object.keys(saved).length} shots, ${Object.values(saved).reduce((x, y) => x + y, 0)} screens; not read: ${odd.join(" ") || "none"}`);
     };
 
-    if (q.get("wall")) void wall(q.get("wall")!);
+    // ?row=3&l=th&w=375&per=5  one row of the kept list; ?tiles=id:0,id:1 names them.
+    const row = async () => {
+      const lang = q.get("l") ?? "th";
+      const w = Number(q.get("w") ?? 375);
+      const per = Number(q.get("per") ?? 5);
+      const saved: Record<string, number> = JSON.parse(localStorage.getItem(planKey(lang, w)) ?? "{}");
+      const skip = new RegExp(q.get("skip") ?? "^g-");
+      const listed = shots.filter((s) => s.id in saved && !skip.test(s.id)).flatMap((s) => Array.from({ length: Math.min(saved[s.id]!, 6) }, (_, i) => [s.id, i] as const));
+      const k = Number(q.get("row") ?? 0);
+      const tiles = q.get("tiles") ? q.get("tiles")!.split(",").map((x) => [x.split(":")[0]!, Number(x.split(":")[1] ?? 0)] as const) : listed.slice(k * per, k * per + per);
+      host.style.gap = "5px";
+      await Promise.all(tiles.map(async ([id, page]) => {
+        const shot = shots.find((s) => s.id === id)!;
+        const box = document.createElement("div");
+        box.style.cssText = `flex:none;width:${w}px;font:11px/18px monospace`;
+        const f = document.createElement("iframe");
+        f.style.cssText = `display:block;width:${w}px;height:${H}px;border:0;outline:1px solid #bbb`;
+        box.append(f, `${id} ${lang} ${w} p${page}`);
+        host.append(box);
+        const doc = await load(f, withLang(shot.u, lang));
+        if (!doc) return;
+        only(doc, shot.b);
+        await wait(60);
+        scrollTo(doc, page, H);
+      }));
+      setReport(`READY row ${k} of ${Math.ceil(listed.length / per)}`);
+    };
+
+    if (q.get("plan")) void plan(q.get("plan")!);
+    else if (q.get("row") || q.get("tiles")) void row();
     else if (q.get("v")) void view(q.get("v")!);
     else if (q.get("m") || q.get("only")) void run(q.get("m") ?? "0-0");
     else setReport(`READY list\n${errors.length ? `ERRORS\n${errors.join("\n")}\n` : "no seed errors\n"}${JSON.stringify(info)}\n${shots.map((s, i) => `${i} ${s.id} ${s.u}`).join("\n")}`);
