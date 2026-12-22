@@ -34,6 +34,7 @@ import { ApprovalsDemos } from "./approvals-demos";
 import { BalanceDemos } from "./balance-demos";
 import { CollectionsDemos } from "./collections-demos";
 import { CreateTripDemos } from "./create-trip-demos";
+import { RoundLayoutDemos } from "./round-layout-demos";
 import { ExpensesDemos } from "./expenses-demos";
 import { SideExpensesDemos } from "./side-expenses-demos";
 import { isPreviewEnabled } from "./enabled";
@@ -702,6 +703,10 @@ export default function PreviewPage() {
 
       <Block id="create-trip" name="Create trip (SUC-8)">
         <CreateTripDemos />
+      </Block>
+
+      <Block id="round-layout" name="Round fields at phone widths (SUC-112)">
+        <RoundLayoutDemos />
       </Block>
 
       <Block id="themes" name="Trip themes">

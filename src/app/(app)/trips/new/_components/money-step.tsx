@@ -218,7 +218,7 @@ export function MoneyStep({
               role="group"
               aria-label={title}
               data-collection-key={collection.key}
-              className="@container mt-2.5 border-2 border-ink bg-surface-raised px-3 pt-1 pb-3.5"
+              className="mt-2.5 border-2 border-ink bg-surface-raised px-3 pt-1 pb-3.5"
             >
               <div className="-mr-2 flex items-center justify-between text-body leading-[1.3] font-bold">
                 <span>{title}</span>
@@ -245,9 +245,10 @@ export function MoneyStep({
                   </label>
                 ))}
               </fieldset>
-              {/* One column on phones: a native date input needs about 170px to show a whole date. Two
-                  columns once the row is wide enough for both. */}
-              <div className="grid grid-cols-1 gap-x-2.5 @min-[22rem]:grid-cols-2 [&>*]:mt-1.5 [&>*]:min-w-0 [&>*]:grid-cols-[minmax(0,1fr)] [&>*>span]:px-2.5">
+              {/* SUC-112 (Ch's pick): one full-width row per field at every width, in the Field's own 16px
+                  spacing. Two columns stretched each box to its neighbour's height when only one had a help
+                  line, so the money and date boxes didn't line up. */}
+              <div className="[&>*]:min-w-0">
                 <AmountField
                   label={collection.repeat === "weekly" ? t.perWeek : collection.repeat === "monthly" ? t.perMonth : t.collectionAmount}
                   value={collection.amount}
