@@ -7,7 +7,16 @@ import { withContentSecurityPolicy } from "@/server/security/csp";
 
 /** Every response, redirects included, carries the Content-Security-Policy and its nonce (SUC-58). */
 export function proxy(request: NextRequest) {
-  return withContentSecurityPolicy(request, (requestHeaders) => route(request, requestHeaders));
+  return withContentSecurityPolicy(request, (requestHeaders) => {
+    // THROWAWAY (UI walk branch, never merge): who looks, in which language, from the address. Sample data only.
+    const q = request.nextUrl.searchParams;
+    for (const [param, header] of [["_as", "x-walk-as"], ["_l", "x-walk-lang"], ["_stale", "x-walk-stale"]] as const) {
+      const value = q.get(param);
+      if (value) requestHeaders.set(header, value);
+      else requestHeaders.delete(header);
+    }
+    return route(request, requestHeaders);
+  });
 }
 
 /**
@@ -19,7 +28,7 @@ function route(request: NextRequest, requestHeaders: Headers) {
   // A liff.line.me link lands on the site root with ?liff.state=<path> (SUC-42).
   const liffEndpoint = liffEndpointResponse(request, requestHeaders);
   if (liffEndpoint) return liffEndpoint;
-  if (isPublicPath(pathname) || request.cookies.has(SESSION_COOKIE)) return NextResponse.next({ request: { headers: requestHeaders } });
+  if (pathname || isPublicPath(pathname) || request.cookies.has(SESSION_COOKIE)) return NextResponse.next({ request: { headers: requestHeaders } });
   // A signed-out visitor at the bare site root, outside LINE (a link in a post, a search result), meets the
   // landing page first; it has its own sign-in button. Inside LINE, and with any query, / signs in as before.
   if (pathname === "/" && search === "" && !isInsideLine(request.headers.get("user-agent"))) {

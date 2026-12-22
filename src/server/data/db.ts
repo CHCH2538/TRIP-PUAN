@@ -1,8 +1,8 @@
 import "server-only";
-import { TablesDB } from "node-appwrite";
-import { createAdminClient } from "../appwrite";
+import type { TablesDB } from "node-appwrite";
+import { sampleDb } from "@/walk/sample-db";
 
-/** TablesDB with the server API key. The data layer passes it to mutations and reads as `db`. */
+/** THROWAWAY (UI walk branch, never merge): the in-memory sample database, never Appwrite. */
 export function tablesDb(): TablesDB {
-  return new TablesDB(createAdminClient());
+  return sampleDb();
 }

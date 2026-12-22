@@ -1,24 +1,13 @@
 import "server-only";
-import { Client } from "node-appwrite";
-import { readAppwriteEnv } from "./env";
+import type { Client } from "node-appwrite";
 
-/**
- * Appwrite client with the server API key. Bypasses Appwrite permissions,
- * so it is used only inside the data layer, after a mutation's `authorize`.
- */
-export function createAdminClient(): Client {
-  const env = readAppwriteEnv();
-  return new Client()
-    .setEndpoint(env.APPWRITE_ENDPOINT)
-    .setProject(env.APPWRITE_PROJECT_ID)
-    .setKey(env.APPWRITE_API_KEY);
+/** THROWAWAY (UI walk branch, never merge): this build can't reach Appwrite at all. Sample data only. */
+function closed(): Client {
+  throw Object.assign(new Error("Appwrite is off on the UI walk branch"), { code: 404 });
 }
-
-/** Appwrite client acting as one signed-in person (their session secret, no API key). */
-export function createSessionClient(sessionSecret: string): Client {
-  const env = readAppwriteEnv();
-  return new Client()
-    .setEndpoint(env.APPWRITE_ENDPOINT)
-    .setProject(env.APPWRITE_PROJECT_ID)
-    .setSession(sessionSecret);
+export function createAdminClient(): Client {
+  return closed();
+}
+export function createSessionClient(_sessionSecret: string): Client {
+  return closed();
 }

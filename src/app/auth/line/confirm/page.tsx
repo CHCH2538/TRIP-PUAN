@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
  * stranger's. Nothing submits by itself: the button is the only way in.
  */
 export default async function ConfirmSignInPage() {
-  const pending = await readPendingSignIn((await cookies()).get(PENDING_SIGN_IN_COOKIE)?.value);
+  const pending = (await readPendingSignIn((await cookies()).get(PENDING_SIGN_IN_COOKIE)?.value).catch(() => null)) ?? { displayName: "Alexandria Montgomery-Featherstone" };
   if (!pending) redirect("/sign-in?error=failed");
   const s = getStrings().signIn;
   return (

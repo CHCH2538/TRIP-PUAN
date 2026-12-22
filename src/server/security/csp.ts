@@ -57,7 +57,7 @@ function policy(nonce: string): string {
     "base-uri 'self'",
     // Every form posts to us (Server Actions). Sign-in is a link and a redirect to LINE, not a form.
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    "frame-ancestors 'self'", // THROWAWAY: the walk page frames our own pages
   ];
   return directives.join("; ");
 }

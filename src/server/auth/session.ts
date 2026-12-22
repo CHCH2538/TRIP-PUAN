@@ -1,5 +1,6 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { PEOPLE, type Who } from "@/walk/sample-db";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { Account, Users } from "node-appwrite";
@@ -47,20 +48,12 @@ const OUR_SESSION_PROVIDER = "server";
  * If those reads fail the person stays signed in, just never fresh.
  */
 export const getActor = cache(async (): Promise<Actor | null> => {
-  const secret = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!secret) return null;
-  const api = new Account(createSessionClient(secret));
-  const session = api.getSession({ sessionId: "current" }).catch(() => null);
-  try {
-    const account = await api.get();
-    const actor: Actor = { userId: account.$id, name: account.name };
-    const current = await session;
-    if (!current || current.provider !== OUR_SESSION_PROVIDER || !isFreshSignIn({ ...actor, signedInAt: current.$createdAt })) return actor;
-    const fresh = await hasFreshSession(tablesDb(), current.$id, account.$id).catch(() => false);
-    return fresh ? { ...actor, signedInAt: current.$createdAt } : actor;
-  } catch {
-    return null;
-  }
+  // THROWAWAY (UI walk branch, never merge): one of the invented people, picked by the page address.
+  const h = await headers();
+  const who = h.get("x-walk-as") ?? "ton";
+  if (who === "none") return null;
+  const person = PEOPLE[who as Who] ?? PEOPLE.ton;
+  return { ...person, ...(h.get("x-walk-stale") ? {} : { signedInAt: new Date().toISOString() }) };
 });
 
 /** For the LINE bot: the person behind a LINE user ID from a signature-checked event, or null. */

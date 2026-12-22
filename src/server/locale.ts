@@ -1,5 +1,5 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { locales, type Strings } from "@/strings";
 import { LOCALE_COOKIE, parseLocale, type Locale } from "@/strings/locale";
@@ -55,7 +55,7 @@ export async function markSignedOutChoice(locale: Locale): Promise<void> {
 export const getLocale = cache(async (): Promise<Locale> => {
   let value: string | undefined;
   try {
-    value = (await cookies()).get(LOCALE_COOKIE)?.value;
+    value = (await headers()).get("x-walk-lang") ?? (await cookies()).get(LOCALE_COOKIE)?.value;
   } catch {
     value = undefined; // no request scope
   }

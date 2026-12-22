@@ -66,7 +66,7 @@ export const readLineAddFriendUrl = (source?: EnvSource): string | null =>
   parseEnv(lineAddFriendEnvSchema, source).LINE_ADD_FRIEND_URL ?? null;
 
 /** LINE Login channel settings, read only when someone signs in. */
-export const readLineLoginEnv = (source?: EnvSource): LineLoginEnv => parseEnv(lineLoginEnvSchema, source);
+export const readLineLoginEnv = (_source?: EnvSource): LineLoginEnv => { void lineLoginEnvSchema; throw new Error("LINE is off on the UI walk branch"); };
 
 const lineBotEnvSchema = z
   .object({
@@ -85,7 +85,7 @@ const lineBotEnvSchema = z
 export type LineBotEnv = z.output<typeof lineBotEnvSchema>;
 
 /** LINE Messaging API channel (the bot), read when the webhook is called or a push is sent. */
-export const readLineBotEnv = (source?: EnvSource): LineBotEnv => parseEnv(lineBotEnvSchema, source);
+export const readLineBotEnv = (_source?: EnvSource): LineBotEnv => { void lineBotEnvSchema; throw new Error("LINE is off on the UI walk branch"); };
 
 /** The one minimum for CRON_SECRET, for every scheduled job. Shorter counts as unset. */
 export const CRON_SECRET_MIN_LENGTH = 32;
@@ -96,7 +96,7 @@ const cronEnvSchema = z.object({
 });
 
 /** The shared secret that guards the scheduled jobs (reminders, Slip drafts), read when a job is called. */
-export const readCronEnv = (source?: EnvSource): z.output<typeof cronEnvSchema> => parseEnv(cronEnvSchema, source);
+export const readCronEnv = (source?: EnvSource): z.output<typeof cronEnvSchema> => { void source; void cronEnvSchema; throw new Error("Cron is off on the UI walk branch"); };
 
 const promptPayKeyEnvSchema = z.object({
   // SUC-53: 32 random bytes as 64 hex characters (`openssl rand -hex 32`). Unset or blank: in dev and
