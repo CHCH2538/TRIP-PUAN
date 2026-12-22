@@ -167,7 +167,8 @@ async function sendingFacts(db: Db, mutation: string, { tripId, collectionId, me
   // Whose account the QR paid is unknown while a new Money holder is asked (security, SUC-9).
   if (wallet.pendingHolderMemberId) throw invalid(mutation, "slip", "holder_changing");
   // SUC-86: with no Trip account there was nowhere to pay, so there is no Slip to take (ADR 0008 section 5).
-  if (!hasTripAccount(wallet.promptPayId)) throw invalid(mutation, "slip", "no_account");
+  // SUC-113: nor on a Trip with no pool, whatever account it had before.
+  if (trip.noPool || !hasTripAccount(wallet.promptPayId)) throw invalid(mutation, "slip", "no_account");
   if (!collection) {
     const waiting = await listSlipRows(db, [Query.equal("tripId", tripId), Query.equal("memberId", me.$id), Query.equal("status", "waiting")]);
     if (waiting.some((s) => !s.collectionId)) throw invalid(mutation, "slip", "already_waiting");

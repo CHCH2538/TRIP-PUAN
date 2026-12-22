@@ -21,7 +21,7 @@ import { getRawRequestStrings } from "@/strings/use-strings";
 import { listRepaymentRows, repaidSatangOf } from "./advance-repayments";
 import { addChange, type FieldChange } from "./change-history";
 import { cancelHolderRequestOnLock } from "./holder-request-lock";
-import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, isLeftMember, listMemberRows, poolWalletRoles } from "./collections";
+import { actorMemberRow, creatorOrMoneyHolderOfOpenTrip, isLeftMember, listMemberRows, poolManagerOfOpenTrip, poolWalletRoles } from "./collections";
 import { bahtAmount, choice, optionalName, requiredText, spentOn } from "./fields";
 import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext } from "./mutation";
 import { canAttachReceiptFor, receiptViewOf, type ReceiptView } from "./receipts";
@@ -341,7 +341,7 @@ async function formBase(ctx: Ctx, tripId: string, me: MemberRow, members: Member
 
 /** S11 create: the form's props, for the Trip creator or Money holder of an open Trip only (null otherwise). */
 export async function getNewPoolExpenseFor(ctx: Ctx, tripId: string): Promise<PoolExpenseForm | null> {
-  if (!(await creatorOrMoneyHolderOfOpenTrip(ctx, tripId))) return null;
+  if (!(await poolManagerOfOpenTrip(ctx, tripId))) return null;
   const me = await actorMemberRow(ctx, tripId);
   if (!me) return null;
   const [members, expenses] = await Promise.all([listMemberRows(ctx.db, tripId), listExpenseRows(ctx.db, tripId)]);
@@ -406,9 +406,9 @@ export async function getPoolExpenseFor(ctx: Ctx, tripId: string, expenseId: str
   return { expense, canManage: managerId !== null, canAttachReceipt, canWaiveReceipt, form, version: poolExpenseVersionOf(row, shares) };
 }
 
-/** True when the actor may record Pool expenses: the Trip creator or Money holder of an open Trip. */
+/** True when the actor may record Pool expenses: the Trip creator or Money holder of an open Trip with a pool. */
 export async function canRecordPoolExpenseFor(ctx: Ctx, tripId: string): Promise<boolean> {
-  return (await creatorOrMoneyHolderOfOpenTrip(ctx, tripId)) !== null;
+  return (await poolManagerOfOpenTrip(ctx, tripId)) !== null;
 }
 
 /**
@@ -531,7 +531,7 @@ export function recordFields(e: { title: string; amountSatang: number; spentOn: 
 
 /** Re-read just before writing: the actor may have stopped being Trip creator or Money holder, or the Trip closed. */
 async function managerNow(ctx: Ctx, tripId: string, mutation: string): Promise<MemberRow> {
-  const [me, managerId] = await Promise.all([actorMemberRow(ctx, tripId), creatorOrMoneyHolderOfOpenTrip(ctx, tripId)]);
+  const [me, managerId] = await Promise.all([actorMemberRow(ctx, tripId), poolManagerOfOpenTrip(ctx, tripId)]);
   if (!me || managerId === null) throw new ForbiddenError(mutation);
   return me;
 }
@@ -551,7 +551,7 @@ export async function inTransaction(db: Db, write: (transactionId: string) => Pr
 export const recordPoolExpense = defineMutation({
   name: "recordPoolExpense",
   input: recordInput,
-  authorize: async (ctx, input) => (await creatorOrMoneyHolderOfOpenTrip(ctx, input.tripId)) !== null,
+  authorize: async (ctx, input) => (await poolManagerOfOpenTrip(ctx, input.tripId)) !== null,
   run: async (ctx, input): Promise<{ expenseId: string }> => {
     const { db } = ctx;
     const me = await managerNow(ctx, input.tripId, recordPoolExpense.name);

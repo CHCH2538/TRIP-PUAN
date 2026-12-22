@@ -235,6 +235,15 @@ export async function creatorOrMoneyHolderOfOpenTrip(ctx: Ctx, tripId: string): 
 }
 
 /**
+ * creatorOrMoneyHolderOfOpenTrip, on a Trip with a pool (SUC-113, ADR 0014): whoever may start a Collection
+ * or record a Pool expense. Null on a Trip with no pool, for everyone: nothing goes in or out of a pool there.
+ */
+export async function poolManagerOfOpenTrip(ctx: Ctx, tripId: string): Promise<string | null> {
+  const managerId = await creatorOrMoneyHolderOfOpenTrip(ctx, tripId);
+  return managerId !== null && !(await getTripRecord(ctx.db, tripId))?.noPool ? managerId : null;
+}
+
+/**
  * SUC-106 (ADR 0011 section 1): the actor's Member ID when they are the Trip creator, an active Member,
  * on a Trip that is not Closed or archived, before any Settlement row exists (settlement-row.ts: the
  * same test as acceptsSlips, which sits in settlement.ts and can't be imported here). The Money holder
@@ -268,7 +277,7 @@ export async function listCollectionsFor(
 ): Promise<{ collections: CollectionListItem[]; canManage: boolean } | null> {
   if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
   if (!(await actorMemberRow(ctx, tripId))) return null;
-  const [rows, managerId] = await Promise.all([listCollectionRows(ctx.db, tripId), creatorOrMoneyHolderOfOpenTrip(ctx, tripId)]);
+  const [rows, managerId] = await Promise.all([listCollectionRows(ctx.db, tripId), poolManagerOfOpenTrip(ctx, tripId)]);
   return {
     collections: rows.map((r) => ({ id: r.$id, number: r.number, name: r.name, dueDate: r.dueDate })),
     canManage: managerId !== null,
@@ -285,7 +294,7 @@ export async function getNewCollectionFor(
   ctx: Ctx,
   tripId: string,
 ): Promise<{ members: NewCollectionMember[]; leftMembers: NewCollectionMember[]; collectionNumber: number; tripStartDate: string | null } | null> {
-  if (!(await creatorOrMoneyHolderOfOpenTrip(ctx, tripId))) return null;
+  if (!(await poolManagerOfOpenTrip(ctx, tripId))) return null;
   // SUC-86: no form for a Collection that can't be started (createCollection's gate).
   if (!(await poolWalletRoles(ctx.db, tripId)).hasTripAccount) return null;
   const [members, collections, trip] = await Promise.all([listMemberRows(ctx.db, tripId), listCollectionRows(ctx.db, tripId), getTripRecord(ctx.db, tripId)]);
@@ -433,7 +442,7 @@ const collectionFields = {
 export const createCollection = defineMutation({
   name: "createCollection",
   input: z.object({ tripId: rowId, ...collectionFields }),
-  authorize: async (ctx, input) => (await creatorOrMoneyHolderOfOpenTrip(ctx, input.tripId)) !== null,
+  authorize: async (ctx, input) => (await poolManagerOfOpenTrip(ctx, input.tripId)) !== null,
   run: async (ctx, input): Promise<{ collectionId: string }> => {
     const { db } = ctx;
     const [me, members, collections, roles] = await Promise.all([

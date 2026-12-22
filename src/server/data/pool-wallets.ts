@@ -216,7 +216,9 @@ export const proposeMoneyHolder = defineMutation({
   name: "proposeMoneyHolder",
   input: z.object({ tripId: rowId, memberId: rowId }),
   authorize: async (ctx, input) => {
-    if (!(await creatorOfOpenTrip(ctx, input.tripId))) return false;
+    const trip = await creatorOfOpenTrip(ctx, input.tripId);
+    // SUC-113: a Trip with no pool has no pool money for anyone to hold.
+    if (!trip || trip.noPool) return false;
     if (await moneyHolderLock.hasMoneyMoved(ctx.db, input.tripId)) return false;
     const [member, holderId] = await Promise.all([
       getMemberOfTrip(ctx.db, input.tripId, input.memberId),
@@ -438,7 +440,8 @@ async function currentHolderOf(ctx: Ctx, tripId: string) {
   if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
   const [trip, me] = await Promise.all([getTripRecord(ctx.db, tripId), getMemberByUser(ctx.db, tripId, ctx.actor.userId)]);
   // A Left member is read-only (SUC-26): they never set or change where Pool money goes.
-  if (!trip || !acceptsChanges(trip) || !me || isLeftMember(me)) return null;
+  // SUC-113: nor does anyone while the Trip has no pool. An account set before stays as it was, unused.
+  if (!trip || trip.noPool || !acceptsChanges(trip) || !me || isLeftMember(me)) return null;
   const wallet = await walletNow(ctx.db, tripId, trip);
   if (!wallet || wallet.moneyHolderMemberId !== me.$id) return null;
   return { trip, wallet, me };

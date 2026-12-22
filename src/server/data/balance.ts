@@ -2,6 +2,7 @@ import "server-only";
 import { getStrings } from "@/strings";
 import { memberBalances, type MemberBalance } from "@/domain/balance";
 import type { Satang } from "@/domain/money";
+import { isOwedBack } from "@/domain/no-pool";
 import { poolWalletFigures } from "@/domain/pool-wallet";
 import { bangkokDay } from "@/domain/thai-date";
 import { bangkokToday, tripPhaseInfo, type TripPhaseInfo } from "@/domain/trip-phase";
@@ -63,6 +64,16 @@ function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[
 
 const share = (row: { memberId: string; amountSatang: number }) => ({ memberId: row.memberId, satang: row.amountSatang });
 
+/**
+ * The Side expenses that move a Balance (SUC-113, ADR 0014): a treat, or a bill only for its payer, owes
+ * nobody anything, so it is in no Balance, no breakdown and no Settlement. That also keeps a hidden bill's
+ * title, and that its payer has one at all, out of every figure other Members see.
+ */
+const owedBack = (rows: Pick<BalanceRows, "sideExpenses" | "sideShares">): SideExpenseRow[] => {
+  const shares = groupBy(rows.sideShares, (s) => s.sideExpenseId);
+  return rows.sideExpenses.filter((e) => isOwedBack({ paidByMemberId: e.paidByMemberId, kind: e.kind ?? null, shares: shares.get(e.$id) ?? [] }));
+};
+
 /** Every Member's Balance from the rows: memberIds first, then anyone else the records name. */
 export function balancesOf(memberIds: readonly string[], rows: BalanceRows): Map<string, MemberBalance> {
   const advanceShares = groupBy(rows.approved.shares, (s) => s.expenseId);
@@ -77,7 +88,7 @@ export function balancesOf(memberIds: readonly string[], rows: BalanceRows): Map
       shares: (advanceShares.get(a.$id) ?? []).map(share),
     })),
     repayments: rows.approved.repayments.map(share),
-    sideExpenses: rows.sideExpenses.map((e) => ({ paidByMemberId: e.paidByMemberId, satang: e.amountSatang, shares: (sideShares.get(e.$id) ?? []).map(share) })),
+    sideExpenses: owedBack(rows).map((e) => ({ paidByMemberId: e.paidByMemberId, satang: e.amountSatang, shares: (sideShares.get(e.$id) ?? []).map(share) })),
     sidePayments: rows.sidePayments.map((p) => ({ fromMemberId: p.fromMemberId, toMemberId: p.toMemberId, satang: p.amountSatang })),
   });
 }
@@ -324,7 +335,7 @@ export async function getBalanceFor(ctx: Ctx, tripId: string, memberId: string, 
   });
 
   const sideSharesOf = (sideExpenseId: string) => rows.sideShares.filter((s) => s.sideExpenseId === sideExpenseId);
-  const sideItems = rows.sideExpenses.flatMap((e): BalanceItemView[] => {
+  const sideItems = owedBack(rows).flatMap((e): BalanceItemView[] => {
     const split = sideSharesOf(e.$id);
     const ref = { sideExpenseId: e.$id, title: e.title ?? "", satang: e.amountSatang, shareCount: split.length };
     if (e.paidByMemberId === member.$id) {

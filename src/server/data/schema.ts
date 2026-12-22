@@ -114,6 +114,13 @@ export const SCHEMA: TableSpec[] = [
       // SUC-46: the Trip creator deleted it. Set first, in one write, so the Trip is gone for everyone at
       // once; the delete job then removes its rows and Slip files in batches and this row last.
       { key: "deletingAt", type: "datetime", required: false },
+      // ---- SUC-113, ADR 0014 (additive, so optional live). A Trip with no pool: `moneyMode` set. Empty: a
+      // Trip with a pool, as every Trip before it. Written only for a Trip with no pool, so a Trip with one
+      // never needs these columns to be live. `budgetType` empty: no budget.
+      { key: "moneyMode", type: "enum", required: false, elements: ["log", "treat"] },
+      { key: "budgetType", type: "enum", required: false, elements: ["trip", "split", "private"] },
+      { key: "budgetSatang", type: "integer", required: false, min: 1, max: MAX_SATANG },
+      // ---- end SUC-113
     ],
     indexes: [
       // The daily cron finishes any delete that was cut off.
@@ -134,6 +141,10 @@ export const SCHEMA: TableSpec[] = [
       // SUC-26: when the Trip creator marked this Member as a Left member (null: in the Trip). Their
       // payments and Balance stay; they are read-only and out of "everyone" and new Collections.
       { key: "leftAt", type: "datetime", required: false },
+      // SUC-113, ADR 0014: this Member's own budget on a Trip with no pool. What it means follows the Trip's
+      // budgetType: their part of a split budget (everyone sees it; empty: an equal part), or their private
+      // budget (theirs alone: only spending.ts reads it, for them). Changing the type clears it.
+      { key: "budgetSatang", type: "integer", required: false, min: 0, max: MAX_SATANG },
     ],
     indexes: [
       { key: "trip_user", type: "unique", columns: ["tripId", "userId"] },
@@ -801,6 +812,9 @@ export const SCHEMA: TableSpec[] = [
       { key: "originMemberId", type: "varchar", size: ID_SIZE, required: false },
       { key: "originKey", type: "varchar", size: 64, required: false },
       // ---- end SUC-89
+      // SUC-113, ADR 0014 (src/domain/no-pool.ts SideExpenseKind). Empty: the others pay their share back,
+      // as every Side expense before it. Written only when it is not empty, or was not.
+      { key: "kind", type: "enum", required: false, elements: ["treat", "hidden_amount", "hidden_item"] },
     ],
     indexes: [
       { key: "trip", type: "key", columns: ["tripId"] },

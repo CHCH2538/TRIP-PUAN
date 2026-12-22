@@ -9,13 +9,13 @@ import { addChange } from "./change-history";
 import {
   actorMemberRow,
   creatorOfOpenTrip,
-  creatorOrMoneyHolderOfOpenTrip,
   getCollectionRow,
   isLeftMember,
   listAmountRows,
   listCollectionRows,
   listMemberRows,
   listPaymentRows,
+  poolManagerOfOpenTrip,
   poolWalletRoles,
 } from "./collections";
 import { bahtAmount, dueDate, memberBahtAmount, optionalName, targetAmount, untilDate } from "./fields";
@@ -64,7 +64,7 @@ export const createMonthlyCollections = defineMutation({
     /** Members whose monthly amount differs, by Member ID (0 = they don't pay). */
     amounts: z.record(rowId, memberBahtAmount).default({}),
   }),
-  authorize: async (ctx, input) => (await creatorOrMoneyHolderOfOpenTrip(ctx, input.tripId)) !== null,
+  authorize: async (ctx, input) => (await poolManagerOfOpenTrip(ctx, input.tripId)) !== null,
   run: async (ctx, input): Promise<{ collectionIds: string[] }> => {
     const { db } = ctx;
     const plan = monthlyCollections({

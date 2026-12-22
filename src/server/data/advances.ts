@@ -116,12 +116,13 @@ type Standing = {
 
 /**
  * The actor in a Trip they belong to, haven't left (SUC-26), and that takes changes (not Closed, not
- * archived), or null. Read in `authorize` and again in `run`.
+ * archived), or null. Read in `authorize` and again in `run`. Null on a Trip with no pool (SUC-113): an
+ * Advance is money paid for the pool.
  */
 async function standingIn(ctx: Ctx, tripId: string): Promise<Standing | null> {
   if (!ctx.actor) return null;
   const [trip, me, wallet] = await Promise.all([getTripRecord(ctx.db, tripId), writerMemberRow(ctx, tripId), poolWalletRoles(ctx.db, tripId)]);
-  if (!trip || !acceptsChanges(trip) || !me) return null;
+  if (!trip || trip.noPool || !acceptsChanges(trip) || !me) return null;
   const isHolder = me.$id === wallet.holderId;
   return { me, isHolder, isManager: isHolder || me.userId === trip.creatorUserId, roles: { ...wallet, creatorUserId: trip.creatorUserId } };
 }

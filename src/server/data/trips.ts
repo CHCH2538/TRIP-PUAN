@@ -3,6 +3,7 @@ import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import { standingOf } from "@/domain/collections";
 import type { Satang } from "@/domain/money";
+import type { BudgetType, MoneyMode, NoPool } from "@/domain/no-pool";
 import { plannedCollections } from "@/domain/planned-rounds";
 import { STICKERS } from "@/domain/stickers";
 import { bangkokDay } from "@/domain/thai-date";
@@ -11,6 +12,7 @@ import { tripDateIssue, tripRangeIssue, tripTextIssue } from "@/domain/trip-inpu
 import { bangkokToday, isCalendarDate, tripGroup, tripPhase, type TripGroup, type TripPhase } from "@/domain/trip-phase";
 import { TONES, TRIP_THEMES, type Tone } from "@/domain/trip-theme";
 import { hashedRowId, MAX_OPEN_TRIPS, MAX_TRIPS_CREATED_PER_HOUR } from "../limits";
+import { budgetFields, moneyChoice, NO_BUDGET } from "./budget-input";
 import { addChange } from "./change-history";
 import { bahtAmount, dueDate, optionalName, targetAmount, untilDate } from "./fields";
 import { newInviteToken } from "./invite-token";
@@ -96,9 +98,14 @@ const plannedRound = z.object({
  * with a separate account ("separate", the default: typed, or the text of their own bank QR, which the
  * server reads itself), or "later" (no account yet). No Collection is planned on a Trip with no Trip
  * account (ADR 0008 section 5): refused as `collections` / `no_account`.
+ *
+ * SUC-113 (ADR 0014): `money` other than "pool" makes a Trip with no pool, with an optional `budget`. It has
+ * no Trip account and no Collection: sent as "later" with none, refused as `money` / `no_pool` otherwise.
  */
 export const createTripInput = z
   .object({
+    money: moneyChoice.default("pool"),
+    budget: budgetFields.default(NO_BUDGET),
     collections: z.array(plannedRound).max(MAX_PLANNED_COLLECTIONS).default([]),
     /** SUC-111: a repeating round's name, in the creator's language (the action fills these in). */
     planNames: z.object({ weekly: optionalName(PLAN_NAME_MAX), monthly: optionalName(PLAN_NAME_MAX) }).optional(),
@@ -108,6 +115,14 @@ export const createTripInput = z
   })
   .transform((sent, ctx) => {
     const { details, look } = sent;
+    if (sent.money !== "pool" && (sent.tripAccount !== "later" || sent.collections.length > 0)) {
+      ctx.addIssue({ code: "custom", path: ["money"], params: { code: "no_pool" } });
+      return z.NEVER;
+    }
+    if (sent.money === "pool" && sent.budget.type !== null) {
+      ctx.addIssue({ code: "custom", path: ["budget", "type"], params: { code: "pool_trip" } });
+      return z.NEVER;
+    }
     const account = newTripAccountChoiceOf(sent, ctx);
     if (sent.tripAccount === "later" && sent.collections.length > 0) {
       ctx.addIssue({ code: "custom", path: ["collections"], params: { code: "no_account" } });
@@ -138,7 +153,8 @@ export const createTripInput = z
       name: plan && names[plan.cadence] ? `${names[plan.cadence]} ${plan.index + 1}/${plan.count}` : null,
       repeats: plan !== null,
     }));
-    return { collections, details, look, account };
+    const noPool = sent.money === "pool" ? null : { moneyMode: sent.money, budget: sent.budget };
+    return { collections, details, look, account, noPool };
   });
 
 export type CreateTripInput = z.output<typeof createTripInput>;
@@ -160,6 +176,10 @@ type TripRow = Models.Row & {
   /** SUC-46. Absent on rows written before the column existed. */
   archivedAt?: string | null;
   deletingAt?: string | null;
+  /** SUC-113: set on a Trip with no pool only. Absent on rows written before the columns existed. */
+  moneyMode?: MoneyMode | null;
+  budgetType?: BudgetType | null;
+  budgetSatang?: number | null;
 };
 
 type MemberRow = Models.Row & { tripId: string; userId: string | null; name: string };
@@ -178,6 +198,8 @@ export type TripRecord = {
   closedAt: string | null;
   /** SUC-46: put away by the Trip creator (read-only, bot silent) until they bring it back. */
   archivedAt: string | null;
+  /** SUC-113 (ADR 0014): the Trip has no pool. Absent on a Trip with one, which is every Trip before it. */
+  noPool?: NoPool;
 };
 
 /**
@@ -203,6 +225,13 @@ function lookColumns(look: TripLook) {
   };
 }
 
+/** SUC-113: a Trip's columns with no pool. A private budget's amount is each Member's, never the Trip's. */
+export const noPoolColumns = (moneyMode: MoneyMode, budget: { type: BudgetType | null; amountSatang: Satang | null }) => ({
+  moneyMode,
+  budgetType: budget.type,
+  budgetSatang: budget.type === "private" ? null : budget.amountSatang,
+});
+
 function toRecord(row: TripRow): TripRecord {
   const theme: TripLook["theme"] =
     row.mixHue !== null && row.mixTone !== null
@@ -219,6 +248,7 @@ function toRecord(row: TripRow): TripRecord {
     creatorUserId: row.creatorUserId,
     closedAt: row.closedAt,
     archivedAt: row.archivedAt ?? null,
+    ...(row.moneyMode && { noPool: { moneyMode: row.moneyMode, budgetType: row.budgetType ?? null, budgetSatang: row.budgetSatang ?? null } }),
   };
 }
 
@@ -535,20 +565,24 @@ export const createTrip = defineMutation({
     const walletAccount = account ? sealedTripAccount("createTrip", account) : NO_TRIP_ACCOUNT_YET;
     const tripId = ID.unique();
     const memberId = ID.unique();
+    // SUC-113: only a Trip with no pool writes the new columns, so a Trip with one is made the same as before
+    // whether or not they are live yet. A private budget is the creator's own, on their Member row.
+    const { noPool } = input;
+    const isPrivate = noPool?.budget.type === "private";
     const { $id: transactionId } = await db.createTransaction();
     try {
       await db.createRow({
         databaseId: DATABASE_ID,
         tableId: TABLES.trips,
         rowId: tripId,
-        data: { ...input.details, ...lookColumns(input.look), creatorUserId: creator.userId, closedAt: null, archivedAt: null, deletingAt: null },
+        data: { ...input.details, ...lookColumns(input.look), creatorUserId: creator.userId, closedAt: null, archivedAt: null, deletingAt: null, ...(noPool && noPoolColumns(noPool.moneyMode, noPool.budget)) },
         transactionId,
       });
       await db.createRow({
         databaseId: DATABASE_ID,
         tableId: TABLES.members,
         rowId: memberId,
-        data: { tripId, userId: creator.userId, name: creator.name.slice(0, 80) },
+        data: { tripId, userId: creator.userId, name: creator.name.slice(0, 80), ...(noPool && isPrivate && { budgetSatang: noPool.budget.amountSatang }) },
         transactionId,
       });
       await db.createRow({
