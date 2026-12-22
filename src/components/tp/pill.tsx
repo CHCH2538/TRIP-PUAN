@@ -50,7 +50,7 @@ export function Pill({ variant = "line", icon, wrap, className, children, ...pro
     <span
       className={cn(
         pillVariants({ variant: variant === "wait" ? "line" : variant }),
-        wrap && "h-auto min-h-7 max-w-full py-1 leading-[1.2] whitespace-normal",
+        wrap && "h-auto min-h-7 max-w-full py-1 leading-[1.2] whitespace-normal text-balance",
         className,
       )}
       {...props}
