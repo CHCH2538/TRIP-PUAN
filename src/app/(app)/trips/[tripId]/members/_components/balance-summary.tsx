@@ -63,7 +63,8 @@ function Roles({ row }: { row: BalanceSummaryRow }) {
       </Pill>
     ) : null,
     row.isPendingMoneyHolder ? (
-      <Pill key="pending" variant="wait" wrap>
+      // Always two short lines: one line never fits beside the end of the row at phone width.
+      <Pill key="pending" variant="wait" wrap className="max-w-[8.5rem]">
         {t.pendingHolder}
       </Pill>
     ) : null,

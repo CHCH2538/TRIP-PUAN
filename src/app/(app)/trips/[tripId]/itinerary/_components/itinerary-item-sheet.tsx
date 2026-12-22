@@ -152,7 +152,7 @@ export function ItineraryItemSheet({
                   href={deleteHref}
                   replace
                   scroll={false}
-                  className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "gap-1.5")}
+                  className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-mx-1.5 gap-1.5")}
                 >
                   <Icon icon={Trash2} size={18} />
                   {f.delete}
