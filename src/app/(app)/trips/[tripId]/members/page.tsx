@@ -106,7 +106,7 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
         </div>
       ) : null}
       {account ? (
-        <Section title={t.list.poolSection} className="mt-0 mb-space-4">
+        <Section title={t.list.poolSection} className="mt-space-4 mb-space-4">
           <ReceivingAccountRow method={account.method} href={`${tripPath}/promptpay`} />
           {canPickHolder ? (
             <List>

@@ -92,7 +92,7 @@ export function PaidBySwitch({
   const s = useText("advances", thAdvances);
   const t = holder ? s.paidFrom : s.paidBySwitch;
   const chip =
-    "inline-flex min-h-11 items-center justify-center gap-1.5 border-2 border-ink px-3 text-center text-[14px] leading-[1.25] font-semibold no-underline";
+    "inline-flex min-h-[52px] items-center justify-center gap-1.5 border-2 border-ink px-3 py-1.5 text-center text-balance text-[14px] leading-[1.25] font-semibold no-underline";
   const option = (value: "pool" | "own") => {
     const label = value === "pool" ? t.pool : t.own;
     return value === current ? (

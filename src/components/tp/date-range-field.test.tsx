@@ -70,7 +70,7 @@ describe("DateRangeField, locked (SUC-79)", () => {
     expect((field() as HTMLButtonElement).disabled).toBe(false);
     expect(field().textContent).toContain(`28 ธ.ค. 2569 – 2 ม.ค. 2570 ·${NBSP}6${NBSP}วัน`);
     expect(document.getElementById(field().getAttribute("aria-describedby")!)?.textContent).toBe("เลือกได้ทั้งอดีตและอนาคต");
-    expect(field().className).toContain("border-line");
+    expect(field().className).toContain("border-dashed");
     expect(field().className).toContain("text-ink-muted");
     fireEvent.click(field());
     expect(screen.queryByRole("dialog")).toBeNull();

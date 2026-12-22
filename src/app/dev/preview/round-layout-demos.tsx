@@ -58,7 +58,8 @@ function MoneyDemo({ lang, errors }: { lang: Locale; errors: boolean }) {
   };
   return (
     <StringsProvider locale={lang} strings={locales[lang]}>
-      <div lang={lang}>
+      {/* Its own form: each MoneyStep names its pills repeat-<key>, and radios group by name per form. */}
+      <form lang={lang} onSubmit={(event) => event.preventDefault()}>
         <MoneyStep
           creatorName="ต้น"
           holder={holder}
@@ -74,7 +75,7 @@ function MoneyDemo({ lang, errors }: { lang: Locale; errors: boolean }) {
           collectionError={collectionError}
           startDate="2027-06-27"
         />
-      </div>
+      </form>
     </StringsProvider>
   );
 }

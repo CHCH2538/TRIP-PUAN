@@ -61,7 +61,8 @@ export function PoolHero({ theme, label, satang, progress, sub, plus, value, act
           className="mt-3.5 max-w-[72%] [--track:color-mix(in_srgb,currentColor_22%,transparent)]"
         />
       ) : null}
-      {sub ? <p className="m-0 mt-2.5 text-[14px] leading-[1.4] font-medium">{sub}</p> : null}
+      {/* Ends 112px short: the accent disc reaches that far in, and the words must stay on the Trip's own colour. */}
+      {sub ? <p className="m-0 mt-2.5 max-w-[calc(100%-112px)] text-[14px] leading-[1.4] font-medium text-pretty">{sub}</p> : null}
       {action ? <div className="mt-3.5">{action}</div> : null}
     </section>
   );

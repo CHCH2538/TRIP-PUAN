@@ -90,7 +90,7 @@ export function DestinationField({
           error ? "border-3" : "border-2",
         )}
       >
-        <div className="flex min-h-[52px] items-center px-3.5">
+        <div className="flex min-h-12 items-center px-3.5">
           <input
             id={base}
             role="combobox"

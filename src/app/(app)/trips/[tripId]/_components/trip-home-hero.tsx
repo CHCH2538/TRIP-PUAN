@@ -35,23 +35,27 @@ type Strings = ReturnType<typeof getStrings>["tripHome"];
 /** A solid pill in the Trip's own text colour, so it never sinks into a dark Trip colour (ink on navy). */
 const onTripSolid = "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]";
 
-function PhaseChip({ info, t, locale }: { info: PhaseInfo; t: Strings; locale: Locale }) {
+/** The sun pill on a sun or near-sun Trip colour takes an outline, or only its words would show. */
+const SUN = [0xff, 0xd8, 0x4d];
+const isNearSun = (hex: string) => SUN.every((channel, i) => Math.abs(channel - parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)) <= 48);
+
+function PhaseChip({ info, t, locale, sunClass }: { info: PhaseInfo; t: Strings; locale: Locale; sunClass?: string }) {
   switch (info.phase) {
     case "pre-trip":
       return (
-        <Pill variant="sun" icon={CalendarDays}>
+        <Pill variant="sun" icon={CalendarDays} className={sunClass}>
           {info.daysToStart === 1 ? t.chip.preTripTomorrow : format(t.chip.preTrip, { days: info.daysToStart })}
         </Pill>
       );
     case "trip":
       return (
-        <Pill variant="sun" icon={CalendarDays}>
+        <Pill variant="sun" icon={CalendarDays} className={sunClass}>
           {format(t.chip.trip, { day: info.day, days: info.days })}
         </Pill>
       );
     case "settling":
       return (
-        <Pill variant="sun" icon={Clock}>
+        <Pill variant="sun" icon={Clock} className={sunClass}>
           {t.chip.settling}
         </Pill>
       );
@@ -85,7 +89,8 @@ export function TripHomeHero({
   const t = strings.tripHome;
   // The switcher's lens: white over light Trip colours, navy smoke over dark ones, in light and dark mode
   // alike, so it only ever adds contrast to the name on it (trip-theme.test.ts checks every colour).
-  const lens = switcherLens(resolveTripColors(trip.look.theme));
+  const colors = resolveTripColors(trip.look.theme);
+  const lens = switcherLens(colors);
 
   return (
     <div
@@ -158,7 +163,7 @@ export function TripHomeHero({
               {strings.tripLifecycle.archived.pill}
             </Pill>
           ) : (
-            <PhaseChip info={phaseInfo} t={t} locale={locale} />
+            <PhaseChip info={phaseInfo} t={t} locale={locale} sunClass={isNearSun(colors.bg) ? "border-[var(--fg)]" : undefined} />
           )}
           {isMoneyHolder ? (
             <Pill variant="paid" icon={null} className={onTripSolid}>

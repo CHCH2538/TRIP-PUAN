@@ -41,7 +41,7 @@ export function ReceivingAccountRow({ method, href, sub }: ReceivingAccountRowPr
       <ListRow
         href={href}
         lead={
-          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center border-2 border-ink">
+          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center border-2 border-ink">
             <Icon icon={Landmark} size={20} />
           </span>
         }

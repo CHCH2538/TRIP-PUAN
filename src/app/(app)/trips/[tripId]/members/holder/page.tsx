@@ -46,7 +46,7 @@ export default async function PickMoneyHolderPage({
             lead={
               <span
                 aria-hidden="true"
-                className="grid size-10 shrink-0 place-items-center border-2 border-ink"
+                className="grid size-11 shrink-0 place-items-center border-2 border-ink"
               >
                 <Icon icon={Landmark} size={20} />
               </span>

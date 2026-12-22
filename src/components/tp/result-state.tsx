@@ -66,7 +66,8 @@ export function ResultState({
       {/* text-pretty: no word left alone on the last line (A-41). Thai has no spaces, so a string can also
           hold a word joiner (U+2060) where a line must not break inside a compound word. */}
       {body ? <p className="m-0 max-w-[30ch] text-body text-pretty text-ink-muted">{body}</p> : null}
-      {action ? <div className="mt-auto grid w-full pt-space-6">{action}</div> : null}
+      {/* -mx-2: out of the words' own side padding, so the button lines up with every other screen's. */}
+      {action ? <div className="-mx-2 mt-auto grid self-stretch pt-space-6">{action}</div> : null}
     </div>
   );
 }

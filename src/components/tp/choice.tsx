@@ -55,6 +55,12 @@ function OptionText({ option, layout }: { option: ChoiceOption; layout: "grid" |
   );
 }
 
+// The lead's own column, as wide as the small avatar: an option with an icon and one with an avatar start
+// their words on one line.
+function Lead({ children }: { children?: ReactNode }) {
+  return children ? <span className="grid min-w-8 shrink-0 place-items-center">{children}</span> : null;
+}
+
 // segmented: short words in one row of round pills (a tone: สด, พาสเทล, เข้ม). Words never wrap.
 const segmentClass = cn(
   "flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-full border-2 border-ink bg-surface-raised px-1.5",
@@ -155,7 +161,7 @@ export function RadioChoices({
           aria-describedby={describedBy}
           className={cn(choiceClass, "data-[state=checked]:bg-ink data-[state=checked]:text-surface")}
         >
-          {layout === "list" ? option.lead : <CheckSquare />}
+          {layout === "list" ? <Lead>{option.lead}</Lead> : <CheckSquare />}
           <OptionText option={option} layout={layout} />
           {layout === "list" ? <CheckSquare /> : null}
         </RadioGroup.Item>
@@ -190,7 +196,7 @@ export function CheckChoices({ options, value, onValueChange, layout = "grid", l
           aria-invalid={invalid || undefined}
           className={choiceClass}
         >
-          {layout === "list" ? option.lead : <CheckSquare />}
+          {layout === "list" ? <Lead>{option.lead}</Lead> : <CheckSquare />}
           <OptionText option={option} layout={layout} />
           {layout === "list" ? <CheckSquare /> : null}
         </Checkbox.Root>

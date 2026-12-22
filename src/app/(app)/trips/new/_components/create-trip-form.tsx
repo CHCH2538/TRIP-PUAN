@@ -217,7 +217,7 @@ export function CreateTripForm({
   const dates = startDate && endDate ? `${formatDateRange(startDate, endDate, locale)} · ` : "";
 
   return (
-    <div ref={topRef} className="scroll-mt-4 py-2">
+    <div ref={topRef} className="scroll-mt-4 pb-2">
       {/* Back steps back through the form (S03), the same as the phone's back; on the first step it leaves for My Trips. */}
       <TopBar
         title={t.title}

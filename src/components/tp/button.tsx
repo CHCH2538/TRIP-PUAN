@@ -63,10 +63,16 @@ export function Button({
           aria-hidden="true"
           className="size-[18px] shrink-0 animate-spin rounded-full border-[2.5px] border-current border-r-transparent"
         />
-      ) : icon ? (
-        <Icon icon={icon} />
       ) : null}
-      <span>{busy ? label : children}</span>
+      {icon && !busy ? (
+        // The icon sits in the label's own line, so a label on two lines keeps it next to its first word.
+        <span className="text-center text-balance">
+          <Icon icon={icon} className="mr-2 inline-block align-[calc(0.33em-10px)]" />
+          {children}
+        </span>
+      ) : (
+        <span className="text-center text-balance">{busy ? label : children}</span>
+      )}
     </button>
   );
 

@@ -59,13 +59,14 @@ export function ListRow({ lead, title, sub, end, href, chevron = Boolean(href), 
   );
 }
 
-/** The lead tile of a money row: a square sun tile for money out, a round ink one for money in. */
-export function RowIcon({ icon, direction = "out" }: { icon: LucideIcon; direction?: "in" | "out" }) {
+/** The lead tile of a money row: a square sun tile for money out, a round ink one for money in. sm: beside small avatars. */
+export function RowIcon({ icon, direction = "out", size = "md" }: { icon: LucideIcon; direction?: "in" | "out"; size?: "sm" | "md" }) {
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "grid size-11 shrink-0 place-items-center",
+        "grid shrink-0 place-items-center",
+        size === "sm" ? "size-8" : "size-11",
         direction === "in" ? "rounded-full bg-ink text-surface" : "bg-sun text-on-sun",
       )}
     >

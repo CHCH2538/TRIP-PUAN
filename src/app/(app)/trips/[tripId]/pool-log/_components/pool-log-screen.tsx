@@ -84,7 +84,7 @@ export function PoolLogScreen({ totals, entries, owed = [], takeBack, filters, f
       </div>
       {filtered ? null : (
         <>
-          <PoolLogTotals totals={totals} />
+          <PoolLogTotals totals={totals} className="mt-space-5" />
           <PoolOwed owed={owed} takeBack={takeBack} className="mt-3" />
           <p className="m-0 mt-1 flex justify-end">
             <Link href={historyHref} className={linkClass}>

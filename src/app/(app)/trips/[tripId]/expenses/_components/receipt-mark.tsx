@@ -43,7 +43,7 @@ export function ReceiptMarkedTitle({ children, missing, label }: { children: Rea
     <>
       <span data-receipt-title>{children}</span>
       {/* A real space: where the line may break before the pill, and a pause for a screen reader. */}{" "}
-      <ReceiptMissingPill label={label} className="h-auto min-h-7 max-w-full px-2 py-1 text-left align-middle leading-[1.2] whitespace-normal [overflow-wrap:anywhere]" />
+      <ReceiptMissingPill label={label} className="my-1 h-auto min-h-7 max-w-full px-2 py-1 text-left align-middle leading-[1.2] whitespace-normal [overflow-wrap:anywhere]" />
     </>
   );
 }

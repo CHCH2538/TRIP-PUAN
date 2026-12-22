@@ -177,9 +177,9 @@ export function TripHome(props: TripHomeProps) {
           href={viewer.isCreator && !none.locked ? (hrefs.pickHolder ?? hrefs.members) : undefined}
           lead={
             none.askedName ? (
-              <Avatar name={none.askedName} size="sm" />
+              <Avatar name={none.askedName} />
             ) : (
-              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center">
+              <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center">
                 <Icon icon={Wallet} />
               </span>
             )

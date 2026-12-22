@@ -58,22 +58,22 @@ function Roles({ row }: { row: BalanceSummaryRow }) {
   const t = useStrings().members.list;
   const pills = [
     row.isMoneyHolder ? (
-      <Pill key="holder" variant="paid" icon={null}>
+      <Pill key="holder" variant="paid" icon={null} wrap>
         {t.moneyHolder}
       </Pill>
     ) : null,
     row.isPendingMoneyHolder ? (
-      <Pill key="pending" variant="wait">
+      <Pill key="pending" variant="wait" wrap>
         {t.pendingHolder}
       </Pill>
     ) : null,
     row.isCreator ? (
-      <Pill key="creator" icon={null}>
+      <Pill key="creator" icon={null} wrap>
         {t.creator}
       </Pill>
     ) : null,
     row.isNameOnly ? (
-      <Pill key="name-only" variant="unpaid" icon={null}>
+      <Pill key="name-only" variant="unpaid" icon={null} wrap>
         {t.nameOnly}
       </Pill>
     ) : null,

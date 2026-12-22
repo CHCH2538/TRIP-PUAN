@@ -34,7 +34,7 @@ export type MoneyHolderSectionProps = {
 /** Same tile as ReceivingAccountRow, for the account row that doesn't link anywhere. */
 function WalletTile() {
   return (
-    <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center border-2 border-ink">
+    <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center border-2 border-ink">
       <Icon icon={Landmark} size={20} />
     </span>
   );
@@ -58,8 +58,7 @@ export function MoneyHolderSection({ holder, lockedOn, account: method, changeHr
     <Section title={t.title}>
       <List>
         <ListRow
-          // size-10: the same 40px as the wallet tile below, so both titles start on one line.
-          lead={<Avatar name={holder.name} head={holder.head} className="size-10" />}
+          lead={<Avatar name={holder.name} head={holder.head} />}
           title={name}
           sub={
             lockedOn ? (

@@ -169,16 +169,17 @@ export function InvitePanel({ tripId, link, state, created }: Props) {
             </div>
           ) : (
             <div className="mt-1.5">
-              <Button ref={turnOffRef} variant="ghost" size="sm" icon={Lock} onClick={askTurnOff}>
+              <Button ref={turnOffRef} variant="ghost" size="sm" icon={Lock} className="-ml-1.5" onClick={askTurnOff}>
                 {t.invite.turnOff}
               </Button>
             </div>
           )}
-          <div className="mt-auto grid grid-cols-2 gap-3 pt-6">
+          {/* One under the other, as after Create trip above: side by side, "Share in group" took two lines. */}
+          <div className="mt-auto grid gap-3 pt-6">
+            <ShareToGroupButton messages={link.messages} fallbackUrl={link.shareHref} label={t.invite.share} onResult={setToast} />
             <Button variant="secondary" icon={Copy} onClick={copy}>
               {t.invite.copy}
             </Button>
-            <ShareToGroupButton messages={link.messages} fallbackUrl={link.shareHref} label={t.invite.share} onResult={setToast} />
           </div>
         </>
       ) : (
