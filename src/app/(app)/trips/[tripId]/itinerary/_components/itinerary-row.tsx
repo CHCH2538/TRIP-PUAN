@@ -56,7 +56,8 @@ export function ItineraryRow({ item, trailing, showMap = true }: ItineraryRowPro
           </a>
         ) : null}
       </div>
-      {trailing ? <div className="-my-1 -mr-2 flex shrink-0 flex-col">{trailing}</div> : null}
+      {/* -mt-[11px]: the 44px button's icon centres on the title's first line. */}
+      {trailing ? <div className="-mt-[11px] -mb-1 -mr-2 flex shrink-0 flex-col">{trailing}</div> : null}
     </li>
   );
 }

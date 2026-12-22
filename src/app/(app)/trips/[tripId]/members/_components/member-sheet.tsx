@@ -259,14 +259,15 @@ export function MemberSheet({
         title={title}
         footer={
           current === "remove" && member ? (
-            <div className="grid grid-cols-2 gap-3">
-              <Button ref={cancelRemoveRef} variant="secondary" onClick={() => router.replace(stepHref("actions"), { scroll: false })}>
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+              <Button ref={cancelRemoveRef} variant="secondary" className="px-4" onClick={() => router.replace(stepHref("actions"), { scroll: false })}>
                 {t.remove.cancel}
               </Button>
               <Button
                 variant="danger"
                 icon={X}
                 busy={pending}
+                className="px-4"
                 onClick={() => run(() => (calls?.remove ?? removeMemberAction)({ tripId, memberId: member.id }), format(t.list.removed, { name }))}
               >
                 {format(t.remove.confirm, { name })}
@@ -376,7 +377,7 @@ export function MemberSheet({
                 variant="ghost"
                 size="sm"
                 busy={pending}
-                className="mt-2"
+                className="mt-2 -ml-1.5"
                 onClick={() => run(() => (calls?.cancelHolderRequest ?? cancelMoneyHolderRequestAction)({ tripId }), t.list.requestCancelled)}
               >
                 {t.sheet.cancelRequest}

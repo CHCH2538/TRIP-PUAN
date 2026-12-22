@@ -130,7 +130,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         statuses: settlement.transfers.map((x) => x.status),
         urls: { settlement: appUrl(settlementPath(tripId)), trip: appUrl(tripPath), nextTrip: appUrl("/welcome?from=closed") },
       });
-      shareButton = <ShareToGroupButton messages={share.messages} fallbackUrl={share.fallbackUrl} label={getRequestStrings().share.inGroup} />;
+      shareButton = <ShareToGroupButton messages={share.messages} fallbackUrl={share.fallbackUrl} label={getRequestStrings().share.inGroup} className="w-full" />;
     }
     // SUC-28: the Trip creator closes it, from the sheet the section opens (`?close=1`).
     if (phase === "settling" && home.viewer.isCreator && close === "1") {

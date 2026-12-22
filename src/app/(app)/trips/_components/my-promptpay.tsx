@@ -333,7 +333,7 @@ export function MyPromptPayForm({ current, saveAction, removeAction, readQr, can
 
       {current && removeAction && !editing ? (
         <form id={ids.remove} action={remove} className="mt-space-6">
-          <Button variant="ghost" icon={Trash2} onClick={() => setSheet("remove")}>
+          <Button variant="ghost" icon={Trash2} className="-ml-1.5" onClick={() => setSheet("remove")}>
             {removingBank ? t.bank.remove : t.remove}
           </Button>
         </form>

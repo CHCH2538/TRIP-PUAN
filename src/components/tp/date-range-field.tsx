@@ -21,7 +21,7 @@ export type DateRangeFieldProps = {
   help?: ReactNode;
   error?: ReactNode;
   /**
-   * The range can't change now (SUC-79): a lock in place of the calendar, muted on the page colour, and
+   * The range can't change now (SUC-79): a lock in place of the calendar, dashed and muted as a disabled Field, and
    * the sheet never opens. Say why in `help`. It keeps its place in the tab order, so the reason is heard.
    */
   locked?: boolean;
@@ -69,7 +69,7 @@ export function DateRangeField({ label, start, end, onChange, help, error, locke
         className={cn(
           boxClass(Boolean(error)),
           "w-full cursor-pointer gap-3 text-left font-[inherit]",
-          locked && "cursor-not-allowed border-line bg-surface text-ink-muted",
+          locked && "cursor-not-allowed border-dashed border-ink-muted bg-surface text-ink-muted",
         )}
       >
         <Icon icon={locked ? Lock : CalendarDays} />

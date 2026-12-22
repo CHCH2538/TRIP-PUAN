@@ -114,7 +114,7 @@ export function DownloadMyData({ href }: { href: string }) {
       </p>
       {step === "cantSave" ? (
         // This page again, with LINE's own mark for "open in the phone's browser". Nothing else is in it.
-        <a href="?openExternalBrowser=1" onClick={openInBrowser} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+        <a href="?openExternalBrowser=1" onClick={openInBrowser} className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-1.5" })}>
           {t.openInBrowser}
         </a>
       ) : null}

@@ -100,7 +100,7 @@ export function LineGroupPanel({ tripId, isLinked, code, closed }: Props) {
 
       {isLinked ? (
         <div className="mt-auto pt-6">
-          <Button variant="ghost" size="sm" icon={Unlink} busy={pending} onClick={() => run(() => unlinkGroupAction({ tripId }), t.unlinked)}>
+          <Button variant="ghost" size="sm" icon={Unlink} busy={pending} className="-ml-1.5" onClick={() => run(() => unlinkGroupAction({ tripId }), t.unlinked)}>
             {t.unlink}
           </Button>
         </div>

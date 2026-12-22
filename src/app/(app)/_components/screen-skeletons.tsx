@@ -35,15 +35,16 @@ function SectionBone({ children, className }: { children: ReactNode; className?:
   );
 }
 
-/** DueBlock shape: Collection and amount on the left, the paid or unpaid pill on the right. */
-function DueBone() {
+/** The pay box (PayBox): its title, the amount, one row and the pay button. */
+function PayBoxBone() {
   return (
-    <div className="mt-3 flex items-center justify-between gap-3 border-2 border-line px-4 py-3.5">
-      <span className="min-w-0 flex-1">
-        <Skeleton className="h-3 w-28" />
-        <Skeleton className="mt-2 h-7 w-32" />
-      </span>
-      <Skeleton shape="round" className="h-8 w-20 shrink-0" />
+    <div className="mt-space-5 border-y-2 border-line px-4 py-4">
+      <Skeleton className="h-4 w-20" />
+      <Skeleton className="mt-3 h-9 w-44" />
+      <div className="mt-3">
+        <Rows count={1} lead="square" />
+      </div>
+      <Skeleton className="mt-space-4 h-[52px]" />
     </div>
   );
 }
@@ -63,43 +64,39 @@ function ButtonBone({ className }: { className?: string }) {
   return <Skeleton className={cn("mt-8 h-12", className)} />;
 }
 
-/** S06 Trip home: the hero (Trip colour unknown yet), two Collections, then the Pool log rows. */
+/** S06 Trip home (ของฉัน): the hero (Trip colour unknown yet), the pay box, then the viewer's Balance row. */
 export function TripHomeSkeleton() {
   return (
     <SkeletonStatus className="pb-28">
-      {/* The hero: 342px since its top row moved 12px down, clear of LINE's header (SUC-73). */}
-      <Skeleton className="-mx-4 h-[342px]" />
-      <SectionBone>
-        <DueBone />
-        <DueBone />
-      </SectionBone>
-      <SectionBone>
-        <Rows count={3} lead="square" />
-      </SectionBone>
+      {/* The hero: 272px with "เพิ่มรายจ่าย", since the Pool wallet's figures moved to their own tab (SUC-102). */}
+      <Skeleton className="-mx-4 h-[272px]" />
+      <PayBoxBone />
+      <div className="mt-space-4">
+        <Rows count={1} />
+      </div>
     </SkeletonStatus>
   );
 }
 
-/** S12 Pool log: the three totals, the history link, search, filter chips, then a day of rows. */
+/** S12 กองกลาง: the Pool wallet's hero, the Collections, what was spent, then the three totals. */
 export function PoolLogSkeleton() {
   return (
     <>
       <SkeletonTopBar title={useStrings().tripHome.tabs.pool} />
       <SkeletonStatus>
-        <div className="grid grid-cols-3 gap-2">
+        <Skeleton className="-mx-4 mt-space-2 h-[222px]" />
+        <SectionBone>
+          <Rows count={2} end={false} />
+        </SectionBone>
+        <SectionBone>
+          <Skeleton shape="round" className="mt-3.5 h-[52px] w-52" />
+          <Skeleton className="mt-4 h-3 w-[70%]" />
+        </SectionBone>
+        <div className="mt-space-5 grid grid-cols-3 gap-2">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-[67px]" />
           ))}
         </div>
-        <Skeleton className="mt-3 ml-auto h-4 w-32" />
-        <Skeleton className="mt-3 h-12" />
-        <div className="mt-3 flex gap-2">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} shape="round" className="h-9 w-[84px]" />
-          ))}
-        </div>
-        <Skeleton className="mt-5 h-3 w-24" />
-        <Rows count={4} />
       </SkeletonStatus>
     </>
   );
@@ -207,13 +204,16 @@ export function InviteSkeleton() {
   return (
     <>
       <SkeletonTopBar title={useStrings().members.invite.title} />
-      <SkeletonStatus>
+      {/* The real screen pins its buttons to the bottom (mt-auto), so the skeleton does too. */}
+      <SkeletonStatus className="flex flex-1 flex-col [&>div]:flex [&>div]:flex-1 [&>div]:flex-col">
         <Skeleton className="mt-2 h-[112px]" />
         <Skeleton className="mt-3 h-6 w-[55%]" />
         <Skeleton className="mt-2 h-3 w-[45%]" />
         <FieldBone />
-        <ButtonBone />
-        <Skeleton className="mt-3 h-12" />
+        <div className="mt-auto grid gap-3 pt-6">
+          <Skeleton shape="round" className="h-[52px]" />
+          <Skeleton shape="round" className="h-[52px]" />
+        </div>
       </SkeletonStatus>
     </>
   );
@@ -245,7 +245,7 @@ export function JoinSkeleton() {
 /** S03 Create trip, step 1: the title and step bar, the detail fields, then ต่อไป. */
 export function NewTripSkeleton() {
   return (
-    <div className="py-2">
+    <div className="pb-2">
       <SkeletonTopBar title={useStrings().createTrip.title} />
       <SkeletonStatus>
         <div className="flex gap-1.5">
@@ -256,10 +256,7 @@ export function NewTripSkeleton() {
         <Skeleton className="mt-2 h-3 w-32" />
         <FieldBone />
         <FieldBone />
-        <div className="grid grid-cols-2 gap-3">
-          <FieldBone />
-          <FieldBone />
-        </div>
+        <FieldBone />
         <ButtonBone />
       </SkeletonStatus>
     </div>

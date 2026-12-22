@@ -65,7 +65,7 @@ export default async function SettlementPage({ params, searchParams }: PageProps
     url: appUrl(listPath),
   });
   const shareSlot = (
-    <ShareToGroupButton messages={[progressCard]} fallbackUrl={`https://line.me/R/share?text=${encodeURIComponent(shareText)}`} label={t.share.button} />
+    <ShareToGroupButton messages={[progressCard]} fallbackUrl={`https://line.me/R/share?text=${encodeURIComponent(shareText)}`} label={t.share.button} className="w-full" />
   );
 
   const openId = typeof query.transfer === "string" ? query.transfer : null;

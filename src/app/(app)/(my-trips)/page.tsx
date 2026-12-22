@@ -83,7 +83,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         {/* S18 (SUC-54): the person's own blobatar and the word open their account. At the foot, not the
             top bar's corner, which sits under LINE's menu button (SUC-73). */}
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <Link href="/account" className={buttonVariants({ variant: "secondary", size: "sm", className: "pl-1.5" })}>
+          <Link href="/account" className={buttonVariants({ variant: "secondary", size: "sm", className: "min-h-[52px] pl-2.5" })}>
             <Avatar name={actor.name} size="sm" />
             {strings.account.title}
           </Link>

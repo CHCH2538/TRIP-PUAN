@@ -152,7 +152,7 @@ export function ItineraryItemSheet({
                   href={deleteHref}
                   replace
                   scroll={false}
-                  className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "gap-1.5")}
+                  className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-mx-1.5 gap-1.5")}
                 >
                   <Icon icon={Trash2} size={18} />
                   {f.delete}
@@ -201,7 +201,7 @@ export function ItineraryItemSheet({
         />
         {time ? (
           // iOS's time wheel has no way back to "no time".
-          <Button variant="ghost" size="sm" onClick={() => setTime("")} className="mt-1">
+          <Button variant="ghost" size="sm" onClick={() => setTime("")} className="mt-1 -ml-1.5">
             {f.clearTime}
           </Button>
         ) : null}

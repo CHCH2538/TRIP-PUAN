@@ -168,10 +168,10 @@ describe("HomePage (my Trips)", () => {
     expect(account.getAttribute("href")).toBe("/account");
     // Not in the top bar, which sits right under LINE's ⋯ inside LINE.
     expect(screen.getByRole("heading", { level: 1 }).parentElement!.contains(account)).toBe(false);
-    // Next to the language switch, as a visible 44px button with its word and the person's own avatar.
+    // Next to the language switch, as a visible button of the switch's own height (52px, SUC-114) with its word and the person's own avatar.
     expect(account.parentElement!.contains(screen.getByRole("group", { name: languageLabel }))).toBe(true);
     expect(account.textContent).toBe(strings.account.title);
-    expect(account.className).toContain("min-h-11");
+    expect(account.className).toContain("min-h-[52px]");
     expect(account.querySelector(".size-8")?.getAttribute("aria-hidden")).toBe("true");
   });
 

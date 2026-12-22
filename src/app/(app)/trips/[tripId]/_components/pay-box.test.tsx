@@ -38,10 +38,12 @@ const box = () => screen.getByRole("region", { name: /ที่ต้อง/ });
 const button = (name: RegExp | string) => screen.queryByRole("link", { name });
 
 describe("PayBox", () => {
-  it("one Collection: a straight box ruled 2px ink top and bottom, rows full width, the title, the total, the row and one primary to that Collection's pay screen", () => {
+  it("one Collection: a straight box ruled 2px ink top and bottom, its content clear of the white edge, the title, the total, the row and one primary to that Collection's pay screen", () => {
     renderBox({ collections: [collection(1)] });
     expect(box().className).toContain("border-y-2");
-    expect(box().className).not.toMatch(/\bpx-|\bp-\d|border-x/);
+    // SUC-114: text and amounts touched the edge of the white box, so it has side padding and still no side rules.
+    expect(box().className).toContain("px-4");
+    expect(box().className).not.toMatch(/border-x/);
     expect(box().className).toContain("border-ink");
     expect(within(box()).getByRole("heading", { level: 2, name: "ที่ต้องจ่าย" })).toBeTruthy();
     expect(box().textContent).toContain("฿10,000");

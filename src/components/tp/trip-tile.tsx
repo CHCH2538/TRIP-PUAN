@@ -88,7 +88,7 @@ export function TripTile({ href, theme, code, sticker, name, meta, status, wide,
           <span className="line-clamp-2 text-body leading-[1.3] font-bold break-words [overflow-wrap:anywhere]">{name}</span>
           <span className="text-small text-ink-muted">{meta}</span>
           {status ? (
-            <Pill variant={status.variant} icon={status.icon} className="mt-auto translate-y-1.5 self-start">
+            <Pill variant={status.variant} icon={status.icon} wrap className="mt-auto translate-y-1.5 self-start">
               {status.text}
             </Pill>
           ) : null}

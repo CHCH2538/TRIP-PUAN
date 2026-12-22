@@ -121,13 +121,11 @@ function ConnectionRow({ connection: c, action, startOpen }: { connection: Claud
                 {t.disconnect}
               </Button>
             </span>
+            {/* The sheet's danger button submits this form through form=; it holds only the grant id. */}
+            <form id={formId} action={formAction} className="hidden">
+              <input type="hidden" name="grantId" value={c.id} />
+            </form>
           </>
-        }
-        end={
-          // The sheet's danger button submits this form through form=; it holds only the grant id.
-          <form id={formId} action={formAction}>
-            <input type="hidden" name="grantId" value={c.id} />
-          </form>
         }
       />
       <Sheet
