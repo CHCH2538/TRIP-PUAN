@@ -84,7 +84,7 @@ export function PoolLogSkeleton() {
     <>
       <SkeletonTopBar title={useStrings().tripHome.tabs.pool} />
       <SkeletonStatus>
-        <Skeleton className="-mx-4 h-[222px]" />
+        <Skeleton className="-mx-4 mt-space-2 h-[222px]" />
         <SectionBone>
           <Rows count={2} end={false} />
         </SectionBone>
