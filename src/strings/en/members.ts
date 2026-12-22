@@ -23,6 +23,7 @@ export const members = {
     name: "Name",
     nameHelp: "The name the group calls them. It doesn't have to match LINE.",
     noteMoney: "They'll be on the list, share expenses and have a Balance like everyone else. You or the Money holder can record their payments.",
+    noteNoPool: "They'll be on the list, share expenses and have a Balance like everyone else.",
     noteClaim: "If they tap the Invite link later, they can pick this name and the money recorded comes with it.",
     submit: "Add this name",
     nameError: "Enter a name, up to 80 characters",

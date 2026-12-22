@@ -24,6 +24,8 @@ export type SettlementSectionProps =
       startAction?: FormAction;
       /** Everyone else waits for them: the Trip creator's and the Money holder's names. */
       starterNames: string[];
+      /** SUC-113: a no-pool Trip has no Pool wallet to share out. */
+      isNoPool?: boolean;
     }
   | {
       started: true;
@@ -51,14 +53,15 @@ export type SettlementSectionProps =
  * what I receive and the whole Trip's count. What I pay is the pay box above it (SUC-102).
  */
 export function SettlementSection(props: SettlementSectionProps) {
-  const t = useStrings().settlement;
+  const strings = useStrings();
+  const t = strings.settlement;
 
   if (!props.started) {
     return (
       <Section title={t.start.title}>
         {props.canStart && props.startAction ? (
           <>
-            <p className="m-0 mt-1.5 text-body text-pretty">{t.start.body}</p>
+            <p className="m-0 mt-1.5 text-body text-pretty">{props.isNoPool ? strings.noPool.home.settleBody : t.start.body}</p>
             <StartSettlement action={props.startAction} />
           </>
         ) : (

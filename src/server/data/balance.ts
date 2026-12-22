@@ -11,10 +11,11 @@ import { actorMemberRow, isLeftMember, listCollectionRows, listMemberRows, poolW
 import type { MutationContext } from "./mutation";
 import { expenseAt, listCategories, listExpenseRows, listShareRowsOfTrip, type ShareRow } from "./pool-expenses";
 import { collectionRef, listPaymentRowsOfTrip, type PaymentRow, type PoolLogCollectionRef } from "./pool-log";
+import { isPaidBack } from "@/domain/trip-budget";
 import { countedSidePayments, listSidePaymentRows, type SidePaymentRow } from "./side-payment-rows";
 import { listSideExpenseRows, listSideExpenseShareRowsOfTrip, type SideExpenseRow, type SideExpenseShareRow } from "./side-expenses";
 import { getSettlementRow } from "./settlement-row";
-import { getTripRecord, rowId } from "./trips";
+import { getTripRecord, hasPool, rowId } from "./trips";
 
 /**
  * Balances (SUC-24): what each Member paid in and paid on others' behalf, minus their shares of costs,
@@ -35,6 +36,7 @@ export type BalanceRows = {
   shares: ShareRow[];
   /** Approved Advances, their shares and their early pay-backs only. */
   approved: ApprovedAdvanceRecords;
+  /** SUC-113: only those the others pay back: a treat, a hidden bill and one for the payer alone move no Balance. */
   sideExpenses: SideExpenseRow[];
   sideShares: SideExpenseShareRow[];
   /** SUC-85: the Side payments that count, confirmed by effectiveStatusOf (an unconfirmed one counts nowhere). */
@@ -42,7 +44,7 @@ export type BalanceRows = {
 };
 
 export async function listBalanceRows(db: Ctx["db"], tripId: string): Promise<BalanceRows> {
-  const [payments, shares, approved, sideExpenses, sideShares, allSidePayments] = await Promise.all([
+  const [payments, shares, approved, allSideExpenses, sideShares, allSidePayments] = await Promise.all([
     listPaymentRowsOfTrip(db, tripId),
     listShareRowsOfTrip(db, tripId),
     listApprovedAdvanceRecords(db, tripId),
@@ -52,6 +54,8 @@ export async function listBalanceRows(db: Ctx["db"], tripId: string): Promise<Ba
   ]);
   // The Settlement row only decides what an unconfirmed Side payment counts as, so with none, skip the read (Trip home's read budget).
   const started = allSidePayments.length > 0 && (await getSettlementRow(db, tripId)) !== null;
+  const sharers = groupBy(sideShares, (s) => s.sideExpenseId);
+  const sideExpenses = allSideExpenses.filter((e) => isPaidBack({ kind: e.kind ?? null, paidByMemberId: e.paidByMemberId }, (sharers.get(e.$id) ?? []).map((s) => s.memberId)));
   return { payments, shares, approved, sideExpenses, sideShares, sidePayments: countedSidePayments(allSidePayments, started) };
 }
 
@@ -192,6 +196,8 @@ export type BalanceView = {
   /** SUC-46: the Trip is Archived, so its banner is the only one (no Left member banner, SUC-26). */
   archived: boolean;
   moneyHolderName: string;
+  /** SUC-113: a no-pool Trip: nothing on the screen names the Pool wallet. Only there when true. */
+  isNoPool?: true;
 };
 
 const newestFirst = (a: { at: string; itemId: string }, b: { at: string; itemId: string }) =>
@@ -374,6 +380,7 @@ export async function getBalanceFor(ctx: Ctx, tripId: string, memberId: string, 
     phase: tripPhaseInfo(trip, today).phase,
     archived: trip.archivedAt !== null,
     moneyHolderName: members.find((m) => m.$id === holderId)?.name ?? "",
+    ...(!hasPool(trip) && { isNoPool: true as const }),
   };
 }
 

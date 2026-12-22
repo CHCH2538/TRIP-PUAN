@@ -38,7 +38,7 @@ type Where = "dm" | "group";
 type ChatSource = { type: "user"; userId: string } | { type: "group"; groupId: string; userId?: string };
 /** The sender, placed as a Member of the Trip, and where the reply goes. */
 type Sender = { actor: Actor; home: TripHomeView; where: Where };
-type Refusal = "settling" | "holder_changing" | "no_account" | "already_waiting" | "nothing_owed" | "not_image" | "too_big" | "too_many_today";
+type Refusal = "no_pool" | "settling" | "holder_changing" | "no_account" | "already_waiting" | "nothing_owed" | "not_image" | "too_big" | "too_many_today";
 /** A downloaded image, cleaned and its QR read once (receiveSlip reuses the check). */
 type Fetched = { ok: true; jpeg: Uint8Array; check: SlipCheck } | { ok: false; code: "not_image" | "too_big" };
 
@@ -100,6 +100,8 @@ async function memberImage(deps: BotDeps, sender: Sender, fetch: () => Promise<F
   const { home } = sender;
   // SUC-86: no Trip account yet, so there was nowhere to pay and there is no Slip to take. Said in one
   // line, before anything more is read or kept (in 1:1 the image is never even downloaded).
+  // SUC-113: on a no-pool Trip there is nobody to pay. In a group a Slip photo is then just friends paying each other.
+  if (home.noPool) return sender.where === "dm" ? refusalReply("no_pool") : null;
   if (home.noTripAccount) return refusalReply("no_account");
   const owed = owedCollections(home);
   const memberId = home.viewer.memberId;
@@ -232,6 +234,8 @@ function refusalReply(code: Refusal): LineMessage {
       ? s.botSlip.refusal.settling
       : code === "holder_changing"
         ? s.botSlip.refusal.holderChanging
+        : code === "no_pool"
+          ? s.noPool.bot.noSlip
         : code === "no_account"
           ? s.noTripAccount.bot
           : code === "not_image"

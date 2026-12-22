@@ -24,7 +24,9 @@ import {
   type PaymentRow,
   type PoolLogEntry,
 } from "./pool-log";
-import { acceptsChanges, getTripRecord, rowId, type TripLook } from "./trips";
+import { tripSpendingOf, type TripSpendingView } from "./trip-spending";
+import { acceptsChanges, getTripRecord, hasPool, rowId, type TripLook } from "./trips";
+import type { MoneyMode } from "@/domain/trip-budget";
 
 /**
  * The Trip home (SUC-15 S06), for the Trip's Members only (null otherwise): the phase, the Pool
@@ -118,6 +120,11 @@ export type TripHomeView = {
   recentPoolLog: PoolLogEntry[];
   /** SUC-25: Pool expenses by category and by Trip day; adds up to `pool.spentSatang`. */
   spending: SpendingTotals;
+  /**
+   * SUC-113: only there on a no-pool Trip, whose Pool wallet figures and Money holder mean nothing. The
+   * budget in it can be the viewer's private one: an AI app's tool leaves that out.
+   */
+  noPool?: { moneyMode: MoneyMode } & TripSpendingView;
 };
 
 const latestBy = (rows: readonly PaymentRow[], when: (p: PaymentRow) => string) =>
@@ -219,13 +226,14 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
   const isMoneyHolder = me.$id === holderId;
   // SUC-86: the same gate as createCollection's (rule 4): with no Trip account, nobody is offered a Collection.
   const noTripAccount =
-    !hasTripAccount && acceptsChanges(trip)
+    !hasTripAccount && acceptsChanges(trip) && hasPool(trip)
       ? {
           creatorName: members.find((m) => m.userId === trip.creatorUserId)?.name ?? "",
           askedName: nameOf(pendingHolderId) ?? null,
           locked: await moneyHolderLock.hasMoneyMoved(db, tripId),
         }
       : null;
+  const noPool = trip.moneyMode && { moneyMode: trip.moneyMode, ...(await tripSpendingOf(db, trip, me)) };
   // The same rule as createCollection's authorize: nobody adds a Collection to a Closed Trip.
 
   return {
@@ -244,13 +252,13 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
       memberId: me.$id,
       displayName: me.name,
       isCreator,
-      isMoneyHolder,
-      canCreateCollection: acceptsChanges(trip) && hasTripAccount && (isCreator || isMoneyHolder),
+      isMoneyHolder: hasPool(trip) && isMoneyHolder,
+      canCreateCollection: acceptsChanges(trip) && hasPool(trip) && hasTripAccount && (isCreator || isMoneyHolder),
       isLeft: isLeftMember(me),
     },
-    moneyHolderName: nameOf(holderId) ?? "",
+    moneyHolderName: hasPool(trip) ? (nameOf(holderId) ?? "") : "",
     noTripAccount,
-    holderChanging: pendingHolderId !== null,
+    holderChanging: hasPool(trip) && pendingHolderId !== null,
     pool: {
       walletSatang,
       collectedSatang,
@@ -275,6 +283,7 @@ export async function getTripHomeFor(ctx: Ctx, tripId: string, today: string = b
             settledOn: null,
           }
         : null,
+    ...(noPool && { noPool }),
     recentPoolLog: [
       ...toPoolLogEntries(payments, refs, edited),
       ...toPoolExpenseEntries(

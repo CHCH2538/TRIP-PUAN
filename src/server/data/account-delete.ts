@@ -127,7 +127,8 @@ async function leaveTrip(db: Db, userId: string, member: MembershipRow, ghostId:
   await rename(db, TABLES.poolExpenses, tripId, memberId, "decidedByMemberId", "decidedByName");
   await rename(db, TABLES.poolExpenses, tripId, memberId, "receiptWaivedByMemberId", "receiptWaivedByName");
 
-  const unlinked = { userId: ghostId, name: FORMER_MEMBER };
+  // SUC-113: their own budget goes too (named only when there is one, so before the column exists nothing is).
+  const unlinked = { userId: ghostId, name: FORMER_MEMBER, ...(typeof member.budgetSatang === "number" && { budgetSatang: null }) };
   if (!trip) {
     // Being deleted (SUC-46): its delete job removes the row; until then it carries no LINE user ID.
     await db.updateRow({ databaseId: DATABASE_ID, tableId: TABLES.members, rowId: memberId, data: unlinked }).catch((error: unknown) => {

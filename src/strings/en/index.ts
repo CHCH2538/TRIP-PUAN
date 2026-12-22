@@ -43,6 +43,8 @@ import { tripHome } from "./trip-home";
 import { tripLifecycle } from "./trip-lifecycle";
 import { receivingAccount } from "./receiving-account";
 import { moneyHolder } from "./money-holder";
+import { noPool } from "./no-pool";
+import { tripMoney } from "./trip-money";
 import { noTripAccount } from "./no-trip-account";
 import { settlement } from "./settlement";
 import { receipts } from "./receipts";
@@ -88,6 +90,8 @@ export const en = {
   receivingAccount,
   moneyHolder,
   noTripAccount,
+  noPool,
+  tripMoney,
   settlement,
   receiverDetails,
   sidePayments,

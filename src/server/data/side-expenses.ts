@@ -4,6 +4,7 @@ import { z } from "zod";
 import { FIRST_CATEGORY } from "@/domain/expense-categories";
 import type { Satang } from "@/domain/money";
 import { splitEqually } from "@/domain/split";
+import { hiddenKindOn, isHiddenKind, type BillKind, type HiddenKind, type MoneyMode } from "@/domain/trip-budget";
 import { bangkokToday } from "@/domain/trip-phase";
 import { getStrings } from "@/strings";
 import { addChange, type FieldChange } from "./change-history";
@@ -29,13 +30,18 @@ import {
   type ExpenseMember,
 } from "./pool-expenses";
 import { DATABASE_ID, TABLES } from "./schema";
-import { acceptsChanges, getTripRecord, rowId } from "./trips";
+import { asSeenBy, isHiddenFrom, type HiddenBill } from "./side-expense-visibility";
+import { acceptsChanges, getTripRecord, rowId, type TripRecord } from "./trips";
 
 /**
  * Side expenses (SUC-23): a cost one Member paid for a subset of Members. It never touches the Pool
  * wallet: it is not in the Pool log and never changes the Pool wallet amount, only the Balances of the
  * Members involved. Any Member of an open Trip records one; the Member who records it is the one who
  * paid, and only they edit or delete it until the Trip is Closed. No approval, no Receipt.
+ *
+ * SUC-113 (ADR 0014): on a no-pool Trip a Side expense can also be a treat (nobody pays it back), or be for
+ * its payer alone, then hidden from the others if they choose (side-expense-visibility.ts). Which kind of
+ * hiding is the server's to pick, from the Trip's budget at save time.
  *
  * Split like Pool expenses: equally, on the server, in Trip order; "everyone" is snapshotted as share
  * rows. Every change goes to the Change history in the same transaction.
@@ -56,6 +62,8 @@ export type SideExpenseRow = Models.Row & {
   note: string | null;
   /** The Member who recorded it, who is also who paid. */
   paidByMemberId: string;
+  /** SUC-113. Absent or null: the others pay their shares back. */
+  kind?: BillKind | null;
 } & RecordOrigin;
 export type SideExpenseShareRow = Models.Row & { tripId: string; sideExpenseId: string; memberId: string; amountSatang: number };
 
@@ -143,6 +151,29 @@ export type SideExpenseView = {
   chargedToAll: boolean;
   /** The viewer recorded it and the Trip is not Closed: they may edit or delete it. */
   canManage: boolean;
+  /** SUC-113: the payer treated the others: nobody pays it back. Only there when true. */
+  isTreat?: true;
+  /** SUC-113: for the payer alone. Only there when true. */
+  isForPayerOnly?: true;
+  /** SUC-113: hidden from the others, and what they see of it. Only the payer ever gets a view with this. */
+  hidden?: HiddenPromise;
+};
+
+/** SUC-113: what the others see of a hidden bill: its amount, or its amount and whose it is. */
+export type HiddenPromise = "amount" | "owner";
+const PROMISE_OF: Record<HiddenKind, HiddenPromise> = { hidden_amount: "amount", hidden_item: "owner" };
+
+/** SUC-113: another Member's hidden bill, as the viewer may see it (side-expense-visibility.ts). No ID: there is nothing to open. */
+export type HiddenBillView = { satang: Satang; owner: ExpenseMember | null };
+
+/** SUC-113: what the form offers beyond a plain Side expense. Null on a pool Trip. */
+export type SideExpenseNoPoolForm = {
+  /** How the pay-back switch starts on a new bill. */
+  payBack: boolean;
+  /** What hiding a bill saved now would show the others. The form sends it back: refused when it has changed. */
+  hidePromise: HiddenPromise;
+  /** Only one other person could have paid it, so they can guess whose a hidden bill is. */
+  isGuessable: boolean;
 };
 
 export type SideExpenseForm = {
@@ -151,6 +182,7 @@ export type SideExpenseForm = {
   categories: ExpenseCategory[];
   defaultCategoryId: string;
   today: string;
+  noPool: SideExpenseNoPoolForm | null;
 };
 
 export type SideExpenseInitial = {
@@ -161,6 +193,9 @@ export type SideExpenseInitial = {
   note?: string;
   /** The stored split. The form sends one `member` per chosen person, never "all". */
   memberIds: string[];
+  /** SUC-113: only on a no-pool Trip's form. */
+  payBack?: boolean;
+  hidden?: boolean;
 };
 
 /** Everything one Trip's Side expense views are built from, read once. */
@@ -183,6 +218,7 @@ async function loadTrip(ctx: Ctx, tripId: string) {
     categories,
     edited: new Set(edits.rows.map((r) => r.targetId)),
     me,
+    trip,
     // The viewer may write: the Trip takes changes and they aren't a Left member (read-only, SUC-26).
     isOpen: trip !== null && acceptsChanges(trip) && me !== null && !isLeftMember(me),
   };
@@ -190,8 +226,22 @@ async function loadTrip(ctx: Ctx, tripId: string) {
 
 type Loaded = Awaited<ReturnType<typeof loadTrip>> & { me: MemberRow };
 
-/** The payer is owed the total less their own share (if any); anyone else in the split owes their share. */
+const kindOf = (row: Pick<SideExpenseRow, "kind">): BillKind | null => row.kind ?? null;
+
+/**
+ * SUC-113: whether a bill may be a treat, for the payer alone or hidden: on a no-pool Trip, and on one
+ * whose pool was turned on since for a bill that already is (so an edit never quietly changes what others
+ * see or owe).
+ */
+function takesNoPoolKinds(trip: Pick<TripRecord, "moneyMode">, bill?: { kind: BillKind | null; isForPayerOnly: boolean }): boolean {
+  return trip.moneyMode !== null || (bill !== undefined && (bill.kind !== null || bill.isForPayerOnly));
+}
+
+const isOnlyPayer = (memberIds: readonly string[], payerId: string) => memberIds.length === 1 && memberIds[0] === payerId;
+
+/** The payer is owed the total less their own share (if any); anyone else in the split owes their share. Nobody owes on a treat. */
 function forViewer(row: SideExpenseRow, shares: readonly SideExpenseShareRow[], viewerId: string): SideExpenseForViewer {
+  if (kindOf(row) !== null) return row.paidByMemberId === viewerId ? { role: "paid", owedBackSatang: 0 } : { role: "none" };
   const own = shares.find((s) => s.memberId === viewerId)?.amountSatang;
   if (row.paidByMemberId === viewerId) return { role: "paid", owedBackSatang: row.amountSatang - (own ?? 0) };
   return own === undefined ? { role: "none" } : { role: "share", satang: own };
@@ -219,7 +269,22 @@ function toView(row: SideExpenseRow, shares: readonly SideExpenseShareRow[], t: 
     forViewer: forViewer(row, shares, t.me.$id),
     chargedToAll: isChargedToAll(shares, t.members),
     canManage: t.isOpen && row.paidByMemberId === t.me.$id,
+    ...(row.kind === "treat" && { isTreat: true as const }),
+    ...(isOnlyPayer(order, row.paidByMemberId) && { isForPayerOnly: true as const }),
+    ...(isHiddenKind(row.kind) && { hidden: PROMISE_OF[row.kind] }),
   };
+}
+
+const toHiddenView = (bill: HiddenBill, t: Loaded): HiddenBillView => ({
+  satang: bill.satang,
+  owner: bill.ownerMemberId ? memberRef(bill.ownerMemberId, t.members, t.me.$id) : null,
+});
+
+/** SUC-113: the switches of the form, as the Trip is now. `mode`: how the Trip's new bills start. */
+function noPoolForm(t: Loaded, mode: MoneyMode | null): SideExpenseNoPoolForm {
+  // The others who could have paid: anyone still in the Trip but the viewer, a Name-only Member can't record one.
+  const others = t.members.filter((m) => m.$id !== t.me.$id && m.userId !== null && !isLeftMember(m));
+  return { payBack: mode !== "treat", hidePromise: PROMISE_OF[hiddenKindOn(t.trip?.budget?.type ?? null)], isGuessable: others.length <= 1 };
 }
 
 function formBase(t: Loaded, categoryId: string): SideExpenseForm {
@@ -228,44 +293,56 @@ function formBase(t: Loaded, categoryId: string): SideExpenseForm {
     categories: t.categories,
     defaultCategoryId: categoryId,
     today: bangkokToday(),
+    noPool: t.trip && takesNoPoolKinds(t.trip) ? noPoolForm(t, t.trip.moneyMode) : null,
   };
 }
 
-/** A Trip's Side expenses, newest day first, for its Members only (null for anyone else). */
-export async function listSideExpensesFor(ctx: Ctx, tripId: string): Promise<{ sideExpenses: SideExpenseView[]; canRecord: boolean } | null> {
+/**
+ * A Trip's Side expenses, newest day first, for its Members only (null for anyone else). `hiddenBills`
+ * (SUC-113): the other Members' hidden ones, only what the viewer may see of each; left out when there are none.
+ */
+export async function listSideExpensesFor(
+  ctx: Ctx,
+  tripId: string,
+): Promise<{ sideExpenses: SideExpenseView[]; hiddenBills?: HiddenBillView[]; canRecord: boolean } | null> {
   if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
   const [t, rows, shares] = await Promise.all([loadTrip(ctx, tripId), listSideExpenseRows(ctx.db, tripId), listSideExpenseShareRowsOfTrip(ctx.db, tripId)]);
   const { me } = t;
   if (!me) return null;
-  const sideExpenses = rows
+  const { visible, hidden } = asSeenBy(rows, me.$id);
+  const sideExpenses = visible
     .toSorted((a, b) => b.spentOn.localeCompare(a.spentOn) || b.$createdAt.localeCompare(a.$createdAt))
     .map((row) => toView(row, shares.filter((s) => s.sideExpenseId === row.$id), { ...t, me }));
-  return { sideExpenses, canRecord: t.isOpen };
+  return { sideExpenses, ...(hidden.length > 0 && { hiddenBills: hidden.map((bill) => toHiddenView(bill, { ...t, me })) }), canRecord: t.isOpen };
 }
 
 /**
  * One Side expense, for the Trip's Members only, with the edit form for whoever may manage it. Null
- * otherwise. `canRecord`: the Trip still accepts changes (not Closed or archived).
+ * otherwise, and for another Member's hidden one (SUC-113): the same answer as one that isn't there. `canRecord`: the Trip still accepts changes (not Closed or archived).
  */
 export async function getSideExpenseFor(
   ctx: Ctx,
   tripId: string,
   sideExpenseId: string,
-): Promise<{ sideExpense: SideExpenseView; canRecord: boolean; form: (SideExpenseForm & { initial: SideExpenseInitial }) | null } | null> {
+): Promise<{ sideExpense: SideExpenseView; canRecord: boolean; isNoPool?: true; form: (SideExpenseForm & { initial: SideExpenseInitial }) | null } | null> {
   if (!ctx.actor || !rowId.safeParse(tripId).success || !rowId.safeParse(sideExpenseId).success) return null;
   const [t, row, shares] = await Promise.all([loadTrip(ctx, tripId), getSideExpenseRow(ctx.db, tripId, sideExpenseId), listShareRows(ctx.db, sideExpenseId)]);
   const { me } = t;
-  if (!me || !row) return null;
+  if (!me || !row || isHiddenFrom(row, me.$id)) return null;
   const loaded = { ...t, me };
   const sideExpense = toView(row, shares, loaded);
-  if (!sideExpense.canManage) return { sideExpense, canRecord: t.isOpen, form: null };
+  const trip = { canRecord: t.isOpen, ...(t.trip?.moneyMode && { isNoPool: true as const }) };
+  if (!sideExpense.canManage) return { sideExpense, ...trip, form: null };
   const base = formBase(loaded, row.categoryId);
+  const bill = { kind: kindOf(row), isForPayerOnly: sideExpense.isForPayerOnly === true };
+  const noPool = t.trip && takesNoPoolKinds(t.trip, bill) ? noPoolForm(loaded, t.trip.moneyMode) : null;
   const leftInSplit = sideExpense.shares.map((s) => s.member).filter((m) => m.isLeft);
   return {
     sideExpense,
-    canRecord: t.isOpen,
+    ...trip,
     form: {
       ...base,
+      noPool,
       members: [...base.members, ...leftInSplit],
       initial: {
         title: sideExpense.title,
@@ -274,6 +351,8 @@ export async function getSideExpenseFor(
         categoryId: row.categoryId,
         ...(row.note ? { note: row.note } : {}),
         memberIds: sideExpense.shares.map((s) => s.member.memberId),
+        // For the payer alone there is nothing to pay back: the switch starts as the Trip's new bills do, should someone be added.
+        ...(noPool && { payBack: bill.isForPayerOnly ? noPool.payBack : bill.kind !== "treat", hidden: isHiddenKind(bill.kind) }),
       },
     },
   };
@@ -299,6 +378,14 @@ const sideExpenseFields = {
   chargedTo: choice(["all", "some"]),
   /** chargedTo "some": the chosen memberIds. Order doesn't matter; the split uses Trip order. */
   member: z.array(z.string().max(64)).max(200).default([]),
+  /**
+   * SUC-113, a no-pool Trip only. `payBack`: the others pay their shares back ("0": a treat); left out, as
+   * the Trip's new bills start (or, on an edit, as the bill is). `hide`: what the person was told the others
+   * will see of a bill hidden from them; left out, it is not hidden. Never the stored kind: the server picks
+   * that from the Trip's budget, and refuses (`hide` / `changed`) when it is not what the person was told.
+   */
+  payBack: z.enum(["1", "0"]).optional(),
+  hide: z.enum(["amount", "owner"]).optional(),
 };
 
 const recordInput = z.object({ tripId: rowId, ...sideExpenseFields }).refine(someoneChosen, noOneChosen());
@@ -320,26 +407,53 @@ async function recorderOfOpenTrip(ctx: Ctx, tripId: string, sideExpenseId: strin
   return me && row && row.paidByMemberId === me.$id ? { me, row } : null;
 }
 
-/** The split, refused when the payer is the only one in it: nobody would owe anything. */
-function sideSplit(mutation: string, chargedIds: string[], payerId: string): string[] {
-  if (chargedIds.length === 1 && chargedIds[0] === payerId) throw new InvalidInputError(mutation, [{ path: "member", code: "only_payer" }]);
+/** The split, refused on a pool Trip when the payer is the only one in it: nobody would owe anything. */
+function sideSplit(mutation: string, chargedIds: string[], payerId: string, mayBeAlone: boolean): string[] {
+  if (!mayBeAlone && isOnlyPayer(chargedIds, payerId)) throw new InvalidInputError(mutation, [{ path: "member", code: "only_payer" }]);
   return chargedIds;
 }
 
+/**
+ * SUC-113: the kind to store. Null on a pool Trip, whatever was sent is refused rather than dropped, so
+ * nobody believes a bill is hidden or a treat when it is not.
+ */
+function billKind(
+  mutation: string,
+  input: { payBack?: "1" | "0"; hide?: HiddenPromise },
+  bill: { memberIds: readonly string[]; payerId: string; trip: TripRecord; takesKinds: boolean; before: BillKind | null },
+): BillKind | null {
+  const refuse = (path: string, code: string) => new InvalidInputError(mutation, [{ path, code }]);
+  if (!bill.takesKinds) {
+    if (input.hide) throw refuse("hide", "pool_trip");
+    if (input.payBack === "0") throw refuse("payBack", "pool_trip");
+    return null;
+  }
+  if (input.hide) {
+    if (!isOnlyPayer(bill.memberIds, bill.payerId)) throw refuse("hide", "not_alone");
+    const kind = hiddenKindOn(bill.trip.budget?.type ?? null);
+    if (PROMISE_OF[kind] !== input.hide) throw refuse("hide", "changed");
+    return kind;
+  }
+  if (isOnlyPayer(bill.memberIds, bill.payerId)) return null;
+  const payBack = input.payBack ?? (bill.before === "treat" || (bill.before === null && bill.trip.moneyMode === "treat") ? "0" : "1");
+  return payBack === "0" ? "treat" : null;
+}
+
 /** The stored record's fields, in the order the Change history shows them. */
-function recordFields(e: { title: string | null; amountSatang: number; spentOn: string; categoryId: string; note: string | null }, chargedTo: string[]) {
+function recordFields(e: { title: string | null; amountSatang: number; spentOn: string; categoryId: string; note: string | null; kind?: BillKind | null }, chargedTo: string[]) {
   return [
     ["title", e.title],
     ["amountSatang", e.amountSatang],
     ["spentOn", e.spentOn],
     ["categoryId", e.categoryId],
     ["note", e.note],
+    ["kind", e.kind ?? null],
     // Last: if the record is ever too long to store, this is what gets cut.
     ["chargedTo", chargedTo],
   ] as const;
 }
 
-/** Any Member of an open Trip records a Side expense they paid. */
+/** Any Member of an open Trip records a Side expense they paid. For themselves alone on a no-pool Trip only (SUC-113). */
 export const recordSideExpense = defineMutation({
   name: "recordSideExpense",
   input: recordInput,
@@ -347,11 +461,14 @@ export const recordSideExpense = defineMutation({
   run: async (ctx, input): Promise<{ sideExpenseId: string }> => {
     const { db } = ctx;
     // Re-read just before writing: the actor may have been removed, or the Trip closed.
-    const me = await memberOfOpenTrip(ctx, input.tripId);
-    if (!me) throw new ForbiddenError(recordSideExpense.name);
+    const [me, trip] = await Promise.all([memberOfOpenTrip(ctx, input.tripId), getTripRecord(db, input.tripId)]);
+    if (!me || !trip) throw new ForbiddenError(recordSideExpense.name);
     const members = inTripOrder(await listMemberRows(db, input.tripId));
     await checkCategory(recordSideExpense.name, db, input.tripId, input.categoryId);
-    const shares = splitEqually(input.amount, sideSplit(recordSideExpense.name, chargedMemberIds(recordSideExpense.name, input, members), me.$id));
+    const takesKinds = takesNoPoolKinds(trip);
+    const memberIds = sideSplit(recordSideExpense.name, chargedMemberIds(recordSideExpense.name, input, members), me.$id, takesKinds);
+    const kind = billKind(recordSideExpense.name, input, { memberIds, payerId: me.$id, trip, takesKinds, before: null });
+    const shares = splitEqually(input.amount, memberIds);
     // The Side expense, one row per share, and the Change history row.
     mustFitOneTransaction(recordSideExpense.name, 1 + shares.length + 1);
 
@@ -364,6 +481,8 @@ export const recordSideExpense = defineMutation({
       categoryId: input.categoryId,
       note: input.note,
       paidByMemberId: me.$id,
+      // Named only when set: a pool Trip's rows never name a column that may not be there yet.
+      ...(kind && { kind }),
     };
     await inTransaction(db, async (transactionId) => {
       // SUC-89: through an AI app, the row also keeps where it came from (record-origin.ts).
@@ -404,22 +523,34 @@ export const updateSideExpense = defineMutation({
   run: async (ctx, input) => {
     const { db } = ctx;
     // Re-read just before writing: the Trip may have closed since authorize.
-    const [recorder, memberRows, stored] = await Promise.all([
+    const [recorder, memberRows, stored, trip] = await Promise.all([
       recorderOfOpenTrip(ctx, input.tripId, input.sideExpenseId),
       listMemberRows(db, input.tripId),
       listShareRows(db, input.sideExpenseId),
+      getTripRecord(db, input.tripId),
     ]);
-    if (!recorder) throw new ForbiddenError(updateSideExpense.name);
+    if (!recorder || !trip) throw new ForbiddenError(updateSideExpense.name);
     const { me, row: before } = recorder;
     const members = inTripOrder(memberRows);
     await checkCategory(updateSideExpense.name, db, input.tripId, input.categoryId);
     const storedSplit = splitMemberIds(stored, members);
-    const shares = splitEqually(
-      input.amount,
-      sideSplit(updateSideExpense.name, chargedMemberIds(updateSideExpense.name, input, members, storedSplit), me.$id),
-    );
+    const kindBefore = kindOf(before);
+    const wasForPayerOnly = isOnlyPayer(storedSplit, me.$id);
+    const takesKinds = takesNoPoolKinds(trip, { kind: kindBefore, isForPayerOnly: wasForPayerOnly });
+    const memberIds = sideSplit(updateSideExpense.name, chargedMemberIds(updateSideExpense.name, input, members, storedSplit), me.$id, takesKinds);
+    // A bill that was not for the payer alone and was paid back stays so unless told otherwise, whatever the Trip's new bills do.
+    const payBack = input.payBack ?? (kindBefore === null && !wasForPayerOnly ? "1" : undefined);
+    const kind = billKind(updateSideExpense.name, { payBack, hide: input.hide }, { memberIds, payerId: me.$id, trip, takesKinds, before: kindBefore });
+    const shares = splitEqually(input.amount, memberIds);
 
-    const after = { title: input.title, amountSatang: input.amount, spentOn: input.spentOn, categoryId: input.categoryId, note: input.note };
+    const after = {
+      title: input.title,
+      amountSatang: input.amount,
+      spentOn: input.spentOn,
+      categoryId: input.categoryId,
+      note: input.note,
+      ...((kind !== null || kindBefore !== null) && { kind }),
+    };
     const beforeFields = recordFields(before, storedSplit);
     const fields = recordFields(after, shares.map((s) => s.memberId)).flatMap(([field, value], i): FieldChange[] => {
       const old = beforeFields[i]![1];
@@ -432,7 +563,8 @@ export const updateSideExpense = defineMutation({
     const droppedShares = stored.filter((s) => !shares.some((share) => share.memberId === s.memberId)).length;
     // SUC-85 (ADR 0010 section 2): in a live Side payment, the amount and who shares it are locked for
     // everyone. Title, date, category and note move no money, so they stay editable.
-    if ((changedShares > 0 || droppedShares > 0 || input.amount !== before.amountSatang) && (await isSideExpenseLocked(db, input.tripId, input.sideExpenseId))) {
+    // Nor can it become a treat (SUC-113): the others may have paid their share already.
+    if ((changedShares > 0 || droppedShares > 0 || input.amount !== before.amountSatang || kind !== kindBefore) && (await isSideExpenseLocked(db, input.tripId, input.sideExpenseId))) {
       throw new InvalidInputError(updateSideExpense.name, [{ path: "sideExpense", code: "in_payment" }]);
     }
     mustFitOneTransaction(updateSideExpense.name, 1 + changedShares + droppedShares + 1);

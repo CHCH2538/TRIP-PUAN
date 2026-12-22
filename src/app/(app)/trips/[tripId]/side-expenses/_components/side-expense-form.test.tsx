@@ -232,3 +232,84 @@ describe("SideExpenseForm keeps what was typed across a deploy (SUC-78)", () => 
     expect((screen.getByLabelText("จำนวนเงิน") as HTMLInputElement).value).toBe("");
   });
 });
+
+describe("SideExpenseForm on a no-pool Trip (SUC-113)", () => {
+  const noPool = { payBack: true, hidePromise: "amount" as const, isGuessable: false };
+  const sent = async (action: ReturnType<typeof vi.fn<SideExpenseFormAction>>) => {
+    await submit();
+    return action.mock.lastCall![1];
+  };
+  const all = "แค่ฉัน";
+
+  it("starts with everyone and the switch as the Trip says, and speaks of no Pool wallet", async () => {
+    const action = renderForm({ noPool: { ...noPool, payBack: false } });
+    expect(screen.getAllByRole("checkbox").map((c) => c.getAttribute("aria-checked"))).toEqual(members.map(() => "true"));
+    expect(screen.getByRole("dialog", { name: "เพิ่มรายจ่าย" })).toBeTruthy();
+    expect(document.body.textContent).not.toContain("กองกลาง");
+    const payBack = screen.getByRole("switch", { name: "คนอื่นต้องคืน" });
+    expect(payBack.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getAllByText("คุณเลี้ยง ไม่มีใครต้องคืน").length).toBeGreaterThan(0);
+    expect((await sent(action)).get("payBack")).toBe("0");
+    fireEvent.click(payBack);
+    expect((await sent(action)).get("payBack")).toBe("1");
+  });
+
+  it("offers to hide a bill only for the payer alone, and sends back the promise it showed", async () => {
+    const action = renderForm({ noPool: { ...noPool, hidePromise: "owner", isGuessable: true } });
+    expect(screen.queryByRole("switch", { name: "ซ่อนจากคนอื่น" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: all }));
+    expect(screen.queryByRole("switch", { name: "คนอื่นต้องคืน" })).toBeNull();
+    expect(screen.getByText("คนอื่นเห็นจำนวนเงินและเห็นว่าเป็นของคุณ แต่ไม่เห็นว่าจ่ายค่าอะไร")).toBeTruthy();
+    expect(screen.getByText("ทริปนี้มีอีกคนเดียวที่จดได้ เขาเดาได้ว่าเป็นของคุณ")).toBeTruthy();
+    const plain = await sent(action);
+    expect([plain.get("hide"), plain.get("payBack"), plain.getAll("member")]).toEqual([null, null, ["m3"]]);
+    fireEvent.click(screen.getByRole("switch", { name: "ซ่อนจากคนอื่น" }));
+    expect((await sent(action)).get("hide")).toBe("owner");
+  });
+
+  it("asks before adding someone to a hidden bill, and keeps it hidden on no", async () => {
+    const action = renderForm({ noPool });
+    fireEvent.click(screen.getByRole("button", { name: all }));
+    fireEvent.click(screen.getByRole("switch", { name: "ซ่อนจากคนอื่น" }));
+    fireEvent.click(box("ฟ้า"));
+    expect(screen.getByText("เลิกซ่อนรายจ่ายนี้ไหม")).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("ซ่อนไว้เหมือนเดิม");
+    fireEvent.click(screen.getByRole("button", { name: "ซ่อนไว้เหมือนเดิม" }));
+    const kept = await sent(action);
+    expect([kept.get("hide"), kept.getAll("member")]).toEqual(["amount", ["m3"]]);
+    fireEvent.click(box("ฟ้า"));
+    fireEvent.click(screen.getByRole("button", { name: "เลิกซ่อน แล้วเพิ่มคน" }));
+    const shown = await sent(action);
+    expect([shown.get("hide"), shown.getAll("member"), shown.get("payBack")]).toEqual([null, ["m3", "m5"], "1"]);
+  });
+
+  it("says when the budget changed what others would see, instead of saving", async () => {
+    renderForm({ noPool, action: vi.fn<SideExpenseFormAction>(async () => ({ ok: false, error: "invalid", issues: [{ path: "hide", code: "changed" }] })) });
+    await submit();
+    expect(screen.getByRole("alert").textContent).toContain("แบบงบของทริปเพิ่งเปลี่ยน");
+  });
+
+  it("a refused save keeps who was picked and that it is hidden", async () => {
+    renderForm({ noPool, action: vi.fn<SideExpenseFormAction>(async () => ({ ok: false, error: "invalid", issues: [{ path: "hide", code: "changed" }] })) });
+    fireEvent.click(screen.getByRole("button", { name: all }));
+    fireEvent.click(screen.getByRole("switch", { name: "ซ่อนจากคนอื่น" }));
+    await submit();
+    expect(screen.queryByText("เลิกซ่อนรายจ่ายนี้ไหม")).toBeNull();
+    expect(screen.getByRole("switch", { name: "ซ่อนจากคนอื่น" }).getAttribute("aria-checked")).toBe("true");
+    expect(box("ฟ้า").getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("an edit starts as the bill is", async () => {
+    const action = renderForm({ noPool, initial: { title: "ของขวัญ", satang: 50_000, spentOn: "2027-04-04", categoryId: "food", memberIds: ["m3"], hidden: true, payBack: true } });
+    expect(screen.getByRole("switch", { name: "ซ่อนจากคนอื่น" }).getAttribute("aria-checked")).toBe("true");
+    expect((await sent(action)).get("hide")).toBe("amount");
+  });
+
+  it("a pool Trip's form has neither switch, and keeps who was picked after a refused save too", async () => {
+    renderForm({ action: vi.fn<SideExpenseFormAction>(async () => ({ ok: false, error: "invalid", issues: [{ path: "amount", code: "invalid" }] })) });
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.click(box("ฟ้า"));
+    await submit();
+    expect(box("ฟ้า").getAttribute("aria-checked")).toBe("true");
+  });
+});

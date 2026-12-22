@@ -61,7 +61,8 @@ export default async function BalancePage({ params, searchParams }: PageProps<"/
         phase={view.phase}
         archived={view.archived}
         moneyHolderName={view.moneyHolderName}
-        hrefs={{ back: fromMembers ? `${tripPath}/members` : tripPath, poolLog: `${tripPath}/pool-log` }}
+        isNoPool={view.isNoPool}
+        hrefs={{ back: fromMembers ? `${tripPath}/members` : tripPath, poolLog: `${tripPath}/${view.isNoPool ? "side-expenses" : "pool-log"}` }}
       />
     </main>
   );

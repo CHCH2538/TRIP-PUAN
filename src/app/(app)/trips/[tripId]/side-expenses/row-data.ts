@@ -16,6 +16,9 @@ export function sideExpenseRowData(view: SideExpenseView, href: string): SideExp
     shareCount: view.shareCount,
     forViewer: view.forViewer,
     isEdited: view.isEdited,
+    ...(view.isTreat && { isTreat: true }),
+    ...(view.isForPayerOnly && { isForPayerOnly: true }),
+    ...(view.hidden && { hidden: view.hidden }),
     href,
   };
 }

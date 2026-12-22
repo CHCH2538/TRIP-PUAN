@@ -65,6 +65,10 @@ _Avoid_: Treasurer, banker, cashier
 The single record of a Trip's shared money: what was collected into the Money holder's account and what was spent from it. The app tracks this money and never holds it.
 _Avoid_: Pool, kitty, fund
 
+**No-pool Trip**:
+A Trip that collects no money into a Pool wallet: Members log what they spend, and each bill is paid back or a Treat. The Trip creator picks it on Create trip, and can turn the pool on later. It has no Money holder, Collection or Shortfall.
+_Avoid_: Free trip, solo trip, expense-only trip
+
 **Pool log**:
 The dated list of every movement of money into and out of the Pool wallet.
 _Avoid_: Ledger, transactions, history
@@ -132,6 +136,18 @@ _Avoid_: report, summary, alert
 **Side expense**:
 A cost one Member paid for a subset of Members that never touches the Pool wallet; the others owe that Member directly. Each Member's share can be paid to that Member during the Trip, as a Side payment, or is settled at the end.
 _Avoid_: Private expense, personal expense, split
+
+**Treat** (no-pool Trips, SUC-113):
+A Side expense its payer does not want back. It counts as the payer's own spending, and Settlement skips it.
+_Avoid_: Gift, free bill
+
+**Hidden bill** (no-pool Trips, SUC-113):
+A Side expense for its payer alone that others see only in part: the amount, and on a split Budget also whose it is. Its payer always sees all of it.
+_Avoid_: Secret expense, private expense
+
+**Budget** (no-pool Trips, SUC-113):
+What a Trip means to spend: one number for the Trip, one split between the Members, or a private one each Member sets for themselves and only they see. Going over blocks nothing.
+_Avoid_: Limit, target, cap
 
 **Side payment**:
 One transfer, during the Trip, from a Member to the Member who paid some Side expenses, covering the ones the sender chose. It counts once the receiver confirms.

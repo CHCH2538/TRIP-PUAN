@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, MessageCircle, Receipt, Scale, Trash2, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Archive, History, MessageCircle, Receipt, Scale, Trash2, Users, Wallet, type LucideIcon } from "lucide-react";
 import { Banner } from "@/components/tp/banner";
 import { Button } from "@/components/tp/button";
 import { Field } from "@/components/tp/field";
@@ -16,6 +16,7 @@ import { format } from "@/strings/format";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { FormAction } from "../../collections/_components/types";
 import { useText } from "@/strings/text";
+import { noPool as thNoPool } from "@/strings/th/no-pool";
 import { tripLifecycle as thTripLifecycle } from "@/strings/th/trip-lifecycle";
 
 export type DeleteTripSheetProps = {
@@ -25,6 +26,8 @@ export type DeleteTripSheetProps = {
   memberCount: number;
   /** What the Pool wallet holds now. */
   poolSatang: number;
+  /** SUC-113: a no-pool Trip: what was logged goes, and there is no Pool log to name. */
+  noPoolSpentSatang?: number;
   /** Any Member's Balance is not ฿0. Never which Member, never how much. */
   hasOpenBalance: boolean;
   /** Any money is recorded (a payment, a Slip, an expense): the sheet offers Archive first. */
@@ -63,6 +66,7 @@ export function DeleteTripSheet({
   tripName,
   memberCount,
   poolSatang,
+  noPoolSpentSatang,
   hasOpenBalance,
   hasMoney,
   archiveHref,
@@ -72,6 +76,7 @@ export function DeleteTripSheet({
 }: DeleteTripSheetProps) {
   const t = useText("tripLifecycle", thTripLifecycle);
   const d = t.delete;
+  const np = useText("noPool", thNoPool);
   const router = useRouter();
   useReturnFocus(openerId);
   const [state, formAction, isPending] = useActionState(action, null);
@@ -135,8 +140,12 @@ export function DeleteTripSheet({
         <p className="m-0 mt-2 text-body font-semibold">{d.lead}</p>
         <ul className="m-0 mt-2.5 grid list-none gap-2.5 p-0 text-body">
           <Loss icon={Users}>{format(d.members, { count: memberCount })}</Loss>
-          <Loss icon={Wallet}>{format(d.pool, { amount: formatBaht(poolSatang) })}</Loss>
-          <Loss icon={Receipt}>{d.records}</Loss>
+          {noPoolSpentSatang === undefined ? (
+            <Loss icon={Wallet}>{format(d.pool, { amount: formatBaht(poolSatang) })}</Loss>
+          ) : (
+            <Loss icon={Receipt}>{format(np.deleteSpent, { amount: formatBaht(noPoolSpentSatang) })}</Loss>
+          )}
+          <Loss icon={noPoolSpentSatang === undefined ? Receipt : History}>{noPoolSpentSatang === undefined ? d.records : np.deleteRecords}</Loss>
           <Loss icon={Scale}>{hasOpenBalance ? d.openBalance : d.evenBalance}</Loss>
           <Loss icon={MessageCircle}>{d.lineGroup}</Loss>
         </ul>

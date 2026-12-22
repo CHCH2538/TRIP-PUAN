@@ -13,6 +13,7 @@ import { getMoneyHolderRequestFor, getReceivingAccountStatusFor } from "@/server
 import { getSidePaymentChoicesFor } from "@/server/data/side-payment-views";
 import { listSlipsToReviewFor } from "@/server/data/slip-review";
 import { myRejectionsFor } from "@/server/data/slips";
+import { listSideExpensesFor } from "@/server/data/side-expenses";
 import { getTripHomeFor } from "@/server/data/trip-home";
 import { format } from "@/strings";
 import { themeKey } from "../_components/look-draft";
@@ -29,6 +30,7 @@ import { ShareToGroupButton } from "./_components/share-to-group-button";
 import { itineraryDayAnchor, todayItinerary } from "./itinerary/_components/itinerary-order";
 import { SidePaymentsAwaiting } from "./side-payments/_components/home-sections";
 import { paymentPath } from "./side-payments/paths";
+import { sideExpenseRowData, sideExpensesPath } from "./side-expenses/row-data";
 import { CloseTripSection } from "./_components/close-trip";
 import { PersonalAccountWaitingBanner } from "./_components/personal-account-waiting-banner";
 import { addExpenseOptions, ADD_EXPENSE_OPENER_ID, anyAddExpense, fromMineHref } from "./_components/add-expense";
@@ -41,6 +43,8 @@ import { getLocale, getRequestStrings } from "@/server/locale";
 const DELETED = /^[1-9]\d{0,3}$/;
 /** `?planStopped=<count>` from stopMonthlyPlanAction (SUC-109): how many months went, 0 to 24. */
 const PLAN_STOPPED = /^(?:0|[1-9]\d?)$/;
+/** SUC-113: how many of a no-pool Trip's bills its home shows. */
+const RECENT_BILLS = 3;
 /** The "ปิดทริป" link's id: focus comes back to it when the close sheet shuts. */
 const CLOSE_OPENER_ID = "close-trip";
 
@@ -81,6 +85,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const phase = home.phaseInfo.phase;
   // SUC-102: only today's Itinerary items, only in the Trip phase (the "วันนี้" row): no other phase reads the Itinerary.
   const plan = phase === "trip" ? await getItineraryFor(ctx, tripId, today) : null;
+  // SUC-113: a no-pool Trip's latest bills, while it is open. A pool Trip's home reads nothing more.
+  const bills = home.noPool && phase !== "settling" && phase !== "closed" ? await listSideExpensesFor(ctx, tripId) : null;
   const settlement = phase === "settling" || phase === "closed" ? await getSettlementFor(ctx, tripId, { today }) : null;
 
   const strings = getRequestStrings();
@@ -187,6 +193,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         canStart={settlement.canStart}
         startAction={settlement.canStart ? startSettlementAction.bind(null, tripId) : undefined}
         starterNames={settlement.starterNames}
+        isNoPool={home.noPool !== undefined}
       />
     );
   }
@@ -196,8 +203,10 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
 
   // SUC-102: the "เพิ่มรายจ่าย" sheet (`?add=1`). Only the options the viewer's forms would accept (addExpenseOptions).
   const addOptions = addExpenseOptions({ viewer: home.viewer, phase, archived: home.trip.archived });
+  // SUC-113: with no pool there is one kind of spending, so the button opens its form and no sheet asks.
+  const spendingPath = sideExpensesPath(tripId);
   const addSheet =
-    add === "1" && anyAddExpense(addOptions) ? (
+    !home.noPool && add === "1" && anyAddExpense(addOptions) ? (
       <AddExpenseSheet
         options={addOptions}
         hrefs={{
@@ -258,6 +267,14 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
             <ReceivingAccountStatus tripId={tripId} waiting={accountStatus.waiting} recent={accountStatus.recent} aboveTabBar className="mt-4" />
           </>
         }
+        noPool={
+          home.noPool && {
+            spending: home.noPool,
+            bills: (bills?.sideExpenses ?? []).slice(0, RECENT_BILLS).map((s) => sideExpenseRowData(s, `${spendingPath}/${encodeURIComponent(s.sideExpenseId)}?from=home`)),
+            spendingHref: spendingPath,
+            ownBudgetHref: home.noPool.budget?.type === "private" && addOptions.side ? `${spendingPath}?mybudget=1` : undefined,
+          }
+        }
         hrefs={{
           trips: "/",
           settings: `${tripPath}/settings`,
@@ -266,7 +283,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           balance: `${tripPath}/balance/${encodeURIComponent(home.viewer.memberId)}`,
           poolLog: `${tripPath}/pool-log`,
           newCollection: `${tripPath}/collections/new`,
-          addExpense: `${tripPath}?add=1`,
+          addExpense: home.noPool ? fromMineHref(`${spendingPath}?side=new`) : `${tripPath}?add=1`,
           invite: `${tripPath}/invite`,
           itinerary: plan ? `${itineraryPath}#${itineraryDayAnchor(plan.today)}` : itineraryPath,
         }}

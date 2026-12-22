@@ -2,6 +2,7 @@ import "server-only";
 import { Query, type Models } from "node-appwrite";
 import type { ReceivingMethod } from "@/domain/receiving-method";
 import { personalAccountForExport } from "./account-promptpay";
+import type { BillKind } from "@/domain/trip-budget";
 import { effectiveStatusOf } from "@/domain/side-payments";
 import { listEvery, membershipRowsOf, type MembershipRow } from "./account-rows";
 import type { MutationContext } from "./mutation";
@@ -10,7 +11,7 @@ import { getEffectiveReceivingAccount } from "./pool-wallets";
 import { TABLES } from "./schema";
 import { getSettlementRow } from "./settlement-row";
 import { listSidePaymentRows } from "./side-payment-rows";
-import { getTripRecord } from "./trips";
+import { getTripRecord, hasPool } from "./trips";
 
 /**
  * Download my data (SUC-54, PDPA): the signed-in person's own data as one JSON file. Their profile and
@@ -42,7 +43,7 @@ type SlipRow = Models.Row & {
   decidedAt?: string | null;
   rejectReason?: string | null;
 };
-type SideExpenseRow = Models.Row & { title: string | null; amountSatang: number; spentOn: string; categoryId: string; note: string | null };
+type SideExpenseRow = Models.Row & { title: string | null; amountSatang: number; spentOn: string; categoryId: string; note: string | null; kind?: BillKind | null };
 
 export type MyTripData = {
   id: string;
@@ -52,7 +53,16 @@ export type MyTripData = {
   endDate: string;
   closed: boolean;
   archived: boolean;
-  me: { memberId: string; name: string; joinedAt: string; leftAt: string | null; isTripCreator: boolean; isMoneyHolder: boolean };
+  me: {
+    memberId: string;
+    name: string;
+    joinedAt: string;
+    leftAt: string | null;
+    isTripCreator: boolean;
+    isMoneyHolder: boolean;
+    /** SUC-113: the private budget they set for themselves on this Trip. Only there when they set one. */
+    privateBudgetSatang?: number;
+  };
   /** The PromptPay this Trip's Members pay into: only when it is theirs (they are the Money holder). */
   receivingPromptPayId?: string;
   /** SUC-86: the same, when the Trip account they set is a bank account. Never both. */
@@ -80,7 +90,7 @@ export type MyTripData = {
   /** Advances they paid with their own money. */
   advances: Array<ExpenseData & { status: string | null }>;
   /** Side expenses they paid. */
-  sideExpenses: Array<ExpenseData>;
+  sideExpenses: Array<ExpenseData & { /** SUC-113: a treat, or a bill they hid from the others. Only there when it is one. */ kind?: BillKind }>;
   /**
    * Side payments they sent or received (SUC-85). Only the Side payment itself: amount, status as it reads now
    * (an unconfirmed one reads cancelled once the Settlement has started) and which side they were. The other
@@ -151,7 +161,8 @@ async function tripData(ctx: Ctx, me: MembershipRow): Promise<MyTripData | null>
       joinedAt: me.$createdAt,
       leftAt: me.leftAt ?? null,
       isTripCreator: trip.creatorUserId === ctx.actor!.userId,
-      isMoneyHolder,
+      isMoneyHolder: isMoneyHolder && hasPool(trip),
+      ...(trip.budget?.type === "private" && typeof me.budgetSatang === "number" && { privateBudgetSatang: me.budgetSatang }),
     },
     ...(tripAccount?.kind === "promptpay" ? { receivingPromptPayId: tripAccount.id.value } : {}),
     ...(tripAccount?.kind === "bank" ? { receivingBankAccount: accountData(tripAccount).bankAccount! } : {}),
@@ -185,7 +196,7 @@ async function tripData(ctx: Ctx, me: MembershipRow): Promise<MyTripData | null>
     advances: expenses
       .filter((e) => e.paidByMemberId === memberId)
       .map((e) => ({ ...expenseData(e), status: (e as ExpenseRow & { advanceStatus?: string | null }).advanceStatus ?? null })),
-    sideExpenses: sideExpenses.map(expenseData),
+    sideExpenses: sideExpenses.map((e) => ({ ...expenseData(e), ...(e.kind && { kind: e.kind }) })),
     sidePayments: sidePayments
       .filter((p) => p.fromMemberId === memberId || p.toMemberId === memberId)
       .map((p) => ({

@@ -4,6 +4,7 @@ import { at, fake, guy, memberIdOf, prae, resetSlipTrip, setup, ton } from "@/te
 import { z } from "zod";
 import { advanceVersionOf, approveAdvance, deleteAdvance, recordAdvance, rejectAdvance, updateAdvance, type AdvanceRow } from "../data/advances";
 import { updateCollection } from "../data/collections";
+import { addNameOnlyMember } from "../data/members";
 import { ForbiddenError, type MutationContext } from "../data/mutation";
 import { poolExpenseVersionOf, recordPoolExpense, updatePoolExpense, type ExpenseRow } from "../data/pool-expenses";
 import { throughAiApp } from "../data/record-origin";
@@ -258,6 +259,8 @@ describe("through an AI app, a person edits only what their own connection to th
 });
 
 describe("a retried add stores one record", () => {
+  /** Refused on a pool Trip, so they have a test of their own. */
+  const NO_POOL_ARGS = ["payBack", "hideFromOthers"];
   /** Each add tool: its table, a call, the ID it answers with, and that call with one argument changed at a time. */
   const adds = (tripId: string): Array<[string, string, Record<string, unknown>, string, Array<Record<string, unknown>>]> => {
     const expenseChanges = [{ title: "อุด้ง" }, { amountSatang: 90_100 }, { spentOn: "2026-12-02" }, { categoryId: "drinks" }, { note: "มื้อดึก" }];
@@ -360,7 +363,7 @@ describe("a retried add stores one record", () => {
     let minute = 0;
     for (const [name, table, args, idName, changes] of adds(tripId)) {
       // Every argument but the Trip (the test above) and the key itself is changed below. A new argument fails here until it is.
-      const others = Object.keys(TOOLS.get(name)!.args.shape).filter((arg) => arg !== "tripId" && arg !== "idempotencyKey");
+      const others = Object.keys(TOOLS.get(name)!.args.shape).filter((arg) => arg !== "tripId" && arg !== "idempotencyKey" && !NO_POOL_ARGS.includes(arg));
       expect([name, [...new Set(changes.flatMap(Object.keys))].toSorted()]).toEqual([name, others.toSorted()]);
       const claude = connect(ton);
       const idempotencyKey = key();
@@ -375,6 +378,29 @@ describe("a retried add stores one record", () => {
       }
       expect([name, ids.size, fake.tables(table).length - had]).toEqual([name, changes.length + 1, changes.length + 1]);
     }
+  });
+
+  it("the same for payBack and hideFromOthers, which only a Trip that collects no money takes (SUC-113)", async () => {
+    await setup();
+    const { tripId } = await createTrip.execute(ton(), {
+      details: { name: "ภูเก็ต", destination: "Phuket", startDate: "2027-04-03", endDate: "2027-04-07" },
+      look: { code: "HKT", theme: { kind: "preset", id: "tomato" }, sticker: "tokyo_tower" },
+      moneyMode: "log",
+    });
+    const mine = fake.tables("members").find((m) => m.tripId === tripId)!.$id;
+    await addNameOnlyMember.execute(ton(), { tripId, name: "พี่บี" });
+    const bill = (more: Record<string, unknown>) => expense(tripId, { chargedTo: "all", ...more });
+    const alone = { chargedTo: "some", memberIds: [mine] };
+    const claude = connect(ton);
+    const idempotencyKey = key();
+    const ids = new Set<unknown>();
+    for (const change of [{}, { payBack: true }, { payBack: false }, alone, { ...alone, hideFromOthers: "amount" }]) {
+      const added = dataOf(await claude("record_side_expense", { ...bill(change), idempotencyKey }));
+      expect([change, added.alreadyAdded]).toEqual([change, undefined]);
+      ids.add(added.sideExpenseId);
+    }
+    expect(ids.size).toBe(5);
+    expect(NO_POOL_ARGS.every((arg) => arg in TOOLS.get("record_side_expense")!.args.shape)).toBe(true);
   });
 
   it("the order the arguments are written in does not matter: the same call written the other way round is still one record", async () => {

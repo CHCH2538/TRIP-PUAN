@@ -13,7 +13,8 @@ import { listPaymentRowsOfTrip } from "./pool-log";
 import { getEffectiveReceivingAccount, getPoolWalletRow, NO_WAITING_ACCOUNT } from "./pool-wallets";
 import type { ReceiptImages } from "./receipt-images";
 import type { SlipImages } from "./slip-images";
-import { creatorOfTrip, rowId } from "./trips";
+import { listSideExpenseRows } from "./side-expenses";
+import { creatorOfTrip, getTripRecord, hasPool, rowId } from "./trips";
 
 /**
  * SUC-46: the Trip creator archives, brings back or deletes their Trip, in any phase, with or without
@@ -130,22 +131,25 @@ export function deleteTripMutation(images: TripFiles) {
  * What the delete sheet says will be lost, from the records: for the Trip creator only. Totals and a
  * yes/no only, never one Member's Balance.
  */
-export type DeleteTripFacts = { memberCount: number; poolSatang: Satang; hasOpenBalance: boolean; hasMoney: boolean };
+export type DeleteTripFacts = { memberCount: number; poolSatang: Satang; hasOpenBalance: boolean; hasMoney: boolean; /** SUC-113: a no-pool Trip's logged spending, hidden bills included. */ noPoolSpentSatang?: Satang };
 
 export async function getDeleteTripFactsFor(ctx: Ctx, tripId: string): Promise<DeleteTripFacts | null> {
   if (!rowId.safeParse(tripId).success || !(await creatorOfTrip(ctx, tripId))) return null;
-  const [balances, payments, expenses] = await Promise.all([
+  const [trip, sideExpenses, balances, payments, expenses] = await Promise.all([
+    getTripRecord(ctx.db, tripId),
+    listSideExpenseRows(ctx.db, tripId),
     listBalancesFor(ctx, tripId),
     listPaymentRowsOfTrip(ctx.db, tripId),
     listExpenseRows(ctx.db, tripId),
   ]);
-  if (!balances) return null;
+  if (!balances || !trip) return null;
   return {
     memberCount: balances.balances.size,
     poolSatang: balances.poolSatang,
     hasOpenBalance: [...balances.balances.values()].some((b) => b.balanceSatang !== null && b.balanceSatang !== 0),
     // A payment (by hand, or a Slip waiting or confirmed) or a Pool expense.
-    hasMoney: payments.length > 0 || expenses.length > 0,
+    hasMoney: payments.length > 0 || expenses.length > 0 || (!hasPool(trip) && sideExpenses.length > 0),
+    ...(!hasPool(trip) && { noPoolSpentSatang: sideExpenses.reduce((sum, e) => sum + e.amountSatang, 0) }),
   };
 }
 

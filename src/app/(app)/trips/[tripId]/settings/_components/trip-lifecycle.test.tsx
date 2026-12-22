@@ -99,6 +99,13 @@ describe("DeleteTripSheet", () => {
     expect(screen.getByText(/ยังมีคนที่ยอดไม่เป็น ฿0/)).toBeTruthy();
   });
 
+  it("SUC-113: on a no-pool Trip, names what was logged and nothing of the pool", () => {
+    render(<DeleteTripSheet {...base} noPoolSpentSatang={804_000} />);
+    expect(screen.getByText("รายจ่ายที่จดไว้ ฿8,040")).toBeTruthy();
+    expect(screen.getByText("การโอนคืนกัน และประวัติการแก้ไข")).toBeTruthy();
+    expect(screen.queryByText(/กองกลาง|รอบเก็บเงิน/)).toBeNull();
+  });
+
   it("says every Balance is even when none is open", () => {
     render(<DeleteTripSheet {...base} hasOpenBalance={false} />);
     expect(screen.getByText("ยอดของทุกคนเป็น ฿0 แล้ว")).toBeTruthy();

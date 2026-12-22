@@ -27,7 +27,7 @@ import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext
 import { canAttachReceiptFor, receiptViewOf, type ReceiptView } from "./receipts";
 import { mayEditRecord, originOf, type RecordOrigin } from "./record-origin";
 import { DATABASE_ID, TABLES } from "./schema";
-import { acceptsChanges, getTripRecord, rowId } from "./trips";
+import { acceptsChanges, getTripRecord, hasPool, mustHavePool, rowId } from "./trips";
 
 /**
  * Pool expenses (SUC-20): costs paid from the Pool wallet, each split equally across every Member or a
@@ -41,7 +41,14 @@ import { acceptsChanges, getTripRecord, rowId } from "./trips";
 
 type Ctx = Pick<MutationContext, "actor" | "db">;
 type Db = Ctx["db"];
-export type MemberRow = Models.Row & { tripId: string; userId: string | null; name: string; leftAt?: string | null };
+export type MemberRow = Models.Row & {
+  tripId: string;
+  userId: string | null;
+  name: string;
+  leftAt?: string | null;
+  /** SUC-113: their part of a split budget, or their own private one: read it only through trip-spending.ts and trip-money.ts. */
+  budgetSatang?: number | null;
+};
 
 export type ExpenseRow = Models.Row & {
   tripId: string;
@@ -341,7 +348,7 @@ async function formBase(ctx: Ctx, tripId: string, me: MemberRow, members: Member
 
 /** S11 create: the form's props, for the Trip creator or Money holder of an open Trip only (null otherwise). */
 export async function getNewPoolExpenseFor(ctx: Ctx, tripId: string): Promise<PoolExpenseForm | null> {
-  if (!(await creatorOrMoneyHolderOfOpenTrip(ctx, tripId))) return null;
+  if (!(await canRecordPoolExpenseFor(ctx, tripId))) return null;
   const me = await actorMemberRow(ctx, tripId);
   if (!me) return null;
   const [members, expenses] = await Promise.all([listMemberRows(ctx.db, tripId), listExpenseRows(ctx.db, tripId)]);
@@ -406,9 +413,10 @@ export async function getPoolExpenseFor(ctx: Ctx, tripId: string, expenseId: str
   return { expense, canManage: managerId !== null, canAttachReceipt, canWaiveReceipt, form, version: poolExpenseVersionOf(row, shares) };
 }
 
-/** True when the actor may record Pool expenses: the Trip creator or Money holder of an open Trip. */
+/** True when the actor may record Pool expenses: the Trip creator or Money holder of an open Trip that has a pool (SUC-113). */
 export async function canRecordPoolExpenseFor(ctx: Ctx, tripId: string): Promise<boolean> {
-  return (await creatorOrMoneyHolderOfOpenTrip(ctx, tripId)) !== null;
+  const [managerId, trip] = await Promise.all([creatorOrMoneyHolderOfOpenTrip(ctx, tripId), getTripRecord(ctx.db, tripId)]);
+  return managerId !== null && trip !== null && hasPool(trip);
 }
 
 /**
@@ -555,6 +563,7 @@ export const recordPoolExpense = defineMutation({
   run: async (ctx, input): Promise<{ expenseId: string }> => {
     const { db } = ctx;
     const me = await managerNow(ctx, input.tripId, recordPoolExpense.name);
+    await mustHavePool(recordPoolExpense.name, db, input.tripId);
     const members = inTripOrder(await listMemberRows(db, input.tripId));
     await checkCategory(recordPoolExpense.name, db, input.tripId, input.categoryId);
     const shares = splitEqually(input.amount, chargedMemberIds(recordPoolExpense.name, input, members));

@@ -39,6 +39,8 @@ export type { BalanceBreakdownProps, BalanceItem } from "./types";
 export { BALANCE_EFFECT } from "./types";
 
 type Strings = ReturnType<typeof getStrings>["balance"];
+/** The words of a no-pool Trip (SUC-113); undefined on a pool Trip. */
+type NoPoolStrings = ReturnType<typeof getStrings>["noPool"]["balance"] | undefined;
 
 /**
  * The hero's look follows the sign, as the Pills do, and the word and icon always say it too:
@@ -57,11 +59,11 @@ const HERO: Record<
   even: { box: "border-ink", disc: "bg-sun", icon: CircleCheck },
 };
 
-function phaseNote(phase: HomePhase, t: Strings): string {
+function phaseNote(phase: HomePhase, t: Strings, np: NoPoolStrings): string {
   switch (phase) {
     case "pre-trip":
     case "trip":
-      return t.phase.open;
+      return np?.phase ?? t.phase.open;
     case "settling":
       return t.phase.settling;
     case "closed":
@@ -78,7 +80,8 @@ function BalanceHero({
   balanceSatang,
   totals,
   t,
-}: Pick<BalanceBreakdownProps, "balanceSatang" | "totals"> & { t: Strings }) {
+  np,
+}: Pick<BalanceBreakdownProps, "balanceSatang" | "totals"> & { t: Strings; np: NoPoolStrings }) {
   // Paid in, and nothing else recorded: a positive Balance is only money paid in. Like the home row
   // it shows no sign and no "ได้คืน", so it never reads as a refund. An Advance or a Side expense
   // paid for others is money owed back, so it reads as ได้คืน.
@@ -127,10 +130,14 @@ function BalanceHero({
             t.paidOnly.note
           ) : (
             <>
-              <Term>
-                {t.hero.paidIn}{" "}
-                <Amount satang={totals.paidInSatang} size="inline" />
-              </Term>{" "}
+              {np && totals.paidInSatang === 0 ? null : (
+                <>
+                  <Term>
+                    {t.hero.paidIn}{" "}
+                    <Amount satang={totals.paidInSatang} size="inline" />
+                  </Term>{" "}
+                </>
+              )}
               {totals.advancesSatang > 0 ? (
                 <>
                   +{" "}
@@ -142,9 +149,9 @@ function BalanceHero({
               ) : null}
               {totals.sideExpensesPaidSatang > 0 ? (
                 <>
-                  +{" "}
+                  {np && totals.paidInSatang === 0 ? null : <>+{" "}</>}
                   <Term>
-                    {t.hero.sideExpensesPaid}{" "}
+                    {np?.paidForOthers ?? t.hero.sideExpensesPaid}{" "}
                     <Amount satang={totals.sideExpensesPaidSatang} size="inline" />
                   </Term>{" "}
                 </>
@@ -158,7 +165,7 @@ function BalanceHero({
                 <>
                   {totals.sidePaymentsSatang > 0 ? "+" : "−"}{" "}
                   <Term>
-                    {t.hero.sidePayments}{" "}
+                    {np?.transfers ?? t.hero.sidePayments}{" "}
                     <Amount satang={Math.abs(totals.sidePaymentsSatang)} size="inline" />
                   </Term>{" "}
                 </>
@@ -184,7 +191,7 @@ function BalanceHero({
 }
 
 /** One record: the round ink tile for money paid in, the square sun tile for a share; sign and word at the end. */
-function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
+function BalanceItemRow({ item, t, np }: { item: BalanceItem; t: Strings; np: NoPoolStrings }) {
   const locale = useLocale();
   const effect = BALANCE_EFFECT[item.kind];
   const plus = effect === "plus";
@@ -238,12 +245,12 @@ function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
       break;
     case "sideExpensePaid":
       title = item.sideExpense.title;
-      sub = format(t.row.sideExpenseSub, { count: item.sideExpense.shareCount, total: formatBaht(item.sideExpense.satang) });
+      sub = format(np?.paidSub ?? t.row.sideExpenseSub, { count: item.sideExpense.shareCount, total: formatBaht(item.sideExpense.satang) });
       word = t.row.sideExpensePaid;
       break;
     case "sideExpenseShare":
       title = item.sideExpense.title;
-      sub = format(t.row.sideExpenseShareSub, {
+      sub = format(np?.shareSub ?? t.row.sideExpenseShareSub, {
         name: item.sideExpense.paidByName,
         count: item.sideExpense.shareCount,
         total: formatBaht(item.sideExpense.satang),
@@ -251,9 +258,9 @@ function BalanceItemRow({ item, t }: { item: BalanceItem; t: Strings }) {
       break;
     case "sidePaymentSent":
     case "sidePaymentReceived":
-      title = item.kind === "sidePaymentSent" ? format(t.row.sidePaymentSent, { name: item.otherName }) : format(t.row.sidePaymentReceived, { name: item.otherName });
-      sub = format(t.row.sidePaymentSub, { count: item.itemCount });
-      word = t.row.sidePaymentWord;
+      title = item.kind === "sidePaymentSent" ? format(np?.sent ?? t.row.sidePaymentSent, { name: item.otherName }) : format(np?.received ?? t.row.sidePaymentReceived, { name: item.otherName });
+      sub = format(np?.transferSub ?? t.row.sidePaymentSub, { count: item.itemCount });
+      word = np?.transferWord ?? t.row.sidePaymentWord;
       break;
     default: {
       // A new kind must be drawn here before it compiles.
@@ -315,8 +322,11 @@ export function BalanceBreakdown({
   archived = false,
   moneyHolderName,
   hrefs,
+  isNoPool = false,
 }: BalanceBreakdownProps) {
-  const t = useStrings().balance;
+  const strings = useStrings();
+  const t = strings.balance;
+  const np = isNoPool ? strings.noPool.balance : undefined;
   const title = isViewer
     ? t.title.viewer
     : format(t.title.other, { name: member.displayName });
@@ -325,9 +335,9 @@ export function BalanceBreakdown({
     <div>
       <TopBar title={title} backHref={hrefs.back} />
       {member.isLeft ? isViewer ? archived ? null : <LeftMemberBanner className="mb-3" /> : <LeftPill className="mb-3" /> : null}
-      <BalanceHero balanceSatang={balanceSatang} totals={totals} t={t} />
+      <BalanceHero balanceSatang={balanceSatang} totals={totals} t={t} np={np} />
       <p className="m-0 mt-2 text-small text-ink-muted">
-        {phaseNote(phase, t)}
+        {phaseNote(phase, t, np)}
       </p>
 
       {pendingSatang && pendingSatang > 0 ? (
@@ -346,14 +356,16 @@ export function BalanceBreakdown({
 
       <Section
         title={t.list.title}
-        link={{ href: hrefs.poolLog, label: t.list.poolLog, named: true }}
+        link={{ href: hrefs.poolLog, label: np?.seeSpending ?? t.list.poolLog, named: true }}
       >
         {items.length === 0 ? (
           <ResultBlock
             icon={ListIcon}
-            title={t.empty.title}
+            title={np?.empty ?? t.empty.title}
             body={
-              isViewer
+              np
+                ? np.emptyBody
+                : isViewer
                 ? t.empty.viewer
                 : format(t.empty.other, { name: member.displayName })
             }
@@ -364,7 +376,7 @@ export function BalanceBreakdown({
               <DayHeading day={group.day} />
               <List>
                 {group.items.map((item) => (
-                  <BalanceItemRow key={item.itemId} item={item} t={t} />
+                  <BalanceItemRow key={item.itemId} item={item} t={t} np={np} />
                 ))}
               </List>
             </div>

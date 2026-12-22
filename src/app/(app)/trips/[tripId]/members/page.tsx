@@ -122,7 +122,7 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
       {canManage ? <PendingClaims tripId={tripId} claims={page.pendingClaims} /> : null}
       {canManage ? (
         <div className="mb-space-4 grid grid-cols-2 gap-3">
-          <AddMemberSheet tripId={tripId} />
+          <AddMemberSheet tripId={tripId} isNoPool={page.isNoPool} />
           <Link href={`${tripPath}/invite`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
             <Icon icon={LinkIcon} />
             <span>{t.list.inviteLink}</span>
@@ -133,6 +133,7 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
         rows={rows}
         poolSatang={balances.poolSatang}
         shortfallSatang={balances.shortfallSatang}
+        isNoPool={page.isNoPool}
         rowAction={canManage ? (memberId) => `${base}?member=${encodeURIComponent(memberId)}` : undefined}
       />
       <Section title={t.list.mineSection}>
@@ -146,13 +147,14 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
           step={step}
           holderName={holder?.name ?? null}
           isMoneyHolderLocked={page.isMoneyHolderLocked}
+          isNoPool={page.isNoPool}
           markLeftAction={markMemberLeftAction}
           bringBackAction={bringBackMemberAction}
         />
       ) : null}
       {accountToast ? <SavedToast message={accountToast} clearHref={base} aboveTabBar /> : null}
       {promptPayToast ? <SavedToast message={getRequestStrings().myPromptPay.toast[promptPayToast]} clearHref={base} aboveTabBar /> : null}
-      <TripTabs tripId={tripId} phase={page.phase} current="members" badges={{ members: tabBadge }} />
+      <TripTabs tripId={tripId} phase={page.phase} current="members" badges={{ members: tabBadge }} isNoPool={page.isNoPool} />
     </main>
   );
 }

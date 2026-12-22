@@ -9,7 +9,7 @@ import { countMembers } from "../data/members";
 import { ForbiddenError, type Actor } from "../data/mutation";
 import { getMoneyHolderName } from "../data/pool-wallets";
 import type { SlipDeps } from "../data/slips";
-import { isMember, listTripsFor, type TripRecord } from "../data/trips";
+import { hasPool, isMember, listTripsFor, type TripRecord } from "../data/trips";
 import { claimUnlinkedNotice } from "../data/unlinked-notices";
 import { BOT_EVENTS_PER_MINUTE, checkLimit, GROUP_IMAGES_WITHOUT_USER_PER_MINUTE } from "../limits";
 import { slipReply } from "./cards/slip-replies";
@@ -244,7 +244,7 @@ async function groupHelp(deps: BotDeps, s: Extract<Source, { type: "group" }>): 
     const actor = await senderOf(deps, s);
     return actor && (await isMember(deps.db, trip.id, actor.userId)) ? { type: "text", text: botStrings().tripLifecycle.bot.archived } : null;
   }
-  return helpMessage({ audience: "group", links: { trip: deps.links.trip(trip.id) } });
+  return helpMessage({ audience: "group", isNoPool: !hasPool(trip), links: { trip: deps.links.trip(trip.id) } });
 }
 
 /** The help word in 1:1 (SUC-49). Someone with no Trip yet gets the "no Trip" list instead. */
@@ -268,10 +268,11 @@ async function myMoney(deps: BotDeps, actor: Actor, command: MoneyCommand): Prom
   return open > 1 ? [forTripMessage(trip.name, open), reply] : [reply];
 }
 
-async function tripApp(deps: BotDeps, trip: Pick<TripRecord, "id" | "name" | "look" | "startDate" | "endDate">, audience: "group" | "user") {
+async function tripApp(deps: BotDeps, trip: Pick<TripRecord, "id" | "name" | "look" | "startDate" | "endDate"> & { moneyMode?: TripRecord["moneyMode"] }, audience: "group" | "user") {
   const [memberCount, moneyHolderName] = await Promise.all([
     countMembers(deps.db, trip.id),
-    audience === "user" ? getMoneyHolderName(deps.db, trip.id) : null,
+    // Nobody holds money on a no-pool Trip (SUC-113).
+    audience === "user" && !trip.moneyMode ? getMoneyHolderName(deps.db, trip.id) : null,
   ]);
   return appMessage(
     { ...trip, dates: formatDateRange(trip.startDate, trip.endDate, botLocale()), memberCount, ...(audience === "user" ? { moneyHolderName } : {}) },

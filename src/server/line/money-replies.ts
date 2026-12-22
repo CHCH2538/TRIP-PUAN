@@ -23,7 +23,7 @@ import {
   type StatusCollection,
   type StatusMemberState,
 } from "./cards/money";
-import { tripThemeKey } from "./messages";
+import { noPoolMessage, tripThemeKey } from "./messages";
 import { botStrings } from "./reply-language";
 
 /**
@@ -56,6 +56,8 @@ export async function moneyReply(
   const rejected = new Set(input.audience === "user" && input.command !== "pool" ? (await myRejectionsFor(ctx, input.tripId)).keys() : []);
   const isRejected = (c: HomeCollectionView) => rejected.has(c.collectionId);
   if (input.command === "balance") return balance(deps, home, input.audience, isRejected);
+  // SUC-113: no Collections and no Pool wallet to answer about. Says so, with no figure and no name.
+  if (home.noPool) return noPoolMessage({ spending: deps.links.sideExpenses(home.trip.tripId) });
   if (input.command === "status") return status(deps, home, input.audience, today, isRejected);
   if (input.audience === "group") {
     // Every entry: the card counts the Pool expenses and words the latest rows itself.

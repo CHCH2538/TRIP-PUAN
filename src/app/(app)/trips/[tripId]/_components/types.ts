@@ -3,6 +3,8 @@ import type { TripThemeProp } from "@/components/tp/trip-style";
 import type { Satang } from "@/domain/money";
 import type { StickerId } from "@/domain/stickers";
 import type { PaymentStatus } from "@/domain/collections";
+import type { TripSpendingView } from "@/server/data/trip-spending";
+import type { SideExpenseRowData } from "../side-expenses/_components/types";
 import type { PayItemsInput } from "./pay-items";
 
 export type { PaymentStatus };
@@ -209,5 +211,10 @@ export type TripHomeProps = {
    * the screen's one banner: where Pool money goes matters more than any of those.
    */
   receivingAccountSlot?: ReactNode;
+  /**
+   * SUC-113: a no-pool Trip. What it spent against its budget and the latest bills stand where the
+   * Collections would, and the bar has รายจ่าย. `bills`: only what the viewer may see whole, newest first.
+   */
+  noPool?: { spending: Pick<TripSpendingView, "totalSatang" | "budget">; bills: SideExpenseRowData[]; spendingHref: string; ownBudgetHref?: string };
   hrefs: TripHomeHrefs;
 };

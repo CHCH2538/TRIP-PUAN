@@ -30,7 +30,7 @@ import {
 } from "./receiving-method";
 import { DATABASE_ID, TABLES } from "./schema";
 import { maskedTripAccount, tripAccountChoiceOf, tripAccountFields, tripAccountOfChoice } from "./trip-account";
-import { acceptsChanges, creatorOfOpenTrip, getTripRecord, rowId, type TripRecord } from "./trips";
+import { acceptsChanges, creatorOfOpenTrip, getTripRecord, hasPool, mustHavePool, rowId, type TripRecord } from "./trips";
 
 /**
  * Pool wallets (SUC-9): who the Money holder is, and the Trip account every payment into the Pool wallet
@@ -155,7 +155,8 @@ async function openRequestFor(ctx: Ctx, tripId: string) {
     getMemberByUser(ctx.db, tripId, ctx.actor.userId),
   ]);
   // A Left member is read-only (SUC-26): they never answer a request, even one left over from before.
-  if (!trip || !acceptsChanges(trip) || !wallet || !me || isLeftMember(me) || pendingOf(wallet) !== me.$id) return null;
+  // Nor on a no-pool Trip (SUC-113), where nobody holds money.
+  if (!trip || !acceptsChanges(trip) || !hasPool(trip) || !wallet || !me || isLeftMember(me) || pendingOf(wallet) !== me.$id) return null;
   return { trip, wallet, me };
 }
 
@@ -227,6 +228,7 @@ export const proposeMoneyHolder = defineMutation({
   run: async ({ db }, input) => {
     // Checked again just before the write: money may have moved since authorize.
     if (await moneyHolderLock.hasMoneyMoved(db, input.tripId)) throw new ForbiddenError("proposeMoneyHolder");
+    await mustHavePool("proposeMoneyHolder", db, input.tripId);
     const wallet = await getPoolWalletRow(db, input.tripId);
     if (!wallet) throw new Error("Pool wallet missing");
     await setPending(db, wallet, input.memberId);
@@ -438,7 +440,8 @@ async function currentHolderOf(ctx: Ctx, tripId: string) {
   if (!ctx.actor || !rowId.safeParse(tripId).success) return null;
   const [trip, me] = await Promise.all([getTripRecord(ctx.db, tripId), getMemberByUser(ctx.db, tripId, ctx.actor.userId)]);
   // A Left member is read-only (SUC-26): they never set or change where Pool money goes.
-  if (!trip || !acceptsChanges(trip) || !me || isLeftMember(me)) return null;
+  // Nobody holds money on a no-pool Trip (SUC-113).
+  if (!trip || !acceptsChanges(trip) || !hasPool(trip) || !me || isLeftMember(me)) return null;
   const wallet = await walletNow(ctx.db, tripId, trip);
   if (!wallet || wallet.moneyHolderMemberId !== me.$id) return null;
   return { trip, wallet, me };

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { SideExpenseForm, SideExpenseView } from "@/server/data/side-expenses";
+import type { HiddenBillView, SideExpenseForm, SideExpenseView } from "@/server/data/side-expenses";
+import type { SpendingTabView } from "@/server/data/trip-spending";
 
 class NotFound extends Error {}
 const routerReplace = vi.fn();
@@ -13,15 +14,24 @@ vi.mock("next/navigation", () => ({
 }));
 const requireActor = vi.fn(async (returnTo: string) => ({ userId: "U1", name: returnTo }));
 vi.mock("@/server/auth/session", () => ({ requireActor: (returnTo: string) => requireActor(returnTo) }));
-vi.mock("@/server/data", () => ({ getDataContext: async () => ({}) }));
-type List = { sideExpenses: SideExpenseView[]; canRecord: boolean };
+vi.mock("@/server/data", () => ({ getReadContext: async () => ({}) }));
+const getTripSpendingFor = vi.fn<(ctx: unknown, tripId: string) => Promise<SpendingTabView | null>>(async () => null);
+vi.mock("@/server/data/trip-spending", () => ({ getTripSpendingFor: (ctx: unknown, tripId: string) => getTripSpendingFor(ctx, tripId) }));
+type List = { sideExpenses: SideExpenseView[]; hiddenBills?: HiddenBillView[]; canRecord: boolean };
 const listSideExpensesFor = vi.fn<(ctx: unknown, tripId: string) => Promise<List | null>>(async () => null);
 const getNewSideExpenseFor = vi.fn<(ctx: unknown, tripId: string) => Promise<SideExpenseForm | null>>(async () => null);
 vi.mock("@/server/data/side-expenses", () => ({
   listSideExpensesFor: (ctx: unknown, tripId: string) => listSideExpensesFor(ctx, tripId),
   getNewSideExpenseFor: (ctx: unknown, tripId: string) => getNewSideExpenseFor(ctx, tripId),
 }));
-vi.mock("./actions", () => ({ recordSideExpenseAction: async () => null }));
+vi.mock("./actions", () => ({ recordSideExpenseAction: async () => null, setMyBudgetAction: async () => null }));
+
+// next/dynamic resolves a sheet a moment later: the page tests render it at once.
+vi.mock("./_components/list-sheets", async () => ({
+  PreloadSheets: () => null,
+  SideExpenseForm: (await import("./_components/side-expense-form")).SideExpenseForm,
+  MyBudgetSheet: (await import("./_components/my-budget-sheet")).MyBudgetSheet,
+}));
 
 const { default: SideExpensesPage } = await import("./page");
 
@@ -54,6 +64,7 @@ const form: SideExpenseForm = {
   categories: [{ categoryId: "food", name: "อาหาร", defaultKey: "food" }],
   defaultCategoryId: "food",
   today: "2027-04-05",
+  noPool: null,
 };
 
 const props = (query: Record<string, string> = {}) =>
@@ -155,5 +166,90 @@ describe("Side expenses page (SUC-23)", () => {
       opener.remove();
       vi.useRealTimers();
     });
+  });
+});
+
+describe("the รายจ่าย tab of a no-pool Trip (SUC-113)", () => {
+  const spending: SpendingTabView = {
+    totalSatang: 200_000,
+    budget: { type: "trip", satang: 2_000_000, spentSatang: 200_000 },
+    charts: { categories: [{ categoryId: "activities", name: "กิจกรรม", satang: 160_000 }], days: [{ date: "2027-04-04", satang: 160_000 }], beforeTripSatang: 0, personalSatang: 40_000 },
+    phase: "trip",
+    canSetOwnBudget: false,
+  };
+  const list = { sideExpenses: [massage], hiddenBills: [{ satang: 40_000, owner: null }], canRecord: true };
+  const open = async (view: Partial<SpendingTabView> = {}, query: Record<string, string> = {}, bills: List = list) => {
+    getTripSpendingFor.mockResolvedValueOnce({ ...spending, ...view });
+    listSideExpensesFor.mockResolvedValue(bills);
+    return render(await SideExpensesPage(props(query)));
+  };
+
+  it("shows the budget line, the bills by day, and another Member's hidden bill as an amount that opens nothing", async () => {
+    await open();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("รายจ่าย");
+    expect(screen.getByText("งบ ฿20,000")).toBeTruthy();
+    expect(screen.getByText("เหลือ ฿18,000")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /ค่านวด/ }).getAttribute("href")).toBe("/trips/t1/side-expenses/s1");
+    const hidden = screen.getByText("ไม่บอกว่าใครจ่ายหรือจ่ายค่าอะไร").closest("li")!;
+    expect(hidden.textContent).toContain("฿400");
+    expect(hidden.querySelector("a")).toBeNull();
+    // Nothing on it speaks of a Pool wallet, and the bar's middle tab is this screen.
+    expect(document.body.textContent).not.toContain("กองกลาง");
+    expect(document.body.textContent).not.toContain("จ่ายแยก");
+    expect(screen.getByRole("link", { name: "เพิ่มรายจ่าย" }).getAttribute("href")).toBe("/trips/t1/side-expenses?side=new");
+  });
+
+  it("says it when the budget is passed, and blocks nothing", async () => {
+    await open({ totalSatang: 2_050_000, budget: { type: "trip", satang: 2_000_000, spentSatang: 2_050_000 } });
+    expect(screen.getByText("เกินงบ ฿500")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "เพิ่มรายจ่าย" })).toBeTruthy();
+  });
+
+  it("the chart is one tap away: hidden bills are one row that opens nothing, and no category links to a Pool log", async () => {
+    await open({}, { view: "chart" });
+    expect(screen.queryByRole("link", { name: /ค่านวด/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "กราฟ" }).getAttribute("aria-current")).toBe("true");
+    expect(document.querySelector('a[href*="pool-log"]')).toBeNull();
+    expect(screen.getAllByText("รายจ่ายส่วนตัว").length).toBeGreaterThan(0);
+    expect(document.body.textContent).toContain("1 หมวด · รวม ฿2,000");
+  });
+
+  it("a split budget shows the viewer's own part first, and everyone's with the chart", async () => {
+    const budget: SpendingTabView["budget"] = {
+      type: "split",
+      satang: 1_000_000,
+      spentSatang: 200_000,
+      members: [
+        { member: { memberId: "m1", displayName: "ต้น", isViewer: true }, satang: 500_000, spentSatang: 40_000 },
+        { member: { memberId: "m2", displayName: "แพร" }, satang: 500_000, spentSatang: 520_000 },
+      ],
+      personalSatang: 40_000,
+    };
+    await open({ budget });
+    expect(screen.getByText("ใช้ไป ฿400 จาก ฿5,000")).toBeTruthy();
+    cleanup();
+    await open({ budget }, { view: "chart" });
+    expect(screen.getByRole("heading", { name: "งบรายคน" })).toBeTruthy();
+    expect(screen.getByText("เกินงบ ฿200")).toBeTruthy();
+    expect(screen.getByText("รายจ่ายส่วนตัวที่ไม่บอกว่าของใคร")).toBeTruthy();
+  });
+
+  it("a private budget is set here, by the viewer for themselves", async () => {
+    const mine = { budget: { type: "private" as const, satang: null, spentSatang: 40_000 }, canSetOwnBudget: true };
+    await open(mine);
+    expect(screen.getByRole("link", { name: "ตั้งงบของฉัน" }).getAttribute("href")).toBe("/trips/t1/side-expenses?mybudget=1");
+    cleanup();
+    await open(mine, { mybudget: "1" });
+    expect(screen.getByRole("dialog", { name: "งบส่วนตัวของฉัน" })).toBeTruthy();
+    cleanup();
+    await open({ ...mine, canSetOwnBudget: false }, { mybudget: "1" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("link", { name: "ตั้งงบของฉัน" })).toBeNull();
+  });
+
+  it("an empty one asks for the first bill", async () => {
+    await open({ totalSatang: 0, budget: null }, {}, { sideExpenses: [], canRecord: true });
+    expect(screen.getByRole("link", { name: "จดรายจ่ายแรก" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "กราฟ" })).toBeNull();
   });
 });

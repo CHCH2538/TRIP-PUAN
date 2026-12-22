@@ -53,8 +53,8 @@ const SCREENS: [string, () => Promise<ReactNode>, string | null][] = [
   ["Approvals", ApprovalsLoading, s.approvals.title],
   ["My Advances", MyAdvancesLoading, s.advances.mine.title],
   ["An Advance", AdvanceLoading, s.advances.detail.title],
-  ["Side expenses", SideExpensesLoading, s.sideExpenses.list.title],
-  ["A Side expense", SideExpenseLoading, s.sideExpenses.detail.title],
+  ["Side expenses", SideExpensesLoading, null],
+  ["A Side expense", SideExpenseLoading, null],
   ["A Pool expense", PoolExpenseLoading, s.expenses.detail.title],
   ["A Member's Balance", BalanceLoading, null],
 ];

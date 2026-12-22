@@ -49,6 +49,8 @@ export type BalanceSummaryProps = {
   shortfallSatang: Satang;
   /** Trip creator view: rows open the member sheet instead of the breakdown. */
   rowAction?: (memberId: string) => string;
+  /** SUC-113: a no-pool Trip: its own help line, and no Pool wallet line. */
+  isNoPool?: boolean;
 };
 
 const hasRole = (row: BalanceSummaryRow) =>
@@ -120,13 +122,13 @@ function helpLine(rows: BalanceSummaryRow[], s: ReturnType<typeof getStrings>["b
  * list closes the sum: every Balance added up equals what the Pool wallet holds (or minus what it is
  * short). Balances stay in the app: no share button here.
  */
-export function BalanceSummary({ rows, poolSatang, shortfallSatang, rowAction }: BalanceSummaryProps) {
+export function BalanceSummary({ rows, poolSatang, shortfallSatang, rowAction, isNoPool = false }: BalanceSummaryProps) {
   const t = useStrings();
   const s = t.balance.summary;
   const short = shortfallSatang > 0;
   return (
     <div>
-      <p className="m-0 mb-1.5 text-small text-ink-muted">{helpLine(rows, s)}</p>
+      <p className="m-0 mb-1.5 text-small text-ink-muted">{isNoPool ? t.noPool.balance.help : helpLine(rows, s)}</p>
       <List>
         {rows.map((row) => (
           <ListRow
@@ -140,16 +142,18 @@ export function BalanceSummary({ rows, poolSatang, shortfallSatang, rowAction }:
           />
         ))}
       </List>
-      <div className="mt-4 flex items-center gap-3 border-t-2 border-ink pt-3">
-        <p className="m-0 min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 text-[15px] leading-[1.35] font-bold">
-            {short ? <Icon icon={TriangleAlert} size={16} strokeWidth={2.5} /> : null}
-            {short ? s.shortfall : s.pool}
-          </span>
-          <span className="block text-small text-ink-muted">{short ? s.shortfallSub : s.poolSub}</span>
-        </p>
-        <Amount satang={short ? shortfallSatang : poolSatang} size="sm" className="shrink-0" />
-      </div>
+      {isNoPool ? null : (
+        <div className="mt-4 flex items-center gap-3 border-t-2 border-ink pt-3">
+          <p className="m-0 min-w-0 flex-1">
+            <span className="flex items-center gap-1.5 text-[15px] leading-[1.35] font-bold">
+              {short ? <Icon icon={TriangleAlert} size={16} strokeWidth={2.5} /> : null}
+              {short ? s.shortfall : s.pool}
+            </span>
+            <span className="block text-small text-ink-muted">{short ? s.shortfallSub : s.poolSub}</span>
+          </p>
+          <Amount satang={short ? shortfallSatang : poolSatang} size="sm" className="shrink-0" />
+        </div>
+      )}
     </div>
   );
 }

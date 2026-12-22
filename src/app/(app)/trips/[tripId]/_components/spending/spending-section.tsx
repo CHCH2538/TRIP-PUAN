@@ -11,15 +11,18 @@ import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import { SpendingByCategory, SpendingByDay, SpendingCategoryTable, SpendingDayTable } from "./spending-charts";
 import { daySeries } from "./spending-model";
-import type { SpendingData } from "./types";
+import type { SpendingCategory, SpendingData } from "./types";
 import { useText } from "@/strings/text";
+import { noPool as thNoPool } from "@/strings/th/no-pool";
 import { spending as thSpending } from "@/strings/th/spending";
 
 export type SpendingView = "category" | "day";
 
 export type SpendingSectionProps = SpendingData & {
-  /** The head link: the Pool log, money out (`pool-log?dir=out`). */
-  poolLogHref: string;
+  /** The head link: the Pool log, money out (`pool-log?dir=out`). A no-pool Trip has none. */
+  poolLogHref?: string;
+  /** SUC-113: what the Trip's hidden bills add up to: one row by category, a line under the days. */
+  personalSatang?: number;
   /** First paint before the device's remembered choice is read. Demos and tests set it. */
   initialView?: SpendingView;
   initialTable?: boolean;
@@ -72,16 +75,20 @@ const TOGGLE =
   "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[14px] leading-[1.2] font-semibold whitespace-nowrap";
 
 export function SpendingSection({
-  categories,
+  categories: named,
   days,
   today,
   beforeTripSatang = 0,
   poolLogHref,
+  personalSatang = 0,
   initialView = "category",
   initialTable = false,
   remember = true,
 }: SpendingSectionProps) {
   const t = useText("spending", thSpending);
+  const np = useText("noPool", thNoPool).spending;
+  const categories: SpendingCategory[] =
+    personalSatang > 0 ? [...named, { categoryId: "personal", name: np.personal, satang: personalSatang, isPersonal: true }] : named;
   const [local, setLocal] = useState<Choice>({ view: initialView, table: initialTable });
   const saved = parse(useSyncExternalStore(subscribe, readRaw, readServer));
   const { view, table } = remember && saved ? saved : local;
@@ -112,7 +119,7 @@ export function SpendingSection({
   const series = daySeries(days, today);
   const summary =
     view === "category"
-      ? format(t.summary.category, { count: categories.filter((c) => c.satang > 0).length, total: formatBaht(categoryTotal) })
+      ? format(poolLogHref ? t.summary.category : np.chartSummary, { count: named.filter((c) => c.satang > 0).length, total: formatBaht(categoryTotal) })
       : format(t.summary.day, { sofar: series.sofar, days: days.length, total: formatBaht(series.daysSatang + beforeTripSatang) });
 
   const seg = (key: SpendingView, label: string) => {
@@ -131,7 +138,7 @@ export function SpendingSection({
   };
 
   return (
-    <Section title={t.title} link={{ href: poolLogHref, label: t.poolLog }}>
+    <Section title={t.title} link={poolLogHref ? { href: poolLogHref, label: t.poolLog } : undefined}>
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
         <div role="group" aria-label={t.view.label} className="inline-flex gap-2 rounded-full border-2 border-ink p-0.5">
           {seg("category", t.view.category)}
@@ -165,6 +172,11 @@ export function SpendingSection({
       ) : (
         <SpendingByDay days={days} today={today} beforeTripSatang={beforeTripSatang} />
       )}
+      {personalSatang > 0 ? (
+        <p className="m-0 mt-2.5 text-small text-ink-muted">
+          {view === "category" ? np.chartPersonalNote : format(np.dayPersonal, { amount: formatBaht(personalSatang) })}
+        </p>
+      ) : null}
     </Section>
   );
 }

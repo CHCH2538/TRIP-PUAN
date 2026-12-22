@@ -61,6 +61,10 @@ function MoneyDemo({ lang, errors }: { lang: Locale; errors: boolean }) {
       {/* Its own form: each MoneyStep names its pills repeat-<key>, and radios group by name per form. */}
       <form lang={lang} onSubmit={(event) => event.preventDefault()}>
         <MoneyStep
+          moneyMode="pool"
+          onMoneyModeChange={() => {}}
+          budget={{ type: "none", amount: "" }}
+          onBudgetChange={() => {}}
           creatorName="ต้น"
           holder={holder}
           onHolderChange={setHolder}

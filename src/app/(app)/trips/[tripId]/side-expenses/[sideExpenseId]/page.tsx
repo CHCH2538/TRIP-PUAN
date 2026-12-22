@@ -7,9 +7,8 @@ import { CancelOnDetail } from "../../side-payments/_components/cancel-on-detail
 import { cancelSidePaymentAction } from "../../side-payments/actions";
 import { SavedToast } from "../../collections/[collectionId]/_components/saved-toast";
 import { deleteSideExpenseAction, updateSideExpenseAction } from "../actions";
-import { DeleteSideExpenseSheet } from "../_components/delete-side-expense-sheet";
+import { DeleteSideExpenseSheet, PreloadSheets, SideExpenseForm } from "../_components/detail-sheets";
 import { SIDE_DELETE_ID, SIDE_EDIT_ID, SideExpenseDetail } from "../_components/side-expense-detail";
-import { SideExpenseForm } from "../_components/side-expense-form";
 import { sideExpensesPath } from "../row-data";
 import { getLocale, getRequestStrings } from "@/server/locale";
 
@@ -29,7 +28,7 @@ export default async function SideExpensePage({ params, searchParams }: PageProp
   const [view, paymentState] = await Promise.all([getSideExpenseFor(ctx, tripId, sideExpenseId), getSideExpensePaymentStateFor(ctx, tripId, sideExpenseId)]);
   if (!view) notFound();
 
-  const { sideExpense, form } = view;
+  const { sideExpense, form, isNoPool = false } = view;
   const canManage = sideExpense.canManage;
   const fromHome = query.from === "home";
   // Keep `from` on the sheets' links, so closing one still knows the way back.
@@ -44,6 +43,7 @@ export default async function SideExpensePage({ params, searchParams }: PageProp
         sideExpense={sideExpense}
         manage={canManage ? { editHref: withFrom({ edit: "1" }), deleteHref: withFrom({ delete: "1" }) } : undefined}
         closed={!view.canRecord}
+        isNoPool={isNoPool}
         // No historyHref: no Side expense history screen yet (the Pool log's Change history leaves Side
         // expenses out), so no link that would only land on the Trip home (SUC-73).
         backHref={fromHome ? tripPath : listPath}
@@ -54,6 +54,7 @@ export default async function SideExpensePage({ params, searchParams }: PageProp
           ) : undefined
         }
       />
+      <PreloadSheets />
       {form && query.edit === "1" ? (
         <SideExpenseForm
           tripId={tripId}
@@ -62,6 +63,7 @@ export default async function SideExpensePage({ params, searchParams }: PageProp
           defaultCategoryId={form.defaultCategoryId}
           today={form.today}
           initial={form.initial}
+          noPool={form.noPool}
           action={updateSideExpenseAction.bind(null, tripId, sideExpenseId)}
           closeHref={withFrom()}
           openerId={SIDE_EDIT_ID}
@@ -74,6 +76,7 @@ export default async function SideExpensePage({ params, searchParams }: PageProp
           action={deleteSideExpenseAction.bind(null, tripId, sideExpenseId)}
           closeHref={withFrom()}
           openerId={SIDE_DELETE_ID}
+          isNoPool={isNoPool}
         />
       ) : null}
       {query.edited === "1" ? (

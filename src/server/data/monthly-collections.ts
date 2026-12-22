@@ -23,7 +23,7 @@ import { defineMutation, ForbiddenError, InvalidInputError, type MutationContext
 import { inTransaction, TRANSACTION_MAX_OPERATIONS } from "./pool-expenses";
 import { originOf } from "./record-origin";
 import { DATABASE_ID, MAX_COLLECTION_NUMBER, TABLES } from "./schema";
-import { rowId } from "./trips";
+import { mustHavePool, rowId } from "./trips";
 
 /**
  * Monthly Collections (ADR 0012): one form makes a plan of ordinary Collections, one per month, on the
@@ -82,6 +82,7 @@ export const createMonthlyCollections = defineMutation({
       listCollectionRows(db, input.tripId),
       poolWalletRoles(db, input.tripId),
     ]);
+    await mustHavePool(createMonthlyCollections.name, db, input.tripId);
     if (!roles.hasTripAccount) throw new InvalidInputError(createMonthlyCollections.name, [{ path: "trip", code: "no_account" }]);
     const memberIds = new Set(members.map((m) => m.$id));
     const strangers = Object.keys(input.amounts).filter((id) => !memberIds.has(id));

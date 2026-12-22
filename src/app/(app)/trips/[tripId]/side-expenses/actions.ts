@@ -6,6 +6,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { getDataContext, runAction } from "@/server/data";
 import { isClosedTripFor } from "@/server/data/pool-expenses";
 import { deleteSideExpense, recordSideExpense, updateSideExpense } from "@/server/data/side-expenses";
+import { setMyBudget } from "@/server/data/trip-money";
 import { sideExpenseInput } from "./form-data";
 import type { SideExpenseActionResult } from "./types";
 
@@ -50,4 +51,13 @@ export async function deleteSideExpenseAction(tripId: string, sideExpenseId: str
   if (!result.ok) return withClosed(tripId, result);
   revalidatePath("/trips/[tripId]", "layout");
   redirect(`${listPath(tripId)}?deletedSide=1`);
+}
+
+/** SUC-113: the signed-in Member's own private budget; an empty amount removes it. Then the รายจ่าย tab. */
+export async function setMyBudgetAction(tripId: string, _state: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const amount = formData.get("amount");
+  const result = await runAction(setMyBudget, { tripId, amount: typeof amount === "string" ? amount : "" });
+  if (!result.ok) return result;
+  revalidatePath("/trips/[tripId]", "layout");
+  redirect(`${listPath(tripId)}?budgetSaved=1`);
 }

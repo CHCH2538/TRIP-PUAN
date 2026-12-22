@@ -20,8 +20,11 @@ type Strings = ReturnType<typeof getStrings>["sideExpenses"];
 
 const join = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" · ");
 
-/** What the row means for the viewer, in words: ได้คืน ฿1,600, ส่วนของฉัน ฿400 or ไม่ได้หาร. */
-function viewerLine(row: SideExpenseRowData, t: Strings["list"]["row"]): { text: string; strong: boolean } {
+/** What the row means for the viewer, in words: ได้คืน ฿1,600, ส่วนของฉัน ฿400 or ไม่ได้หาร; on a no-pool Trip also เลี้ยง, ของตัวเอง and ซ่อนอยู่. */
+function viewerLine(row: SideExpenseRowData, t: Strings["list"]["row"], np: ReturnType<typeof getStrings>["noPool"]["spending"]): { text: string; strong: boolean } {
+  if (row.hidden) return { text: np.hiddenMine, strong: true };
+  if (row.isTreat) return { text: row.paidBy.isViewer ? np.treat : format(np.treatedBy, { name: row.paidBy.displayName }), strong: row.paidBy.isViewer === true };
+  if (row.isForPayerOnly && row.paidBy.isViewer) return { text: np.mine, strong: false };
   switch (row.forViewer.role) {
     case "paid":
       return { text: format(t.owedToMe, { amount: formatBaht(row.forViewer.owedBackSatang) }), strong: true };
@@ -46,8 +49,9 @@ export type SideExpenseRowProps = {
  */
 export function SideExpenseRow({ row, showDay, id }: SideExpenseRowProps) {
   const locale = useLocale();
-  const t = useStrings().sideExpenses.list.row;
-  const mine = viewerLine(row, t);
+  const strings = useStrings();
+  const t = strings.sideExpenses.list.row;
+  const mine = viewerLine(row, t, strings.noPool.spending);
   const day = showDay ? formatDate(row.spentOn, locale) : null;
   return (
     <ListRow
@@ -58,8 +62,9 @@ export function SideExpenseRow({ row, showDay, id }: SideExpenseRowProps) {
       title={row.title}
       sub={join(
         day,
-        format(t.paidBy, { name: memberLabel(row.paidBy) }),
-        format(t.split, { count: row.shareCount }),
+        format(t.paidBy, { name: memberLabel(row.paidBy, strings.expenses) }),
+        // For the payer alone there is no split to name.
+        !row.isForPayerOnly && format(t.split, { count: row.shareCount }),
         row.isEdited && t.edited,
       )}
       end={
@@ -73,7 +78,7 @@ export function SideExpenseRow({ row, showDay, id }: SideExpenseRowProps) {
 }
 
 /** Splits rows (already newest first) by their spentOn day, keeping their order. */
-function groupBySpentOn(rows: SideExpenseRowData[]): Array<{ day: string; rows: SideExpenseRowData[] }> {
+export function groupBySpentOn(rows: SideExpenseRowData[]): Array<{ day: string; rows: SideExpenseRowData[] }> {
   const groups: Array<{ day: string; rows: SideExpenseRowData[] }> = [];
   for (const row of rows) {
     const last = groups.at(-1);

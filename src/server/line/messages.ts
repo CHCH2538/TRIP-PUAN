@@ -161,7 +161,7 @@ const keywordChip = (word: string): Flex =>
   });
 
 /** E_linked: the group is now linked to the Trip. Trip cover head: its colour, giant code and disc. */
-export function linkedMessage(trip: { name: string; look: TripLook }, links: { trip: string }): LineMessage {
+export function linkedMessage(trip: { name: string; look: TripLook; moneyMode?: string | null }, links: { trip: string }): LineMessage {
   const s = t().linked;
   const colors = tripColors(trip.look);
   return flex(
@@ -186,8 +186,8 @@ export function linkedMessage(trip: { name: string; look: TripLook }, links: { t
       ),
       body: body([
         text(s.lead, { weight: "bold" }),
-        bullet(s.remind),
-        bullet(s.slips),
+        // SUC-113: a no-pool Trip has no due dates and no Slips.
+        ...(trip.moneyMode ? [bullet(botStrings().noPool.bot.linked)] : [bullet(s.remind), bullet(s.slips)]),
         bullet(s.answer),
         rule2("20px"),
         hbox(
@@ -237,6 +237,12 @@ export function notCreatorMessage(tripName: string, minutesLeft: number): LineMe
 export function signInMessage(signInUrl: string): LineMessage {
   const s = t().signIn;
   return flex(s.alt, compact(s.title, [s.body, s.next], button(s.button, signInUrl)));
+}
+
+/** SUC-113: a Pool wallet or Collection word on a Trip that collects no money. The same card in 1:1 and in a group: no name, no amount. */
+export function noPoolMessage(links: { spending: string }): LineMessage {
+  const s = botStrings().noPool.bot;
+  return flex(s.alt, compact(s.title, [s.body], button(s.button, links.spending)));
 }
 
 // ---------------------------------------------------------------- G: app and unknown
@@ -341,13 +347,14 @@ export function unknownMessage(links: { trips: string }): LineMessage {
  * a 1:1 chat it opens the app. No money amount and no Member's name, so it answers anyone.
  */
 export function helpMessage(
-  input: { audience: "group"; links: { trip: string } } | { audience: "chat"; links: { trips: string } },
+  input: { audience: "group"; isNoPool?: boolean; links: { trip: string } } | { audience: "chat"; links: { trips: string } },
 ): LineMessage {
   const s = t().help;
   const group = input.audience === "group";
   const balance = group ? s.balanceGroup : s.balanceChat;
+  const alt = input.audience === "group" && input.isNoPool ? botStrings().noPool.bot.helpAlt : s.alt;
   return flex(
-    format(s.alt, { keywords: keywords().join(", ") }),
+    format(alt, { keywords: keywords().join(", ") }),
     bubble("mega", {
       body: body([
         text(s.title, { size: "16px", weight: "bold" }),
@@ -355,7 +362,7 @@ export function helpMessage(
         rule2("12px"),
         ...keywordRows((key) => (key === "balance" ? balance : t().keywordHelp[key])),
         rule2("4px"),
-        bullet(group ? s.slipGroup : s.slipChat),
+        bullet(input.audience === "group" ? (input.isNoPool ? botStrings().noPool.bot.linked : s.slipGroup) : s.slipChat),
       ]),
       footer: foot(input.audience === "group" ? button(t().openTrip, input.links.trip) : button(t().openApp, input.links.trips)),
     }),

@@ -14,6 +14,7 @@ import { format } from "@/strings/format";
 import { useReturnFocus } from "../../collections/_components/return-focus";
 import type { SideExpenseFormAction } from "./types";
 import { useText } from "@/strings/text";
+import { noPool as thNoPool } from "@/strings/th/no-pool";
 import { sideExpenses as thSideExpenses } from "@/strings/th/side-expenses";
 
 export type DeleteSideExpenseSheetProps = {
@@ -30,11 +31,14 @@ export type DeleteSideExpenseSheetProps = {
   closeHref: string;
   /** The delete row's id (SIDE_DELETE_ID), so focus goes back to it. */
   openerId?: string;
+  /** SUC-113: a no-pool Trip's words, which name no Pool wallet. */
+  isNoPool?: boolean;
 };
 
 /** The confirm step: the Balances change back, the Pool wallet does not, Change history keeps it. */
-export function DeleteSideExpenseSheet({ tripId, sideExpense, action, closeHref, openerId }: DeleteSideExpenseSheetProps) {
+export function DeleteSideExpenseSheet({ tripId, sideExpense, action, closeHref, openerId, isNoPool = false }: DeleteSideExpenseSheetProps) {
   const t = useText("sideExpenses", thSideExpenses);
+  const np = useText("noPool", thNoPool).detail;
   const router = useRouter();
   useReturnFocus(openerId);
   const [state, formAction, isPending] = useActionState(action, null);
@@ -53,7 +57,7 @@ export function DeleteSideExpenseSheet({ tripId, sideExpense, action, closeHref,
       onOpenChange={(open) => {
         if (!open) router.replace(closeHref, { scroll: false });
       }}
-      title={<span className="[overflow-wrap:anywhere]">{format(t.delete.title, { title: sideExpense.title })}</span>}
+      title={<span className="[overflow-wrap:anywhere]">{format(isNoPool ? np.deleteTitle : t.delete.title, { title: sideExpense.title })}</span>}
       footer={
         blocked ? (
           <Link ref={closeRef} href={closeHref} replace scroll={false} className={cn(buttonVariants({ variant: "secondary", block: true }))}>
@@ -79,7 +83,7 @@ export function DeleteSideExpenseSheet({ tripId, sideExpense, action, closeHref,
           <>
             {failed ? <Banner live="alert" title={t.failed} className="mt-2" /> : null}
             <p className="m-0 mt-2">
-              {format(t.delete.body, { count: sideExpense.shareCount, amount: formatBaht(sideExpense.satang) })}
+              {format(isNoPool ? np.deleteBody : t.delete.body, { count: sideExpense.shareCount, amount: formatBaht(sideExpense.satang) })}
             </p>
           </>
         )}

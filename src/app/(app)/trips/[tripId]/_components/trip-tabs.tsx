@@ -1,4 +1,4 @@
-import { CalendarDays, Home, Users, Wallet } from "lucide-react";
+import { CalendarDays, Home, ReceiptText, Users, Wallet } from "lucide-react";
 import { TabBar, type TabItem } from "@/components/tp/tab-bar";
 import { format } from "@/strings/format";
 import type { HomePhase } from "./types";
@@ -25,6 +25,7 @@ export function tripTabItems({
   badges,
   labels,
   countLabels = {},
+  isNoPool = false,
 }: {
   tripId: string;
   phase: HomePhase;
@@ -32,12 +33,14 @@ export function tripTabItems({
   badges?: TabBadges;
   labels: Labels;
   countLabels?: CountLabels;
+  /** SUC-113: รายจ่าย stands where กองกลาง would. */
+  isNoPool?: boolean;
 }): TabItem[] {
   const home = `/trips/${encodeURIComponent(tripId)}`;
   const withPlan = phase === "pre-trip" || phase === "trip";
   const tabs: Array<{ tab: TripTab; href: string; icon: TabItem["icon"] }> = [
     { tab: "mine", href: home, icon: Home },
-    { tab: "pool", href: `${home}/pool-log`, icon: Wallet },
+    isNoPool ? { tab: "pool", href: `${home}/side-expenses`, icon: ReceiptText } : { tab: "pool", href: `${home}/pool-log`, icon: Wallet },
     ...(withPlan ? [{ tab: "plan" as const, href: `${home}/itinerary`, icon: CalendarDays }] : []),
     { tab: "members", href: `${home}/members`, icon: Users },
   ];
@@ -57,14 +60,14 @@ export function tripTabItems({
 }
 
 /** The Trip's bottom bar, floating above the safe area. The screen pads its end (pb-28) so nothing hides behind it. */
-export function TripTabs({ tripId, phase, current, badges }: { tripId: string; phase: HomePhase; current: TripTab; badges?: TabBadges }) {
+export function TripTabs({ tripId, phase, current, badges, isNoPool }: { tripId: string; phase: HomePhase; current: TripTab; badges?: TabBadges; isNoPool?: boolean }) {
   const strings = useStrings();
-  const labels = strings.tripHome.tabs;
+  const labels = isNoPool ? { ...strings.tripHome.tabs, pool: strings.noPool.spending.tab } : strings.tripHome.tabs;
   const countLabels = { mine: strings.tp.pendingCount, members: strings.tp.waitingForYou };
   return (
     <TabBar
       className="fixed inset-x-0 bottom-[calc(var(--tab-bar-gap)+env(safe-area-inset-bottom))] z-20 mx-auto w-[min(398px,calc(100%-32px))]"
-      items={tripTabItems({ tripId, phase, current, badges, labels, countLabels })}
+      items={tripTabItems({ tripId, phase, current, badges, labels, countLabels, isNoPool })}
     />
   );
 }

@@ -16,6 +16,7 @@ import { LookPicker } from "../../_components/look-picker";
 import { toTripLook } from "../../_components/look-draft";
 import { emptyPromptPayEntry, type ReadQr } from "../../_components/promptpay-entry";
 import { readQrInBrowser } from "../../_components/read-qr";
+import { NO_BUDGET } from "../../_components/budget-choice";
 import { createTripAction } from "../../actions";
 import type { PlaceMatch } from "@/domain/place-search";
 import {
@@ -42,6 +43,8 @@ import { tp as thTp } from "@/strings/th/tp";
 const EMPTY: CreateTripDraft = {
   details: { name: "", destination: "", startDate: "", endDate: "" },
   look: { code: "", typed: false, theme: { kind: "preset", id: "tomato" }, sticker: "airplane" },
+  moneyMode: "pool",
+  budget: NO_BUDGET,
   holder: "me",
   account: "separate",
   promptPay: emptyPromptPayEntry,
@@ -289,6 +292,15 @@ export function CreateTripForm({
         ) : (
           <MoneyStep
             creatorName={creatorName}
+            moneyMode={draft.moneyMode}
+            onMoneyModeChange={(moneyMode) => {
+              setDraft((d) => ({ ...d, moneyMode }));
+              // The errors shown are the other choice's fields, which are gone from the screen.
+              showErrors({});
+            }}
+            budget={draft.budget}
+            onBudgetChange={(budget) => update("budget", (d) => ({ ...d, budget }))}
+            budgetError={errorFor("budget")}
             holder={draft.holder}
             onHolderChange={(holder) => setDraft((d) => ({ ...d, holder }))}
             account={draft.account}

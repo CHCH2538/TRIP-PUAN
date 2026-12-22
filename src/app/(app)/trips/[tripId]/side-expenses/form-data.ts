@@ -14,6 +14,9 @@ const text = (formData: FormData, name: string) => {
  * the chosen Members ("some"); a `chargedTo` sent by the browser is ignored.
  */
 export function sideExpenseInput(tripId: string, formData: FormData) {
+  // SUC-113: the two switches of a no-pool Trip's form. Left out when the form doesn't show them.
+  const payBack = text(formData, "payBack");
+  const hide = text(formData, "hide");
   return {
     tripId,
     title: text(formData, "title"),
@@ -23,5 +26,7 @@ export function sideExpenseInput(tripId: string, formData: FormData) {
     note: text(formData, "note"),
     chargedTo: "some",
     member: formData.getAll("member").filter((value): value is string => typeof value === "string"),
+    ...(payBack && { payBack }),
+    ...(hide && { hide }),
   };
 }
