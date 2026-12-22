@@ -57,12 +57,12 @@ export function MyPromptPayRow({ current, href, name, waiting, className }: MyPr
         href={href}
         lead={
           current && name ? (
-            <Avatar name={name} still className="size-10" />
+            <Avatar name={name} still />
           ) : (
             <span
               aria-hidden="true"
               className={cn(
-                "grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink",
+                "grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink",
                 // Nothing on file: the outline goes dashed, like anything still missing.
                 !current && "border-dashed",
               )}

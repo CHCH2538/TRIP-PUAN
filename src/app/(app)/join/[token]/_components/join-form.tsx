@@ -86,7 +86,7 @@ export function JoinForm({ token, inviterName, unclaimed, maxOpenTrips }: Props)
                   .join(" · "),
                 lead: <Avatar name={m.name} size="sm" still />,
               })),
-              { value: NEW_PERSON, label: t.newPerson, sub: t.newPersonSub, lead: <RowIcon icon={Plus} direction="in" /> },
+              { value: NEW_PERSON, label: t.newPerson, sub: t.newPersonSub, lead: <RowIcon icon={Plus} direction="in" size="sm" /> },
             ]}
           />
         </section>

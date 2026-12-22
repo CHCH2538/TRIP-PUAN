@@ -89,7 +89,7 @@ export function AccountOverview({ me, language, promptPayHref, personalAccount, 
       {/* Set apart at the foot: a hairline, room above, and a ghost link, not a red button. */}
       <div className="mt-auto pt-space-7">
         <div className="grid justify-items-start gap-1 border-t border-line pt-space-4">
-          <Link id={accountOpenerIds.delete} href={deleteHref} scroll={false} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+          <Link id={accountOpenerIds.delete} href={deleteHref} scroll={false} className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-1.5" })}>
             <Icon icon={Trash2} size={18} />
             {t.deleteLink}
           </Link>

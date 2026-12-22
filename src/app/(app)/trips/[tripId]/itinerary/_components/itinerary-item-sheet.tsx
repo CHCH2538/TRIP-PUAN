@@ -201,7 +201,7 @@ export function ItineraryItemSheet({
         />
         {time ? (
           // iOS's time wheel has no way back to "no time".
-          <Button variant="ghost" size="sm" onClick={() => setTime("")} className="mt-1">
+          <Button variant="ghost" size="sm" onClick={() => setTime("")} className="mt-1 -ml-1.5">
             {f.clearTime}
           </Button>
         ) : null}

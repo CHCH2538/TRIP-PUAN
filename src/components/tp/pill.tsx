@@ -39,13 +39,22 @@ export type PillProps = ComponentProps<"span"> & {
   variant?: PillVariant;
   /** Overrides the variant's icon; pass `null` for none. */
   icon?: LucideIcon | null;
+  /** In a narrow place (a Trip tile, a row with an amount beside it): never wider than it, on two lines if need be. */
+  wrap?: boolean;
 };
 
 /** A short status label: up to four words, with an icon. */
-export function Pill({ variant = "line", icon, className, children, ...props }: PillProps) {
+export function Pill({ variant = "line", icon, wrap, className, children, ...props }: PillProps) {
   const glyph = icon === null ? null : (icon ?? defaultIcons[variant]);
   return (
-    <span className={cn(pillVariants({ variant: variant === "wait" ? "line" : variant }), className)} {...props}>
+    <span
+      className={cn(
+        pillVariants({ variant: variant === "wait" ? "line" : variant }),
+        wrap && "h-auto min-h-7 max-w-full py-1 leading-[1.2] whitespace-normal",
+        className,
+      )}
+      {...props}
+    >
       {glyph ? <Icon icon={glyph} size={14} strokeWidth={2.5} /> : null}
       {children}
     </span>

@@ -171,6 +171,7 @@ export function UndoReceiptWaiver({ tripId, expenseId, action }: UndoReceiptWaiv
         icon={Undo2}
         busy={isPending}
         busyLabel={t.waived.undoing}
+        className="-ml-1.5"
         aria-describedby={cn(helpId, error && errorId)}
       >
         {t.waived.undo}

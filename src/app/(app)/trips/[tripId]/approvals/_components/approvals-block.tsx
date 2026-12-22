@@ -51,7 +51,7 @@ export function ApprovalsBlock({ slips, advances = [], today, href }: ApprovalsB
             lead={<Avatar name={slipSenderName(slip, t)} />}
             title={slip.isFromRemovedMember ? t.homeRowRemoved : format(t.homeRow, { name: slip.memberName })}
             sub={`${slip.collection ? collectionLabel(slip.collection.number, slip.collection.name ?? undefined, strings.slip) : t.noCollection} · ${formatTime(slip.sentAt, today, locale)}`}
-            end={slip.collection ? <Amount satang={slip.owedSatang} size="inline" /> : undefined}
+            end={slip.collection ? <Amount satang={slip.owedSatang} size="sm" /> : undefined}
           />
         ))}
         {advances.map((advance) => (
@@ -60,7 +60,7 @@ export function ApprovalsBlock({ slips, advances = [], today, href }: ApprovalsB
             lead={<Avatar name={advance.payerName} />}
             title={format(a.homeRow, { name: advance.payerName })}
             sub={`${advance.title} · ${formatTime(advance.recordedAt, today, locale)}`}
-            end={<Amount satang={advance.satang} size="inline" />}
+            end={<Amount satang={advance.satang} size="sm" />}
           />
         ))}
       </List>

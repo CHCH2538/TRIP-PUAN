@@ -59,7 +59,7 @@ export function AdvanceDecision({ tripId, advanceId, approveAction, hasReceiptOr
       {changed ? (
         <ChangedNotice {...changedCopy} onReload={() => setCleared(state)} className="mt-0" />
       ) : (
-        <form action={formAction} className="grid grid-cols-2 gap-3">
+        <form action={formAction} className="grid grid-cols-2 items-center gap-3">
           <input type="hidden" name="tripId" value={tripId} />
           <input type="hidden" name="advanceId" value={advanceId} />
           <Link id={rejectId} href={rejectHref} scroll={false} className={cn(buttonVariants({ variant: "secondary", size }))}>
@@ -71,7 +71,8 @@ export function AdvanceDecision({ tripId, advanceId, approveAction, hasReceiptOr
             </Button>
           ) : (
             // Where approve would be: what it waits for, in words. Not a disabled button, which a
-            // screen reader may skip and which never says why.
+            // screen reader may skip and which never says why. items-center above: a long note never
+            // stretches the reject button beside it.
             <p className="m-0 flex items-start gap-1.5 self-center text-[13px] leading-[1.4] font-semibold">
               <Icon icon={ReceiptText} size={16} className="mt-px shrink-0" />
               {t.approve.needsReceipt}

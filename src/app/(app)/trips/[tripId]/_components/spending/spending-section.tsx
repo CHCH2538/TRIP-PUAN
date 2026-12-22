@@ -141,7 +141,7 @@ export function SpendingSection({
           type="button"
           aria-pressed={table}
           onClick={() => choose(view, !table)}
-          className={cn(TOGGLE, "border-2 border-ink", table ? "bg-ink text-surface" : "bg-transparent text-ink")}
+          className={cn(TOGGLE, "min-h-[52px] border-2 border-ink", table ? "bg-ink text-surface" : "bg-transparent text-ink")}
         >
           <Icon icon={table ? Check : ListIcon} size={16} strokeWidth={table ? 3 : 2.25} />
           {t.view.numbers}

@@ -5,6 +5,7 @@ import { Banner } from "@/components/tp/banner";
 import { Icon } from "@/components/tp/icon";
 import { buttonVariants } from "@/components/tp/button-variants";
 import { formatBaht } from "@/domain/money";
+import { cn } from "@/lib/utils";
 import { format } from "@/strings";
 import { useStrings } from "@/strings/use-strings";
 import { payPath, type PayItems } from "./pay-items";
@@ -35,7 +36,11 @@ export function PayBox({ items, phase, tripId, moneyHolderName, waitForCollectio
   const label = resend ? strings.tripHome.collections.resend : format(settling ? t.box.transfer : t.box.pay, { amount });
 
   return (
-    <section aria-labelledby="pay-box-title" className="mt-space-5 border-y-2 border-ink bg-surface-raised py-4">
+    <section
+      aria-labelledby="pay-box-title"
+      // Settling: the Settlement's own section follows with its ink rule, so the box leaves its bottom one out.
+      className={cn("mt-space-5 border-ink bg-surface-raised px-4 py-4", settling ? "border-t-2" : "border-y-2")}
+    >
       <h2 id="pay-box-title" className="m-0 text-[16px] leading-[1.35] font-bold">
         {settling ? t.box.titleSettling : t.box.title}
       </h2>
