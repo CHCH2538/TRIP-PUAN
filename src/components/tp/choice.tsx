@@ -49,7 +49,7 @@ function OptionText({ option, layout }: { option: ChoiceOption; layout: "grid" |
     <span className="min-w-0 flex-1">
       {option.label}
       {layout === "list" && option.sub ? (
-        <span className="block text-small opacity-85">{option.sub}</span>
+        <span className="block text-small text-pretty opacity-85">{option.sub}</span>
       ) : null}
     </span>
   );
