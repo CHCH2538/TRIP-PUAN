@@ -151,7 +151,7 @@ export function BudgetSheet({ budget, members, action, closeHref, openerId }: Bu
               aria-live="polite"
               // A bar across the whole sheet, down over its bottom padding: narrower, its line reads as the edge
               // of the field that is scrolling under it.
-              className={cn("sticky -bottom-5 -mx-5 m-0 mt-3 border-t-2 border-ink bg-surface-raised px-5 py-2.5 text-[15px] leading-[1.4] font-semibold", partsRefused && "bg-tomato text-on-tomato")}
+              className={cn("sticky -bottom-5 m-0 -mx-5 mt-3 border-t-2 border-ink bg-surface-raised px-5 py-2.5 text-[15px] leading-[1.4] font-semibold", partsRefused && "bg-tomato text-on-tomato")}
             >
               {partsRefused ? `${t.errors.parts} · ` : null}
               {left === null ? null : left === 0 ? t.even : format(left > 0 ? t.left : t.over, { amount: formatBaht(Math.abs(left)) })}

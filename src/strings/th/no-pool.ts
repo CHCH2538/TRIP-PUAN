@@ -126,7 +126,7 @@ export const noPool = {
     transfers: "โอนคืนกันแล้ว",
     paidSub: "{total} หาร {count} คน",
     paidBy: "{name}จ่าย",
-    /** After the payer's name on the same line. */
+    /** Before the payer's name on the same line. */
     shareSub: "{total} หาร {count} คน",
     sent: "โอนคืน{name}",
     received: "{name}โอนคืน",
