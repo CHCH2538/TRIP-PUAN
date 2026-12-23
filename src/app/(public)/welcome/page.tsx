@@ -27,7 +27,7 @@ export default async function WelcomePage() {
   const steps = [addFriendUrl ? t.stepAddFriend : t.stepSignIn, ...t.steps];
 
   return (
-    <main className="-mx-4 -mt-[env(safe-area-inset-top)] flex flex-1 flex-col">
+    <main className="-mx-4 -mt-[env(safe-area-inset-top)] flex flex-1 flex-col text-pretty">
       <section className="relative overflow-clip bg-cobalt px-6 pt-[calc(env(safe-area-inset-top)+32px)] pb-8 text-cream">
         <span aria-hidden="true" className="absolute -top-[30px] -right-[26px] size-[120px] rounded-full bg-sun" />
         <span aria-hidden="true" className="absolute top-[58px] right-[58px] size-11 rotate-[18deg] border-[3px] border-tomato" />

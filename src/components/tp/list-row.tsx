@@ -76,9 +76,12 @@ export function ListRow({ lead, title, sub, end, href, chevron = Boolean(href), 
 export function NamedSub({ name, rest, extra }: { name: string; rest?: string | false; extra?: string | false }) {
   return (
     <span className="flex whitespace-pre">
-      <span className="min-w-0 truncate">{name}</span>
-      {rest ? <span className="shrink-0">{` · ${rest}`}</span> : null}
-      {extra ? <span className="min-w-0 shrink-[1000] truncate">{`\u00a0· ${extra}`}</span> : null}
+      {/* Never shrinks for `extra`: even a fraction of a pixel less would end the name in "…". */}
+      <span className="flex max-w-full shrink-0">
+        <span className="min-w-0 truncate">{name}</span>
+        {rest ? <span className="shrink-0">{` · ${rest}`}</span> : null}
+      </span>
+      {extra ? <span className="min-w-0 truncate">{`\u00a0· ${extra}`}</span> : null}
     </span>
   );
 }
