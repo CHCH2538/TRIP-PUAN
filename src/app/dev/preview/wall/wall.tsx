@@ -20,7 +20,16 @@ export function Wall({ ids, lang, y, h, w }: { ids: string[]; lang: string; y: n
                 style={{ width: w, height: h, border: 0, background: "#fff", display: "block" }}
                 onLoad={(event) => {
                   const win = event.currentTarget.contentWindow;
-                  setTimeout(() => win?.scrollTo(0, y), 1200);
+                  const css = win?.document.createElement("style");
+                  if (css) {
+                    css.textContent = "*::-webkit-scrollbar{display:none}*{scrollbar-width:none!important}";
+                    win?.document.head.append(css);
+                  }
+                  setTimeout(() => {
+                    win?.scrollTo(0, y);
+                    // A sheet scrolls inside itself.
+                    if (y) win?.document.querySelectorAll("[role=dialog] .overflow-auto").forEach((el) => el.scrollTo(0, y));
+                  }, 1500);
                 }}
               />
             </div>
