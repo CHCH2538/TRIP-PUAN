@@ -135,7 +135,9 @@ Tables and actions:
 - Add each new variable to .env.example and to a zod schema in src/server/env.ts, read through `parseEnv`.
 - One NEXT_PUBLIC_ variable: NEXT_PUBLIC_LIFF_ID, a public ID that only src/lib/liff.ts reads in the browser (ADR 0003). Nothing else gets the prefix: the browser needs no server settings.
 - Read env lazily, so `next build` works without secrets.
-- The Appwrite schema is code in src/server/data/schema.ts. `scripts/setup-appwrite.mjs` applies it with a key that has schema scopes. The runtime key has only the row scopes.
+- The Appwrite schema is code in src/server/data/schema.ts. The runtime key has only the row scopes.
+- **Schema changes ship with the deploy (ADR 0015).** On the `DEV` and `PRD` branches `scripts/sync-schema.mjs` adds missing tables, optional columns and indexes before the new version goes live; on PRD the owner approves the list first. It never changes or deletes. A new column on a table that exists must be optional. A longer column, a new enum value or a column made optional stops the deploy until it is done by hand with `scripts/setup-appwrite.mjs`. Until the live branch is named `PRD`, live schema changes are still made by hand.
+- `APP_STAGE=dev` marks the DEV site. It refuses to run with the live Appwrite project (`src/server/stage.ts`).
 
 ## Working in parallel
 

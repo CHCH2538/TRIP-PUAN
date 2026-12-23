@@ -2,10 +2,16 @@ name: Deploy
 
 # Vercel's own Git deploys are off (vercel.json). Builds run here, then upload prebuilt output,
 # so Vercel spends no build minutes.
-# - Production: manual only (Actions > Deploy > Run workflow, on main).
+# - Production: manual only (Actions > Deploy > Run workflow, on PRD; on main until it is renamed).
+# - DEV: every push to the DEV branch. Its own Vercel project, database and LINE bot (ADR 0015).
 # - Preview: PRs from this repo that carry the "preview" label.
+#
+# On DEV and PRD the database comes first (SUC-115): scripts/sync-schema.mjs adds what is missing, only
+# ever adds, and nothing is deployed if it fails. A deploy from main has no database step, as before.
 on:
   workflow_dispatch:
+  push:
+    branches: [DEV]
   pull_request:
     types: [labeled, synchronize]
 
@@ -50,8 +56,129 @@ jobs:
           url="$(npx --yes "$VERCEL_CLI" deploy --prebuilt --token "$VERCEL_TOKEN")"
           echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"
 
+  dev:
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/DEV'
+    runs-on: ubuntu-latest
+    # The first run makes every table.
+    timeout-minutes: 30
+    environment: DEV
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Before anything is written: is this really DEV?
+      - name: Read the DEV site's settings
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+        run: |
+          test -n "$VERCEL_PROJECT_ID"
+          npx --yes "$VERCEL_CLI" pull --yes --environment=production --token "$VERCEL_TOKEN"
+          node scripts/check-dev-settings.mjs .vercel/.env.production.local
+      - name: Add what the DEV database lacks
+        env:
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_SCHEMA_KEY: ${{ secrets.APPWRITE_SCHEMA_KEY }}
+        run: node scripts/sync-schema.mjs --target dev --write
+      # The DEV site is the "production" side of its own Vercel project, so it has a fixed address that
+      # LINE can reach and its daily jobs run.
+      - name: Build and deploy the DEV site
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: |
+          npx --yes "$VERCEL_CLI" build --prod --token "$VERCEL_TOKEN"
+          url="$(npx --yes "$VERCEL_CLI" deploy --prebuilt --prod --token "$VERCEL_TOKEN")"
+          echo "DEV: $url" >> "$GITHUB_STEP_SUMMARY"
+
+  # PRD only. Read-only key: lists what this version needs that the live database lacks.
+  schema-compare:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/PRD'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: PRD-schema-read
+    permissions:
+      contents: read
+    outputs:
+      pending: ${{ steps.compare.outputs.pending }}
+      plan: ${{ steps.compare.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # A version that doesn't build never reaches the database. No secrets, and the result is thrown
+      # away: never upload a build made with settings as an artifact, this repo is public.
+      - run: npm run build
+      - name: Compare the live database with this version
+        id: compare
+        env:
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_SCHEMA_KEY: ${{ secrets.APPWRITE_SCHEMA_KEY }}
+        run: node scripts/sync-schema.mjs --target live
+
+  # PRD only, and only when something is missing. The environment waits for the owner's approval, and it
+  # alone holds the key that can write.
+  schema-add:
+    needs: schema-compare
+    if: needs.schema-compare.outputs.pending == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: PRD-schema-write
+    permissions:
+      contents: read
+    concurrency:
+      group: schema-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Add the approved list to the live database
+        env:
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_SCHEMA_KEY: ${{ secrets.APPWRITE_SCHEMA_KEY }}
+          PLAN: ${{ needs.schema-compare.outputs.plan }}
+        run: node scripts/sync-schema.mjs --target live --write --expect "$PLAN"
+
+  # From main: as it always was (both database jobs are skipped). From PRD: only when the database has
+  # everything, either because nothing was missing or because the approved list went in.
   production:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [schema-compare, schema-add]
+    if: >-
+      !cancelled()
+      && github.event_name == 'workflow_dispatch'
+      && (
+        github.ref == 'refs/heads/main'
+        || (
+          github.ref == 'refs/heads/PRD'
+          && needs.schema-compare.result == 'success'
+          && (
+            needs.schema-add.result == 'success'
+            || (needs.schema-add.result == 'skipped' && needs.schema-compare.outputs.pending == 'false')
+          )
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: PRD
