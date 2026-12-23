@@ -173,7 +173,7 @@ export function SpendingSection({
         <SpendingByDay days={days} today={today} beforeTripSatang={beforeTripSatang} />
       )}
       {personalSatang > 0 ? (
-        <p className="m-0 mt-2.5 text-small text-ink-muted">
+        <p className="m-0 mt-2.5 text-small text-pretty text-ink-muted">
           {view === "category" ? np.chartPersonalNote : format(np.dayPersonal, { amount: formatBaht(personalSatang) })}
         </p>
       ) : null}

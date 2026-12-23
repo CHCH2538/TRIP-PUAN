@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { Amount } from "@/components/tp/amount";
 import { Icon } from "@/components/tp/icon";
-import { List, ListRow, NamedSub, RowIcon } from "@/components/tp/list-row";
+import { List, ListRow, RowIcon } from "@/components/tp/list-row";
 import { Section } from "@/components/tp/section";
 import { TopBar } from "@/components/tp/top-bar";
 import { formatBaht } from "@/domain/money";
@@ -252,7 +252,8 @@ function BalanceItemRow({ item, t, np }: { item: BalanceItem; t: Strings; np: No
       title = item.sideExpense.title;
       {
         const share = { name: item.sideExpense.paidByName, count: item.sideExpense.shareCount, total: formatBaht(item.sideExpense.satang) };
-        sub = np ? <NamedSub name={format(np.paidBy, share)} rest={format(np.shareSub, share)} /> : format(t.row.sideExpenseShareSub, share);
+        // The figures first, as on the viewer's own bills: a long name is what ends in "…".
+        sub = np ? `${format(np.shareSub, share)} · ${format(np.paidBy, share)}` : format(t.row.sideExpenseShareSub, share);
       }
       break;
     case "sidePaymentSent":
