@@ -31,9 +31,10 @@ const terminal = createInterface({ input: process.stdin, output: screen, termina
 /** Asks until the answer is blank or passes `check` (which returns what is wrong). */
 async function ask(label, { secret = false, check = () => null } = {}) {
   for (;;) {
-    process.stdout.write(`${label}${secret ? " (hidden)" : ""}: `);
+    // The terminal redraws its own prompt on every key, so a hidden question writes the label itself.
+    if (secret) process.stdout.write(`${label} (hidden): `);
     hidden = secret;
-    const answer = (await terminal.question("")).trim();
+    const answer = (await terminal.question(secret ? "" : `${label}: `)).trim();
     hidden = false;
     if (secret) process.stdout.write("\n");
     const wrong = answer ? check(answer) : null;
