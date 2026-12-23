@@ -46,6 +46,8 @@ export function ListRow({ lead, title, sub, end, href, chevron = Boolean(href), 
       </span>
       {end ? <span className="flex shrink-0 flex-col items-end gap-1 text-right">{end}</span> : null}
       {chevron ? <Icon icon={ChevronRight} size={18} className="text-ink-muted" /> : null}
+      {/* A oneLine row that opens nothing keeps the arrow's space, so its amount ends where its neighbours' do. */}
+      {!chevron && oneLine ? <span aria-hidden="true" className="w-[18px] shrink-0" /> : null}
     </>
   );
   const rowClass = cn(
@@ -76,7 +78,7 @@ export function NamedSub({ name, rest, extra }: { name: string; rest?: string | 
     <span className="flex whitespace-pre">
       <span className="min-w-0 truncate">{name}</span>
       {rest ? <span className="shrink-0">{` · ${rest}`}</span> : null}
-      {extra ? <span className="min-w-0 shrink-[1000] truncate">{` · ${extra}`}</span> : null}
+      {extra ? <span className="min-w-0 shrink-[1000] truncate">{`\u00a0· ${extra}`}</span> : null}
     </span>
   );
 }

@@ -116,7 +116,7 @@ export const noPool = {
     empty: "ยังไม่มีรายการที่ต้องคืนกัน",
     emptyBody: "รายจ่ายที่เลี้ยงหรือจ่ายให้ตัวเองไม่นับในยอดนี้",
     /** The Members screen, where a pool Trip explains the Pool wallet line. */
-    help: "ใครจ่ายแทนเพื่อนได้คืน ใครใช้ส่วนของเพื่อนต้องจ่าย รวมกันแล้วเป็น ฿0",
+    help: "ใครจ่ายแทนเพื่อนได้คืน ใครใช้ส่วนของเพื่อนต้องจ่าย รวม\u2060กัน\u2060แล้ว\u2060เป็น\u00a0฿0",
     phase: "คิดจากรายจ่ายที่จดไว้ถึงตอนนี้",
     seeSpending: "ดูรายจ่าย",
     /** The hero's equation and the rows, where a pool Trip says จ่ายแยก. */
