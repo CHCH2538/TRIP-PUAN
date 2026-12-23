@@ -57,7 +57,7 @@ function policy(nonce: string): string {
     "base-uri 'self'",
     // Every form posts to us (Server Actions). Sign-in is a link and a redirect to LINE, not a form.
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    "frame-ancestors 'self'",
   ];
   return directives.join("; ");
 }
@@ -73,7 +73,7 @@ function policy(nonce: string): string {
  */
 export const ENFORCED_BASELINE_HEADERS = ENFORCED
   ? []
-  : [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'" }];
+  : [{ key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'" }];
 
 function createNonce(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
