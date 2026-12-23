@@ -59,6 +59,13 @@ describe("Trip home on a no-pool Trip", () => {
     expect(container.textContent).not.toMatch(POOL_WORDS);
   });
 
+  it("another Member's treat names them, and the word stays outside the part that is cut short", () => {
+    renderHome({ bills: [{ ...bill, isTreat: true }] });
+    const row = screen.getByRole("link", { name: /ข้าวเย็น/ });
+    expect(row.textContent).toContain("ต้นเลี้ยง");
+    expect(within(row).getByText("เลี้ยง").className).toContain("shrink-0");
+  });
+
   it("a split budget lists each Member's part and what is left of it", () => {
     const part = (memberId: string, displayName: string, spentSatang: number, isViewer = false) => ({ member: { memberId, displayName, isViewer }, satang: 500_000, spentSatang });
     renderHome({
@@ -125,7 +132,8 @@ describe("the รายจ่าย tab", () => {
 describe("Balances on a no-pool Trip", () => {
   it("the Members' list has its own help line and no Pool wallet line", () => {
     const { container } = render(<BalanceSummary rows={SUMMARY_ROWS} poolSatang={0} shortfallSatang={0} isNoPool />);
-    expect(screen.getByText(np.balance.help)).toBeTruthy();
+    // textContent, not getByText: that one turns the no-break space before ฿0 into a plain one.
+    expect(container.textContent).toContain(np.balance.help);
     expect(container.textContent).not.toMatch(/กองกลาง/);
   });
 

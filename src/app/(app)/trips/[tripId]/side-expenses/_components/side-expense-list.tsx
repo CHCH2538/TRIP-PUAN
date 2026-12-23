@@ -1,4 +1,5 @@
 // Server-safe (no "use client"). The Side expense rows, the list screen and the Trip home section.
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { HandCoins, Lock, Plus } from "lucide-react";
 import { Amount } from "@/components/tp/amount";
@@ -19,10 +20,22 @@ type Strings = ReturnType<typeof getStrings>["sideExpenses"];
 
 const join = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" · ");
 
+/** "ต้นเลี้ยง": a long name ends in "…" and the word stays, so the other half of the row keeps its room. */
+function TreatedBy({ phrase, name }: { phrase: string; name: string }) {
+  const [before = "", after = ""] = phrase.split("{name}");
+  return (
+    <span className="flex max-w-[132px] whitespace-pre">
+      {before ? <span className="shrink-0">{before}</span> : null}
+      <span className="min-w-0 truncate">{name}</span>
+      <span className="shrink-0">{after}</span>
+    </span>
+  );
+}
+
 /** What the row means for the viewer, in words: ได้คืน ฿1,600, ส่วนของฉัน ฿400 or ไม่ได้หาร; on a no-pool Trip also เลี้ยง, ของตัวเอง and ซ่อนอยู่. */
-function viewerLine(row: SideExpenseRowData, t: Strings["list"]["row"], np: ReturnType<typeof getStrings>["noPool"]["spending"]): { text: string; strong: boolean } {
+function viewerLine(row: SideExpenseRowData, t: Strings["list"]["row"], np: ReturnType<typeof getStrings>["noPool"]["spending"]): { text: ReactNode; strong: boolean } {
   if (row.hidden) return { text: np.hiddenMine, strong: true };
-  if (row.isTreat) return { text: row.paidBy.isViewer ? np.treat : format(np.treatedBy, { name: row.paidBy.displayName }), strong: row.paidBy.isViewer === true };
+  if (row.isTreat) return { text: row.paidBy.isViewer ? np.treat : <TreatedBy phrase={np.treatedBy} name={row.paidBy.displayName} />, strong: row.paidBy.isViewer === true };
   if (row.isForPayerOnly && row.paidBy.isViewer) return { text: np.mine, strong: false };
   switch (row.forViewer.role) {
     case "paid":
@@ -63,7 +76,11 @@ export function SideExpenseRow({ row, isNoPool = false, id }: SideExpenseRowProp
       oneLine={isNoPool}
       sub={
         isNoPool ? (
-          <NamedSub name={row.paidBy.isViewer ? np.paidByMe : format(np.paidByOther, { name: row.paidBy.displayName })} rest={split} extra={row.isEdited && t.edited} />
+          <NamedSub
+            // "ฉันจ่าย" is short: with no room left it is the split that ends in "…", never "ฉัน…".
+            name={row.paidBy.isViewer ? join(np.paidByMe, split) : format(np.paidByOther, { name: row.paidBy.displayName })}
+            rest={!row.paidBy.isViewer && split}
+            extra={row.isEdited && t.edited} />
         ) : (
           join(format(t.paidBy, { name: memberLabel(row.paidBy, strings.expenses) }), split, row.isEdited && t.edited)
         )
