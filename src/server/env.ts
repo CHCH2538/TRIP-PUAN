@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { PROMPTPAY_KEY_FORMAT } from "./crypto/promptpay-envelope";
+import { assertStage } from "./stage";
 
 /**
  * Server settings, one zod schema per integration. Nothing here has a NEXT_PUBLIC_ prefix: Appwrite is
@@ -28,7 +29,11 @@ const appwriteEnvSchema = z.object({
 
 export type AppwriteEnv = z.output<typeof appwriteEnvSchema>;
 
-export const readAppwriteEnv = (source?: EnvSource): AppwriteEnv => parseEnv(appwriteEnvSchema, source);
+/** Refuses the live project on the DEV site (stage.ts). */
+export const readAppwriteEnv = (source: EnvSource = process.env): AppwriteEnv => {
+  assertStage(source);
+  return parseEnv(appwriteEnvSchema, source);
+};
 
 const lineLoginEnvSchema = z.object({
   // Trimmed: a value pasted into the Vercel dashboard with a trailing newline or space would otherwise
@@ -84,8 +89,14 @@ const lineBotEnvSchema = z
 
 export type LineBotEnv = z.output<typeof lineBotEnvSchema>;
 
-/** LINE Messaging API channel (the bot), read when the webhook is called or a push is sent. */
-export const readLineBotEnv = (source?: EnvSource): LineBotEnv => parseEnv(lineBotEnvSchema, source);
+/**
+ * LINE Messaging API channel (the bot), read when the webhook is called or a push is sent. On the DEV
+ * site it is refused with the live database, so the DEV bot never gets a live person's or group's ID.
+ */
+export const readLineBotEnv = (source: EnvSource = process.env): LineBotEnv => {
+  assertStage(source);
+  return parseEnv(lineBotEnvSchema, source);
+};
 
 /** The one minimum for CRON_SECRET, for every scheduled job. Shorter counts as unset. */
 export const CRON_SECRET_MIN_LENGTH = 32;

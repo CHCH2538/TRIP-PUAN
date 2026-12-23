@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, DEV, PRD]
 
 # Read-only token; no job needs more.
 permissions:
