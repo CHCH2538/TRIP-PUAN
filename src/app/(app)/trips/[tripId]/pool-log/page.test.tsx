@@ -10,6 +10,9 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new NotFound();
   },
+  redirect: (url: string) => {
+    throw new Error(`redirect ${url}`);
+  },
   useRouter: () => ({ push: routerPush, replace: vi.fn() }),
   usePathname: () => "/trips/t1/pool-log",
   useSearchParams: () => new URLSearchParams(),
@@ -157,6 +160,12 @@ describe("Pool log page (S12)", () => {
   it("asks for sign-in back to the Pool log, and is not found for anyone who isn't a Member", async () => {
     await expect(PoolLogPage(props())).rejects.toBeInstanceOf(NotFound);
     expect(requireActor).toHaveBeenCalledWith("/trips/t1/pool-log");
+  });
+
+  it("SUC-113: sends an old link on a no-pool Trip to รายจ่าย", async () => {
+    getPoolLogFor.mockResolvedValueOnce(view());
+    getTripHomeFor.mockResolvedValueOnce(homeView({ noPool: { moneyMode: "log", totalSatang: 0, budget: null } as unknown as NonNullable<TripHome>["noPool"] }));
+    await expect(PoolLogPage(props())).rejects.toThrow("redirect /trips/t1/side-expenses");
   });
 
   it("shows the Trip's tabs with กองกลาง the current one, and no แผน once settling", async () => {

@@ -10,7 +10,12 @@ const draft: CreateTripDraft = {
   account: "separate",
   promptPay: { kind: "typed", text: "081-234-5678" },
   collections: [],
+  moneyMode: "pool",
+  budget: { type: "none", amount: "" },
 };
+
+/** The money step of a pool Trip, which the SUC-113 fields leave as it was. */
+const pool = { moneyMode: "pool" as const, budget: { type: "none" as const, amount: "" } };
 
 describe("checkStep", () => {
   it("passes a complete draft on every step", () => {
@@ -81,20 +86,20 @@ describe("moneySent (SUC-86): what the money step sends", () => {
   const qr = { kind: "qr" as const, payload: "example-qr-text", id: { kind: "phone" as const, value: "0812345678" }, hadAmount: false };
 
   it("'use my Personal account' sends the choice and never a number, even one typed before the choice", () => {
-    const sent = moneySent({ holder: "me", account: "personal", promptPay: typed, collections });
+    const sent = moneySent({ ...pool, holder: "me", account: "personal", promptPay: typed, collections });
     expect(sent).toEqual({ tripAccount: "personal", collections: [{ amount: "500", dueDate: "2027-01-15" }] });
     expect(JSON.stringify(sent)).not.toContain("0812345678");
-    expect(JSON.stringify(moneySent({ holder: "me", account: "personal", promptPay: qr, collections }))).not.toMatch(/example-qr-text|0812345678/);
+    expect(JSON.stringify(moneySent({ ...pool, holder: "me", account: "personal", promptPay: qr, collections }))).not.toMatch(/example-qr-text|0812345678/);
   });
 
   it("a separate account sends the typed ID or the QR's text, never both", () => {
-    expect(moneySent({ holder: "me", account: "separate", promptPay: typed, collections: [] })).toEqual({ tripAccount: "separate", promptPayId: "0812345678", collections: [] });
-    expect(moneySent({ holder: "me", account: "separate", promptPay: qr, collections: [] })).toEqual({ tripAccount: "separate", promptPayQr: "example-qr-text", collections: [] });
+    expect(moneySent({ ...pool, holder: "me", account: "separate", promptPay: typed, collections: [] })).toEqual({ tripAccount: "separate", promptPayId: "0812345678", collections: [] });
+    expect(moneySent({ ...pool, holder: "me", account: "separate", promptPay: qr, collections: [] })).toEqual({ tripAccount: "separate", promptPayQr: "example-qr-text", collections: [] });
   });
 
   it("'someone else' sends no account and no Collection, whatever the form still holds", () => {
     for (const account of ["personal", "separate"] as const) {
-      expect(moneySent({ holder: "later", account, promptPay: typed, collections })).toEqual({ tripAccount: "later", collections: [] });
+      expect(moneySent({ ...pool, holder: "later", account, promptPay: typed, collections })).toEqual({ tripAccount: "later", collections: [] });
     }
   });
 });
@@ -255,7 +260,7 @@ describe("repeating rounds (SUC-111)", () => {
   });
 
   it("sends a repeating round's stops, and a one-off round as before", () => {
-    const sent = moneySent({ holder: "me", account: "personal", promptPay: { kind: "typed", text: "" }, collections: [round({ target: "2,000" }), round({ repeat: "once" })] });
+    const sent = moneySent({ ...pool, holder: "me", account: "personal", promptPay: { kind: "typed", text: "" }, collections: [round({ target: "2,000" }), round({ repeat: "once" })] });
     expect(sent.collections).toEqual([
       { amount: "500", dueDate: "2027-01-01", repeat: "weekly", untilDate: "2027-01-22", target: "2,000" },
       { amount: "500", dueDate: "2027-01-01" },
@@ -265,5 +270,31 @@ describe("repeating rounds (SUC-111)", () => {
   it("maps the server's stop codes to the round's fields", () => {
     expect(errorsFromIssues([{ path: "collections.2.stop", code: "too_big" }]).errors).toEqual({ "collections.2.stop": "too_big" });
     expect(errorsFromIssues([{ path: "collections.0.untilDate", code: "before_first" }]).errors).toEqual({ "collections.0.untilDate": "before_first" });
+  });
+});
+
+describe("a Trip with no pool (SUC-113)", () => {
+  const noPool = { ...draft, moneyMode: "log" as const, collections: [newCollectionDraft(1, "2027-04-03")] };
+
+  it("checks only the budget: the sheet names the problem, this only stops a shared one with no amount", () => {
+    expect(checkStep("money", noPool)).toEqual({});
+    expect(checkStep("money", { ...noPool, budget: { type: "split", amount: "" } })).toEqual({ budget: "invalid" });
+    expect(checkStep("money", { ...noPool, budget: { type: "private", amount: "" } })).toEqual({});
+  });
+
+  it("sends the choice and the budget, and nothing typed for a pool before it", () => {
+    expect(moneySent(noPool)).toEqual({ moneyMode: "log", tripAccount: "later", collections: [] });
+    expect(moneySent({ ...noPool, moneyMode: "treat", budget: { type: "trip", amount: "20,000" } })).toEqual({
+      moneyMode: "treat",
+      budget: { type: "trip", amount: "20,000" },
+      tripAccount: "later",
+      collections: [],
+    });
+  });
+
+  it("a pool Trip sends neither", () => {
+    const sent = moneySent({ ...draft, budget: { type: "trip", amount: "20,000" } });
+    expect(sent).not.toHaveProperty("moneyMode");
+    expect(sent).not.toHaveProperty("budget");
   });
 });

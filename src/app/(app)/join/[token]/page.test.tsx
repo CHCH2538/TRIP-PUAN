@@ -49,6 +49,14 @@ describe("Join page (S05)", () => {
     expect(screen.getByRole("button", { name: t.join })).toBeTruthy();
   });
 
+  it("SUC-113: on a no-pool Trip, says what they will see without the pool", async () => {
+    const open = { state: "open" as const, trip, inviterName: "ต้น", memberNames: ["ต้น"], unclaimed: [] };
+    preview.mockResolvedValueOnce({ ...open, isNoPool: true });
+    render(await JoinPage(props));
+    expect(screen.getByText(getStrings().noPool.join)).toBeTruthy();
+    expect(screen.queryByText(t.whatYouSee)).toBeNull();
+  });
+
   it("offers unclaimed names, with joining as someone new chosen by default", async () => {
     preview.mockResolvedValueOnce({ state: "open", trip, inviterName: "ต้น", memberNames: ["ต้น", "จูน"], unclaimed: [{ id: "m3", name: "จูน", hasMoneyRecorded: false }] });
     render(await JoinPage(props));

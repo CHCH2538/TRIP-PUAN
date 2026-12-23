@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ActionResult } from "@/lib/action-result";
+import type { TripMoneyView } from "@/server/data/trip-money";
 import type { TripView } from "@/server/data/trips";
 import { getStrings } from "@/strings";
 import type { MaskedPromptPayId } from "@/domain/promptpay-id";
@@ -29,10 +30,13 @@ const tripAccount = vi.fn(async (): Promise<{ method: MaskedReceivingMethod | nu
 const PHONE_5678: MaskedReceivingMethod = { kind: "promptpay", idKind: "phone", masked: "xxx-xxx-5678" as MaskedPromptPayId, last4: "5678" };
 vi.mock("@/server/data/pool-wallets", () => ({ getTripAccountFor: () => tripAccount(), getReceivingAccountStatusFor: () => accountStatus(), getWaitingReceivingAccountFor: async () => null }));
 const accountStatus = vi.fn(async (): Promise<{ waiting: object | null; recent: null }> => ({ waiting: null, recent: null }));
+const tripMoney = vi.fn(async (): Promise<TripMoneyView | null> => null);
+vi.mock("@/server/data/trip-money", () => ({ getTripMoneyFor: () => tripMoney() }));
 const updateTripLookAction = vi.fn<(input: unknown) => Promise<ActionResult>>(async () => ({ ok: true, data: undefined }));
 vi.mock("../../actions", () => ({ updateTripLookAction: (input: unknown) => updateTripLookAction(input) }));
 const lifecycleAction = vi.fn(async () => ({ ok: true, data: undefined }) as ActionResult);
-vi.mock("./actions", () => ({ archiveTripAction: lifecycleAction, unarchiveTripAction: lifecycleAction, deleteTripAction: lifecycleAction }));
+vi.mock("./actions", () => ({ archiveTripAction: lifecycleAction, unarchiveTripAction: lifecycleAction, deleteTripAction: lifecycleAction, setMoneyModeAction: (...args: unknown[]) => moneyAction("mode", ...args), setTripBudgetAction: (...args: unknown[]) => moneyAction("budget", ...args) }));
+const moneyAction = vi.fn<(...args: unknown[]) => Promise<ActionResult>>(async () => ({ ok: true, data: undefined }));
 const facts = vi.fn(async () => ({ memberCount: 4, poolSatang: 1_250_000, hasOpenBalance: true, hasMoney: true }));
 vi.mock("@/server/data/trip-lifecycle", () => ({ getDeleteTripFactsFor: () => facts() }));
 
@@ -41,6 +45,8 @@ vi.mock("./_components/settings-sheets", async () => ({
   PreloadSheets: () => null,
   ArchiveTripSheet: (await import("./_components/archive-trip-sheet")).ArchiveTripSheet,
   DeleteTripSheet: (await import("./_components/delete-trip-sheet")).DeleteTripSheet,
+  BudgetSheet: (await import("./_components/budget-sheet")).BudgetSheet,
+  MoneyModeSheet: (await import("./_components/money-mode-sheet")).MoneyModeSheet,
 }));
 
 const { default: TripSettingsPage } = await import("./page");
@@ -66,6 +72,75 @@ const open = (query: Record<string, string> = {}) =>
 const t = strings.tripLifecycle;
 
 describe("Trip settings (S17)", () => {
+  describe("money on a no-pool Trip (SUC-113)", () => {
+    const money: TripMoneyView = {
+      moneyMode: "log",
+      canChangeMode: true,
+      isPoolUsed: false,
+      budget: { type: "split", satang: 100_000 },
+      canChangeBudget: true,
+      canSetOwnBudget: false,
+      members: [
+        { member: { memberId: "m1", displayName: "ต้น", isViewer: true }, satang: 50_000 },
+        { member: { memberId: "m2", displayName: "แพร" }, satang: 50_000 },
+      ],
+    };
+    const show = async (view: Partial<TripMoneyView>, query: Record<string, string> = {}) => {
+      getTrip.mockResolvedValueOnce(trip);
+      tripMoney.mockResolvedValueOnce({ ...money, ...view });
+      return render(await open(query));
+    };
+    const save = async () => {
+      moneyAction.mockClear();
+      await act(async () => {
+        fireEvent.submit(document.querySelector("[role=dialog] form")!);
+      });
+      return moneyAction.mock.lastCall && Object.fromEntries(moneyAction.mock.lastCall.at(-1) as FormData);
+    };
+
+    it("has a row for each choice, and a pool Trip has one only until its pool is used", async () => {
+      await show({});
+      expect(screen.getByRole("link", { name: /วิธีจัดการเงิน/ }).getAttribute("href")).toBe("/trips/t1/settings?money=1");
+      expect(screen.getByRole("link", { name: /^งบ/ }).getAttribute("href")).toBe("/trips/t1/settings?budget=1");
+      cleanup();
+      await show({ moneyMode: null, budget: null, canChangeBudget: false });
+      expect(screen.getByRole("link", { name: /วิธีจัดการเงิน/ })).toBeTruthy();
+      expect(screen.queryByRole("link", { name: /^งบ/ })).toBeNull();
+      cleanup();
+      await show({ moneyMode: null, budget: null, canChangeBudget: false, isPoolUsed: true }, { money: "1" });
+      expect(screen.queryByText("วิธีจัดการเงิน")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("sends the money choice, and says what turning the pool on means", async () => {
+      await show({}, { money: "1" });
+      expect(screen.queryByText(strings.noPool.settings.poolOnNote)).toBeNull();
+      fireEvent.click(screen.getByRole("radio", { name: /เก็บเงินกองกลาง/ }));
+      expect(screen.getByText(strings.noPool.settings.poolOnNote)).toBeTruthy();
+      expect(await save()).toEqual({ moneyMode: "pool" });
+    });
+
+    it("equal parts follow the budget and are not sent; edited ones must add up first", async () => {
+      await show({}, { budget: "1" });
+      expect((screen.getByLabelText("แพร") as HTMLInputElement).value).toBe("500");
+      expect(await save()).toEqual({ type: "split", amount: "1,000" });
+      fireEvent.change(screen.getByLabelText("แพร"), { target: { value: "300" } });
+      expect(screen.getByText("เหลือให้แบ่งอีก ฿200")).toBeTruthy();
+      expect(await save()).toBeUndefined();
+      expect(screen.getByText(/ส่วนของทุกคนต้องรวมกันเท่ากับงบ/)).toBeTruthy();
+      fireEvent.change(screen.getByLabelText("ต้น"), { target: { value: "700" } });
+      expect(screen.getByText("แบ่งครบพอดี")).toBeTruthy();
+      expect(await save()).toEqual({ type: "split", amount: "1,000", "part.m1": "700", "part.m2": "300" });
+    });
+
+    it("another type drops the parts and says what is cleared", async () => {
+      await show({}, { budget: "1" });
+      fireEvent.click(screen.getByRole("radio", { name: /งบรวมของทริป/ }));
+      expect(screen.getByText(strings.tripMoney.budget.typeChange)).toBeTruthy();
+      expect(screen.queryByLabelText("แพร")).toBeNull();
+    });
+  });
+
   it("is not found for anyone but the Trip creator", async () => {
     await expect(open()).rejects.toThrow("NEXT_NOT_FOUND");
     getTrip.mockResolvedValueOnce({ ...trip, isCreator: false });

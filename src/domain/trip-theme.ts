@@ -104,6 +104,14 @@ export function themeFromBackground(background: string): TripColors {
   return { bg, fg, ac, mg };
 }
 
+/**
+ * The main button on a Trip's own colour: the field's text colour as a solid block, with the opposite of
+ * the two text colours on it (cream on navy, or navy on cream), so it stands out on every Trip colour.
+ */
+export function buttonOnTrip(colors: TripColors): { bg: string; text: string } {
+  return { bg: colors.fg, text: colors.fg === NAVY ? CREAM : NAVY };
+}
+
 export type ThemeFamily = "red" | "yellow" | "green" | "blue" | "pink" | "neutral";
 
 export type TripTheme = {

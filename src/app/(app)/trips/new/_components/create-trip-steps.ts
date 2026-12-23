@@ -5,6 +5,9 @@ import { isTripCode } from "@/domain/trip-code";
 import { tripDateIssue, tripRangeIssue, tripTextIssue } from "@/domain/trip-input-limits";
 import { bangkokToday, isCalendarDate } from "@/domain/trip-phase";
 import type { ActionIssue } from "@/lib/action-result";
+import type { MoneyMode } from "@/domain/trip-budget";
+import { budgetError, budgetSent, type BudgetChoice } from "../../_components/budget-choice";
+import type { MoneyChoice } from "../../_components/money-mode-choices";
 import type { LookDraft } from "../../_components/look-draft";
 import { tripAccountSent, type AccountChoice, type PromptPayEntry } from "../../_components/promptpay-entry";
 
@@ -35,6 +38,9 @@ export type { AccountChoice };
 export type CreateTripDraft = {
   details: { name: string; destination: string; startDate: string; endDate: string };
   look: LookDraft;
+  /** SUC-113: "pool" collects money; with the other two, only `budget` below is used and sent. */
+  moneyMode: MoneyChoice;
+  budget: BudgetChoice;
   holder: HolderChoice;
   /** Used only while `holder` is "me". "personal" sends the choice alone: the server reads the account. */
   account: AccountChoice;
@@ -51,6 +57,7 @@ export type CreateTripDraft = {
 type RoundSent = { amount: string; dueDate: string } | { amount: string; dueDate: string; repeat: "weekly" | "monthly"; untilDate: string; target: string };
 
 type MoneySent =
+  | { moneyMode: MoneyMode; budget?: { type: string; amount: string }; tripAccount: "later"; collections: [] }
   | { tripAccount: "later"; collections: [] }
   | { tripAccount: "personal"; collections: RoundSent[] }
   | ({ tripAccount: "separate"; collections: RoundSent[] } & ({ promptPayQr: string } | { promptPayId: string }));
@@ -60,7 +67,11 @@ type MoneySent =
  * Collection, whatever was typed before the choice. "personal" sends the choice and never a number.
  * A separate account sends one of the typed ID or the QR's text, never both: the server reads the QR itself.
  */
-export function moneySent(draft: Pick<CreateTripDraft, "holder" | "account" | "promptPay" | "collections">): MoneySent {
+export function moneySent(draft: Pick<CreateTripDraft, "moneyMode" | "budget" | "holder" | "account" | "promptPay" | "collections">): MoneySent {
+  if (draft.moneyMode !== "pool") {
+    const budget = budgetSent(draft.budget);
+    return { moneyMode: draft.moneyMode, ...(budget && { budget }), tripAccount: "later", collections: [] };
+  }
   if (draft.holder === "later") return { tripAccount: "later", collections: [] };
   const collections = draft.collections.map(({ amount, dueDate, repeat, untilDate, target }): RoundSent =>
     repeat === "once" ? { amount, dueDate } : { amount, dueDate, repeat, untilDate, target },
@@ -75,7 +86,7 @@ export function moneySent(draft: Pick<CreateTripDraft, "holder" | "account" | "p
 export type CollectionField = "amount" | "dueDate" | "untilDate" | "target" | "stop";
 export type CollectionFieldName = `collections.${number}.${CollectionField}`;
 /** `dates`: the Trip's start and end, picked together in one field (SUC-88). */
-export type FieldName = "name" | "destination" | "dates" | "code" | "promptPayId" | CollectionFieldName;
+export type FieldName = "name" | "destination" | "dates" | "code" | "promptPayId" | "budget" | CollectionFieldName;
 /**
  * `qr`: the server would not read the QR the browser accepted (rare); the field asks to type instead.
  * `unavailable`: the server can't save a PromptPay right now (SUC-53); try again later.
@@ -105,6 +116,7 @@ const FIELD_STEP: Record<Exclude<FieldName, CollectionFieldName>, Step> = {
   dates: "details",
   code: "look",
   promptPayId: "money",
+  budget: "money",
 };
 
 export const isCollectionField = (field: FieldName): field is CollectionFieldName => field.startsWith("collections.");
@@ -131,6 +143,11 @@ export function checkStep(step: Step, draft: CreateTripDraft, today: string = ba
   }
   if (step === "look" && !isTripCode(draft.look.code)) errors.code = "invalid";
   // SUC-86: "someone else / not sure yet" has no account and no Collection to check.
+  // SUC-113: a no-pool Trip has only its budget, which the sheet checked before it was used.
+  if (step === "money" && draft.moneyMode !== "pool") {
+    if (budgetError(draft.budget)) errors.budget = "invalid";
+    return errors;
+  }
   if (step === "money" && draft.holder === "me") {
     // A QR was read and confirmed on this device; the server reads it again.
     if (draft.account === "separate" && draft.promptPay.kind === "typed") {
@@ -184,6 +201,9 @@ function fieldError(path: string, code: string): [FieldName, FieldError] | null 
       return ["dates", code === "too_far" ? "tooFar" : code === "too_long" ? "tooLong" : "beforeStart"];
     case "look.code":
       return ["code", "invalid"];
+    // SUC-113: the sheet checks the amount first, so this is only a budget too big to save.
+    case "budget.amount":
+      return ["budget", "invalid"];
     case "tripAccount":
       // SUC-86: "use my Personal account" was sent and the server found none in use (it was removed
       // since the page loaded). The form drops the option and asks for a separate account's number.

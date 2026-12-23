@@ -11,11 +11,15 @@ import { usePreloadWhenIdle } from "@/lib/preload-when-idle";
  */
 
 export const ArchiveTripSheet = dynamic(() => import("./archive-trip-sheet").then((m) => m.ArchiveTripSheet));
+export const BudgetSheet = dynamic(() => import("./budget-sheet").then((m) => m.BudgetSheet));
+export const MoneyModeSheet = dynamic(() => import("./money-mode-sheet").then((m) => m.MoneyModeSheet));
 export const DeleteTripSheet = dynamic(() => import("./delete-trip-sheet").then((m) => m.DeleteTripSheet));
 
 const loaders = [
   () => import("./archive-trip-sheet"),
   () => import("./delete-trip-sheet"),
+  () => import("./budget-sheet"),
+  () => import("./money-mode-sheet"),
 ];
 
 /** Render once on the page: fetches the sheets' code after the page has loaded and the browser is idle. */

@@ -13,7 +13,7 @@ import { hasTripAccount } from "./receiving-account";
 import { mayEditRecord, originOf, type RecordOrigin } from "./record-origin";
 import { DATABASE_ID, MAX_COLLECTION_NUMBER, MAX_SATANG, TABLES } from "./schema";
 import { getSettlementRow } from "./settlement-row";
-import { acceptsChanges, getTripRecord, rowId, type TripRecord } from "./trips";
+import { acceptsChanges, getTripRecord, hasPool, mustHavePool, rowId, type TripRecord } from "./trips";
 
 /**
  * Collections (SUC-10): asking every Member to pay an amount into the Pool wallet by a due date. A
@@ -289,6 +289,7 @@ export async function getNewCollectionFor(
   // SUC-86: no form for a Collection that can't be started (createCollection's gate).
   if (!(await poolWalletRoles(ctx.db, tripId)).hasTripAccount) return null;
   const [members, collections, trip] = await Promise.all([listMemberRows(ctx.db, tripId), listCollectionRows(ctx.db, tripId), getTripRecord(ctx.db, tripId)]);
+  if (!trip || !hasPool(trip)) return null;
   const toView = (m: MemberRow): NewCollectionMember => ({ memberId: m.$id, displayName: m.name });
   return {
     members: members.filter((m) => !isLeftMember(m)).map(toView),
@@ -442,6 +443,8 @@ export const createCollection = defineMutation({
       listCollectionRows(db, input.tripId),
       poolWalletRoles(db, input.tripId),
     ]);
+    // SUC-113: said first, and also for a Trip whose pool was turned off after its Trip account was set.
+    await mustHavePool("createCollection", db, input.tripId);
     if (!roles.hasTripAccount) throw new InvalidInputError("createCollection", [{ path: "trip", code: "no_account" }]);
     const memberIds = new Set(members.map((m) => m.$id));
     const strangers = Object.keys(input.amounts).filter((id) => !memberIds.has(id));

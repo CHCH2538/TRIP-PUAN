@@ -15,7 +15,7 @@ import { DATABASE_ID, TABLES } from "./schema";
 import { acceptsSlips } from "./settlement";
 import type { SlipImages } from "./slip-images";
 import { hasTripAccount } from "./receiving-account";
-import { acceptsChanges, getTripRecord, rowId } from "./trips";
+import { acceptsChanges, getTripRecord, hasPool, rowId } from "./trips";
 
 /**
  * Slips (SUC-12, SUC-13; ADR 0001). A Member sends a Slip for a Collection, or with no Collection open
@@ -167,7 +167,7 @@ async function sendingFacts(db: Db, mutation: string, { tripId, collectionId, me
   // Whose account the QR paid is unknown while a new Money holder is asked (security, SUC-9).
   if (wallet.pendingHolderMemberId) throw invalid(mutation, "slip", "holder_changing");
   // SUC-86: with no Trip account there was nowhere to pay, so there is no Slip to take (ADR 0008 section 5).
-  if (!hasTripAccount(wallet.promptPayId)) throw invalid(mutation, "slip", "no_account");
+  if (!hasTripAccount(wallet.promptPayId) || !hasPool(trip)) throw invalid(mutation, "slip", "no_account");
   if (!collection) {
     const waiting = await listSlipRows(db, [Query.equal("tripId", tripId), Query.equal("memberId", me.$id), Query.equal("status", "waiting")]);
     if (waiting.some((s) => !s.collectionId)) throw invalid(mutation, "slip", "already_waiting");

@@ -16,7 +16,7 @@ import { useText } from "@/strings/text";
 import { members as thMembers } from "@/strings/th/members";
 
 /** S16 "add": the Trip creator adds a name-only Member. */
-export function AddMemberSheet({ tripId }: { tripId: string }) {
+export function AddMemberSheet({ tripId, isNoPool = false }: { tripId: string; /** SUC-113 */ isNoPool?: boolean }) {
   const t = useText("members", thMembers);
   const formId = useId();
   const [open, setOpen] = useState(false);
@@ -95,7 +95,7 @@ export function AddMemberSheet({ tripId }: { tripId: string }) {
           />
           <p className="m-0 mt-4 flex gap-2 text-small text-ink-muted">
             <Icon icon={Users} size={18} className="mt-0.5 shrink-0" />
-            {t.add.noteMoney}
+            {isNoPool ? t.add.noteNoPool : t.add.noteMoney}
           </p>
           <p className="m-0 mt-2 flex gap-2 text-small text-ink-muted">
             <Icon icon={LinkIcon} size={18} className="mt-0.5 shrink-0" />

@@ -79,7 +79,7 @@ export default async function ItineraryPage({ params, searchParams }: PageProps<
           listHref={basePath}
         />
       ) : null}
-      <TripTabs tripId={tripId} phase={view.phase} current="plan" badges={{ members: badges.members }} />
+      <TripTabs tripId={tripId} phase={view.phase} current="plan" badges={{ members: badges.members }} isNoPool={badges.isNoPool} />
     </main>
   );
 }

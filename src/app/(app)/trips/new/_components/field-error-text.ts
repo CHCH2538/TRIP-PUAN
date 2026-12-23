@@ -27,6 +27,8 @@ export function fieldErrorText(t: Strings["createTrip"]["errors"], errors: Field
       if (error === "tooLong") return format(t.datesTooLong, { days: TRIP_MAX_DAYS });
       if (error === "tooFar") return t.datesTooFar;
       return error === "beforeStart" ? t.beforeStart : t.dates;
+    case "budget":
+      return t.collectionAmount.invalid;
     case "code":
       return t.code;
     case "promptPayId":

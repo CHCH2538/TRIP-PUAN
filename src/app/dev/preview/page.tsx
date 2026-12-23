@@ -153,6 +153,7 @@ const BLOCKS = [
   ["close", "Close a Trip (SUC-28)"],
   ["itinerary", "Itinerary (SUC-19)"],
   ["spending", "Spending charts (SUC-25)"],
+  ["no-pool", "Trips without a pool (SUC-113)"],
   ["create-trip", "Create trip (SUC-8)"],
   ["themes", "Trip themes"],
 ] as const;
@@ -699,6 +700,14 @@ export default function PreviewPage() {
 
       <Block id="account" name="Account: my data, delete account (SUC-54)">
         <AccountDemos />
+      </Block>
+
+      <Block id="no-pool" name="Trips without a pool (SUC-113)">
+        <State label="every screen and sheet, one at a time at its real width">
+          <a href="/dev/preview/no-pool" className="underline underline-offset-2">
+            /dev/preview/no-pool
+          </a>
+        </State>
       </Block>
 
       <Block id="create-trip" name="Create trip (SUC-8)">

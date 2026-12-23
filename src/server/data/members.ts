@@ -15,7 +15,7 @@ import { hasAdvancePaid, hasExpenseShare, inTransaction, TRANSACTION_MAX_OPERATI
 import { clearPendingHolderIf, getMoneyHolderMemberId, getPendingHolderMemberId, moneyHolderLock } from "./pool-wallets";
 import { DATABASE_ID, TABLES } from "./schema";
 import { hasSideExpenseRecord } from "./side-expenses";
-import { acceptsChanges, countOpenTrips, creatorOfOpenTrip, getTripRecord, isMember, MAX_OPEN_TRIPS, rowId, type TripLook } from "./trips";
+import { acceptsChanges, countOpenTrips, creatorOfOpenTrip, getTripRecord, hasPool, isMember, MAX_OPEN_TRIPS, rowId, type TripLook } from "./trips";
 
 /**
  * Members (SUC-9): the Members screen, Name-only Members, joining by the Invite link (with a claim
@@ -104,6 +104,8 @@ export type MembersPage = {
   /** Money has moved through the Pool wallet (moneyHolderLock): the Money holder can't change. */
   isMoneyHolderLocked: boolean;
   closed: boolean;
+  /** SUC-113: nobody holds money on this Trip, so no Member shows as Money holder. Only there when true. */
+  isNoPool?: true;
   members: MemberView[];
   /** Claims on Name-only Members waiting for the Trip creator's OK. Empty for everyone else. */
   pendingClaims: Array<{ id: string; memberId: string; memberName: string; claimantName: string }>;
@@ -131,8 +133,8 @@ export async function listMembersFor(ctx: Ctx, tripId: string): Promise<MembersP
       name: row.name,
       isMe: row.userId === userId,
       isCreator: row.userId !== null && row.userId === trip.creatorUserId,
-      isMoneyHolder: row.$id === holderId,
-      isPendingMoneyHolder: row.$id === pendingHolderId,
+      isMoneyHolder: hasPool(trip) && row.$id === holderId,
+      isPendingMoneyHolder: hasPool(trip) && row.$id === pendingHolderId,
       isNameOnly: row.userId === null,
       hasMoneyRecorded: await moneyRecords.hasMoneyRecorded(db, tripId, row.$id),
       isLeft: isLeftMember(row),
@@ -143,7 +145,7 @@ export async function listMembersFor(ctx: Ctx, tripId: string): Promise<MembersP
   const pendingClaims = isViewerCreator
     ? claims.map((c) => ({ id: c.id, memberId: c.memberId, memberName: nameOf.get(c.memberId) ?? "", claimantName: c.name }))
     : [];
-  return { phase: tripPhaseInfo(trip, bangkokToday()).phase, isViewerCreator, isMoneyHolderLocked, closed: !acceptsChanges(trip), members, pendingClaims };
+  return { phase: tripPhaseInfo(trip, bangkokToday()).phase, isViewerCreator, isMoneyHolderLocked, closed: !acceptsChanges(trip), ...(!hasPool(trip) && { isNoPool: true as const }), members, pendingClaims };
 }
 
 /** S05 Join: what an Invite link shows the signed-in person. Never the Trip's ID unless they are already in. */
@@ -157,6 +159,8 @@ export type JoinPreview =
   | {
       state: "open";
       trip: { name: string; destination: string; startDate: string; endDate: string; look: TripLook };
+      /** SUC-113: no money is collected on this Trip. Only there when true. */
+      isNoPool?: true;
       inviterName: string | null;
       memberNames: string[];
       /**
@@ -188,6 +192,7 @@ export async function getJoinPreview(ctx: Ctx, token: string): Promise<JoinPrevi
   return {
     state: "open",
     trip: { name: trip.name, destination: trip.destination, startDate: trip.startDate, endDate: trip.endDate, look: trip.look },
+    ...(!hasPool(trip) && { isNoPool: true as const }),
     inviterName: rows.find((r) => r.userId === trip.creatorUserId)?.name ?? null,
     memberNames: rows.map((r) => r.name),
     unclaimed,

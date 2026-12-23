@@ -171,5 +171,8 @@ export type BalanceBreakdownProps = {
   /** SUC-46: the Trip is Archived. Its banner (from the Trip layout) is then the only one: no Left member banner. */
   archived?: boolean;
   moneyHolderName: string;
+  /** `poolLog`: the list behind the Balance. On a no-pool Trip (`isNoPool`) that is รายจ่าย. */
   hrefs: { back: string; poolLog: string };
+  /** SUC-113: a no-pool Trip: no word of the Pool wallet or of จ่ายแยก. */
+  isNoPool?: boolean;
 };

@@ -10,6 +10,8 @@ export type BalanceRowProps = {
   displayName: string;
   /** The viewer's own Balance breakdown (SUC-24). */
   href: string;
+  /** SUC-113: nothing is paid in on a no-pool Trip. */
+  isNoPool?: boolean;
 };
 
 /**
@@ -17,8 +19,10 @@ export type BalanceRowProps = {
  * ("ได้คืน", "ต้องจ่าย"), never colour alone. Before any expense is shared it is just what I paid in,
  * shown without a sign so it does not read as a refund.
  */
-export function BalanceRow({ balance, displayName, href }: BalanceRowProps) {
-  const t = useStrings().tripHome.balance;
+export function BalanceRow({ balance, displayName, href, isNoPool }: BalanceRowProps) {
+  const strings = useStrings();
+  const t = strings.tripHome.balance;
+  const np = strings.noPool.balance;
   const word = balance.satang > 0 ? t.owed : balance.satang < 0 ? t.owes : t.even;
   return (
     <List className="mt-space-4">
@@ -27,7 +31,7 @@ export function BalanceRow({ balance, displayName, href }: BalanceRowProps) {
         chevron
         lead={<Avatar name={displayName} />}
         title={t.title}
-        sub={balance.hasShares ? t.sub : t.subNoShares}
+        sub={isNoPool ? (balance.hasShares ? np.rowSub : np.empty) : balance.hasShares ? t.sub : t.subNoShares}
         end={
           balance.hasShares ? (
             <>

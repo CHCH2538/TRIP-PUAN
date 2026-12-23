@@ -6,6 +6,7 @@ import type { MutationContext } from "./mutation";
 import { onBehalfOf } from "./on-behalf";
 import { memberRef, type ExpenseMember } from "./pool-expenses";
 import { getSettlementRow } from "./settlement-row";
+import { isHiddenFrom } from "./side-expense-visibility";
 import { getSideExpenseRow, listSideExpenseRows, listSideExpenseShareRowsOfTrip } from "./side-expenses";
 import { getSidePaymentRow, listItemRowsOf, listItemRowsOfSideExpense, listItemRowsOfTrip, listSidePaymentRows } from "./side-payment-rows";
 import { acceptsChanges, getTripRecord, rowId } from "./trips";
@@ -90,6 +91,8 @@ export async function getSidePaymentChoicesFor(ctx: Ctx, tripId: string): Promis
   let unpaidCount = 0;
   let unpaidSatang = 0;
   for (const row of expenses.toSorted((a, b) => b.spentOn.localeCompare(a.spentOn) || b.$createdAt.localeCompare(a.$createdAt))) {
+    // SUC-113: a treat, or a bill for its payer alone: nobody owes a share of it.
+    if (row.kind) continue;
     const expenseShares = shares.filter((s) => s.sideExpenseId === row.$id);
     if (row.paidByMemberId !== me.$id) {
       const own = expenseShares.find((s) => s.memberId === me.$id)?.amountSatang ?? 0;
@@ -213,6 +216,8 @@ export async function getSidePaymentFor(ctx: Ctx, tripId: string, paymentId: str
   const items = await Promise.all(
     itemRows.map(async (item): Promise<SidePaymentItemView> => {
       const expense = await getSideExpenseRow(db, tripId, item.sideExpenseId);
+      // SUC-113: a cancelled payment's bill may have become its payer's own, and hidden, since.
+      if (expense && isHiddenFrom(expense, me.$id)) return { sideExpenseId: item.sideExpenseId, title: "", spentOn: "", satang: item.amountSatang };
       return { sideExpenseId: item.sideExpenseId, title: expense?.title ?? "", spentOn: expense?.spentOn ?? "", satang: item.amountSatang };
     }),
   );

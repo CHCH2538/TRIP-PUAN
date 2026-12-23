@@ -14,7 +14,7 @@ export const spending = {
     category: "By category",
     day: "By day",
     /** A toggle: on, the chart becomes a table with the same numbers. */
-    numbers: "Show as numbers",
+    numbers: "Numbers",
   },
 
   summary: {

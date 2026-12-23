@@ -56,7 +56,7 @@ export function SpendingByCategory({ categories, onShowAll }: SpendingByCategory
             <span className="col-start-1 flex items-center gap-2.5">
               <span aria-hidden="true" className="h-3 flex-1 bg-line">
                 <span
-                  className={cn("block h-full", folded ? cn("bg-surface", OUTLINE) : "bg-ink")}
+                  className={cn("block h-full", folded || row.category.isPersonal ? cn("bg-surface", OUTLINE) : "bg-ink")}
                   style={{ width: `${barPercent(satang, max).toFixed(1)}%` }}
                 />
               </span>
@@ -64,7 +64,7 @@ export function SpendingByCategory({ categories, onShowAll }: SpendingByCategory
                 {row.percent}%<span className="sr-only">{t.category.shareSr}</span>
               </span>
             </span>
-            <Icon icon={ChevronRight} size={18} className="col-start-2 row-span-2 row-start-1 text-ink-muted" />
+            {folded || row.category.href ? <Icon icon={ChevronRight} size={18} className="col-start-2 row-span-2 row-start-1 text-ink-muted" /> : null}
           </>
         );
         return (
@@ -78,10 +78,12 @@ export function SpendingByCategory({ categories, onShowAll }: SpendingByCategory
               ) : (
                 <div className={cn(rowClass, "grid-cols-[minmax(0,1fr)]")}>{inner}</div>
               )
-            ) : (
+            ) : row.category.href ? (
               <Link href={row.category.href} className={rowClass}>
                 {inner}
               </Link>
+            ) : (
+              <div className={cn(rowClass, "group-hover:no-underline grid-cols-[minmax(0,1fr)]")}>{inner}</div>
             )}
           </li>
         );
@@ -249,9 +251,13 @@ export function SpendingCategoryTable({ categories, ref }: SpendingCategoryTable
         {sorted.map((c, i) => (
           <tr key={c.categoryId}>
             <th scope="row" className={cn(CELL, "text-left font-semibold [overflow-wrap:anywhere]")}>
-              <Link href={c.href} className="inline-flex min-h-11 items-center text-inherit underline decoration-1 underline-offset-3">
-                {c.name}
-              </Link>
+              {c.href ? (
+                <Link href={c.href} className="inline-flex min-h-11 items-center text-inherit underline decoration-1 underline-offset-3">
+                  {c.name}
+                </Link>
+              ) : (
+                c.name
+              )}
             </th>
             <td className={cn(CELL, NUM)}>
               <Amount satang={c.satang} size="sm" className="text-[16px]" />
@@ -263,7 +269,7 @@ export function SpendingCategoryTable({ categories, ref }: SpendingCategoryTable
       <tfoot>
         <tr>
           <th scope="row" className={cn(FOOT, "text-left")}>
-            {format(t.table.categoryTotal, { count: sorted.length })}
+            {format(t.table.categoryTotal, { count: sorted.filter((c) => !c.isPersonal).length })}
           </th>
           <td className={cn(FOOT, NUM)}>
             <Amount satang={total} size="sm" className="text-[16px]" />

@@ -114,6 +114,14 @@ export const SCHEMA: TableSpec[] = [
       // SUC-46: the Trip creator deleted it. Set first, in one write, so the Trip is gone for everyone at
       // once; the delete job then removes its rows and Slip files in batches and this row last.
       { key: "deletingAt", type: "datetime", required: false },
+      // ---- SUC-113 (ADR 0014). Written only for a no-pool Trip. Empty moneyMode: a pool Trip, as before.
+      // log: spending is logged and others pay back. treat: the payer treats, unless a bill says otherwise.
+      { key: "moneyMode", type: "enum", required: false, elements: ["log", "treat"] },
+      // Empty: no budget. trip: one number everyone sees. split: shared out per Member. private: each
+      // Member sets their own (members.budgetSatang), which only they see.
+      { key: "budgetType", type: "enum", required: false, elements: ["trip", "split", "private"] },
+      { key: "budgetSatang", type: "integer", required: false, min: 1, max: MAX_SATANG },
+      // ---- end SUC-113
     ],
     indexes: [
       // The daily cron finishes any delete that was cut off.
@@ -134,6 +142,9 @@ export const SCHEMA: TableSpec[] = [
       // SUC-26: when the Trip creator marked this Member as a Left member (null: in the Trip). Their
       // payments and Balance stay; they are read-only and out of "everyone" and new Collections.
       { key: "leftAt", type: "datetime", required: false },
+      // SUC-113: this Member's part of a split budget (empty: an equal share), or their own private budget
+      // (empty: none). A private one is never in a shared read.
+      { key: "budgetSatang", type: "integer", required: false, min: 0, max: MAX_SATANG },
     ],
     indexes: [
       { key: "trip_user", type: "unique", columns: ["tripId", "userId"] },
@@ -801,6 +812,10 @@ export const SCHEMA: TableSpec[] = [
       { key: "originMemberId", type: "varchar", size: ID_SIZE, required: false },
       { key: "originKey", type: "varchar", size: 64, required: false },
       // ---- end SUC-89
+      // SUC-113, on a no-pool Trip only. Empty: the others pay back, as before. treat: nobody does.
+      // hidden_*: a bill for the payer alone that others see in part (side-expense-visibility.ts):
+      // hidden_amount shows only the amount, hidden_item also whose it is. The server picks which.
+      { key: "kind", type: "enum", required: false, elements: ["treat", "hidden_amount", "hidden_item"] },
     ],
     indexes: [
       { key: "trip", type: "key", columns: ["tripId"] },

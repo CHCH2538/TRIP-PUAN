@@ -131,6 +131,24 @@ const expenseInput = ({ title, amountSatang, spentOn, categoryId, note, chargedT
   member: memberIds ?? [],
 });
 
+/** SUC-113: what a bill can also be on a Trip that collects no money. Refused (pool_trip) on any other. */
+const noPoolBillArgs = {
+  payBack: z
+    .boolean()
+    .optional()
+    .describe("Only on a Trip with noPool (get_trip). true: the others pay their shares back. false: a treat, nobody does. Left out: as the Trip's new bills start, or as the bill is."),
+  hideFromOthers: z
+    .enum(["amount", "owner", "everything"])
+    .optional()
+    .describe(
+      "Only on a Trip with noPool, for a bill for the signed-in person alone. What the other Members will still see, so tell the person first: owner (the amount and whose it is) when the Trip's budget type is split, else amount (only the amount). Refused as changed when it is the other one. everything: not hidden, everyone sees who paid and what for; send it for a hidden bill only when the person clearly asked to show it. Left out: a new bill is not hidden, and a changed one stays as it is.",
+    ),
+};
+const noPoolBillInput = ({ payBack, hideFromOthers }: { payBack?: boolean; hideFromOthers?: "amount" | "owner" | "everything" }) => ({
+  ...(payBack !== undefined && { payBack: payBack ? ("1" as const) : ("0" as const) }),
+  ...(hideFromOthers && { hide: hideFromOthers === "everything" ? ("none" as const) : hideFromOthers }),
+});
+
 const memberArgs = z.object({ tripId: id, memberId: id.describe("From list_members.") }).strict();
 
 /** Said by the tools that add or change an Itinerary item: neither takes a link (itinerary.ts keeps the rule). */
@@ -198,7 +216,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       ...read,
       title: "Trip overview",
       description: describe(
-        "One Trip's home: phase, the Pool wallet totals, every Collection with who has paid, the person's own Balance, recent Pool log entries and spending by category.",
+        "One Trip's home: phase, the Pool wallet totals, every Collection with who has paid, the person's own Balance, recent Pool log entries and spending by category. With noPool, the Trip collects no money: ignore the Pool wallet totals and use noPool, which has everything spent, the Trip's budget and spending by category (hidden bills only in personalSatang). A private budget's figures are never here.",
         MONEY_NOTE,
       ),
       args: tripArgs,
@@ -206,8 +224,11 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       handler: async (ctx, { tripId }) => {
         const view = await getTripHomeFor(ctx, tripId);
         if (!view) return null;
-        const { holderChanging: _holderChanging, ...home } = view;
-        return home;
+        const { holderChanging: _holderChanging, noPool, ...home } = view;
+        if (!noPool) return home;
+        // SUC-113: a private budget is for its owner's own screen only, not for an app they connected.
+        const budget = noPool.budget?.type === "private" ? { type: "private" } : noPool.budget;
+        return { ...home, noPool: { ...noPool, budget } };
       },
     }),
   ],
@@ -307,7 +328,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
     defineTool({
       ...read,
       title: "Side expenses",
-      description: describe("Money one Member paid for others outside the Pool wallet, with how it is split.", MONEY_NOTE),
+      description: describe("Money one Member paid for others outside the Pool wallet, with how it is split. isTreat: nobody pays it back. isForPayerOnly: the payer's own spending. hidden: a bill the signed-in person hid from the other Members, so never repeat it where others can read it. hiddenBills: other Members' hidden bills, only as much of each as this person may see.", MONEY_NOTE),
       args: tripArgs,
       handler: (ctx, { tripId }) => listSideExpensesFor(ctx, tripId),
     }),
@@ -519,7 +540,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       ...write("money", false, true),
       title: "Ask everyone for money",
       description: describeWrite(
-        "For the Trip creator or Money holder: a new Collection asking every Member for amountSatang by dueDate. memberAmountsSatang gives some Members their own amount (0: they don't pay this one). Left members are exempt.",
+        "Refused (trip: no_pool) on a Trip that collects no money. For the Trip creator or Money holder: a new Collection asking every Member for amountSatang by dueDate. memberAmountsSatang gives some Members their own amount (0: they don't pay this one). Left members are exempt.",
         MONEY_NOTE,
         ADD_NOTE,
       ),
@@ -584,7 +605,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       ...write("money", false, true),
       title: "Record a Pool expense",
       description: describeWrite(
-        "For the Trip creator or Money holder: money spent from the Pool wallet, split equally. Spending past the Pool wallet is allowed (a Shortfall).",
+        "For the Trip creator or Money holder: money spent from the Pool wallet, split equally. Spending past the Pool wallet is allowed (a Shortfall). Refused (trip: no_pool) on a Trip that collects no money: use record_side_expense there.",
         MONEY_NOTE,
         ADD_NOTE,
       ),
@@ -625,7 +646,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       ...write("money", false, true),
       title: "Record an Advance",
       description: describeWrite(
-        "A Pool expense the signed-in Member paid with their own money, split equally. The payer is always the signed-in Member: no argument names another. It waits for the Money holder to approve it in the app (never the payer), and counts nowhere until then. No tool changes, deletes, approves, rejects or pays back an Advance: that is done in the app. Not for the Money holder: their own costs are recorded in the app.",
+        "A Pool expense the signed-in Member paid with their own money, split equally. The payer is always the signed-in Member: no argument names another. It waits for the Money holder to approve it in the app (never the payer), and counts nowhere until then. No tool changes, deletes, approves, rejects or pays back an Advance: that is done in the app. Not for the Money holder: their own costs are recorded in the app. Refused (trip: no_pool) on a Trip that collects no money: use record_side_expense there.",
         MONEY_NOTE,
         ADD_NOTE,
       ),
@@ -644,12 +665,12 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
     defineTool({
       ...write("money", false, true),
       title: "Record a Side expense",
-      description: describeWrite("Money the signed-in Member paid for others outside the Pool wallet, split equally. Not for themselves alone.", MONEY_NOTE, ADD_NOTE),
-      args: z.object({ ...expenseArgs, idempotencyKey }).strict(),
+      description: describeWrite("Money the signed-in Member paid for others outside the Pool wallet, split equally. For themselves alone only on a Trip that collects no money (get_trip has noPool).", MONEY_NOTE, ADD_NOTE),
+      args: z.object({ ...expenseArgs, ...noPoolBillArgs, idempotencyKey }).strict(),
       handler: async (ctx, { idempotencyKey: key, ...call }) =>
         added(
           "sideExpenseId",
-          await addOnce(ctx, "sideExpense", key, call, async (once) => (await recordSideExpense.execute(once, { tripId: call.tripId, ...expenseInput(call) })).sideExpenseId),
+          await addOnce(ctx, "sideExpense", key, call, async (once) => (await recordSideExpense.execute(once, { tripId: call.tripId, ...expenseInput(call), ...noPoolBillInput(call) })).sideExpenseId),
         ),
     }),
   ],
@@ -659,13 +680,13 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       ...write("money", true, true),
       title: "Change a Side expense",
       description: describeWrite(
-        "Only the Member who recorded it. Send every field as it should be after the change (list_side_expenses shows them now): note null clears it. The split is worked out again.",
+        "Only the Member who recorded it. Send every field as it should be after the change (list_side_expenses shows them now): note null clears it. The split is worked out again. A hidden bill stays hidden unless hideFromOthers says otherwise. Adding someone to a hidden bill is refused (hide: not_alone) until hideFromOthers is everything, which shows all of it to everyone: ask the person first.",
         MONEY_NOTE,
         OWN_ONLY_NOTE,
       ),
-      args: z.object({ ...expenseUpdateArgs, sideExpenseId: id.describe("From list_side_expenses.") }).strict(),
+      args: z.object({ ...expenseUpdateArgs, ...noPoolBillArgs, sideExpenseId: id.describe("From list_side_expenses.") }).strict(),
       handler: async (ctx, { tripId, sideExpenseId, ...expense }) =>
-        (await updateSideExpense.execute(ctx, { tripId, sideExpenseId, ...expenseInput(expense) }), done),
+        (await updateSideExpense.execute(ctx, { tripId, sideExpenseId, ...expenseInput(expense), ...noPoolBillInput(expense) }), done),
     }),
   ],
 

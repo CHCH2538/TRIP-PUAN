@@ -15,7 +15,9 @@ vi.mock("@/server/data/side-expenses", () => ({
   updateSideExpense: { name: "updateSideExpense" },
 }));
 
-const { deleteSideExpenseAction, recordSideExpenseAction, updateSideExpenseAction } = await import("./actions");
+vi.mock("@/server/data/trip-money", () => ({ setMyBudget: { name: "setMyBudget" } }));
+
+const { setMyBudgetAction, deleteSideExpenseAction, recordSideExpenseAction, updateSideExpenseAction } = await import("./actions");
 
 const form = (entries: Array<[string, string]>) => {
   const data = new FormData();
@@ -29,6 +31,22 @@ beforeEach(() => {
 });
 
 describe("Side expense actions", () => {
+  it("sends the two switches of a no-pool Trip's form only when the form has them (SUC-113)", async () => {
+    runAction.mockResolvedValue({ ok: false, error: "invalid", issues: [] });
+    await recordSideExpenseAction("t1", null, form([["amount", "100"], ["payBack", "0"]]));
+    expect(runAction.mock.lastCall![1]).toMatchObject({ payBack: "0" });
+    expect(runAction.mock.lastCall![1]).not.toHaveProperty("hide");
+    await recordSideExpenseAction("t1", null, form([["amount", "100"], ["hide", "owner"]]));
+    expect(runAction.mock.lastCall![1]).toMatchObject({ hide: "owner" });
+    expect(runAction.mock.lastCall![1]).not.toHaveProperty("payBack");
+  });
+
+  it("saves the person's own budget and goes back to รายจ่าย (SUC-113)", async () => {
+    runAction.mockResolvedValue({ ok: true, data: undefined });
+    await expect(setMyBudgetAction("t1", null, form([["amount", "5,000"]]))).rejects.toThrow("redirect /trips/t1/side-expenses?budgetSaved=1");
+    expect(runAction).toHaveBeenCalledWith({ name: "setMyBudget" }, { tripId: "t1", amount: "5,000" });
+  });
+
   it("sends the form as text with every chosen Member, and nothing about who paid or the shares", async () => {
     runAction.mockResolvedValue({ ok: false, error: "invalid", issues: [] });
     await recordSideExpenseAction(

@@ -86,7 +86,8 @@ async function standingToCreate(ctx: Ctx, mutation: string, input: z.output<type
   );
   const ticked: Ticked[] = loaded.map(({ sideExpenseId, row, share }) => {
     // Another Trip's, one the actor paid, or one they owe nothing on: no different from one that isn't there.
-    if (!row || row.paidByMemberId === me.$id || !share || !(share.amountSatang > 0)) throw new ForbiddenError(mutation);
+    // Nor a treat (SUC-113), which nobody pays back.
+    if (!row || row.kind || row.paidByMemberId === me.$id || !share || !(share.amountSatang > 0)) throw new ForbiddenError(mutation);
     return { sideExpenseId, paidByMemberId: row.paidByMemberId, shareSatang: share.amountSatang };
   });
   const receiverId = ticked[0]!.paidByMemberId;
@@ -277,7 +278,7 @@ async function mustMatchSideExpenses(ctx: Ctx, mutation: string, payment: SidePa
     items.map(async (item) => {
       const [expense, shares] = await Promise.all([getSideExpenseRow(db, payment.tripId, item.sideExpenseId), listShareRows(db, item.sideExpenseId)]);
       const share = shares.find((x) => x.memberId === payment.fromMemberId)?.amountSatang;
-      if (!expense || expense.paidByMemberId !== payment.toMemberId || share !== item.amountSatang) throw changed(mutation);
+      if (!expense || expense.kind || expense.paidByMemberId !== payment.toMemberId || share !== item.amountSatang) throw changed(mutation);
     }),
   );
 }

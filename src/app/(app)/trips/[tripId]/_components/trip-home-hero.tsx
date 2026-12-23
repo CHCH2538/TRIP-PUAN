@@ -8,7 +8,7 @@ import { Pill } from "@/components/tp/pill";
 import { Sticker } from "@/components/tp/sticker";
 import { tripStyle } from "@/components/tp/trip-style";
 import { formatDate, formatDateRange } from "@/domain/dates";
-import { resolveTripColors, switcherLens } from "@/domain/trip-theme";
+import { buttonOnTrip, resolveTripColors, switcherLens } from "@/domain/trip-theme";
 import { format, getStrings } from "@/strings";
 import { ADD_EXPENSE_OPENER_ID } from "./add-expense";
 import type { HomeTrip, PhaseInfo } from "./types";
@@ -28,6 +28,8 @@ export type TripHomeHeroProps = {
   settingsHref: string;
   /** "เพิ่มรายจ่าย" under the header: a link to `?add=1`, which opens the sheet. Only when it has an option to offer. */
   addExpenseHref?: string;
+  /** Its words, when not "เพิ่มรายจ่าย" of a pool Trip (SUC-113). */
+  addExpenseLabel?: string;
 };
 
 type Strings = ReturnType<typeof getStrings>["tripHome"];
@@ -83,6 +85,7 @@ export function TripHomeHero({
   tripsHref,
   settingsHref,
   addExpenseHref,
+  addExpenseLabel,
 }: TripHomeHeroProps) {
   const locale = useLocale();
   const strings = useStrings();
@@ -91,6 +94,7 @@ export function TripHomeHero({
   // alike, so it only ever adds contrast to the name on it (trip-theme.test.ts checks every colour).
   const colors = resolveTripColors(trip.look.theme);
   const lens = switcherLens(colors);
+  const addButton = buttonOnTrip(colors);
 
   return (
     <div
@@ -174,9 +178,17 @@ export function TripHomeHero({
       </div>
       {addExpenseHref ? (
         <div className="px-4 pt-3.5">
-          <Link id={ADD_EXPENSE_OPENER_ID} href={addExpenseHref} scroll={false} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-            <Icon icon={Plus} />
-            <span>{t.addExpense.button}</span>
+          {/* The one thing done most on a Trip: a full-width solid block, not an outline. Its colours come from
+              buttonOnTrip, never from data; ink would sink into a navy Trip. */}
+          <Link
+            id={ADD_EXPENSE_OPENER_ID}
+            href={addExpenseHref}
+            scroll={false}
+            className={buttonVariants({ block: true })}
+            style={{ background: addButton.bg, color: addButton.text }}
+          >
+            <Icon icon={Plus} size={22} strokeWidth={3} />
+            <span>{addExpenseLabel ?? t.addExpense.button}</span>
           </Link>
         </div>
       ) : null}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Plus } from "lucide-react";
 import { buttonVariants } from "@/components/tp/button-variants";
 import { Icon } from "@/components/tp/icon";
@@ -77,6 +77,8 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
     getTripTabBadgesFor(ctx, tripId),
   ]);
   if (!view || !home) notFound();
+  // SUC-113: a no-pool Trip has no Pool log. An old link lands on what stands in its place.
+  if (home.noPool) redirect(sideExpensesPath(tripId));
   // SUC-84: once the Settlement has started, an own-money cost is paid back in it, not taken back.
   const settlementStarted = advanceForm?.isHolder || take ? !(await acceptsSlips(ctx.db, tripId)) : false;
   // The search and filters stay on while a sheet is open and after it closes.

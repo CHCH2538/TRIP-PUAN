@@ -26,7 +26,7 @@ export async function listEvery<T extends Models.Row>(db: Db, tableId: string, q
   }
 }
 
-export type MembershipRow = Models.Row & { tripId: string; userId: string | null; name: string; leftAt?: string | null };
+export type MembershipRow = Models.Row & { tripId: string; userId: string | null; name: string; leftAt?: string | null; /** SUC-113: with a private budget, theirs alone. */ budgetSatang?: number | null };
 
 /** The person's Member rows: one per Trip they are in, Left or not. */
 export function membershipRowsOf(db: Db, userId: string): Promise<MembershipRow[]> {

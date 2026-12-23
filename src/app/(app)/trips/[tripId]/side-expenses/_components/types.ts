@@ -19,8 +19,11 @@ export type SideExpenseForViewer =
   /** Neither. */
   | { role: "none" };
 
+/** SUC-113, a no-pool Trip only. Each is there only when it is so; `hidden` (what the others see of it) only for its payer. */
+export type NoPoolBillFlags = { isTreat?: boolean; isForPayerOnly?: boolean; hidden?: "amount" | "owner" };
+
 /** One row in the list (and on the Trip home). */
-export type SideExpenseRowData = {
+export type SideExpenseRowData = NoPoolBillFlags & {
   sideExpenseId: string;
   title: string;
   /** The whole amount the payer paid. */
@@ -38,8 +41,8 @@ export type SideExpenseRowData = {
   href: string;
 };
 
-/** Everything the detail screen shows. Every Member of the Trip may see all of it. */
-export type SideExpenseDetailData = {
+/** Everything the detail screen shows. Every Member of the Trip may see all of it, but a hidden one only its payer. */
+export type SideExpenseDetailData = NoPoolBillFlags & {
   sideExpenseId: string;
   title: string;
   satang: Satang;

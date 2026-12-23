@@ -18,6 +18,9 @@ import { cn } from "@/lib/utils";
 import { format } from "@/strings/format";
 import type { PromptPayEntry, ReadQr } from "../../_components/promptpay-entry";
 import { TripAccountChoice } from "../../_components/trip-account-choice";
+import type { BudgetChoice } from "../../_components/budget-choice";
+import { MoneyModeChoices, type MoneyChoice } from "../../_components/money-mode-choices";
+import { NoPoolMoney } from "./no-pool-money";
 import { newCollectionDraft, type AccountChoice, type CollectionDraft, type CollectionField, type HolderChoice } from "./create-trip-steps";
 import { useLocale, useText } from "@/strings/text";
 import { createTrip as thCreateTrip } from "@/strings/th/create-trip";
@@ -28,6 +31,12 @@ type FocusAfter = { kind: "amount" | "remove"; key: number } | { kind: "add" };
 
 type Props = {
   creatorName: string;
+  /** SUC-113: asked first. Everything below it but the budget is for "pool" only. */
+  moneyMode: MoneyChoice;
+  onMoneyModeChange: (mode: MoneyChoice) => void;
+  budget: BudgetChoice;
+  onBudgetChange: (budget: BudgetChoice) => void;
+  budgetError?: string;
   holder: HolderChoice;
   onHolderChange: (holder: HolderChoice) => void;
   account: AccountChoice;
@@ -99,7 +108,8 @@ function perPersonTotal(collections: CollectionDraft[]) {
 }
 
 /**
- * S03 money step (SUC-86, designer 12288). First, who holds the Pool money: the creator, or someone else
+ * S03 money step (SUC-86, designer 12288). SUC-113: first, whether the Trip collects money at all; the rest
+ * is for one that does. Then, who holds the Pool money: the creator, or someone else
  * / not sure yet. For the creator, which account is the Trip account: a copy of their Personal account
  * (offered only when one is saved; the form never holds its number) or a separate one for this Trip,
  * typed (masked to the last 4 digits whenever the field isn't being edited) or read from their own bank
@@ -109,6 +119,11 @@ function perPersonTotal(collections: CollectionDraft[]) {
  */
 export function MoneyStep({
   creatorName,
+  moneyMode,
+  onMoneyModeChange,
+  budget,
+  onBudgetChange,
+  budgetError,
   holder,
   onHolderChange,
   account,
@@ -176,9 +191,25 @@ export function MoneyStep({
     </div>
   );
 
+  const modeChoice = <MoneyModeChoices value={moneyMode} onChange={onMoneyModeChange} />;
+  if (moneyMode !== "pool") {
+    return (
+      <>
+        {modeChoice}
+        <NoPoolMoney budget={budget} onBudgetChange={onBudgetChange} />
+        {budgetError ? (
+          <p role="alert" className="m-0 mt-2 bg-tomato px-2.5 py-1.5 text-small font-semibold text-on-tomato">
+            {budgetError}
+          </p>
+        ) : null}
+      </>
+    );
+  }
+
   if (holder === "later") {
     return (
       <>
+        {modeChoice}
         {holderChoice}
         {/* Not an error and nothing to fix: it says what "someone else" means before the Trip is made. */}
         <section aria-labelledby={ids.note} className="mt-4 border-l-4 border-ink px-4 py-1">
@@ -194,6 +225,7 @@ export function MoneyStep({
 
   return (
     <>
+      {modeChoice}
       {holderChoice}
       <TripAccountChoice
         className="mt-6"

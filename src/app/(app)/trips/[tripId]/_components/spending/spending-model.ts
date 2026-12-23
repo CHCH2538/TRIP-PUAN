@@ -13,12 +13,12 @@ export type CategoryRow =
   | { kind: "category"; category: SpendingCategory; percent: number }
   | { kind: "more"; count: number; satang: Satang; names: string[]; percent: number };
 
-/** Biggest first; equal amounts keep the order the server sent (the Trip's category order). */
+/** Biggest first; equal amounts keep the order the server sent (the Trip's category order). The "personal" row (SUC-113) is last. */
 export function sortCategories(categories: readonly SpendingCategory[]): SpendingCategory[] {
   return categories
     .map((category, index) => ({ category, index }))
     .filter(({ category }) => category.satang > 0)
-    .sort((a, b) => b.category.satang - a.category.satang || a.index - b.index)
+    .sort((a, b) => Number(a.category.isPersonal ?? false) - Number(b.category.isPersonal ?? false) || b.category.satang - a.category.satang || a.index - b.index)
     .map(({ category }) => category);
 }
 
@@ -30,15 +30,18 @@ export function wholePercents(values: readonly Satang[]): number[] {
 
 /** The chart's rows: every category up to 6; 7 or more fold everything after the top 5. */
 export function categoryRows(categories: readonly SpendingCategory[]): CategoryRow[] {
-  const sorted = sortCategories(categories);
+  const all = sortCategories(categories);
+  const personal = all.filter((c) => c.isPersonal);
+  const sorted = all.filter((c) => !c.isPersonal);
   const shown = sorted.length <= CATEGORY_KEEP ? sorted : sorted.slice(0, CATEGORY_TOP);
   const rest = sorted.slice(shown.length);
   const restSatang = rest.reduce((sum, c) => sum + c.satang, 0);
-  const percents = wholePercents([...shown.map((c) => c.satang), ...(rest.length ? [restSatang] : [])]);
+  const percents = wholePercents([...shown.map((c) => c.satang), ...(rest.length ? [restSatang] : []), ...personal.map((c) => c.satang)]);
   const rows: CategoryRow[] = shown.map((category, i) => ({ kind: "category", category, percent: percents[i]! }));
   if (rest.length) {
-    rows.push({ kind: "more", count: rest.length, satang: restSatang, names: rest.map((c) => c.name), percent: percents.at(-1)! });
+    rows.push({ kind: "more", count: rest.length, satang: restSatang, names: rest.map((c) => c.name), percent: percents[shown.length]! });
   }
+  for (const category of personal) rows.push({ kind: "category", category, percent: percents.at(-1)! });
   return rows;
 }
 

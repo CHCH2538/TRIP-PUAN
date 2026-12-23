@@ -3,6 +3,7 @@ import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import { standingOf } from "@/domain/collections";
 import type { Satang } from "@/domain/money";
+import { BUDGET_TYPES, MONEY_MODES, type BudgetType, type MoneyMode } from "@/domain/trip-budget";
 import { plannedCollections } from "@/domain/planned-rounds";
 import { STICKERS } from "@/domain/stickers";
 import { bangkokDay } from "@/domain/thai-date";
@@ -87,6 +88,15 @@ const plannedRound = z.object({
   target: targetAmount,
 });
 
+/** SUC-113: a budget as the form sends it. `trip` and `split` need an amount; `private` is the sender's own, or none yet. */
+export const newBudget = z
+  .object({ type: z.enum(BUDGET_TYPES), amount: targetAmount })
+  .superRefine((budget, ctx) => {
+    if (budget.type !== "private" && budget.amount === null) ctx.addIssue({ code: "custom", path: ["amount"], message: "required", params: { code: "required" } });
+  });
+export type NewBudget = z.output<typeof newBudget>;
+type NewNoPoolMoney = { moneyMode: MoneyMode; budget: NewBudget | null };
+
 /**
  * Everything the Create trip steps collect. The Money holder is the creator: the only Member yet.
  * `collections` are Collections planned up front (amount per person, due date), saved as "เก็บเงินรอบที่ N".
@@ -105,9 +115,22 @@ export const createTripInput = z
     details: newTripDetails,
     look: tripLookInput,
     ...newTripAccountFields,
+    /** SUC-113 (ADR 0014): "pool" (the default) collects money; the other two make a no-pool Trip. */
+    moneyMode: z.enum(["pool", ...MONEY_MODES]).default("pool"),
+    /** SUC-113, a no-pool Trip only: `amount` is the Trip's, or the creator's own with "private" (optional there). */
+    budget: newBudget.optional(),
   })
   .transform((sent, ctx) => {
     const { details, look } = sent;
+    if (sent.moneyMode !== "pool") {
+      // No pool: nobody holds money, so there is no Trip account and no Collection to plan.
+      if (sent.collections.length > 0) {
+        ctx.addIssue({ code: "custom", path: ["collections"], params: { code: "no_pool" } });
+        return z.NEVER;
+      }
+      const noPool: NewNoPoolMoney = { moneyMode: sent.moneyMode, budget: sent.budget ?? null };
+      return { collections: [], details, look, account: { source: "later" as const }, noPool };
+    }
     const account = newTripAccountChoiceOf(sent, ctx);
     if (sent.tripAccount === "later" && sent.collections.length > 0) {
       ctx.addIssue({ code: "custom", path: ["collections"], params: { code: "no_account" } });
@@ -138,7 +161,7 @@ export const createTripInput = z
       name: plan && names[plan.cadence] ? `${names[plan.cadence]} ${plan.index + 1}/${plan.count}` : null,
       repeats: plan !== null,
     }));
-    return { collections, details, look, account };
+    return { collections, details, look, account, noPool: null as NewNoPoolMoney | null };
   });
 
 export type CreateTripInput = z.output<typeof createTripInput>;
@@ -160,6 +183,10 @@ type TripRow = Models.Row & {
   /** SUC-46. Absent on rows written before the column existed. */
   archivedAt?: string | null;
   deletingAt?: string | null;
+  /** SUC-113. Absent until the columns exist: then every Trip reads as a pool Trip. */
+  moneyMode?: MoneyMode | null;
+  budgetType?: BudgetType | null;
+  budgetSatang?: number | null;
 };
 
 type MemberRow = Models.Row & { tripId: string; userId: string | null; name: string };
@@ -178,7 +205,24 @@ export type TripRecord = {
   closedAt: string | null;
   /** SUC-46: put away by the Trip creator (read-only, bot silent) until they bring it back. */
   archivedAt: string | null;
+  /** SUC-113 (ADR 0014): null on a pool Trip. Set: a no-pool Trip, and how its new bills start. */
+  moneyMode: MoneyMode | null;
+  /** SUC-113: a no-pool Trip's budget, else null. `satang` is null with "private": each Member's own is on their row. */
+  budget: { type: BudgetType; satang: Satang | null } | null;
 };
+
+/** SUC-113: money is collected on this Trip, as on every Trip made before the choice existed. */
+export const hasPool = (trip: Pick<TripRecord, "moneyMode">): boolean => trip.moneyMode === null;
+
+/**
+ * SUC-113: refuses (`trip` / `no_pool`) a write to the Pool wallet of a Trip that collects no money. Asked
+ * by the writes that would start one: a Pool expense, an Advance, an own-money cost, a Money holder or a
+ * Trip account. A Collection is refused already, for want of a Trip account.
+ */
+export async function mustHavePool(mutation: string, db: MutationContext["db"], tripId: string): Promise<void> {
+  const trip = await getTripRecord(db, tripId);
+  if (trip && !hasPool(trip)) throw new InvalidInputError(mutation, [{ path: "trip", code: "no_pool" }]);
+}
 
 /**
  * A Trip whose records may change: not Closed and not archived (SUC-46). Every write and every bot
@@ -219,6 +263,9 @@ function toRecord(row: TripRow): TripRecord {
     creatorUserId: row.creatorUserId,
     closedAt: row.closedAt,
     archivedAt: row.archivedAt ?? null,
+    moneyMode: row.moneyMode ?? null,
+    // Kept on the row if the pool is turned on, and read again only if it is turned off.
+    budget: row.moneyMode && row.budgetType ? { type: row.budgetType, satang: row.budgetType === "private" ? null : (row.budgetSatang ?? null) } : null,
   };
 }
 
@@ -371,6 +418,8 @@ export type TripView = {
   /** A Closed Trip: the Bangkok day it closed (YYYY-MM-DD). */
   closedOn?: string;
   isCreator: boolean;
+  /** SUC-113: set on a no-pool Trip only. */
+  moneyMode?: MoneyMode;
 };
 
 export type TripCard = TripView & {
@@ -398,6 +447,7 @@ function toView(trip: TripRecord, viewerUserId: string, today: string): TripView
     archived: trip.archivedAt !== null,
     ...(trip.closedAt !== null && { closedOn: bangkokDay(trip.closedAt) }),
     isCreator: trip.creatorUserId === viewerUserId,
+    ...(trip.moneyMode && { moneyMode: trip.moneyMode }),
   };
 }
 
@@ -532,6 +582,14 @@ export const createTrip = defineMutation({
     // encrypted again here, on the server, under the Trip's columns. Before anything is written: refused
     // (`unavailable`) in Production with no PROMPTPAY_KEY (SUC-53).
     const account = input.account.source === "later" ? null : await tripAccountOfChoice({ actor: creator, db }, input.account, "createTrip");
+    const { noPool } = input;
+    // SUC-113: written only for a no-pool Trip, so a pool Trip never names a column that isn't there yet.
+    const noPoolColumns = noPool && {
+      moneyMode: noPool.moneyMode,
+      budgetType: noPool.budget?.type ?? null,
+      budgetSatang: noPool.budget && noPool.budget.type !== "private" ? noPool.budget.amount : null,
+    };
+    const ownBudget = noPool?.budget?.type === "private" ? noPool.budget.amount : null;
     const walletAccount = account ? sealedTripAccount("createTrip", account) : NO_TRIP_ACCOUNT_YET;
     const tripId = ID.unique();
     const memberId = ID.unique();
@@ -541,14 +599,14 @@ export const createTrip = defineMutation({
         databaseId: DATABASE_ID,
         tableId: TABLES.trips,
         rowId: tripId,
-        data: { ...input.details, ...lookColumns(input.look), creatorUserId: creator.userId, closedAt: null, archivedAt: null, deletingAt: null },
+        data: { ...input.details, ...lookColumns(input.look), creatorUserId: creator.userId, closedAt: null, archivedAt: null, deletingAt: null, ...noPoolColumns },
         transactionId,
       });
       await db.createRow({
         databaseId: DATABASE_ID,
         tableId: TABLES.members,
         rowId: memberId,
-        data: { tripId, userId: creator.userId, name: creator.name.slice(0, 80) },
+        data: { tripId, userId: creator.userId, name: creator.name.slice(0, 80), ...(ownBudget !== null && { budgetSatang: ownBudget }) },
         transactionId,
       });
       await db.createRow({

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
+import { Amount } from "@/components/tp/amount";
 import { Icon } from "@/components/tp/icon";
+import type { Satang } from "@/domain/money";
 import { bangkokDay } from "@/domain/thai-date";
 import { formatDate } from "@/domain/dates";
 import { useLocale } from "@/strings/text";
@@ -17,12 +19,18 @@ export function groupByDay<T extends { at: string }>(items: T[]): Array<{ day: s
   return groups;
 }
 
-/** One day's heading in a dated list: "15 ม.ค." then a 2px ink rule to the edge (ui-v1 `.grp`). */
-export function DayHeading({ day }: { day: string }) {
+/** One day's heading in a dated list: "15 ม.ค." then a 2px ink rule to the edge (ui-v1 `.grp`), or to that day's total. */
+export function DayHeading({ day, totalSatang }: { day: string; totalSatang?: Satang }) {
   const locale = useLocale();
   return (
     <h2 className="m-0 mt-[22px] mb-1 flex items-center gap-2.5 text-[14px] leading-[1.4] font-bold after:h-0.5 after:flex-1 after:bg-ink after:content-['']">
       {formatDate(day, locale)}
+      {totalSatang === undefined ? null : (
+        <>
+          {" "}
+          <Amount satang={totalSatang} size="inline" className="order-1" />
+        </>
+      )}
     </h2>
   );
 }

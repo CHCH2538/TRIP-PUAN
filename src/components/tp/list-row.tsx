@@ -19,25 +19,35 @@ export type ListRowProps = {
   href?: string;
   /** Defaults to on for a row with `href` (a row that opens something shows it); pass false to drop it. */
   chevron?: boolean;
+  /** Title and second line stay on one line each and end in "…", so every row of the list is as tall as the next. */
+  oneLine?: boolean;
   /** On the link (or plain row): lets a sheet this row opened hand focus back to it on close. */
   id?: string;
   className?: string;
 };
 
 /** A list row for expenses, Pool log entries, Members and approvals. 60px min, split by hairlines. */
-export function ListRow({ lead, title, sub, end, href, chevron = Boolean(href), id, className }: ListRowProps) {
+export function ListRow({ lead, title, sub, end, href, chevron = Boolean(href), oneLine = false, id, className }: ListRowProps) {
   const inner = (
     <>
       {lead}
       <span className="min-w-0 flex-1">
         {/* Long unbroken Latin names (LINE display names) wrap instead of running under `end` (B-4). */}
-        <span className="block text-[16px] leading-[1.35] font-semibold [overflow-wrap:anywhere] group-hover/row:underline group-hover/row:underline-offset-3">
+        <span
+          className={cn(
+            "block text-[16px] font-semibold group-hover/row:underline group-hover/row:underline-offset-3",
+            // 1.5 leading, so truncate does not clip Thai marks above and below the line.
+            oneLine ? "truncate leading-[1.5]" : "leading-[1.35] [overflow-wrap:anywhere]",
+          )}
+        >
           {title}
         </span>
-        {sub ? <span className="block text-small text-ink-muted [overflow-wrap:anywhere]">{sub}</span> : null}
+        {sub ? <span className={cn("block text-small text-ink-muted", oneLine ? "truncate" : "[overflow-wrap:anywhere]")}>{sub}</span> : null}
       </span>
       {end ? <span className="flex shrink-0 flex-col items-end gap-1 text-right">{end}</span> : null}
       {chevron ? <Icon icon={ChevronRight} size={18} className="text-ink-muted" /> : null}
+      {/* A oneLine row that opens nothing keeps the arrow's space, so its amount ends where its neighbours' do. */}
+      {!chevron && oneLine ? <span aria-hidden="true" className="w-[18px] shrink-0" /> : null}
     </>
   );
   const rowClass = cn(
@@ -56,6 +66,23 @@ export function ListRow({ lead, title, sub, end, href, chevron = Boolean(href), 
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * The second line of a `oneLine` row: a name that ends in "…" when there is no room, then the words that
+ * must stay ("หาร 4 คน"). `extra` is the first to go.
+ */
+export function NamedSub({ name, rest, extra }: { name: string; rest?: string | false; extra?: string | false }) {
+  return (
+    <span className="flex whitespace-pre">
+      {/* Never shrinks for `extra`: even a fraction of a pixel less would end the name in "…". */}
+      <span className="flex max-w-full shrink-0">
+        <span className="min-w-0 truncate">{name}</span>
+        {rest ? <span className="shrink-0">{` · ${rest}`}</span> : null}
+      </span>
+      {extra ? <span className="min-w-0 truncate">{`\u00a0· ${extra}`}</span> : null}
+    </span>
   );
 }
 

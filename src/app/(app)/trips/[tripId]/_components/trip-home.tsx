@@ -1,7 +1,7 @@
 // A server component (client leaves only: Avatar). Slots are rendered by the page.
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CalendarDays, Clock, Handshake, List as ListIcon, Lock, UserRoundCheck, UserRoundPlus, Users, Wallet } from "lucide-react";
+import { CalendarDays, Clock, Handshake, List as ListIcon, Lock, ReceiptText, UserRoundCheck, UserRoundPlus, Users, Wallet } from "lucide-react";
 import { Amount } from "@/components/tp/amount";
 import { Avatar } from "@/components/tp/avatar";
 import { Banner } from "@/components/tp/banner";
@@ -9,9 +9,13 @@ import { buttonVariants } from "@/components/tp/button-variants";
 import { Icon } from "@/components/tp/icon";
 import { List, ListRow, RowIcon } from "@/components/tp/list-row";
 import { Section } from "@/components/tp/section";
+import { Sticker } from "@/components/tp/sticker";
+import { cn } from "@/lib/utils";
 import { format, getStrings } from "@/strings";
 import { addExpenseOptions, anyAddExpense } from "./add-expense";
+import { SideExpenseRow } from "../side-expenses/_components/side-expense-list";
 import { BalanceRow } from "./balance-row";
+import { BudgetByPerson, BudgetLine } from "./budget-line";
 import { CollectionsEmpty } from "./collections-empty";
 import { PayBox } from "./pay-box";
 import { payItems } from "./pay-items";
@@ -39,7 +43,9 @@ function TodayRow({ items, href, t }: { items: ItineraryItem[]; href: string; t:
 
 function ClosedBody({ props, t }: { props: TripHomeProps; t: Strings }) {
   const c = t.closed;
-  const cs = useStrings().closeTrip.closed;
+  const strings = useStrings();
+  const cs = strings.closeTrip.closed;
+  const { noPool } = props;
   const settled = props.closedSettlement;
   const stat = (label: string, satang: number) => (
     <div className="border-t-2 border-ink pt-2 pb-3">
@@ -49,10 +55,14 @@ function ClosedBody({ props, t }: { props: TripHomeProps; t: Strings }) {
   );
   return (
     <>
-      <div className="mt-space-5 grid grid-cols-2 gap-x-4">
-        {stat(c.collected, props.pool.collectedSatang)}
-        {stat(c.spent, props.pool.spentSatang)}
-      </div>
+      {noPool ? (
+        <BudgetLine {...noPool.spending} className="mt-space-5" />
+      ) : (
+        <div className="mt-space-5 grid grid-cols-2 gap-x-4">
+          {stat(c.collected, props.pool.collectedSatang)}
+          {stat(c.spent, props.pool.spentSatang)}
+        </div>
+      )}
       <List className="mt-2">
         {settled ? (
           <ListRow
@@ -67,13 +77,17 @@ function ClosedBody({ props, t }: { props: TripHomeProps; t: Strings }) {
             }
           />
         ) : null}
-        <ListRow
-          href={props.hrefs.poolLog}
-          chevron
-          lead={<RowIcon icon={ListIcon} />}
-          title={c.poolLog}
-          sub={c.poolLogSub}
-        />
+        {noPool ? (
+          <ListRow href={noPool.spendingHref} chevron lead={<RowIcon icon={ReceiptText} />} title={strings.noPool.home.seeSpending} />
+        ) : (
+          <ListRow
+            href={props.hrefs.poolLog}
+            chevron
+            lead={<RowIcon icon={ListIcon} />}
+            title={c.poolLog}
+            sub={c.poolLogSub}
+          />
+        )}
         <ListRow
           href={props.hrefs.members}
           chevron
@@ -100,7 +114,7 @@ function ClosedBody({ props, t }: { props: TripHomeProps; t: Strings }) {
 export function TripHome(props: TripHomeProps) {
   const strings = useStrings();
   const t = strings.tripHome;
-  const { trip, phaseInfo, viewer, collections, balance, itinerary, hrefs, moneyHolderName } = props;
+  const { trip, phaseInfo, viewer, collections, balance, itinerary, hrefs, moneyHolderName, noPool } = props;
   const phase = phaseInfo.phase;
   const open = phase !== "closed";
 
@@ -194,7 +208,7 @@ export function TripHome(props: TripHomeProps) {
       </List>
     </Section>
   ) : null;
-  const balanceRow = balance ? <BalanceRow balance={balance} displayName={viewer.displayName} href={hrefs.balance} /> : null;
+  const balanceRow = balance ? <BalanceRow balance={balance} displayName={viewer.displayName} href={hrefs.balance} isNoPool={noPool !== undefined} /> : null;
   const today = phase === "trip" && itinerary?.length && hrefs.itinerary ? <TodayRow items={itinerary} href={hrefs.itinerary} t={t.today} /> : null;
   // SUC-102: what I owe now. One model with the pay screen; the Trip home reads nothing more for it.
   const items = payItems({
@@ -217,11 +231,52 @@ export function TripHome(props: TripHomeProps) {
       )
     ) : null;
 
+  // SUC-113: with no pool only Side expenses and Settlement transfers can be owed, and an empty box would
+  // speak of Collections: it shows only when there is something to pay.
+  const noPoolPayBox = noPool && items.rows.length > 0 ? payBox : null;
+  const spendingLine = noPool ? (
+    <>
+      <BudgetLine {...noPool.spending} ownBudgetHref={noPool.ownBudgetHref} className="mt-space-5" />
+      {noPool.spending.budget?.type === "split" ? <BudgetByPerson budget={noPool.spending.budget} className="border-t-0 pt-0" /> : null}
+    </>
+  ) : null;
+  const recentBills =
+    noPool && noPool.bills.length > 0 ? (
+      <Section title={strings.noPool.home.recent} link={{ href: noPool.spendingHref, label: strings.noPool.home.seeAll }} className="border-t-0 pt-0">
+        <List>
+          {noPool.bills.map((row) => (
+            <SideExpenseRow key={row.sideExpenseId} row={row} isNoPool />
+          ))}
+        </List>
+      </Section>
+    ) : noPool && noPool.spending.totalSatang === 0 ? (
+      <section aria-labelledby="bills-empty" className="mt-space-6 grid justify-items-center text-center">
+        <Sticker id="money_with_wings" size={96} />
+        <h2 id="bills-empty" className="m-0 mt-3 text-[19px] leading-[1.35] font-bold">
+          {strings.noPool.spending.empty}
+        </h2>
+        <p className="m-0 mt-1.5 max-w-[32ch] text-[15px] leading-[1.5] text-ink-muted">{strings.noPool.spending.emptyBody}</p>
+        {viewer.isCreator ? (
+          <Link href={hrefs.invite} className={cn(buttonVariants({ variant: "secondary", block: true }), "mt-5")}>
+            {strings.tripHome.collections.empty.invite}
+          </Link>
+        ) : null}
+      </section>
+    ) : null;
+
   let body: ReactNode;
   switch (phase) {
     case "pre-trip":
     case "trip":
-      body = (
+      body = noPool ? (
+        <>
+          {noPoolPayBox}
+          {spendingLine}
+          {recentBills}
+          {balanceRow}
+          {today}
+        </>
+      ) : (
         <>
           {none ? holderRow : (collectingNotStarted ?? payBox)}
           {balanceRow}
@@ -230,7 +285,14 @@ export function TripHome(props: TripHomeProps) {
       );
       break;
     case "settling":
-      body = (
+      body = noPool ? (
+        <>
+          {props.transfers ? noPoolPayBox : null}
+          {props.settlementSlot}
+          {spendingLine}
+          {balanceRow}
+        </>
+      ) : (
         <>
           {/* Before the Settlement starts (or while it asks to be read again), its own section takes the box's place. */}
           {none ? holderRow : props.transfers ? payBox : null}
@@ -256,13 +318,14 @@ export function TripHome(props: TripHomeProps) {
         settingsHref={hrefs.settings}
         archived={trip.archived ?? false}
         addExpenseHref={anyAddExpense(addExpenseOptions({ viewer, phase, archived: trip.archived })) ? hrefs.addExpense : undefined}
+        addExpenseLabel={noPool ? strings.noPool.spending.add : undefined}
       />
       {open ? props.approvalsSlot : null}
       {open ? props.sidePaymentsAwaitingSlot : null}
       {props.receivingAccountSlot}
       {banner}
       {body}
-      <TripTabs tripId={trip.tripId} phase={phase} current="mine" badges={props.tabBadges} />
+      <TripTabs tripId={trip.tripId} phase={phase} current="mine" badges={props.tabBadges} isNoPool={noPool !== undefined} />
     </div>
   );
 }

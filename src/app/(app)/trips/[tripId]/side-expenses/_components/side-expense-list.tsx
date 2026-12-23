@@ -1,27 +1,42 @@
 // Server-safe (no "use client"). The Side expense rows, the list screen and the Trip home section.
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { HandCoins, Lock, Plus } from "lucide-react";
 import { Amount } from "@/components/tp/amount";
 import { Icon } from "@/components/tp/icon";
-import { List, ListRow } from "@/components/tp/list-row";
+import { List, ListRow, NamedSub } from "@/components/tp/list-row";
 import { TopBar } from "@/components/tp/top-bar";
 import { buttonVariants } from "@/components/tp/button-variants";
 import { formatBaht } from "@/domain/money";
-import { formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";
 import { format, getStrings } from "@/strings";
 import { memberLabel } from "../../expenses/_components/expense-format";
 import { DayHeading, ResultBlock } from "../../pool-log/_components/day-group";
 import { SideNote, SideTile } from "./side-mark";
 import type { SideExpenseRowData } from "./types";
-import { useLocale, useStrings } from "@/strings/use-strings";
+import { useStrings } from "@/strings/use-strings";
 
 type Strings = ReturnType<typeof getStrings>["sideExpenses"];
 
 const join = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" · ");
 
-/** What the row means for the viewer, in words: ได้คืน ฿1,600, ส่วนของฉัน ฿400 or ไม่ได้หาร. */
-function viewerLine(row: SideExpenseRowData, t: Strings["list"]["row"]): { text: string; strong: boolean } {
+/** "ต้นเลี้ยง": a long name ends in "…" and the word stays, so the other half of the row keeps its room. */
+function TreatedBy({ phrase, name }: { phrase: string; name: string }) {
+  const [before = "", after = ""] = phrase.split("{name}");
+  return (
+    <span className="flex max-w-[132px] whitespace-pre">
+      {before ? <span className="shrink-0">{before}</span> : null}
+      <span className="min-w-0 truncate">{name}</span>
+      <span className="shrink-0">{after}</span>
+    </span>
+  );
+}
+
+/** What the row means for the viewer, in words: ได้คืน ฿1,600, ส่วนของฉัน ฿400 or ไม่ได้หาร; on a no-pool Trip also เลี้ยง, ของตัวเอง and ซ่อนอยู่. */
+function viewerLine(row: SideExpenseRowData, t: Strings["list"]["row"], np: ReturnType<typeof getStrings>["noPool"]["spending"]): { text: ReactNode; strong: boolean } {
+  if (row.hidden) return { text: np.hiddenMine, strong: true };
+  if (row.isTreat) return { text: row.paidBy.isViewer ? np.treat : <TreatedBy phrase={np.treatedBy} name={row.paidBy.displayName} />, strong: row.paidBy.isViewer === true };
+  if (row.isForPayerOnly && row.paidBy.isViewer) return { text: np.mine, strong: false };
   switch (row.forViewer.role) {
     case "paid":
       return { text: format(t.owedToMe, { amount: formatBaht(row.forViewer.owedBackSatang) }), strong: true };
@@ -34,8 +49,8 @@ function viewerLine(row: SideExpenseRowData, t: Strings["list"]["row"]): { text:
 
 export type SideExpenseRowProps = {
   row: SideExpenseRowData;
-  /** Compact lists (the Trip home) have no day headings, so the day leads the second line. */
-  showDay?: boolean;
+  /** A no-pool Trip's lists (SUC-113): two lines at most, whatever the names and amounts, so every row is as tall as the next. */
+  isNoPool?: boolean;
   /** On the link: a sheet it opens hands focus back. */
   id?: string;
 };
@@ -44,11 +59,13 @@ export type SideExpenseRowProps = {
  * One Side expense: the outlined quarter-circle tile (Pool money has solid tiles), what it was, who
  * paid and how many share it, then the whole amount and what it means for the viewer in words.
  */
-export function SideExpenseRow({ row, showDay, id }: SideExpenseRowProps) {
-  const locale = useLocale();
-  const t = useStrings().sideExpenses.list.row;
-  const mine = viewerLine(row, t);
-  const day = showDay ? formatDate(row.spentOn, locale) : null;
+export function SideExpenseRow({ row, isNoPool = false, id }: SideExpenseRowProps) {
+  const strings = useStrings();
+  const t = strings.sideExpenses.list.row;
+  const mine = viewerLine(row, t, strings.noPool.spending);
+  const np = strings.noPool.spending;
+  // For the payer alone there is no split to name.
+  const split = !row.isForPayerOnly && format(t.split, { count: row.shareCount });
   return (
     <ListRow
       id={id}
@@ -56,12 +73,18 @@ export function SideExpenseRow({ row, showDay, id }: SideExpenseRowProps) {
       chevron
       lead={<SideTile />}
       title={row.title}
-      sub={join(
-        day,
-        format(t.paidBy, { name: memberLabel(row.paidBy) }),
-        format(t.split, { count: row.shareCount }),
-        row.isEdited && t.edited,
-      )}
+      oneLine={isNoPool}
+      sub={
+        isNoPool ? (
+          <NamedSub
+            // "ฉันจ่าย" is short: with no room left it is the split that ends in "…", never "ฉัน…".
+            name={row.paidBy.isViewer ? join(np.paidByMe, split) : format(np.paidByOther, { name: row.paidBy.displayName })}
+            rest={!row.paidBy.isViewer && split}
+            extra={row.isEdited && t.edited} />
+        ) : (
+          join(format(t.paidBy, { name: memberLabel(row.paidBy, strings.expenses) }), split, row.isEdited && t.edited)
+        )
+      }
       end={
         <>
           <Amount satang={row.satang} size="sm" />
@@ -73,7 +96,7 @@ export function SideExpenseRow({ row, showDay, id }: SideExpenseRowProps) {
 }
 
 /** Splits rows (already newest first) by their spentOn day, keeping their order. */
-function groupBySpentOn(rows: SideExpenseRowData[]): Array<{ day: string; rows: SideExpenseRowData[] }> {
+export function groupBySpentOn(rows: SideExpenseRowData[]): Array<{ day: string; rows: SideExpenseRowData[] }> {
   const groups: Array<{ day: string; rows: SideExpenseRowData[] }> = [];
   for (const row of rows) {
     const last = groups.at(-1);

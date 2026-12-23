@@ -6,8 +6,10 @@ export type SpendingCategory = {
   /** Default categories in Thai from strings (expenses.categories), added ones as the Trip creator named them. */
   name: string;
   satang: Satang;
-  /** The Pool log filtered to this category: `pool-log?category=<categoryId>`. */
-  href: string;
+  /** The Pool log filtered to this category: `pool-log?category=<categoryId>`. A no-pool Trip has no such list: a plain row. */
+  href?: string;
+  /** SUC-113: every hidden bill in one row, whatever they were for. Always the last row, never folded away. */
+  isPersonal?: true;
 };
 
 /** One Trip day's approved Pool expenses, by the expense's own date (Bangkok). */

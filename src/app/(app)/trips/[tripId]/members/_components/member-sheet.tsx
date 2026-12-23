@@ -61,6 +61,8 @@ type Props = {
   step: SheetStep;
   holderName: string | null;
   isMoneyHolderLocked: boolean;
+  /** SUC-113: no pool, so nobody is asked to hold its money and no line speaks of it. */
+  isNoPool?: boolean;
   /**
    * SUC-26: record that a Member with money recorded left the Trip. FormData: `tripId`, `memberId`.
    * Errors: `forbidden` (not the Trip creator, or this Member can't leave), `failed`. Without it, such
@@ -130,6 +132,7 @@ export function MemberSheet({
   step,
   holderName,
   isMoneyHolderLocked,
+  isNoPool = false,
   markLeftAction,
   bringBackAction,
   calls,
@@ -179,7 +182,7 @@ export function MemberSheet({
     `${basePath}?member=${encodeURIComponent(member?.id ?? "")}${next === "actions" ? "" : `&step=${next}`}`;
 
   const canAsk =
-    member !== null && !member.isLeft && !member.isMoneyHolder && !member.isPendingMoneyHolder && !member.isNameOnly && !isMoneyHolderLocked;
+    !isNoPool && member !== null && !member.isLeft && !member.isMoneyHolder && !member.isPendingMoneyHolder && !member.isNameOnly && !isMoneyHolderLocked;
   const blocked = member ? removeBlock(member, t.sheet) : null;
   const leave = member ? leaveCheck(member, markLeftAction !== undefined, l.sheet) : null;
   const current: SheetStep =
@@ -331,7 +334,7 @@ export function MemberSheet({
               </form>
             ) : null}
             <List className="mt-3">
-              {member.isMoneyHolder || member.isLeft ? null : member.isPendingMoneyHolder ? (
+              {isNoPool || member.isMoneyHolder || member.isLeft ? null : member.isPendingMoneyHolder ? (
                 <ListRow
                   lead={<RowIcon icon={Clock} />}
                   title={format(t.sheet.pendingHolder, { name: member.name })}

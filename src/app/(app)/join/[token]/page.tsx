@@ -64,7 +64,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
               </li>
             ))}
           </ul>
-          <p className="m-0 mt-4 text-small text-ink-muted">{t.whatYouSee}</p>
+          <p className="m-0 mt-4 text-small text-ink-muted">{preview.isNoPool ? getRequestStrings().noPool.join : t.whatYouSee}</p>
         </section>
       ) : null}
       <JoinForm token={token} inviterName={inviterName} unclaimed={unclaimed} maxOpenTrips={MAX_OPEN_TRIPS} />

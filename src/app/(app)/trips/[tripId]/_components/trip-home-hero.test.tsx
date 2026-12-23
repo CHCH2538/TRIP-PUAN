@@ -54,14 +54,20 @@ describe("TripHomeHero", () => {
     expect(screen.queryByRole("link", { name: "ตั้งค่าทริป" })).toBeNull();
   });
 
-  it("the เพิ่มรายจ่าย button is a round secondary link to ?add=1 under the header, shown when it is given an href", () => {
+  it("the เพิ่มรายจ่าย button is a full-width solid block to ?add=1 under the header, shown when it is given an href", () => {
     renderHero({ addExpenseHref: "/trips/t1?add=1" });
     const add = screen.getByRole("link", { name: "เพิ่มรายจ่าย" });
     expect(add.getAttribute("href")).toBe("/trips/t1?add=1");
     // The id is where focus comes back to when the sheet closes.
     expect(add.id).toBe("add-expense");
     expect(add.querySelector("svg")).toBeTruthy();
-    expect(add.className).not.toContain("shadow-offset");
+    // Bold and clear on every Trip colour (the owner, SUC-113): never the outline of a secondary button.
+    for (const name of ["w-full", "shadow-offset"]) expect(add.className.split(" ")).toContain(name);
+    expect(add.style.background).toBe("rgb(10, 15, 44)");
+    expect(add.style.color).toBe("rgb(244, 239, 230)");
+    cleanup();
+    renderHero({ addExpenseHref: "/s?side=new", addExpenseLabel: "Add spending" });
+    expect(screen.getByRole("link", { name: "Add spending" })).toBeTruthy();
     cleanup();
     renderHero();
     expect(screen.queryByRole("link", { name: "เพิ่มรายจ่าย" })).toBeNull();

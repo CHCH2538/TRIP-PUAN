@@ -21,6 +21,13 @@ vi.mock("@/server/data/side-expenses", () => ({
 }));
 vi.mock("../actions", () => ({ deleteSideExpenseAction: async () => null, updateSideExpenseAction: async () => null }));
 
+// next/dynamic resolves a sheet a moment later: the page tests render it at once.
+vi.mock("../_components/detail-sheets", async () => ({
+  PreloadSheets: () => null,
+  SideExpenseForm: (await import("../_components/side-expense-form")).SideExpenseForm,
+  DeleteSideExpenseSheet: (await import("../_components/delete-side-expense-sheet")).DeleteSideExpenseSheet,
+}));
+
 const { default: SideExpensePage } = await import("./page");
 
 const sideExpense = (recorder: boolean, open = true): SideExpenseView => ({
@@ -56,6 +63,7 @@ const view = (recorder: boolean, open = true): View => ({
           categories: [{ categoryId: "activities", name: "กิจกรรม", defaultKey: "activities" }],
           defaultCategoryId: "activities",
           today: "2027-04-05",
+          noPool: null,
           initial: { title: "ค่านวด", satang: 90_000, spentOn: "2027-04-04", categoryId: "activities", memberIds: ["m1", "m2"] },
         }
       : null,

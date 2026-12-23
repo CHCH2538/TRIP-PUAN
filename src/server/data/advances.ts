@@ -47,7 +47,7 @@ import {
 import { canAttachReceiptFor, receiptViewOf, type ReceiptView } from "./receipts";
 import { DATABASE_ID, TABLES } from "./schema";
 import { acceptsSlips } from "./settlement";
-import { acceptsChanges, getTripRecord, rowId } from "./trips";
+import { acceptsChanges, getTripRecord, hasPool, mustHavePool, rowId } from "./trips";
 
 /**
  * Advances (SUC-22): a Pool expense a Member paid with their own money, which the Pool wallet owes back
@@ -300,6 +300,7 @@ export const recordAdvance = defineMutation({
   run: async (ctx, input): Promise<{ expenseId: string }> => {
     const now = await standingIn(ctx, input.tripId);
     if (!now) throw new ForbiddenError(recordAdvance.name);
+    await mustHavePool(recordAdvance.name, ctx.db, input.tripId);
     if (now.isHolder) throw invalid(recordAdvance.name, "paidBy", "money_holder");
     return saveAdvance(ctx, recordAdvance.name, "advance", input, now);
   },
@@ -321,6 +322,7 @@ export const recordOwnMoneyCost = defineMutation({
     // Read again, just before writing: the role may have moved since authorize.
     const now = await standingIn(ctx, input.tripId);
     if (!now?.isHolder) throw new ForbiddenError(recordOwnMoneyCost.name);
+    await mustHavePool(recordOwnMoneyCost.name, ctx.db, input.tripId);
     return saveAdvance(ctx, recordOwnMoneyCost.name, "ownMoney", input, now);
   },
 });
@@ -644,8 +646,8 @@ export type NewAdvanceForm = {
 /** S11 "I paid with my own money": the form's props, for any Member of an open Trip (null otherwise). */
 export async function getNewAdvanceFor(ctx: Ctx, tripId: string): Promise<NewAdvanceForm | null> {
   if (!rowId.safeParse(tripId).success) return null;
-  const now = await standingIn(ctx, tripId);
-  if (!now) return null;
+  const [now, trip] = await Promise.all([standingIn(ctx, tripId), getTripRecord(ctx.db, tripId)]);
+  if (!now || !trip || !hasPool(trip)) return null;
   const [members, categories] = await Promise.all([listMemberRows(ctx.db, tripId), listCategories(ctx.db, tripId)]);
   return {
     members: inTripOrder(members).map((m) => memberRef(m.$id, members, now.me.$id)),
@@ -660,7 +662,9 @@ export async function getNewAdvanceFor(ctx: Ctx, tripId: string): Promise<NewAdv
 
 /** True when the actor may record an Advance: any Member of an open Trip (the Pool log shows the way in). */
 export async function canRecordAdvanceFor(ctx: Ctx, tripId: string): Promise<boolean> {
-  return rowId.safeParse(tripId).success && (await standingIn(ctx, tripId)) !== null;
+  if (!rowId.safeParse(tripId).success) return false;
+  const [now, trip] = await Promise.all([standingIn(ctx, tripId), getTripRecord(ctx.db, tripId)]);
+  return now !== null && trip !== null && hasPool(trip);
 }
 
 /** True once an edit of this Advance is in the Change history: "แก้ไขแล้ว". */
