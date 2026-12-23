@@ -21,6 +21,9 @@ export const noPool = {
     hiddenOwner: "ของ{name}",
     hiddenAnonymous: "ไม่บอกว่าใครจ่ายหรือจ่ายค่าอะไร",
     hiddenItem: "ไม่บอกว่าจ่ายค่าอะไร",
+    /** The start of a row's second line: who paid. Short, so the row stays two lines high. */
+    paidByMe: "ฉันจ่าย",
+    paidByOther: "{name}จ่าย",
     /** The end of a row, for the payer or the sharers. */
     treat: "เลี้ยง",
     treatedBy: "{name}เลี้ยง",
@@ -47,6 +50,8 @@ export const noPool = {
     payBackOn: "แต่ละคนคืนส่วนของตัวเองให้คุณ",
     payBackOff: "คุณเลี้ยง ไม่มีใครต้องคืน",
     hide: "ซ่อนจากคนอื่น",
+    /** The switch is off: what is true now, before what hiding would do. */
+    hideOff: "ตอนนี้ทุกคนในทริปเห็นว่าคุณจ่ายและจ่ายค่าอะไร",
     /** Exactly what others will see: the server refuses a save whose text is out of date. */
     hideAmount: "คนอื่นเห็นแค่จำนวนเงิน ไม่เห็นว่าใครจ่ายหรือจ่ายค่าอะไร",
     hideOwner: "คนอื่นเห็นจำนวนเงินและเห็นว่าเป็นของคุณ แต่ไม่เห็นว่าจ่ายค่าอะไร",
@@ -120,7 +125,9 @@ export const noPool = {
     paidForOthers: "จ่ายแทนคนอื่น",
     transfers: "โอนคืนกันแล้ว",
     paidSub: "{total} หาร {count} คน",
-    shareSub: "{name}จ่าย · {total} หาร {count} คน",
+    paidBy: "{name}จ่าย",
+    /** After the payer's name on the same line. */
+    shareSub: "{total} หาร {count} คน",
     sent: "โอนคืน{name}",
     received: "{name}โอนคืน",
     transferSub: "รายจ่าย {count} รายการ",

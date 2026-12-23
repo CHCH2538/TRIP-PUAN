@@ -138,15 +138,15 @@ const noPoolBillArgs = {
     .optional()
     .describe("Only on a Trip with noPool (get_trip). true: the others pay their shares back. false: a treat, nobody does. Left out: as the Trip's new bills start, or as the bill is."),
   hideFromOthers: z
-    .enum(["amount", "owner"])
+    .enum(["amount", "owner", "everything"])
     .optional()
     .describe(
-      "Only on a Trip with noPool, for a bill for the signed-in person alone. What the other Members will still see, so tell the person first: owner (the amount and whose it is) when the Trip's budget type is split, else amount (only the amount). Refused as changed when it is the other one. Left out: not hidden.",
+      "Only on a Trip with noPool, for a bill for the signed-in person alone. What the other Members will still see, so tell the person first: owner (the amount and whose it is) when the Trip's budget type is split, else amount (only the amount). Refused as changed when it is the other one. everything: not hidden, everyone sees who paid and what for; send it for a hidden bill only when the person clearly asked to show it. Left out: a new bill is not hidden, and a changed one stays as it is.",
     ),
 };
-const noPoolBillInput = ({ payBack, hideFromOthers }: { payBack?: boolean; hideFromOthers?: "amount" | "owner" }) => ({
+const noPoolBillInput = ({ payBack, hideFromOthers }: { payBack?: boolean; hideFromOthers?: "amount" | "owner" | "everything" }) => ({
   ...(payBack !== undefined && { payBack: payBack ? ("1" as const) : ("0" as const) }),
-  ...(hideFromOthers && { hide: hideFromOthers }),
+  ...(hideFromOthers && { hide: hideFromOthers === "everything" ? ("none" as const) : hideFromOthers }),
 });
 
 const memberArgs = z.object({ tripId: id, memberId: id.describe("From list_members.") }).strict();
@@ -680,7 +680,7 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       ...write("money", true, true),
       title: "Change a Side expense",
       description: describeWrite(
-        "Only the Member who recorded it. Send every field as it should be after the change (list_side_expenses shows them now): note null clears it. The split is worked out again. A hidden bill is shown to everyone unless hideFromOthers is sent again.",
+        "Only the Member who recorded it. Send every field as it should be after the change (list_side_expenses shows them now): note null clears it. The split is worked out again. A hidden bill stays hidden unless hideFromOthers says otherwise. Adding someone to a hidden bill is refused (hide: not_alone) until hideFromOthers is everything, which shows all of it to everyone: ask the person first.",
         MONEY_NOTE,
         OWN_ONLY_NOTE,
       ),

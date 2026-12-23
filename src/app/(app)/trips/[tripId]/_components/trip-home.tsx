@@ -15,7 +15,7 @@ import { format, getStrings } from "@/strings";
 import { addExpenseOptions, anyAddExpense } from "./add-expense";
 import { SideExpenseRow } from "../side-expenses/_components/side-expense-list";
 import { BalanceRow } from "./balance-row";
-import { BudgetLine } from "./budget-line";
+import { BudgetByPerson, BudgetLine } from "./budget-line";
 import { CollectionsEmpty } from "./collections-empty";
 import { PayBox } from "./pay-box";
 import { payItems } from "./pay-items";
@@ -234,13 +234,18 @@ export function TripHome(props: TripHomeProps) {
   // SUC-113: with no pool only Side expenses and Settlement transfers can be owed, and an empty box would
   // speak of Collections: it shows only when there is something to pay.
   const noPoolPayBox = noPool && items.rows.length > 0 ? payBox : null;
-  const spendingLine = noPool ? <BudgetLine {...noPool.spending} ownBudgetHref={noPool.ownBudgetHref} className="mt-space-5" /> : null;
+  const spendingLine = noPool ? (
+    <>
+      <BudgetLine {...noPool.spending} ownBudgetHref={noPool.ownBudgetHref} className="mt-space-5" />
+      {noPool.spending.budget?.type === "split" ? <BudgetByPerson budget={noPool.spending.budget} className="border-t-0 pt-0" /> : null}
+    </>
+  ) : null;
   const recentBills =
     noPool && noPool.bills.length > 0 ? (
       <Section title={strings.noPool.home.recent} link={{ href: noPool.spendingHref, label: strings.noPool.home.seeAll }} className="border-t-0 pt-0">
         <List>
           {noPool.bills.map((row) => (
-            <SideExpenseRow key={row.sideExpenseId} row={row} showDay />
+            <SideExpenseRow key={row.sideExpenseId} row={row} isNoPool />
           ))}
         </List>
       </Section>
@@ -313,6 +318,7 @@ export function TripHome(props: TripHomeProps) {
         settingsHref={hrefs.settings}
         archived={trip.archived ?? false}
         addExpenseHref={anyAddExpense(addExpenseOptions({ viewer, phase, archived: trip.archived })) ? hrefs.addExpense : undefined}
+        addExpenseLabel={noPool ? strings.noPool.spending.add : undefined}
       />
       {open ? props.approvalsSlot : null}
       {open ? props.sidePaymentsAwaitingSlot : null}

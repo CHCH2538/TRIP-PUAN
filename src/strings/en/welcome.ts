@@ -4,10 +4,10 @@
 import type { Strings } from "@/strings";
 
 export const welcome = {
-  pageTitle: "Your Trip's Pool wallet, sorted in LINE",
-  description: "Collect before you go, log spending on the way, settle up at the end, all in your group's LINE.",
-  heading: "Your Trip's Pool wallet, sorted in LINE",
-  lead: "Collect before you go, log spending on the way, settle up at the end. Everyone sees the same numbers.",
+  pageTitle: "Your Trip's money, sorted in LINE",
+  description: "Collect a Pool or just log what you spend, then settle up at the end, all in your group's LINE.",
+  heading: "Your Trip's money, sorted in LINE",
+  lead: "Collect a Pool before you go, or just log who paid for what. Then settle up at the end, all in one place.",
   addFriend: "Add as a friend in LINE",
   signIn: "Sign in with LINE",
   haveTrip: "Already have a Trip? Sign in",
@@ -17,15 +17,15 @@ export const welcome = {
   pointsTitle: "Why groups use Trip Puan",
   points: [
     { title: "No extra app", body: "Open it from your group's LINE chat. Friends tap the Invite link and they're in." },
-    { title: "Slips don't get lost in the chat", body: "Send the Slip in the app. We read its QR and check it hasn't been used before, then the Money holder confirms it." },
-    { title: "Everyone sees the Pool wallet", body: "What came in, what was spent and what's left, all in the Pool log." },
+    { title: "With a Pool or without one", body: "Not collecting? Log what you spend, split it, or treat everyone. Set a budget to see what's left." },
+    { title: "Collecting? Slips don't get lost in the chat", body: "Send the Slip in the app. We read its QR and check it hasn't been used before, then the Money holder confirms it. Everyone sees what's left in the Pool." },
   ],
 
   stepsTitle: "Start in 3 steps",
   stepAddFriend: "Add the Trip Puan bot as a friend in LINE",
   stepSignIn: "Sign in with LINE",
-  steps: ["Create a Trip and share the Invite link in your LINE group", "Add a Collection. Everyone transfers and sends their Slip"],
+  steps: ["Create a Trip and share the Invite link in your LINE group", "Start collecting into the Pool, or log your first spending"],
 
-  moneyNote: "Trip Puan tracks money and never holds it. Everyone transfers straight to the Trip's Money holder.",
+  moneyNote: "Trip Puan tracks money and never holds it. Everyone transfers straight to each other, or to the Trip's Money holder.",
   privacyLink: "What we collect and how we use it",
 } as const satisfies Strings["welcome"];

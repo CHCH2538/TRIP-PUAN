@@ -259,11 +259,15 @@ describe("SideExpenseForm on a no-pool Trip (SUC-113)", () => {
     expect(screen.queryByRole("switch", { name: "ซ่อนจากคนอื่น" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: all }));
     expect(screen.queryByRole("switch", { name: "คนอื่นต้องคืน" })).toBeNull();
-    expect(screen.getByText("คนอื่นเห็นจำนวนเงินและเห็นว่าเป็นของคุณ แต่ไม่เห็นว่าจ่ายค่าอะไร")).toBeTruthy();
-    expect(screen.getByText("ทริปนี้มีอีกคนเดียวที่จดได้ เขาเดาได้ว่าเป็นของคุณ")).toBeTruthy();
+    // Off, the words say what is true now; what the others will see comes once it is on.
+    const promise = "คนอื่นเห็นจำนวนเงินและเห็นว่าเป็นของคุณ แต่ไม่เห็นว่าจ่ายค่าอะไร";
+    expect(screen.getByText("ตอนนี้ทุกคนในทริปเห็นว่าคุณจ่ายและจ่ายค่าอะไร")).toBeTruthy();
+    expect(screen.queryByText(promise)).toBeNull();
     const plain = await sent(action);
-    expect([plain.get("hide"), plain.get("payBack"), plain.getAll("member")]).toEqual([null, null, ["m3"]]);
+    expect([plain.get("hide"), plain.get("payBack"), plain.getAll("member")]).toEqual(["none", null, ["m3"]]);
     fireEvent.click(screen.getByRole("switch", { name: "ซ่อนจากคนอื่น" }));
+    expect(screen.getByText(promise)).toBeTruthy();
+    expect(screen.getByText("ทริปนี้มีอีกคนเดียวที่จดได้ เขาเดาได้ว่าเป็นของคุณ")).toBeTruthy();
     expect((await sent(action)).get("hide")).toBe("owner");
   });
 
@@ -280,7 +284,7 @@ describe("SideExpenseForm on a no-pool Trip (SUC-113)", () => {
     fireEvent.click(box("ฟ้า"));
     fireEvent.click(screen.getByRole("button", { name: "เลิกซ่อน แล้วเพิ่มคน" }));
     const shown = await sent(action);
-    expect([shown.get("hide"), shown.getAll("member"), shown.get("payBack")]).toEqual([null, ["m3", "m5"], "1"]);
+    expect([shown.get("hide"), shown.getAll("member"), shown.get("payBack")]).toEqual(["none", ["m3", "m5"], "1"]);
   });
 
   it("says when the budget changed what others would see, instead of saving", async () => {

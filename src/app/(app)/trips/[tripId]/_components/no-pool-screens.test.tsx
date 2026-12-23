@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getStrings } from "@/strings";
 import { BalanceBreakdown } from "../balance/[memberId]/_components/balance-breakdown";
 import { breakdownProps, SUMMARY_ROWS } from "../balance/[memberId]/_components/balance-fixtures";
 import { BalanceSummary } from "../members/_components/balance-summary";
+import { SpendingScreen } from "../side-expenses/_components/spending-screen";
 import type { SideExpenseRowData } from "../side-expenses/_components/types";
 import { homeProps } from "./home-fixtures";
 import { TripHome } from "./trip-home";
@@ -58,6 +59,21 @@ describe("Trip home on a no-pool Trip", () => {
     expect(container.textContent).not.toMatch(POOL_WORDS);
   });
 
+  it("a split budget lists each Member's part and what is left of it", () => {
+    const part = (memberId: string, displayName: string, spentSatang: number, isViewer = false) => ({ member: { memberId, displayName, isViewer }, satang: 500_000, spentSatang });
+    renderHome({
+      spending: {
+        totalSatang: 700_000,
+        budget: { type: "split", satang: 1_000_000, spentSatang: 700_000, personalSatang: 0, members: [part("m0", "ต้น", 120_000, true), part("m1", "แพร", 580_000)] },
+      },
+    });
+    const section = screen.getByRole("heading", { name: getStrings().tripMoney.budget.perPerson }).closest("section")!;
+    const [ton, prae] = within(section).getAllByRole("listitem");
+    expect(ton!.textContent).toContain("เหลือ ฿3,800");
+    expect(within(ton!).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("24");
+    expect(prae!.textContent).toContain("เกินงบ ฿800");
+  });
+
   it("with nothing logged, says so; only the Trip creator is offered to invite", () => {
     const empty = { spending: { totalSatang: 0, budget: null }, bills: [] };
     renderHome(empty, { viewer: viewer(true) });
@@ -84,6 +100,25 @@ describe("Trip home on a no-pool Trip", () => {
     render(<TripHome {...homeProps()} />);
     expect(screen.getByRole("link", { name: "กองกลาง" }).getAttribute("href")).toBe("/trips/t1/pool-log");
     expect(screen.queryByRole("link", { name: np.spending.tab })).toBeNull();
+  });
+});
+
+describe("the รายจ่าย tab", () => {
+  it("each day adds up the rows under it, so someone else's hidden bill is in no day", () => {
+    const row = (id: string, satang: number, spentOn: string) => ({ ...bill, sideExpenseId: id, satang, spentOn });
+    render(
+      <SpendingScreen
+        rows={[row("a", 40_000, "2027-04-04"), row("b", 25_000, "2027-04-04"), row("c", 10_000, "2027-04-03")]}
+        hiddenBills={[{ satang: 77_700, owner: null }]}
+        spending={{ totalSatang: 152_700, budget: null, charts: { categories: [], days: [], beforeTripSatang: 0, personalSatang: 77_700 } }}
+        view="bills"
+        today="2027-04-04"
+        basePath={SPENDING}
+        backHref="/trips/t1"
+      />,
+    );
+    const days = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(days).toEqual(["4 เม.ย. ฿650", "3 เม.ย. ฿100", np.spending.personal]);
   });
 });
 

@@ -3,18 +3,17 @@ import Link from "next/link";
 import { HandCoins, Lock, Plus } from "lucide-react";
 import { Amount } from "@/components/tp/amount";
 import { Icon } from "@/components/tp/icon";
-import { List, ListRow } from "@/components/tp/list-row";
+import { List, ListRow, NamedSub } from "@/components/tp/list-row";
 import { TopBar } from "@/components/tp/top-bar";
 import { buttonVariants } from "@/components/tp/button-variants";
 import { formatBaht } from "@/domain/money";
-import { formatDate } from "@/domain/dates";
 import { cn } from "@/lib/utils";
 import { format, getStrings } from "@/strings";
 import { memberLabel } from "../../expenses/_components/expense-format";
 import { DayHeading, ResultBlock } from "../../pool-log/_components/day-group";
 import { SideNote, SideTile } from "./side-mark";
 import type { SideExpenseRowData } from "./types";
-import { useLocale, useStrings } from "@/strings/use-strings";
+import { useStrings } from "@/strings/use-strings";
 
 type Strings = ReturnType<typeof getStrings>["sideExpenses"];
 
@@ -37,8 +36,8 @@ function viewerLine(row: SideExpenseRowData, t: Strings["list"]["row"], np: Retu
 
 export type SideExpenseRowProps = {
   row: SideExpenseRowData;
-  /** Compact lists (the Trip home) have no day headings, so the day leads the second line. */
-  showDay?: boolean;
+  /** A no-pool Trip's lists (SUC-113): two lines at most, whatever the names and amounts, so every row is as tall as the next. */
+  isNoPool?: boolean;
   /** On the link: a sheet it opens hands focus back. */
   id?: string;
 };
@@ -47,12 +46,13 @@ export type SideExpenseRowProps = {
  * One Side expense: the outlined quarter-circle tile (Pool money has solid tiles), what it was, who
  * paid and how many share it, then the whole amount and what it means for the viewer in words.
  */
-export function SideExpenseRow({ row, showDay, id }: SideExpenseRowProps) {
-  const locale = useLocale();
+export function SideExpenseRow({ row, isNoPool = false, id }: SideExpenseRowProps) {
   const strings = useStrings();
   const t = strings.sideExpenses.list.row;
   const mine = viewerLine(row, t, strings.noPool.spending);
-  const day = showDay ? formatDate(row.spentOn, locale) : null;
+  const np = strings.noPool.spending;
+  // For the payer alone there is no split to name.
+  const split = !row.isForPayerOnly && format(t.split, { count: row.shareCount });
   return (
     <ListRow
       id={id}
@@ -60,13 +60,14 @@ export function SideExpenseRow({ row, showDay, id }: SideExpenseRowProps) {
       chevron
       lead={<SideTile />}
       title={row.title}
-      sub={join(
-        day,
-        format(t.paidBy, { name: memberLabel(row.paidBy, strings.expenses) }),
-        // For the payer alone there is no split to name.
-        !row.isForPayerOnly && format(t.split, { count: row.shareCount }),
-        row.isEdited && t.edited,
-      )}
+      oneLine={isNoPool}
+      sub={
+        isNoPool ? (
+          <NamedSub name={row.paidBy.isViewer ? np.paidByMe : format(np.paidByOther, { name: row.paidBy.displayName })} rest={split} extra={row.isEdited && t.edited} />
+        ) : (
+          join(format(t.paidBy, { name: memberLabel(row.paidBy, strings.expenses) }), split, row.isEdited && t.edited)
+        )
+      }
       end={
         <>
           <Amount satang={row.satang} size="sm" />

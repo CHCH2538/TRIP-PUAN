@@ -3,8 +3,10 @@
 // the screens; the sheets and Create trip are in sheets.tsx.
 import type { ReactNode } from "react";
 import { TopBar } from "@/components/tp/top-bar";
+import { TRIP_THEMES } from "@/domain/trip-theme";
 import { format, getStrings } from "@/strings";
 import { TripHome } from "@/app/(app)/trips/[tripId]/_components/trip-home";
+import { TripHomeHero } from "@/app/(app)/trips/[tripId]/_components/trip-home-hero";
 import { TripTabs } from "@/app/(app)/trips/[tripId]/_components/trip-tabs";
 import { homeProps } from "@/app/(app)/trips/[tripId]/_components/home-fixtures";
 import type { TripHomeProps } from "@/app/(app)/trips/[tripId]/_components/types";
@@ -71,6 +73,25 @@ const SPLIT_BUDGET: SpendingScreenProps["spending"]["budget"] = {
   personalSatang: 0,
 };
 
+/** The longest names and biggest amounts a row can meet: every row must stay two lines high. */
+const LONG_NAMES = ["ณัฐวุฒิ ศรีสุวรรณพงศ์ไพบูลย์", "นุ่น", "Christopher Montgomery-Wellington", "แพร"];
+const LONG_MEMBERS = MEMBERS.map((m, i) => ({ ...m, displayName: LONG_NAMES[i]! }));
+const LONG_ROWS: SideExpenseRowData[] = [
+  row("l1", { title: "ค่าที่พักริมทะเลพูลวิลล่าสามคืนรวมอาหารเช้าทุกคน", satang: 12_345_650, forViewer: { role: "paid", owedBackSatang: 9_259_238 }, isEdited: true }),
+  row("l2", { title: "Private speedboat charter around the Similan Islands", satang: 98_765_400, paidBy: LONG_MEMBERS[2]!, forViewer: { role: "share", satang: 24_691_350 } }),
+  row("l3", { title: "น้ำ", satang: 1_000, paidBy: LONG_MEMBERS[0]!, isTreat: true, forViewer: { role: "share", satang: 250 } }),
+  row("l4", { title: "ตั๋วเครื่องบินไปกลับกรุงเทพเชียงใหม่", satang: 2_480_000, spentOn: "2027-04-03", category: category("transport"), paidBy: LONG_MEMBERS[0]!, forViewer: { role: "share", satang: 620_000 } }),
+  row("l5", { title: "กาแฟ", satang: 8_000, spentOn: "2027-04-03", shareCount: 1, isForPayerOnly: true, forViewer: { role: "paid", owedBackSatang: 0 } }),
+];
+const LONG_TOTAL = LONG_ROWS.reduce((sum, r) => sum + r.satang, 0);
+const LONG_SPLIT: SpendingScreenProps["spending"]["budget"] = {
+  type: "split",
+  satang: 100_000_000,
+  spentSatang: LONG_TOTAL,
+  members: LONG_MEMBERS.map((m, i) => ({ member: m, satang: 25_000_000, spentSatang: [28_400_050, 24_691_350, 31_250_000, 1_000][i]! })),
+  personalSatang: 0,
+};
+
 const tab = (props: Partial<SpendingScreenProps> & Pick<SpendingScreenProps, "spending">) => (
   <>
     <SpendingScreen rows={ROWS} hiddenBills={[{ satang: HIDDEN_SATANG, owner: null }]} view="bills" today="2027-04-04" basePath={HERE} backHref={HERE} addHref={HERE} remember={false} {...props} />
@@ -99,14 +120,14 @@ const NO_POOL_WALLET = { walletSatang: 0, collectedSatang: 0, targetSatang: 0, s
 const TRIP = { ...homeProps().trip, name: "เชียงใหม่ 5 วัน", destination: "เชียงใหม่", memberCount: 4, look: { code: "CNX", theme: "tomato", sticker: "airplane" } } as TripHomeProps["trip"];
 const CREATOR = { memberId: "m2", displayName: "นุ่น", isCreator: true, isMoneyHolder: false, canCreateCollection: false };
 
-const home = ({ bills = ROWS, budget = null, ...extra }: { bills?: SideExpenseRowData[]; budget?: SpendingScreenProps["spending"]["budget"] } & Partial<TripHomeProps>) => (
+const home = ({ bills = ROWS, budget = null, total = TOTAL, ...extra }: { bills?: SideExpenseRowData[]; total?: number; budget?: SpendingScreenProps["spending"]["budget"] } & Partial<TripHomeProps>) => (
   <TripHome
     {...homeProps({
       trip: TRIP,
       pool: NO_POOL_WALLET,
       collections: [],
       viewer: extra.phaseInfo?.phase === "settling" ? { ...CREATOR, isCreator: false } : CREATOR,
-      noPool: { spending: { totalSatang: bills.length > 0 ? TOTAL : 0, budget }, bills: bills.slice(0, 3), spendingHref: HERE, ownBudgetHref: budget?.type === "private" ? HERE : undefined },
+      noPool: { spending: { totalSatang: bills.length > 0 ? total : 0, budget }, bills: bills.slice(0, 3), spendingHref: HERE, ownBudgetHref: budget?.type === "private" ? HERE : undefined },
       ...extra,
     })}
   />
@@ -120,6 +141,25 @@ const ITEMS = [
 ];
 
 const BALANCES = SUMMARY_ROWS.slice(0, 4).map((r, i) => ({ ...r, isMoneyHolder: false, isPendingMoneyHolder: false, balanceSatang: [31_500, -71_000, -64_500, 104_000][i]!, hasShares: true, href: HERE }));
+
+/** The top of the Trip home, on each Trip colour: the add button must stand out on all of them. */
+const covers = (themes: readonly string[]) => (
+  <div className="grid gap-4 px-4">
+    {themes.map((theme) => (
+      <TripHomeHero
+        key={theme}
+        trip={{ ...TRIP, name: theme, look: { code: "CNX", theme, sticker: "airplane" } } as TripHomeProps["trip"]}
+        phaseInfo={DURING}
+        isCreator
+        isMoneyHolder={false}
+        tripsHref={HERE}
+        settingsHref={HERE}
+        addExpenseHref={HERE}
+      />
+    ))}
+  </div>
+);
+const THEME_IDS = TRIP_THEMES.map((theme) => theme.id);
 
 const DURING = { phase: "trip", day: 2, days: 5 } as const;
 const OWES = { satang: -71_000, hasShares: true };
@@ -164,6 +204,34 @@ export const SCREENS: Record<string, { label: string; render: () => ReactNode }>
   },
   "home-new": { label: "Trip home before the Trip, nothing logged yet", render: () => home({ bills: [] }) },
   "home-trip": { label: "Trip home during the Trip, a budget for the Trip", render: () => home({ phaseInfo: DURING, budget: TRIP_BUDGET, balance: OWES }) },
+  "home-split": { label: "Trip home during the Trip, a budget split per Member: everyone's part", render: () => home({ phaseInfo: DURING, budget: SPLIT_BUDGET, balance: OWES }) },
+  "home-over": { label: "Trip home, over the budget", render: () => home({ phaseInfo: DURING, budget: { ...TRIP_BUDGET, satang: 700_000 }, balance: OWES }) },
+  "home-long": { label: "Trip home, long names and big amounts", render: () => home({ phaseInfo: DURING, bills: LONG_ROWS, total: LONG_TOTAL, budget: LONG_SPLIT, balance: { satang: -98_765_425, hasShares: true } }) },
+  "home-pool": { label: "a pool Trip's home: the same add button", render: () => <TripHome {...homeProps({ phaseInfo: DURING, viewer: { ...CREATOR, isMoneyHolder: true, canCreateCollection: true } })} /> },
+  "covers-1": { label: "the add button on Trip colours 1 to 12", render: () => covers(THEME_IDS.slice(0, 12)) },
+  "covers-2": { label: "the add button on Trip colours 13 to 24", render: () => covers(THEME_IDS.slice(12, 24)) },
+  "covers-3": { label: "the add button on Trip colours 25 to 36", render: () => covers(THEME_IDS.slice(24)) },
+  "bills-long": {
+    label: "รายจ่าย, long names and big amounts",
+    render: () => tab({ rows: LONG_ROWS, hiddenBills: [{ satang: 123_456_75, owner: LONG_MEMBERS[2]! }], spending: { ...spending(LONG_SPLIT), totalSatang: LONG_TOTAL + 123_456_75 } }),
+  },
+  "balance-long": {
+    label: "a Balance, long names and big amounts",
+    render: () => (
+      <BalanceBreakdown
+        {...breakdownProps({
+          items: [
+            sideExpensePaid("i1", "2027-04-04T12:10:00Z", LONG_ROWS[0]!.title, 12_345_650, 4),
+            sideExpenseShare("i2", "2027-04-04T10:00:00Z", LONG_ROWS[1]!.title, 98_765_400, 4, LONG_NAMES[2]!),
+            sidePayment("sent", "i3", "2027-04-04T09:00:00Z", 1_000_000, LONG_NAMES[2]!, 2),
+            sideExpenseShare("i4", "2027-04-03T04:00:00Z", "น้ำ", 1_000, 4, LONG_NAMES[0]!),
+          ],
+          isNoPool: true,
+          hrefs: { back: HERE, poolLog: HERE },
+        })}
+      />
+    ),
+  },
   "home-private": { label: "Trip home during the Trip, a private budget", render: () => home({ phaseInfo: DURING, budget: PRIVATE, balance: OWES }) },
   "home-settling": {
     label: "Trip home settling, before the Settlement starts",

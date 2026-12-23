@@ -24,8 +24,9 @@ Every Trip asked who holds the money, even when nobody collects any: friends who
 ### 4. A hidden bill keeps the promise made when it was saved
 - The server picks the kind from the Budget at the moment of saving, never from the browser or an AI app: on a split Budget others also see whose it is (`hidden_item`), otherwise only the amount (`hidden_amount`).
 - The form sends back the promise it showed. If the Budget changed meanwhile the save is refused (`hide` / `changed`) and the new text is shown.
+- An edit that says nothing about hiding leaves a hidden bill as it was saved, so an AI app that changes only the amount never shows it. Showing it, or adding someone to it, has to be asked for (`hide`: `none`, or `hideFromOthers`: `everything` for an AI app); without that, adding someone is refused (`hide` / `not_alone`).
 - When the Budget changes later, saved bills keep their kind. An anonymous bill on a Trip that becomes split counts on one "personal" line, not in anyone's part; only its payer sees it in their own.
-- Hiding is done on the server, in one place (`side-expense-visibility.ts`). For anyone but the payer a hidden bill has no ID, title, category, note or day, and its page is not found. Charts put hidden bills in one "personal" figure, for the payer too.
+- Hiding is done on the server, in one place (`side-expense-visibility.ts`). For anyone but the payer a hidden bill has no ID, title, category, note or day, and its page is not found. Charts put hidden bills in one "personal" figure, for the payer too. A day's total on รายจ่าย adds up only the bills the viewer sees under it.
 
 ### 5. LINE groups say nothing new
 - No names and no amounts of these bills in a group. No pool digest, Shortfall or Money holder message on a no-pool Trip.

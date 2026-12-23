@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { billForm, fake, guy, newNoPoolTrip, ownBill, prae, resetNoPoolTrip, SECRET, ton } from "@/test/no-pool-trip";
+import { billForm, fake, guy, memberIdOf, newNoPoolTrip, ownBill, prae, resetNoPoolTrip, SECRET, ton } from "@/test/no-pool-trip";
 import type { MutationContext } from "../data/mutation";
+import { throughAiApp } from "../data/record-origin";
 import { recordSideExpense } from "../data/side-expenses";
 import { setMyBudget } from "../data/trip-money";
 import { callTool, type CallerApp } from "./registry";
@@ -28,6 +29,12 @@ async function toolsSeenBy(ctx: MutationContext, app: CallerApp, tripId: string)
   ]);
   return answers.join("\n");
 }
+
+/** One call through the AI app `app`, whose own records are the only ones it may change (ADR 0007). */
+const call = (ctx: MutationContext, app: { host: string; caller: CallerApp }, name: string, args: Record<string, unknown>) => {
+  const grantId = randomUUID();
+  return callTool(TOOLS, name, args, { ctx: { ...ctx, db: throughAiApp(ctx.db, { host: app.host, grantId }) }, grantId, scopes: ["trips:read", "trips:money"], app: app.caller });
+};
 
 beforeEach(() => {
   resetNoPoolTrip();
@@ -63,4 +70,26 @@ describe("AI tools on a no-pool Trip", () => {
       }
     });
   }
+
+  it("changing a hidden bill keeps it hidden from the others, unless the person asks to show it", async () => {
+    const { tripId } = await newNoPoolTrip();
+    const claude = { host: "claude.ai", caller: known };
+    const bill = { tripId, title: SECRET.title, amountSatang: 77_700, spentOn: "2027-04-04", categoryId: "food", note: SECRET.note, chargedTo: "some", memberIds: [memberIdOf("กาย")] };
+    const added = await call(guy(), claude, "record_side_expense", { ...bill, hideFromOthers: "amount", idempotencyKey: randomUUID() });
+    if (added.kind !== "ok") throw new Error(JSON.stringify(added));
+    const { sideExpenseId } = added.data as { sideExpenseId: string };
+    const change = (more: Record<string, unknown>) => call(guy(), claude, "update_side_expense", { ...bill, sideExpenseId, ...more });
+    const seen = async () => (await Promise.all([ton(), prae()].map((ctx) => toolsSeenBy(ctx, known, tripId)))).join("\n");
+
+    expect((await change({ amountSatang: 80_000 })).kind).toBe("ok");
+    expect(await seen()).toContain("80000");
+    for (const secret of [SECRET.title, SECRET.note, sideExpenseId]) expect(await seen()).not.toContain(secret);
+    // For others too, it can't stay hidden: refused, and still hidden.
+    const shared = { chargedTo: "all", memberIds: undefined };
+    expect(await change(shared)).toMatchObject({ kind: "tool_error", code: "invalid_input", issues: [{ path: "hide", code: "not_alone" }] });
+    expect(await seen()).not.toContain(SECRET.title);
+
+    expect((await change({ hideFromOthers: "everything" })).kind).toBe("ok");
+    expect(await seen()).toContain(SECRET.title);
+  });
 });

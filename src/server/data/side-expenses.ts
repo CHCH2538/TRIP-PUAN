@@ -381,11 +381,13 @@ const sideExpenseFields = {
   /**
    * SUC-113, a no-pool Trip only. `payBack`: the others pay their shares back ("0": a treat); left out, as
    * the Trip's new bills start (or, on an edit, as the bill is). `hide`: what the person was told the others
-   * will see of a bill hidden from them; left out, it is not hidden. Never the stored kind: the server picks
-   * that from the Trip's budget, and refuses (`hide` / `changed`) when it is not what the person was told.
+   * will see of a bill hidden from them, or "none" for a bill everyone sees. Left out, a new bill is not
+   * hidden and an edited one stays as it is: a hidden bill is only ever shown when that was asked for. Never
+   * the stored kind: the server picks that from the Trip's budget, and refuses (`hide` / `changed`) when it
+   * is not what the person was told.
    */
   payBack: z.enum(["1", "0"]).optional(),
-  hide: z.enum(["amount", "owner"]).optional(),
+  hide: z.enum(["amount", "owner", "none"]).optional(),
 };
 
 const recordInput = z.object({ tripId: rowId, ...sideExpenseFields }).refine(someoneChosen, noOneChosen());
@@ -419,19 +421,26 @@ function sideSplit(mutation: string, chargedIds: string[], payerId: string, mayB
  */
 function billKind(
   mutation: string,
-  input: { payBack?: "1" | "0"; hide?: HiddenPromise },
+  input: { payBack?: "1" | "0"; hide?: HiddenPromise | "none" },
   bill: { memberIds: readonly string[]; payerId: string; trip: TripRecord; takesKinds: boolean; before: BillKind | null },
 ): BillKind | null {
   const refuse = (path: string, code: string) => new InvalidInputError(mutation, [{ path, code }]);
+  const hide = input.hide === "none" ? undefined : input.hide;
   if (!bill.takesKinds) {
-    if (input.hide) throw refuse("hide", "pool_trip");
+    if (hide) throw refuse("hide", "pool_trip");
     if (input.payBack === "0") throw refuse("payBack", "pool_trip");
     return null;
   }
-  if (input.hide) {
+  // Nothing said about hiding: a hidden bill keeps the promise it was saved with, whatever the budget is now.
+  // One that would now be for others too can't, so it is refused rather than quietly shown to everyone.
+  if (input.hide === undefined && isHiddenKind(bill.before)) {
+    if (!isOnlyPayer(bill.memberIds, bill.payerId)) throw refuse("hide", "not_alone");
+    return bill.before;
+  }
+  if (hide) {
     if (!isOnlyPayer(bill.memberIds, bill.payerId)) throw refuse("hide", "not_alone");
     const kind = hiddenKindOn(bill.trip.budget?.type ?? null);
-    if (PROMISE_OF[kind] !== input.hide) throw refuse("hide", "changed");
+    if (PROMISE_OF[kind] !== hide) throw refuse("hide", "changed");
     return kind;
   }
   if (isOnlyPayer(bill.memberIds, bill.payerId)) return null;

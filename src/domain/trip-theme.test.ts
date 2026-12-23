@@ -6,6 +6,7 @@ import {
   THEME_FAMILIES,
   TONES,
   TRIP_THEMES,
+  buttonOnTrip,
   contrastRatio,
   getTripTheme,
   hslToHex,
@@ -42,6 +43,12 @@ describe("TRIP_THEMES", () => {
     const { bg, fg, mg } = theme.colors;
     expect(contrastRatio(bg, fg)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
     expect(contrastRatio(bg, mg)).toBeGreaterThanOrEqual(MIN_CODE_CONTRAST);
+  });
+
+  it.each(TRIP_THEMES.map((t) => [t.id, t] as const))("%s: the main button stands out on it, and its words on the button", (_id, theme) => {
+    const button = buttonOnTrip(theme.colors);
+    expect(contrastRatio(theme.colors.bg, button.bg)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    expect(contrastRatio(button.bg, button.text)).toBeGreaterThan(15);
   });
 
   it("falls back to tomato for an unknown id", () => {

@@ -78,7 +78,7 @@ export type SideExpenseFormProps = {
   /**
    * The Server Action. FormData: `tripId`, `amount` (baht text), `title`, `categoryId`, `spentOn`
    * ("YYYY-MM-DD"), `note`, and one `member` per chosen memberId in Trip order; with `noPool` also
-   * `payBack` ("1" or "0", others in the split) or `hide` (the payer alone, hidden). No payer field: the
+   * `payBack` ("1" or "0", others in the split) and `hide` (what the others will see, "none" when all of it). No payer field: the
    * server takes the signed-in Member. It parses and splits everything again.
    */
   action: SideExpenseFormAction;
@@ -210,7 +210,7 @@ export function SideExpenseForm({
     if (category && categories.some((c) => c.categoryId === category)) setCategoryId(category);
     if (Array.isArray(saved.member)) setChosen(saved.member.filter((id) => members.some((m) => m.memberId === id)));
     if (text("payBack")) setPayBack(text("payBack") === "1");
-    if (text("hide") !== undefined) setHidden(text("hide") !== "");
+    if (text("hide")) setHidden(text("hide") !== "none");
   });
   // Written before the call, so it is there when the call throws; once the server has answered it isn't needed.
   const [state, formAction, isPending] = useActionState<ExpenseActionResult | null, FormData>(async (previous, formData) => {
@@ -465,6 +465,7 @@ export function SideExpenseForm({
           )}
         </div>
 
+        {noPool ? <input type="hidden" name="hide" value={isHidden ? noPool.hidePromise : "none"} /> : null}
         {hasOthers ? (
           <>
             <input type="hidden" name="payBack" value={payBack ? "1" : "0"} />
@@ -478,21 +479,22 @@ export function SideExpenseForm({
           </>
         ) : null}
         {isAlone ? (
-          <>
-            {hidden ? <input type="hidden" name="hide" value={noPool.hidePromise} /> : null}
-            <SwitchRow
-              className="mt-4 border-y-2 border-ink py-2.5"
-              label={np.hide}
-              help={
+          <SwitchRow
+            className="mt-4 border-y-2 border-ink py-2.5"
+            label={np.hide}
+            help={
+              hidden ? (
                 <>
                   <span className="block">{noPool.hidePromise === "owner" ? np.hideOwner : np.hideAmount}</span>
                   {noPool.isGuessable ? <span className="mt-1 block">{np.guessable}</span> : null}
                 </>
-              }
-              checked={hidden}
-              onCheckedChange={setHidden}
-            />
-          </>
+              ) : (
+                np.hideOff
+              )
+            }
+            checked={hidden}
+            onCheckedChange={setHidden}
+          />
         ) : null}
 
         <div className="mt-4 grid gap-1.5">

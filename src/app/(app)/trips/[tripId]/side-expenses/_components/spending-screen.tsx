@@ -49,6 +49,7 @@ export function HiddenBillRow({ bill }: { bill: HiddenBillView }) {
           <Icon icon={EyeOff} size={20} />
         </span>
       }
+      oneLine
       title={bill.owner ? format(t.hiddenOwner, { name: bill.owner.displayName }) : t.hiddenRow}
       sub={bill.owner ? t.hiddenItem : t.hiddenAnonymous}
       end={<Amount satang={bill.satang} size="sm" />}
@@ -106,10 +107,11 @@ export function SpendingScreen({ rows, hiddenBills, spending, view, today, baseP
         <>
           {groupBySpentOn(rows).map((group) => (
             <section key={group.day}>
-              <DayHeading day={group.day} />
+              {/* The rows below it added up, so someone else's hidden bill never shows which day it was. */}
+              <DayHeading day={group.day} totalSatang={group.rows.reduce((sum, row) => sum + row.satang, 0)} />
               <List>
                 {group.rows.map((row) => (
-                  <SideExpenseRow key={row.sideExpenseId} row={row} />
+                  <SideExpenseRow key={row.sideExpenseId} row={row} isNoPool />
                 ))}
               </List>
             </section>

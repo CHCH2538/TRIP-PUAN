@@ -168,13 +168,43 @@ describe("bills on a no-pool Trip", () => {
     expect(rowOf("side_expenses", sideExpenseId).kind).toBeNull();
   });
 
-  it("only a bill for the payer alone can be hidden, and adding someone shows it", async () => {
+  it("only a bill for the payer alone can be hidden, and adding someone shows it only when that was asked for", async () => {
     const { tripId } = await newNoPoolTrip();
     expect(await issuesOf(record(guy(), tripId, { hide: "amount" }))).toEqual(["hide/not_alone"]);
     const { sideExpenseId } = await ownBill(guy, tripId, { hide: "amount" });
     expect(await getSideExpenseFor(prae(), tripId, sideExpenseId)).toBeNull();
-    await updateSideExpense.execute(guy(), { ...billForm(tripId), sideExpenseId } as Input<typeof updateSideExpense>);
+    const addEveryone = (more: Record<string, unknown> = {}) => updateSideExpense.execute(guy(), { ...billForm(tripId, more), sideExpenseId } as Input<typeof updateSideExpense>);
+    for (const more of [{}, { payBack: "0" }, { hide: "amount" }]) expect(await issuesOf(addEveryone(more))).toEqual(["hide/not_alone"]);
+    expect(await getSideExpenseFor(prae(), tripId, sideExpenseId)).toBeNull();
+    await addEveryone({ hide: "none" });
     expect((await getSideExpenseFor(prae(), tripId, sideExpenseId))!.sideExpense).not.toHaveProperty("hidden");
+  });
+
+  it("an edit that says nothing about hiding keeps a hidden bill hidden, with the promise it was saved with", async () => {
+    const { tripId } = await newNoPoolTrip();
+    const { sideExpenseId } = await ownBill(guy, tripId, { hide: "amount" });
+    const edit = (more: Record<string, unknown>) =>
+      updateSideExpense.execute(guy(), { ...billForm(tripId, { ...SECRET, chargedTo: "some", member: [memberIdOf("กาย")], ...more }), sideExpenseId } as Input<typeof updateSideExpense>);
+    const unseen = async () => {
+      for (const ctx of [ton(), prae()]) {
+        const seen = await everythingSeenBy(ctx, tripId);
+        for (const secret of [SECRET.title, SECRET.note, sideExpenseId]) expect(seen).not.toContain(secret);
+        expect(await getSideExpenseFor(ctx, tripId, sideExpenseId)).toBeNull();
+      }
+    };
+    await edit({ amount: "800" });
+    expect(rowOf("side_expenses", sideExpenseId)).toMatchObject({ amountSatang: 80_000, kind: "hidden_amount" });
+    await unseen();
+    // The budget is split since: still only the amount, not whose it is.
+    await setTripBudget.execute(ton(), { tripId, budget: { type: "split", amount: "4,000" } });
+    await edit({ amount: "900", payBack: "0" });
+    expect(rowOf("side_expenses", sideExpenseId)).toMatchObject({ amountSatang: 90_000, kind: "hidden_amount" });
+    await unseen();
+    expect((await listSideExpensesFor(prae(), tripId))!.hiddenBills).toEqual([{ satang: 90_000, owner: null }]);
+    // Shown once that is asked for, and staying shown after.
+    await edit({ hide: "none" });
+    await edit({ amount: "950" });
+    expect((await getSideExpenseFor(prae(), tripId, sideExpenseId))!.sideExpense).toMatchObject({ title: SECRET.title, satang: 95_000 });
   });
 
   it("the kind comes from the budget at save time, and a promise that is out of date is refused", async () => {

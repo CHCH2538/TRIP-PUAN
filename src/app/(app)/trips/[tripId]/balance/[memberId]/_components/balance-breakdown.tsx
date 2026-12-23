@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { Amount } from "@/components/tp/amount";
 import { Icon } from "@/components/tp/icon";
-import { List, ListRow, RowIcon } from "@/components/tp/list-row";
+import { List, ListRow, NamedSub, RowIcon } from "@/components/tp/list-row";
 import { Section } from "@/components/tp/section";
 import { TopBar } from "@/components/tp/top-bar";
 import { formatBaht } from "@/domain/money";
@@ -196,7 +196,7 @@ function BalanceItemRow({ item, t, np }: { item: BalanceItem; t: Strings; np: No
   const effect = BALANCE_EFFECT[item.kind];
   const plus = effect === "plus";
   let title: string;
-  let sub: string;
+  let sub: ReactNode;
   // The word beside the amount: what kind of money it is, never the sign alone.
   let word = plus ? t.row.in : t.row.out;
   switch (item.kind) {
@@ -250,11 +250,10 @@ function BalanceItemRow({ item, t, np }: { item: BalanceItem; t: Strings; np: No
       break;
     case "sideExpenseShare":
       title = item.sideExpense.title;
-      sub = format(np?.shareSub ?? t.row.sideExpenseShareSub, {
-        name: item.sideExpense.paidByName,
-        count: item.sideExpense.shareCount,
-        total: formatBaht(item.sideExpense.satang),
-      });
+      {
+        const share = { name: item.sideExpense.paidByName, count: item.sideExpense.shareCount, total: formatBaht(item.sideExpense.satang) };
+        sub = np ? <NamedSub name={format(np.paidBy, share)} rest={format(np.shareSub, share)} /> : format(t.row.sideExpenseShareSub, share);
+      }
       break;
     case "sidePaymentSent":
     case "sidePaymentReceived":
@@ -281,6 +280,8 @@ function BalanceItemRow({ item, t, np }: { item: BalanceItem; t: Strings; np: No
         />
       }
       title={title}
+      // SUC-113: on a no-pool Trip every row is two lines high.
+      oneLine={np !== undefined}
       sub={sub}
       end={
         <>
