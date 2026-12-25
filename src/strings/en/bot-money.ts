@@ -95,9 +95,8 @@ export const botMoney = {
     altApprovals: "{count} to approve",
     altNone: "No open Collection right now",
     altLast: "Latest Collection, {label}: {count}",
-    /** Group (SUC-77): each open Collection by its paid count. The button to who paid, and the Slips waiting. */
+    /** Group (SUC-77): each open Collection by its paid count, and the button to who paid. */
     namesInApp: "See who paid in the app",
-    waitingSlips: "{count} {count|Slip|Slips} waiting for the Money holder",
     altCount: "Who paid · {label} ({due}): {count}",
   },
 

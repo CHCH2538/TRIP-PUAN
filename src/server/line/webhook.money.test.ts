@@ -153,7 +153,7 @@ describe("keywords", () => {
 });
 
 describe("in a linked group", () => {
-  it("status shows the open Collection by count and the Slips waiting: nobody named, no amount (SUC-77)", async () => {
+  it("status shows the open Collection by its paid count: nobody named, no amount, and a waiting Slip isn't mentioned (SUC-77, SUC-116)", async () => {
     const { tripId, collectionId } = await newTrip();
     await linkTo(tripId);
     await pay(tripId, collectionId, "มิ้นท์", "1,000");
@@ -162,8 +162,7 @@ describe("in a linked group", () => {
     await say("ใครจ่ายแล้ว", { userId: GUY.userId, groupId: GROUP });
     expect(last().replyToken).toBe("reply-1");
     expect(altText()).toContain("เก็บเงินรอบที่ 1 (ภายใน 15 ม.ค.): จ่ายแล้ว 1 จาก 3 คน");
-    expect(altText()).toContain("รอคนถือเงินตรวจ 1 สลิป");
-    expect(json()).not.toMatch(/฿|มิ้นท์|กาย|ล่าสุด|ยืนยันของ|\d,\d{3}/);
+    expect(json()).not.toMatch(/รอคนถือเงินตรวจ|฿|มิ้นท์|กาย|ล่าสุด|ยืนยันของ|\d,\d{3}/);
     expect(json()).toContain(`${LIFF}/trips/${tripId}/collections/${collectionId}`);
   });
 

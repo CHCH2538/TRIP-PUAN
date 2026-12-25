@@ -78,7 +78,7 @@ const statusBase = {
 };
 const statusUser: StatusUserInput = { ...statusBase, audience: "user" };
 /** The same Collection as a group sees it (SUC-77): counts only. */
-const countOne: StatusCountCollection = { label: "เก็บเงินรอบที่ 1", dueDate: "2027-01-15", paidCount: 3, memberCount: 6, waitingCount: 1, url: LIFF("/t/trip1/c/col1") };
+const countOne: StatusCountCollection = { label: "เก็บเงินรอบที่ 1", dueDate: "2027-01-15", paidCount: 3, memberCount: 6, url: LIFF("/t/trip1/c/col1") };
 const statusGroup: StatusGroupInput = { audience: "group", trip: TRIP, collections: [countOne], lastCollection: null, today: TODAY, links: { trip: LIFF("/t/trip1") } };
 const statusHolder: StatusUserInput = {
   ...statusBase,
@@ -258,21 +258,16 @@ describe("statusReply", () => {
     return texts[texts.indexOf(pill) + 1];
   };
 
-  it("group: the paid count, the count bar and how many Slips wait; no name, no amount, no rejection (SUC-77)", () => {
+  it("group: the paid count and the count bar; no name, no amount, no rejection, no Slips waiting (SUC-77, SUC-116)", () => {
     const message = statusReply(statusGroup);
     const text = visibleText(message);
     expect(text).toContain("เก็บเงินรอบที่ 1");
     expect(text).toContain("จ่ายแล้ว 3 จาก 6 คน");
-    expect(text).toContain("รอคนถือเงินตรวจ 1 สลิป");
-    expect(`${text} ${message.altText}`).not.toMatch(/฿|คนละ|สลิปไม่ผ่าน|ล่าสุด|แพร|ต้น|บอม|มิ้นท์|นุ่น|กาย/);
+    expect(`${text} ${message.altText}`).not.toMatch(/รอคนถือเงินตรวจ|฿|คนละ|สลิปไม่ผ่าน|ล่าสุด|แพร|ต้น|บอม|มิ้นท์|นุ่น|กาย/);
     expect(message.altText).toContain("จ่ายแล้ว 3 จาก 6 คน");
     const segments = all(message, (n) => n.height === "10px" && n.flex === 1).map((n) => n.backgroundColor);
     expect(segments).toEqual(["#0A0F2C", "#0A0F2C", "#0A0F2C", "#E6E1D6", "#E6E1D6", "#E6E1D6"]);
     expect(all(message, (n) => n.type === "button").map((n) => (n.action as { label: string }).label)).toEqual(["ดูว่าใครจ่ายแล้วในแอป"]);
-  });
-
-  it("group: no waiting line when no Slip waits", () => {
-    expect(visibleText(statusReply({ ...statusGroup, collections: [{ ...countOne, waitingCount: 0 }] }))).not.toContain("รอคนถือเงินตรวจ");
   });
 
   it("group: from 13 Members the bar is continuous, drawn from the count", () => {

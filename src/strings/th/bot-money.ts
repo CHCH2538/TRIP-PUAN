@@ -93,9 +93,8 @@ export const botMoney = {
     altApprovals: "{count} รายการรออนุมัติ",
     altNone: "ตอนนี้ไม่มีรอบเก็บเงินที่เปิดอยู่",
     altLast: "รอบล่าสุด {label} {count}",
-    /** Group (SUC-77): each open Collection by its paid count. The button to who paid, and the Slips waiting. */
+    /** Group (SUC-77): each open Collection by its paid count, and the button to who paid. */
     namesInApp: "ดูว่าใครจ่ายแล้วในแอป",
-    waitingSlips: "รอคนถือเงินตรวจ {count} สลิป",
     altCount: "ใครจ่ายแล้ว · {label} ({due}): {count}",
   },
 
