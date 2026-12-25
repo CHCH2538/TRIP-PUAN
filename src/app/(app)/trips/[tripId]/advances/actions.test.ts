@@ -12,6 +12,13 @@ vi.mock("next/navigation", () => ({
     throw new Redirect(url);
   },
 }));
+/** What `after` was given: the work that runs once the response is out. */
+const later: Array<() => unknown> = [];
+vi.mock("next/server", () => ({ after: (task: () => unknown) => void later.push(task) }));
+const afterAdvanceRepaid = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+vi.mock("@/server/line/payment-notices", () => ({
+  afterAdvanceRepaid: (...args: unknown[]) => afterAdvanceRepaid(...args),
+}));
 const runAction = vi.fn();
 vi.mock("@/server/data", () => ({ getDataContext: async () => ({}), runAction: (...args: unknown[]) => runAction(...args) }));
 const isClosedTripFor = vi.fn(async () => false);
@@ -69,6 +76,8 @@ const redirectOf = async (promise: Promise<unknown>) => {
 
 beforeEach(() => {
   runAction.mockReset();
+  later.length = 0;
+  afterAdvanceRepaid.mockClear();
   revalidatePath.mockReset();
   removeReceipt.mockClear();
   isClosedTripFor.mockResolvedValue(false);
@@ -137,6 +146,11 @@ describe("Advance actions", () => {
       "/trips/t1/advances/x1?paidBack=r1",
     );
     expect(runAction).toHaveBeenLastCalledWith({ name: "recordAdvanceRepayment" }, { tripId: "t1", expenseId: "x1", version: V, amount: "200", paidOn: "2027-01-02", method: "cash", note: "ล็อบบี้" });
+    // SUC-116: the Member paid back hears it, after the response; a refused one tells nobody.
+    expect(later).toHaveLength(1);
+    await later[0]!();
+    expect(afterAdvanceRepaid).toHaveBeenCalledWith("t1", "r1");
+    later.length = 0;
     runAction.mockResolvedValue({ ok: false, error: "invalid", issues: [{ path: "amount", code: "more_than_owed" }] });
     expect(await recordAdvanceRepaymentAction("t1", "x1", V, null, form([["amount", "900"]]))).toEqual({
       ok: false,

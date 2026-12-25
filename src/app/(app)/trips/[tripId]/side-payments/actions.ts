@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import type { ActionResult } from "@/lib/action-result";
 import { runAction } from "@/server/data";
 import {
@@ -12,6 +13,7 @@ import {
   markSideExpensePaymentSent,
   undoSideExpensePaymentSent,
 } from "@/server/data/side-payments";
+import { afterSidePaymentConfirmed, afterSidePaymentNotReceived, afterSidePaymentSent } from "@/server/line/payment-notices";
 import { paymentPath } from "./paths";
 
 // SUC-85 Side payments (ADR 0010). The page binds tripId; bound values come back from the browser, so the data
@@ -57,12 +59,20 @@ export async function createSidePaymentAction(tripId: string, _state: SidePaymen
 
 const moveInput = (tripId: string, formData: FormData) => ({ tripId, paymentId: text(formData, "paymentId"), step: Number(text(formData, "step")) });
 
-type Move = Parameters<typeof runAction<void>>[0];
+type Move<Data> = Parameters<typeof runAction<Data>>[0];
+type MoveOptions<Data> = {
+  /** The toast's word in the address the browser goes to; without it the screen stays. */
+  then?: string;
+  landOn?: string;
+  /** SUC-116: the other side's 1:1 LINE message, sent after the response. Never throws. */
+  notify?: (paymentId: string, data: Data) => Promise<void>;
+};
 
-async function move(mutation: Move, tripId: string, formData: FormData, then?: string, landOn?: string): Promise<SidePaymentActionResult> {
+async function move<Data>(mutation: Move<Data>, tripId: string, formData: FormData, { then, landOn, notify }: MoveOptions<Data> = {}): Promise<SidePaymentActionResult> {
   const input = moveInput(tripId, formData);
   const result = await runAction(mutation, input);
   if (!result.ok) return refused(result);
+  if (notify) after(() => notify(input.paymentId, result.data));
   saved();
   if (then) redirect(`${landOn ?? paymentPath(tripId, input.paymentId)}?${then}=1`);
   return { ok: true, data: undefined };
@@ -83,7 +93,7 @@ function sideExpenseLandingOf(tripId: string, formData: FormData): string | unde
 
 /** "โอนให้{name}แล้ว": the sender's heads-up. FormData `paymentId`, `step`. */
 export async function markSentAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
-  return move(markSideExpensePaymentSent, tripId, formData);
+  return move(markSideExpensePaymentSent, tripId, formData, { notify: (paymentId, { round }) => afterSidePaymentSent(tripId, paymentId, round) });
 }
 
 /** "ยกเลิก “โอนแล้ว”": the sender takes it back until it is confirmed. */
@@ -93,12 +103,12 @@ export async function undoSentAction(tripId: string, _state: SidePaymentActionRe
 
 /** "ยังไม่เข้า": the receiver (or whoever confirms for a Name-only receiver) sends it back to "ยังไม่โอน". */
 export async function notReceivedAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
-  return move(markSideExpensePaymentNotReceived, tripId, formData);
+  return move(markSideExpensePaymentNotReceived, tripId, formData, { notify: (paymentId) => afterSidePaymentNotReceived(tripId, paymentId) });
 }
 
 /** "เงินเข้าแล้ว ยืนยัน": opens the payment with `confirmed=1`, for the toast. */
 export async function confirmSidePaymentAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
-  return move(confirmSideExpensePayment, tripId, formData, "confirmed");
+  return move(confirmSideExpensePayment, tripId, formData, { then: "confirmed", notify: (paymentId) => afterSidePaymentConfirmed(tripId, paymentId) });
 }
 
 /**
@@ -106,7 +116,7 @@ export async function confirmSidePaymentAction(tripId: string, _state: SidePayme
  * (SUC-82 solo). The two existing moves, one after the other: "sent" at the step shown, then the confirm at the
  * next step. The server's own rule decides who may confirm, so anyone else is refused as `forbidden` (the payment
  * is then only "sent", which the sender may always do). FormData `from` is the status the screen showed: `sent`
- * skips the first move. Opens the payment with `confirmed=1`, for the toast.
+ * skips the first move. No LINE message (SUC-116): the sender did both. Opens the payment with `confirmed=1`, for the toast.
  */
 export async function soloConfirmAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
   const { paymentId, step } = moveInput(tripId, formData);
@@ -126,5 +136,5 @@ export async function soloConfirmAction(tripId: string, _state: SidePaymentActio
  * the Side expense detail (FormData `origin=side-expense` and `sideExpenseId`) it opens that Side expense instead.
  */
 export async function cancelSidePaymentAction(tripId: string, _state: SidePaymentActionResult | null, formData: FormData): Promise<SidePaymentActionResult> {
-  return move(cancelSideExpensePayment, tripId, formData, "cancelled", sideExpenseLandingOf(tripId, formData));
+  return move(cancelSideExpensePayment, tripId, formData, { then: "cancelled", landOn: sideExpenseLandingOf(tripId, formData) });
 }

@@ -94,8 +94,6 @@ export async function sendCollectionReminders(deps: Deps, now: Date = new Date()
       dueDate: collection.dueDate,
       paidCount,
       memberCount,
-      // SUC-77: how many, never who and never an amount.
-      unpaidCount: unpaid.length,
       payUrl: deps.links.pay(trip.id, collection.$id),
     });
     const result = await sendPush({ db, line: deps.line }, { tripId: trip.id, type: "reminder", messages: [card] });

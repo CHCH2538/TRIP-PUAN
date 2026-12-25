@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { ID, Query, type Models } from "node-appwrite";
 import type { MutationContext } from "./mutation";
 import { DATABASE_ID, TABLES } from "./schema";
@@ -10,13 +11,23 @@ import { DATABASE_ID, TABLES } from "./schema";
  */
 
 type Db = MutationContext["db"];
-type PushLogRow = Models.Row & { month: string; recipientCount: number; messageType: PushType; ownAccountKey?: string };
+type PushLogRow = Models.Row & { month: string; recipientCount: number; messageType: StoredPushType; ownAccountKey?: string };
 
 /**
  * SUC-62: "receiving-account", the notices when where Pool money goes changes (group and 1:1).
  * SUC-84: "pool-digest", the daily count of money out of the Pool.
  */
-export type PushType = "reminder" | "slip-confirmed" | "slip-rejected" | "celebration" | "receiving-account" | "pool-digest";
+type StoredPushType = "reminder" | "slip-confirmed" | "slip-rejected" | "celebration" | "receiving-account" | "pool-digest";
+
+/**
+ * What a push is, for the rules in push.ts. SUC-116 added two that `push_log.messageType` has no value for:
+ * the column is only a label (nothing reads it), and a new value would mean a hand-run change of the live
+ * database (ADR 0015), so they are logged as the nearest one it has:
+ * - "payment-sent", 1:1 to whoever is being paid: logged as "slip-confirmed".
+ * - "countdown", the Countdown card on a day with no Pool digest: logged as "pool-digest".
+ */
+export type PushType = StoredPushType | "payment-sent" | "countdown";
+const storedTypeOf = (type: PushType): StoredPushType => (type === "payment-sent" ? "slip-confirmed" : type === "countdown" ? "pool-digest" : type);
 
 /** Recipients pushed to in a month (YYYY-MM), counting every logged push. */
 export async function pushRecipientsInMonth(db: Db, month: string): Promise<number> {
@@ -47,10 +58,21 @@ export async function ownAccountNoticesLogged(db: Db, by: "equal" | "startsWith"
   return rows.length;
 }
 
-/** Logs a push before it is sent. Returns the row ID, so a push refused for the quota can be taken back. */
-export async function logPush(db: Db, entry: { month: string; recipientCount: number; messageType: PushType; ownAccountKey?: OwnAccountKey }): Promise<string> {
-  const row = await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.pushLog, rowId: ID.unique(), data: entry });
-  return row.$id;
+/**
+ * Logs a push before it is sent. Returns the row ID, so a push refused for the quota can be taken back.
+ *
+ * SUC-116: with `once`, the row ID is made from it, so the same event is logged, and pushed, one time only.
+ * Null when it was logged before. The key is hashed: nothing about the payment is stored.
+ */
+export async function logPush(db: Db, entry: { month: string; recipientCount: number; messageType: PushType; ownAccountKey?: OwnAccountKey }, once?: string): Promise<string | null> {
+  const rowId = once === undefined ? ID.unique() : `pay-${createHash("sha256").update(once).digest("hex").slice(0, 28)}`;
+  try {
+    const row = await db.createRow({ databaseId: DATABASE_ID, tableId: TABLES.pushLog, rowId, data: { ...entry, messageType: storedTypeOf(entry.messageType) } });
+    return row.$id;
+  } catch (error) {
+    if (once !== undefined && (error as { code?: number }).code === 409) return null;
+    throw error;
+  }
 }
 
 /** Takes back a logged push that was never sent. */

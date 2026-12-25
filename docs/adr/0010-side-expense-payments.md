@@ -128,7 +128,7 @@ Words used here. The ticket and the designer say "bill" and "payer". This ADR sa
 - the show / copy action never answers once the Side payment is `confirmed` or `cancelled`, the Settlement has started, or the Trip is Closed or archived;
 - a PromptPay ID that is a national ID gets no copy button, and no sheet that shows it. QR only.
 
-**Where the details are shown** (security 3): the app, and the 1:1 chat. In a LINE group: never, no bank, no digits, no name. In this first build no LINE message is sent for a Side payment (section 7), so the 1:1 chat shows nothing yet. If one is added later it follows ADR 0008 section 8: at most the bank's short name and the last 4 digits.
+**Where the details are shown** (security 3): the app, and the 1:1 chat. In a LINE group: never, no bank, no digits, no name. The 1:1 messages of section 7 (SUC-116) show none of these details. If one ever does, it follows ADR 0008 section 8: at most the bank's short name and the last 4 digits.
 
 **When the receiver has no Personal account** (none set, a removed one, or a Name-only receiver, who can't have one: ADR 0008 section 4.3): the gate returns nothing. The pay screen says there is no account yet, as SUC-87 says it for a Settlement transfer. The Side payment is still made, and the sender can still press "โอนแล้ว" if they pay another way, such as cash. Reason: it is the Settlement's own behaviour, and the receiver confirms what came in. The app never holds or moves the money. The receiver's confirm is the only proof either way.
 
@@ -222,7 +222,15 @@ Words used here. The ticket and the designer say "bill" and "payer". This ADR sa
 
 **No LINE group message, ever, with a name or ฿** (security 7). This ADR adds no group message at all. The sweep test `group-strict-rule.test.ts` stays as it is, and a new test names the Side payment mutations as writing none.
 
-**No LINE push to the receiver in the first build** (the designer, as SUC-82). The receiver sees it in "รอคุณยืนยัน" on Trip home. No 1:1 message, so no `push_log` value and no use of the monthly quota.
+**The other side is told 1:1** (SUC-116, owner, 25 Dec 2026: "People pay me but there's no notification. I want it"). This replaces "no LINE push to the receiver in the first build". The receiver also still sees it in "รอคุณยืนยัน" on Trip home.
+
+- "โอนแล้ว" tells the receiver. A Name-only receiver: the Trip creator, when they are the one who confirms (SUC-82); when any Member may confirm, nobody.
+- "ยืนยัน" and "ยังไม่เข้า" tell the sender. Never a message to the person who pressed it, so the solo confirm (SUC-82) sends none.
+- 1:1 only. The card has a name, the amount and the count of Side expenses. No title of a Side expense, no account detail, and one button that only opens the app. `sendPush` refuses these push types in a group.
+- The mutations still send nothing. The Server Actions do, after the save and after the response, and a message that fails changes nothing.
+- Told once each time round: undo and "โอนแล้ว" again is quiet; "โอนแล้ว" after "ยังไม่เข้า" is told again. The lock is a fixed `push_log` row ID.
+- At most 10 "โอนแล้ว" messages a day by one payer and 40 answers a day by one receiver. They stop at 220 (sent, not received) and 180 (confirmed) of the month's 300, so due-date reminders, which stop at 250, always outlast them.
+- No new `push_log` value: "โอนแล้ว" is logged as `slip-confirmed` (`push-log.ts` says why).
 
 **Not an MCP tool** (security 7; ADR 0007). No tool makes, sends, undoes, cancels, confirms or declines a Side payment, or reveals a receiver's details. They are not in `src/server/mcp/tools.ts`, and the test that lists what the tools leave out names them. Reads that already work out Balances (they read `listBalanceRows`) show the new Balances with no change.
 
@@ -294,7 +302,7 @@ Words used here. The ticket and the designer say "bill" and "payer". This ADR sa
 
 *History and reach (section 7)*
 30. Each of the eight actions writes its Change history row in the same transaction, with the fixed row ID, and no title or account detail.
-31. No Side payment mutation sends a LINE group or 1:1 message, or writes a `push_log` row. The sweep test is unchanged.
+31. No Side payment mutation sends a LINE group or 1:1 message, or writes a `push_log` row. Changed by SUC-116: their Server Actions send 1:1 messages, never one to a group, and the solo confirm sends none.
 32. None of the six mutations, and no reveal of the details, is in the MCP tool registry, and the "what the tools leave out" test names them.
 33. All six mutations are refused past the per-person write limit, and nothing is written.
 

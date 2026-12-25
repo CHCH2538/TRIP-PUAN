@@ -108,13 +108,12 @@ async function status(
   const tripId = home.trip.tripId;
   const last = latestCollection(home);
   if (audience === "group") {
-    // SUC-77: each open Collection by its paid count and how many Slips wait. Never who, never how much.
+    // SUC-77: each open Collection by its paid count. Never who, never how much, and no Slips waiting (SUC-116).
     return statusReply({
       audience: "group",
       trip: tripOf(home),
       collections: home.collections.filter(isOpen).map((c) => ({
         ...groupCount(c),
-        waitingCount: c.members.filter((m) => m.status === "waiting").length,
         url: deps.links.collection(tripId, c.collectionId),
       })),
       lastCollection: last ? { label: groupLabel(last), paidCount: last.paidCount, memberCount: last.memberCount } : null,

@@ -562,7 +562,8 @@ function standingOrThrow(standing: Awaited<ReturnType<typeof standingOn>>, mutat
 
 /**
  * The payer says they sent a transfer: a heads-up for the receiver, shown to every Member. It closes
- * nothing (only the receiver does) and changes no version; no LINE push. Change history (SUC-61):
+ * nothing (only the receiver does) and changes no version. It sends no LINE push itself: `sentRowId` is for the
+ * caller's 1:1 message to the receiver (SUC-116), null when this amount was marked sent before. Change history (SUC-61):
  * settlement_transfer_sent, in the same transaction. It shares the received row's ID, so a double tap
  * stores one; a heads-up for an amount a record has since changed is given again for the new amount.
  */
@@ -570,13 +571,13 @@ export const markTransferSent = defineMutation({
   name: "markTransferSent",
   input: receiveInput,
   authorize: async (ctx, input) => (await standingOn(ctx, input, "fromMemberId")) !== "forbidden",
-  run: async (ctx, input): Promise<{ transferId: string }> => {
+  run: async (ctx, input): Promise<{ transferId: string; sentRowId: string | null }> => {
     const { db } = ctx;
     const { me, state, transfer } = standingOrThrow(await standingOn(ctx, input, "fromMemberId"), markTransferSent.name);
     const rowId = nextRowIdOf(input.tripId, state.completed, transfer);
     const sentAt = new Date().toISOString();
     const earlier = state.sent.find((s) => s.$id === rowId);
-    if (earlier?.amountSatang === transfer.satang) return { transferId: input.transferId };
+    if (earlier?.amountSatang === transfer.satang) return { transferId: input.transferId, sentRowId: null };
     const data = { tripId: input.tripId, fromMemberId: transfer.fromMemberId, toMemberId: transfer.toMemberId, amountSatang: transfer.satang, sentAt };
     try {
       await inTransaction(db, async (transactionId) => {
@@ -602,7 +603,7 @@ export const markTransferSent = defineMutation({
       // Two taps at once: the first one stands.
       if (!isConflict(error)) throw error;
     }
-    return { transferId: input.transferId };
+    return { transferId: input.transferId, sentRowId: rowId };
   },
 });
 
@@ -671,7 +672,8 @@ async function sentWasReceived(ctx: Ctx, input: z.output<typeof receiveInput>): 
  * SUC-82: for a Name-only receiver, whoever standingOn allows marks it on their behalf. Same input, same
  * checks, same stored row (`receivedByMemberId` is who confirmed); the Change history row is
  * settlement_transfer_received_on_behalf: who confirmed (memberId), for whom (the amount's memberId) and
- * the payer, with `soleConfirmer` when the payer closed their own because nobody else could. No LINE push.
+ * the payer, with `soleConfirmer` when the payer closed their own because nobody else could. No LINE push
+ * here: the caller tells the payer 1:1 (SUC-116).
  */
 export const markTransferReceived = defineMutation({
   name: "markTransferReceived",

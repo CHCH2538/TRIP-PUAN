@@ -21,6 +21,7 @@ const deps = (): BotDeps => ({
   localeOf: async () => "th",
   links: appLinks({ liffId: "1234567890-AbCdEfGh", origin: "https://trippuan.example" }),
   slips: { images: fakeSlipImages().images, check: async () => ({ qr: "unreadable" }) },
+  slipSent: () => {},
 });
 
 const dm = (userId: string, text: string) => ({ type: "message", replyToken: "r", source: { type: "user", userId }, message: { type: "text", id: "1", text } });

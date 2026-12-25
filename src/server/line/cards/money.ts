@@ -565,12 +565,11 @@ type StatusBase = {
   links: { /** S06 Trip home, for the "none open" card. */ trip: string };
 };
 /**
- * An open Collection as a group sees it (SUC-77): the label, due date, "จ่ายแล้ว N จาก M คน" and how many
- * Slips wait for the Money holder. No names and no amount field.
+ * An open Collection as a group sees it (SUC-77): the label, due date and "จ่ายแล้ว N จาก M คน". No names and
+ * no amount field. No count of the Slips waiting either (SUC-116): next to the Countdown card's "sent" count,
+ * a waiting count that falls while the paid count stays shows that a Slip was rejected.
  */
 export type StatusCountCollection = GroupCollectionCount & {
-  /** Slips sent and not yet confirmed: "รอคนถือเงินตรวจ 1 สลิป". */
-  waitingCount: number;
   /** S08 Collection detail. */
   url: string;
 };
@@ -720,7 +719,7 @@ function statusAlt(c: StatusCollection, input: StatusUserInput, ownQueue: boolea
   return parts.join(" · ");
 }
 
-/** A Collection in a group: the paid count and its bar, the Slips waiting, and the button to who paid. */
+/** A Collection in a group: the paid count and its bar, and the button to who paid. */
 function statusCountBubble(c: StatusCountCollection, input: StatusGroupInput): Flex {
   const s = t().status;
   return bubble("mega", {
@@ -730,17 +729,13 @@ function statusCountBubble(c: StatusCountCollection, input: StatusGroupInput): F
       text(dueWords(c.dueDate, input.today), { size: "13px", color: C.muted, margin: "2px" }),
       text(paidWords(c.paidCount, c.memberCount), { weight: "bold", margin: "10px" }),
       countBar(c.paidCount, c.memberCount, { fill: C.navy, track: C.rule, margin: "6px" }),
-      ...(c.waitingCount > 0 ? [text(format(s.waitingSlips, { count: c.waitingCount }), { size: "13px", color: C.muted, margin: "6px" })] : []),
     ]),
     footer: foot(button(s.namesInApp, c.url)),
   });
 }
 
 const statusCountAlt = (c: StatusCountCollection, input: StatusGroupInput): string =>
-  [
-    format(t().status.altCount, { label: c.label, due: dueWords(c.dueDate, input.today), count: paidWords(c.paidCount, c.memberCount) }),
-    ...(c.waitingCount > 0 ? [format(t().status.waitingSlips, { count: c.waitingCount })] : []),
-  ].join(" · ");
+  format(t().status.altCount, { label: c.label, due: dueWords(c.dueDate, input.today), count: paidWords(c.paidCount, c.memberCount) });
 
 /**
  * B: status ("ใครจ่ายแล้ว" / "สถานะ"). One bubble per open Collection (a carousel when more than one). In

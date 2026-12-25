@@ -2,7 +2,7 @@
 
 exports[`collectionReminderCard (C3) > matches the ui-v1 C3 example 1`] = `
 {
-  "altText": "โตเกียว 5 วัน: อีก 3 วันครบกำหนด · เก็บเงินรอบที่ 1 ภายใน 15 ม.ค. · จ่ายแล้ว 4 จาก 6 คน · ยังไม่จ่าย 2 คน",
+  "altText": "โตเกียว 5 วัน: อีก 3 วันครบกำหนด · เก็บเงินรอบที่ 1 ภายใน 15 ม.ค. · จ่ายแล้ว 4 จาก 6 คน",
   "contents": {
     "body": {
       "contents": [
@@ -109,16 +109,8 @@ exports[`collectionReminderCard (C3) > matches the ui-v1 C3 example 1`] = `
           "type": "box",
         },
         {
-          "color": "#0A0F2C",
-          "margin": "8px",
-          "size": "14px",
-          "text": "ยังไม่จ่าย · 2 คน",
-          "type": "text",
-          "wrap": true,
-        },
-        {
           "color": "#4A4F66",
-          "margin": "4px",
+          "margin": "8px",
           "size": "13px",
           "text": "กดจ่ายเลยเพื่อดูว่าคุณต้องจ่ายเท่าไร",
           "type": "text",

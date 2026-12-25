@@ -29,7 +29,7 @@ import { botStrings } from "./reply-language";
  *   counts); with none, the Slip goes with no Collection and adds to their Balance once confirmed.
  * - Group replies carry no Member name (the sender's and the Money holder's included), no amount, no
  *   Balance and no rejection: the group card inputs have no field for them (SUC-77). Every answer is a
- *   reply, never a push.
+ *   reply, never a push. The Money holder is told 1:1 by `deps.slipSent` (SUC-116).
  *
  * Never log the image, its QR or an amount: errors reach handleLineEvents and are logged by name only.
  */
@@ -169,6 +169,7 @@ async function sendAnyway(deps: BotDeps, actor: Actor, where: Where, slipId: str
   const collection = home.collections.find((c) => c.collectionId === draft.collectionId) ?? null;
   try {
     const outcome = await sendUnreadableSlip.execute(ctx, { tripId: draft.tripId, collectionId: draft.collectionId, slipId });
+    if (outcome.outcome === "sent") deps.slipSent(draft.tripId, outcome.slipId);
     return outcomeReply(deps, { actor, home, where }, collection, outcome, false);
   } catch (error) {
     if (error instanceof InvalidInputError && error.issues.some((i) => i.path === "slipId")) return gone(where);
@@ -208,6 +209,7 @@ async function send(
       { tripId: home.trip.tripId, collectionId: collection?.collectionId ?? null, memberId: home.viewer.memberId, bytes: new Uint8Array(image.jpeg), now: new Date() },
       slipDeps,
     );
+    if (outcome.outcome === "sent") deps.slipSent(home.trip.tripId, outcome.slipId);
     return outcomeReply(deps, sender, collection, outcome, true);
   } catch (error) {
     const code = refusalOf(error);

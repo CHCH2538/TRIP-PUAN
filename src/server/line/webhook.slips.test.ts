@@ -13,6 +13,7 @@ import {
   setup,
   slipDeps,
   slipImage,
+  slipRow,
   STRANGER,
   TON,
   ton,
@@ -52,6 +53,8 @@ let replies: Array<{ replyToken: string; messages: LineMessage[] }> = [];
 /** What LINE holds for each image message, and which ones the bot downloaded. */
 let content = new Map<string, Uint8Array | "too_big">();
 let downloaded: string[] = [];
+/** The Slips the Money holder would be told about (SUC-116). */
+let told: Array<{ tripId: string; slipId: string }> = [];
 
 const deps = (): BotDeps => ({
   db: fake.db,
@@ -66,6 +69,7 @@ const deps = (): BotDeps => ({
   localeOf: async () => "th",
   links: appLinks({ liffId: "1234567890-AbCdEfGh", origin: "https://trippuan.example" }),
   slips: slipDeps(),
+  slipSent: (tripId, slipId) => void told.push({ tripId, slipId }),
 });
 
 /** No `userId`: LINE left the sender out (a group image from someone LINE doesn't name). */
@@ -111,6 +115,24 @@ beforeEach(() => {
   replies = [];
   content = new Map();
   downloaded = [];
+  told = [];
+});
+
+describe("telling the Money holder (SUC-116)", () => {
+  it("once for each Slip that reached them, from the chat, the group or a draft sent anyway; never for a draft or a used Slip", async () => {
+    const { tripId, collectionId } = await setup();
+    await sendImage(await slipImage("REF0900"), { userId: GUY });
+    expect(told).toEqual([{ tripId, slipId: slipRow().$id }]);
+
+    await sendImage(await slipImage("REF0900"), { userId: MINT }); // used
+    await sendImage(await slipImage(null), { userId: MINT }); // unreadable: a draft
+    expect(told).toHaveLength(1);
+
+    const draft = slipRow();
+    expect(draft).toMatchObject({ status: "draft", collectionId });
+    await handleLineEvents(deps(), [{ type: "postback", replyToken: "r", source: { type: "user", userId: MINT }, postback: { data: `a=slip_send_unchecked&slip=${draft.$id}` } }]);
+    expect(told).toEqual([expect.anything(), { tripId, slipId: draft.$id }]);
+  });
 });
 
 describe("in a 1:1 chat", () => {

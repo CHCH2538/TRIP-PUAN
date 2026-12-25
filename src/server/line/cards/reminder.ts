@@ -14,7 +14,8 @@ import { countBar } from "./money";
  * too), the Trip's colours in the head, sizes in px, nothing under 13px, status always in words.
  *
  * Group rule (SUC-77, src/domain/group-disclosure.ts): no Member name and no ฿ figure. The card counts
- * who has paid and who hasn't; each Member sees their own amount behind the Pay button. The input has no
+ * who has paid, never who hasn't (SUC-116: that number would show a rejected Slip next to the Countdown card);
+ * each Member sees their own amount behind the Pay button. The input has no
  * field for a name or an amount, and no LINE user ID is ever in the message.
  */
 
@@ -68,8 +69,6 @@ export type CollectionReminderInput = {
   /** Members who owe on this Collection (exempt Members left out), and how many of them have paid. */
   paidCount: number;
   memberCount: number;
-  /** How many Members still owe on it (part-paid counts as unpaid). Never who. */
-  unpaidCount: number;
   /** Opens S09 Pay. */
   payUrl: string;
 };
@@ -82,7 +81,7 @@ function title(daysLeft: number): string {
   return format(t.titleDays, { days: daysLeft });
 }
 
-/** C3 "Payment reminder": days left, the paid count with the count bar, how many are still unpaid; one Pay button. */
+/** C3 "Payment reminder": days left, the paid count with the count bar; one Pay button. */
 // SUC-30: groups are Thai; a per-Trip group language would pass its own `locale`.
 export function collectionReminderCard(input: CollectionReminderInput, locale: Locale = "th"): LineMessage {
   return inLanguage(locale, () => reminderCard(input));
@@ -96,15 +95,14 @@ function reminderCard(input: CollectionReminderInput): LineMessage {
   const customName = input.collectionName?.trim();
   const isCustomName = customName !== undefined && customName !== "" && customName !== collection;
   const paid = format(t.paidCount, { paid: input.paidCount, count: input.memberCount });
-  const altText = format(t.alt, { trip: input.tripName, title: heading, collection, date, paid, count: input.unpaidCount });
+  const altText = format(t.alt, { trip: input.tripName, title: heading, collection, date, paid });
 
   const body: Flex[] = [
     ...(isCustomName ? [text(customName, { size: "15px", weight: "bold" })] : []),
     text(format(t.lead, { collection, date }), { size: "13px", color: C.muted, ...(isCustomName ? { margin: "2px" } : {}) }),
     text(paid, { weight: "bold", margin: "10px" }),
     countBar(input.paidCount, input.memberCount, { fill: C.navy, track: C.rule, margin: "6px" }),
-    text(format(t.unpaid, { count: input.unpaidCount }), { margin: "8px" }),
-    text(t.amountInApp, { size: "13px", color: C.muted, margin: "4px" }),
+    text(t.amountInApp, { size: "13px", color: C.muted, margin: "8px" }),
   ];
 
   return {

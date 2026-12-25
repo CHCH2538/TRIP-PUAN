@@ -20,6 +20,7 @@ const deps = (): BotDeps => ({
   localeOf: async () => "th",
   links: appLinks({ liffId: "1234567890-AbCdEfGh", origin: "https://trippuan.example" }),
   slips: { images: fakeSlipImages().images, check: async () => ({ qr: "unreadable" }) },
+  slipSent: () => {},
 });
 const sayInGroup = async (text: string) => {
   replies = [];

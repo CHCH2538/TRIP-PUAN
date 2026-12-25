@@ -8,6 +8,15 @@ const redirect = vi.fn((url: string) => {
   throw Object.assign(new Error("NEXT_REDIRECT"), { url });
 });
 vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
+/** What `after` was given: the work that runs once the response is out. */
+const later: Array<() => unknown> = [];
+vi.mock("next/server", () => ({ after: (task: () => unknown) => void later.push(task) }));
+const afterTransferSent = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+const afterTransferReceived = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+vi.mock("@/server/line/payment-notices", () => ({
+  afterTransferSent: (...args: unknown[]) => afterTransferSent(...args),
+  afterTransferReceived: (...args: unknown[]) => afterTransferReceived(...args),
+}));
 const runAction = vi.fn();
 const getDataContext = vi.fn();
 vi.mock("@/server/data", () => ({ runAction: (...args: unknown[]) => runAction(...args), getDataContext: () => getDataContext() }));
@@ -42,6 +51,9 @@ const sheetForm = form({ transferId: T, version: V, amountSatang: "1", toMemberI
 beforeEach(() => {
   revalidatePath.mockReset();
   runAction.mockReset();
+  later.length = 0;
+  afterTransferSent.mockClear();
+  afterTransferReceived.mockClear();
   redirect.mockClear();
   getDataContext.mockReset();
   checkLimit.mockReset();
@@ -115,6 +127,33 @@ describe.each([
     runAction.mockResolvedValue({ ok: false, error: "invalid", issues: [{ path: "transferId", code: "invalid_format" }] });
     await action("trip1", null, form({}));
     expect(runAction).toHaveBeenCalledWith({ name: mutation }, { tripId: "trip1", transferId: "", version: "" });
+  });
+});
+
+describe("the LINE messages (SUC-116)", () => {
+  it("tells the receiver after a transfer is marked sent, once: not when it was marked before, taken back or refused", async () => {
+    runAction.mockResolvedValue({ ok: true, data: { transferId: T, sentRowId: `${T}-0` } });
+    await markTransferSentAction("trip1", null, sheetForm);
+    expect(afterTransferSent).not.toHaveBeenCalled();
+    expect(later).toHaveLength(1);
+    await later[0]!();
+    expect(afterTransferSent).toHaveBeenCalledWith("trip1", `${T}-0`);
+
+    later.length = 0;
+    runAction.mockResolvedValue({ ok: true, data: { transferId: T, sentRowId: null } });
+    await markTransferSentAction("trip1", null, sheetForm);
+    await undoTransferSentAction("trip1", null, sheetForm).catch(() => undefined);
+    runAction.mockResolvedValue({ ok: false, error: "forbidden" });
+    await markTransferSentAction("trip1", null, sheetForm);
+    await receiveTransferAction("trip1", null, sheetForm);
+    expect(later).toHaveLength(0);
+  });
+
+  it("tells the payer after the receiver marks it received", async () => {
+    runAction.mockResolvedValue({ ok: true, data: { transferId: `${T}-0`, settled: false } });
+    await receiveTransferAction("trip1", null, sheetForm).catch(() => undefined);
+    await later[0]!();
+    expect(afterTransferReceived).toHaveBeenCalledWith("trip1", `${T}-0`);
   });
 });
 

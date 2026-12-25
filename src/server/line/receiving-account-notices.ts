@@ -13,7 +13,7 @@ import { receivingAccountNoticeCard } from "./cards/receiving-account-notice";
 import { createLineClient, type LineClient, type LineMessage } from "./client";
 import { appLinks, type AppLinks } from "./links";
 import { tripThemeKey } from "./messages";
-import { sendDirectPush, sendPush, type PushResult } from "./push";
+import { sendDirectPush, sendPush, type DirectPushResult } from "./push";
 import { botLocale, botStrings, inLanguage } from "./reply-language";
 
 /**
@@ -45,7 +45,7 @@ import { botLocale, botStrings, inLanguage } from "./reply-language";
 export type NoticeDeps = { db: TablesDB; line: LineClient; links: AppLinks; localeOf: (lineUserId: string) => Promise<Locale> };
 
 /** Who a notice went to, and what happened. `to` is a role, never a LINE user ID. */
-export type NoticeSent = { to: "group" | "holder" | "creator" | "me"; result: PushResult };
+export type NoticeSent = { to: "group" | "holder" | "creator" | "me"; result: DirectPushResult };
 
 const GROUP_LOCALE: Locale = "th";
 

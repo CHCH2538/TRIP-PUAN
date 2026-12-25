@@ -25,6 +25,12 @@ export type AppLinks = {
   poolLog(tripId: string, window?: string): string;
   /** S15, the รายจ่าย tab of a no-pool Trip (SUC-113). */
   sideExpenses(tripId: string): string;
+  /** SUC-116: one Side payment's screen, where the receiver confirms. */
+  sidePayment(tripId: string, paymentId: string): string;
+  /** SUC-116: S15, the Settlement opened on one transfer. Once received, a transfer goes by its stored row's ID. */
+  settlementTransfer(tripId: string, transferId: string): string;
+  /** SUC-116: one Advance. */
+  advance(tripId: string, expenseId: string): string;
   /** S14 Approvals, the Money holder's queue. */
   approvals(tripId: string): string;
   /** SUC-38 My PromptPay (SUC-62's notice when it changes). */
@@ -46,6 +52,9 @@ export function appLinks(options: { liffId: string | undefined; origin: string }
     slip: (tripId, collectionId) => `${collection(tripId, collectionId)}/slip`,
     poolLog: (tripId, window) => `${trip(tripId)}/pool-log${window ? `?window=${encodeURIComponent(window)}&dir=out` : ""}`,
     sideExpenses: (tripId) => `${trip(tripId)}/side-expenses`,
+    sidePayment: (tripId, paymentId) => `${trip(tripId)}/side-payments/${encodeURIComponent(paymentId)}`,
+    settlementTransfer: (tripId, transferId) => `${trip(tripId)}/settlement?transfer=${encodeURIComponent(transferId)}`,
+    advance: (tripId, expenseId) => `${trip(tripId)}/advances/${encodeURIComponent(expenseId)}`,
     approvals: (tripId) => `${trip(tripId)}/approvals`,
     myPromptPay: () => `${base}/account/promptpay`,
   };

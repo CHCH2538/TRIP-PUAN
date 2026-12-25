@@ -8,6 +8,7 @@ import { readAppOriginEnv, readLineBotEnv, type LineBotEnv } from "../env";
 import { inAppSlipCheck } from "../slip-check";
 import { createLineClient } from "./client";
 import { appLinks } from "./links";
+import { afterSlipSent } from "./payment-notices";
 import { isValidLineSignature } from "./signature";
 import { handleLineEvents } from "./webhook";
 
@@ -67,6 +68,7 @@ export async function receiveLineWebhook(
           localeOf: lineUserLocale,
           links: appLinks({ liffId: env.liffId, origin: options.origin ?? readAppOriginEnv().APP_ORIGIN }),
           slips: { images: appwriteSlipImages(), check: inAppSlipCheck },
+          slipSent: (tripId, slipId) => options.defer(() => afterSlipSent(tripId, slipId)),
         },
         events,
       ),

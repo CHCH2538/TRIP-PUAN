@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import type { ActionResult } from "@/lib/action-result";
 import { revealAccount } from "@/server/account-reveal";
 import { getDataContext, runAction } from "@/server/data";
@@ -16,6 +17,7 @@ import {
   startSettlement,
   undoTransferSent,
 } from "@/server/data/settlement";
+import { afterTransferReceived, afterTransferSent } from "@/server/line/payment-notices";
 import type { SettlementActionResult } from "./_components/types";
 import { qrOf, transferHref } from "./view-data";
 
@@ -54,6 +56,9 @@ const sheetInput = (tripId: string, formData: FormData) => ({ tripId, transferId
 export async function markTransferSentAction(tripId: string, _state: SettlementActionResult | null, formData: FormData): Promise<SettlementActionResult> {
   const result = await runAction(markTransferSent, sheetInput(tripId, formData));
   if (!result.ok) return refused(result);
+  const { sentRowId } = result.data;
+  // SUC-116: the receiver hears it 1:1, after the response. Null: it was marked already. Never throws.
+  if (sentRowId) after(() => afterTransferSent(tripId, sentRowId));
   saved();
   return { ok: true, data: undefined };
 }
@@ -78,6 +83,8 @@ export async function undoTransferSentAction(tripId: string, _state: SettlementA
 export async function receiveTransferAction(tripId: string, _state: SettlementActionResult | null, formData: FormData): Promise<SettlementActionResult> {
   const result = await runAction(markTransferReceived, sheetInput(tripId, formData));
   if (!result.ok) return refused(result);
+  const { transferId } = result.data;
+  after(() => afterTransferReceived(tripId, transferId));
   saved();
   redirect(`${transferHref(tripId, result.data.transferId)}&celebrate=1`);
 }

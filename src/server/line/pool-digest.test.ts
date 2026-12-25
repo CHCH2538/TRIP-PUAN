@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { at, fake, guy, memberIdOf, prae, resetSlipTrip, setup, ton } from "@/test/slip-trip";
+import { at, fake, guy, memberIdOf, mint, prae, resetSlipTrip, send, setup, slipImage, slipRow, ton } from "@/test/slip-trip";
 import { getTakeBackFor, recordAdvance, recordOwnMoneyCost, takeBackFromPool } from "../data/advances";
 import { createGroupLinkCode, linkGroup } from "../data/group-links";
 import { recordPayment } from "../data/payments";
+import { createCollection } from "../data/collections";
+import { rejectSlip } from "../data/slip-review";
 import { deletePoolExpense, recordPoolExpense } from "../data/pool-expenses";
 import { archiveTrip } from "../data/trip-lifecycle";
 import type { LineClient, LineMessage } from "./client";
@@ -27,7 +29,7 @@ const line: LineClient = {
   },
   content: async () => new Uint8Array(),
 };
-const deps = () => ({ db: fake.db, line, links: appLinks({ liffId: "1234567890-AbCdEfGh", origin: "https://trippuan.example" }) });
+const deps = () => ({ db: fake.db, line, links: appLinks({ liffId: "1234567890-AbCdEfGh", origin: "https://trippuan.example" }), countdownImageUrl: "https://trippuan.example/cards/countdown-v1.png" });
 const run = (day = DAY, hhmm = "13:05") => sendPoolDigests(deps(), runAt(day, hhmm));
 const altText = () => pushes.at(-1)!.messages[0]!.altText as string;
 
@@ -244,11 +246,11 @@ describe("sent once (test 29)", () => {
     expect(pushes).toHaveLength(0);
   });
 
-  it("a push the month's 250 stops keeps its row with the result quota and is not tried again that day", async () => {
+  it("a push the month's 240 stops keeps its row with the result quota and is not tried again that day", async () => {
     const tripId = await newTrip();
     at(noon);
     await poolExpense(tripId);
-    fake.tables("push_log").push({ $id: "used", month: "2026-12", recipientCount: 250, messageType: "reminder" });
+    fake.tables("push_log").push({ $id: "used", month: "2026-12", recipientCount: 240, messageType: "reminder" });
     expect(await run()).toEqual({ sent: 0, skipped: 1 });
     expect(digestRows()).toEqual([expect.objectContaining({ result: "quota" })]);
     fake.tables("push_log").length = 0;
@@ -266,6 +268,108 @@ describe("sent once (test 29)", () => {
     await run("2026-12-11");
     expect(pushes).toHaveLength(2);
     expect(digestRows().map((row) => row.date)).toEqual([DAY, "2026-12-11"]);
+  });
+});
+
+// SUC-116: the Countdown card rides in the same push. กาย, แพร, ต้น and น้อง still owe ฿10,000; มิ้นท์ has paid.
+describe("the Countdown card (SUC-116)", () => {
+  const collectionId = () => fake.tables("collections")[0]!.$id;
+  const slipFrom = async (ctx: ReturnType<typeof guy>, tripId: string, ref: string) => {
+    await send(ctx, { tripId, collectionId: collectionId(), image: await slipImage(ref) });
+    return slipRow().$id;
+  };
+  const texts = () => JSON.stringify(pushes.at(-1)!.messages);
+
+  it("goes out alone on a day with no money out, says who sent only as counts, and leaves a row with no counts", async () => {
+    const tripId = await newTrip();
+    at(noon);
+    await slipFrom(guy(), tripId, "REF0001");
+    expect(await run()).toEqual({ sent: 1, skipped: 0 });
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0]!.to).toBe(GROUP);
+    // มิ้นท์'s payment by hand counts as sent; กาย is the one new today.
+    expect(altText()).toBe("วันนี้ส่งสลิปเพิ่มอีก 1 คน เหลืออีก 3 คน · เก็บเงินรอบที่ 1");
+    expect(texts()).toContain("ส่งแล้ว 2 จาก 5 คน");
+    expect(digestRows()).toEqual([expect.objectContaining({ tripId, date: DAY, expenseCount: 0, payBackCount: 0, takeBackCount: 0, result: "sent" })]);
+  });
+
+  it("with money out too, is one push with the digest first: it costs nothing more of the month", async () => {
+    const tripId = await newTrip();
+    at(noon);
+    await poolExpense(tripId);
+    await slipFrom(guy(), tripId, "REF0001");
+    await run();
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0]!.messages.map((m) => m.altText)).toEqual([expect.stringContaining("เงินออกจากกองกลาง"), expect.stringContaining("เหลืออีก 3 คน")]);
+    expect(fake.tables("push_log")).toEqual([expect.objectContaining({ recipientCount: 5, messageType: "pool-digest" })]);
+  });
+
+  it("a rejected Slip still counts, and the second one is nobody new: the group can't tell", async () => {
+    const tripId = await newTrip();
+    at(noon);
+    const slipId = await slipFrom(guy(), tripId, "REF0001");
+    await rejectSlip.execute(prae(), { tripId, slipId, reason: "ยอดไม่ตรง" });
+    await run();
+    expect(altText()).toContain("วันนี้ส่งสลิปเพิ่มอีก 1 คน เหลืออีก 3 คน");
+
+    at("2026-12-11T05:00:00.000Z");
+    await slipFrom(guy(), tripId, "REF0002");
+    expect(await run("2026-12-11")).toEqual({ sent: 0, skipped: 0 });
+    expect(pushes).toHaveLength(1);
+  });
+
+  it("one card for each Collection someone sent for, the soonest due first", async () => {
+    const tripId = await newTrip();
+    const second = await createCollection.execute(ton(), { tripId, name: "ค่าที่พัก", amount: "3,000", dueDate: "2027-01-02" });
+    at(noon);
+    await slipFrom(guy(), tripId, "REF0001");
+    await send(mint(), { tripId, collectionId: second.collectionId, image: await slipImage("REF0002") });
+    await run();
+    expect(pushes[0]!.messages.map((m) => m.altText)).toEqual([expect.stringContaining("ค่าที่พัก"), expect.stringContaining("เก็บเงินรอบที่ 1")]);
+  });
+
+  it("stops at 150 of the month alone, while the digest still goes", async () => {
+    const tripId = await newTrip();
+    at(noon);
+    await slipFrom(guy(), tripId, "REF0001");
+    fake.tables("push_log").push({ $id: "used", month: "2026-12", recipientCount: 146, messageType: "reminder" });
+    expect(await run()).toEqual({ sent: 0, skipped: 1 });
+    expect(digestRows()).toEqual([expect.objectContaining({ result: "quota" })]);
+
+    at("2026-12-11T05:00:00.000Z");
+    await poolExpense(tripId);
+    await slipFrom(mint(), tripId, "REF0002").catch(() => undefined);
+    expect(await run("2026-12-11")).toEqual({ sent: 1, skipped: 0 });
+  });
+
+  it("nothing on a Closed Trip, once the Settlement started, for a Slip with no Collection, or one sent after 20:00", async () => {
+    const tripId = await newTrip();
+    at(noon);
+    await slipFrom(guy(), tripId, "REF0001");
+    const trip = fake.tables("trips").find((t) => t.$id === tripId)!;
+    trip.closedAt = noon;
+    await run();
+    trip.closedAt = null;
+    fake.tables("settlements").push({ $id: tripId, tripId, startedAt: noon });
+    await run();
+    fake.tables("settlements").length = 0;
+    const slip = slipRow();
+    await run("2026-12-09");
+    await run("2026-12-11");
+    slip.collectionId = null;
+    await run();
+    expect(pushes).toHaveLength(0);
+    expect(digestRows()).toHaveLength(0);
+  });
+
+  it("a Countdown that fails never costs the group its digest", async () => {
+    const tripId = await newTrip();
+    at(noon);
+    await poolExpense(tripId);
+    await slipFrom(guy(), tripId, "REF0001");
+    expect(await sendPoolDigests({ ...deps(), countdownImageUrl: "http://localhost:3000/cards/countdown-v1.png" }, runAt(DAY))).toEqual({ sent: 1, skipped: 0 });
+    expect(pushes[0]!.messages).toHaveLength(1);
+    expect(altText()).toContain("เงินออกจากกองกลาง");
   });
 });
 
