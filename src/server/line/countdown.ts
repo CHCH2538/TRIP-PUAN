@@ -17,7 +17,8 @@ import { tripThemeKey } from "./messages";
  * sent a first Slip for in the 24 hours to 20:00, while someone is still left (src/domain/countdown.ts).
  *
  * Group rule (SUC-77): counts and the Collection's name only. A rejected Slip still counts as sent, so the
- * number never goes down and nobody in the group can tell. Nothing about it is stored.
+ * number never goes down and this card alone can't tell the group. Next to the paid and waiting counts of the
+ * "ใครจ่ายแล้ว" reply it still could. Nothing about it is stored.
  */
 
 /** A push takes at most 5 messages, and the Pool digest is one. */
