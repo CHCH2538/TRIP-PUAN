@@ -33,7 +33,8 @@ import { botLocale, botStrings, inLanguage } from "./reply-language";
 import { slipImageReply, slipPostbackReply } from "./slips";
 
 /**
- * What the bot does with each webhook event (SUC-16). Every answer is a reply (free), never a push.
+ * What the bot does with each webhook event (SUC-16). Every answer is a reply (free), never a push;
+ * the one push is to the Money holder, 1:1, when a Slip came in (SUC-116, `slipSent`).
  * Group rule (SUC-36): in a group the bot answers only an exact keyword or the link command and stays
  * silent on everything else; in a 1:1 chat it answers everything. The help word (SUC-49) answers anyone
  * in a group, since its card carries no money and no names. Group replies carry no Member name and no ฿
@@ -55,6 +56,8 @@ export type BotDeps = {
   links: AppLinks;
   /** Where Slip images are kept and how a Slip is checked (SUC-17), as the app's send uses. */
   slips: SlipDeps;
+  /** SUC-116: tells the Money holder 1:1 that a Slip came in through the chat, as the app's send does. Runs later: the sender's reply never waits for it. */
+  slipSent(tripId: string, slipId: string): void;
 };
 
 const lineUserId = z.string().regex(/^U[0-9a-f]{32}$/);

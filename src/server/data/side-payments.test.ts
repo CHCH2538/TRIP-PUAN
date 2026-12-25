@@ -601,7 +601,7 @@ describe("history and reach (ADR 0010 section 7)", () => {
     expect(ids.guy).toBeTruthy();
   });
 
-  it("test 31: no mutation sends a LINE message, makes a network call or writes push_log", async () => {
+  it("test 31: no mutation itself sends a LINE message, makes a network call or writes push_log (SUC-116: its Server Action tells the other side 1:1)", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const { tripId, ids, a, b } = await guyOwesPrae();
     const first = await payOf(guy(), tripId, [a]);

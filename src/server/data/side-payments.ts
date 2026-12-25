@@ -27,7 +27,8 @@ import { acceptsChanges, getTripRecord, rowId, type TripRecord } from "./trips";
  * ticked Side expense IDs: the receiver, the sender, every amount and the total come from the database,
  * in integer satang. Each Side expense is paid once (the item row's fixed ID is the lock), a Side payment
  * moves one step at a time (a fixed Change history row ID from `step`), and only a confirmed one reaches a
- * Balance. No LINE message of any kind, and no tool of an AI app.
+ * Balance. Nothing here sends a LINE message (the Server Actions do, 1:1 only: SUC-116, ADR 0010 section 7),
+ * and none of these is a tool of an AI app.
  *
  * Six mutations, each re-checking everything in `run` that `authorize` checked.
  */
@@ -283,7 +284,11 @@ async function mustMatchSideExpenses(ctx: Ctx, mutation: string, payment: SidePa
   );
 }
 
-/** The sender says they sent it ("โอนแล้ว"): `to_pay` to `sent`. The Side expenses are checked and guarded again. */
+/**
+ * The sender says they sent it ("โอนแล้ว"): `to_pay` to `sent`. The Side expenses are checked and guarded again.
+ * Returns which time round this is (SUC-116): "first", or when the receiver last said it hadn't arrived. An
+ * undo clears that, so undo and "sent" again is a round the receiver was already told about.
+ */
 export const markSideExpensePaymentSent = defineMutation({
   name: "markSideExpensePaymentSent",
   input: moveInput,
@@ -291,11 +296,12 @@ export const markSideExpensePaymentSent = defineMutation({
     mustBeAsShown(markSideExpensePaymentSent.name, (await standingOn(ctx, markSideExpensePaymentSent.name, input, "sender")).payment, input, "to_pay");
     return true;
   },
-  run: async (ctx, input): Promise<void> => {
+  run: async (ctx, input): Promise<{ round: string }> => {
     const mutation = markSideExpensePaymentSent.name;
     const s = await standingOn(ctx, mutation, input, "sender");
     mustBeAsShown(mutation, s.payment, input, "to_pay");
     await applyMove(ctx, mutation, s, { action: "side_payment_sent", data: { status: "sent", sentAt: new Date().toISOString(), notReceivedAt: null }, guard: true });
+    return { round: s.payment.notReceivedAt ?? "first" };
   },
 });
 

@@ -35,6 +35,7 @@ const deps = (): BotDeps => ({
   localeOf: async () => "th",
   links: appLinks({ liffId: "1234567890-AbCdEfGh", origin: "https://trippuan.example" }),
   slips: { images: fakeSlipImages().images, check: async () => ({ qr: "unreadable" }) },
+  slipSent: () => {},
 });
 const as = (actor: Actor): MutationContext => ({ actor, db: fake.db });
 const at = (iso: string) => vi.setSystemTime(new Date(iso));

@@ -388,12 +388,13 @@ The designer's earlier line that an Advance waits until a Money holder can appro
 **The LINE quota** (PM, Jira 12352 point 18; security, Jira 12355 change 7).
 - The digest shares LINE's free 300 pushes a month with every other push type and every Trip.
 - A digest to a group counts once per Member, as every group push does (`sendPush`).
-- **The digest is refused once the month has used 250.** So the last 50 stay for receiving-account notices only (SUC-95, ADR 0008).
-- **A digest that would take the month past 250 is refused too** (security, Jira 12364 change 6). With 248 used, a digest to a group of 5 is refused. With 245 used, it is sent, and the month stands at 250.
-- **The digest stops at 250, like every push type except receiving-account notices.** Only those go on to 300 (SUC-95). A reminder is refused at 250 too.
-- How it is checked: `capFor` in `src/server/line/push.ts`, one shared cap of 250 for every type but receiving-account. The push is logged, the month is summed, and over 250 the entry is taken back and nothing is sent.
+- **The digest is refused once the month has used 240** (SUC-116, 25 Dec 2026; it was 250). Due-date reminders go on to 250, and the last 50 stay for receiving-account notices only (SUC-95, ADR 0008).
+- **A digest that would take the month past 240 is refused too** (security, Jira 12364 change 6). With 238 used, a digest to a group of 5 is refused. With 235 used, it is sent, and the month stands at 240.
+- **What stops first** (SUC-116, `PUSH_CAPS` in `push.ts`): the Countdown card alone at 150, "confirmed" to a payer at 180, "sent" to a receiver and "rejected" or "not received" to a payer at 220, celebrations and this digest at 240, reminders at 250. Only receiving-account notices go on to 300 (SUC-95).
+- **The Countdown cards ride in the same push** (SUC-116): how many Members sent a first Slip for a Collection in the window and how many are left, at most 4 cards, after the digest card. LINE counts people, not messages, so they cost nothing on a day with a digest. A day with no outflow but a Countdown is one push of its own, with a `digests_sent` row whose counts are 0. No name and no ฿; "sent" counts a rejected Slip too, so the group can't tell. None when under 3 Members owe, when nobody is left, once the Settlement started, or on a Closed Trip.
+- How it is checked: `PUSH_CAPS` in `src/server/line/push.ts`, one number for each push type. The push is logged, the month is summed, and over the number the entry is taken back and nothing is sent.
 - A refused digest keeps its `digests_sent` row with the result `quota`, and is not tried again that day.
-- 250 is PM's pick. PM asks the owner later whether to stay inside the free 300 or pay for more. Until then 250 stands. Owner, 6 Dec: the reserve of 50 is for receiving-account notices only (SUC-95, ADR 0008).
+- 250 is PM's pick. PM asks the owner later whether to stay inside the free 300 or pay for more. Until then 250 stands, 240 for the digest itself (SUC-116). Owner, 6 Dec: the reserve of 50 is for receiving-account notices only (SUC-95, ADR 0008).
 
 ### 8. AI apps
 
@@ -476,7 +477,7 @@ The designer's earlier line that an Advance waits until a Money holder can appro
     - the limit of 49: one cost at minus ฿500 and 49 newer costs of ฿100 give a `most` of ฿4,400, and ฿4,401 is refused. With more than 49 costs still owed, `most` is never more than the oldest 49 are owed.
 37. (Section 4.) A take-back is refused once the Settlement has started, also when the Settlement starts between `authorize` and `run`. Nothing is written.
 38. (Sections 2 and 4.) Past the per-person write limit, `recordOwnMoneyCost` and `takeBackFromPool` are refused and nothing is written.
-39. (Section 7.) The quota: a digest is refused once the month has used 250, and so is a reminder; a receiving-account notice is still sent then. The edge: with 248 used, a digest to a group of 5 is refused; with 245 used, it is sent. A digest to a group counts once per Member. A refused digest keeps its row with `quota` and is not retried that day.
+39. (Section 7.) The quota: a digest is refused once the month has used 240 (SUC-116; it was 250), and a reminder at 250; a receiving-account notice is still sent then. The edge: with 238 used, a digest to a group of 5 is refused; with 235 used, it is sent. A digest to a group counts once per Member. A refused digest keeps its row with `quota` and is not retried that day.
 40. (Sections 2 and 5.) On a "decide later" Trip: the Trip creator's own-money cost counts at once; the Trip creator approves another Member's Advance; no screen says that no Money holder is set, and the lines name the creator.
 
 ## Consequences

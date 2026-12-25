@@ -14,6 +14,7 @@ import { recordPayment } from "../data/payments";
 import { recordPoolExpense } from "../data/pool-expenses";
 import { acceptMoneyHolder, changeReceivingAccount, proposeMoneyHolder } from "../data/pool-wallets";
 import { getSettlementFor, startSettlement } from "../data/settlement";
+import { rejectSlip } from "../data/slip-review";
 import { receiveSlip } from "../data/slips";
 import { archiveTrip } from "../data/trip-lifecycle";
 import { createTrip } from "../data/trips";
@@ -89,7 +90,7 @@ const line: LineClient = {
   push: async (to, messages) => void (to === GROUP && toGroup.push(...messages.map((message) => ({ from: "push", message })))),
   content: async (messageId) => content.get(messageId)!,
 };
-const botDeps = (): BotDeps => ({ db: fake.db, line, findActor: async (id) => accounts.get(id) ?? null, localeOf: async () => "th", links, slips: slipDeps() });
+const botDeps = (): BotDeps => ({ db: fake.db, line, findActor: async (id) => accounts.get(id) ?? null, localeOf: async () => "th", links, slips: slipDeps(), slipSent: () => {} });
 
 const event = (userId: string, rest: object) => handleLineEvents(botDeps(), [{ replyToken: `reply-${nextId++}`, source: { type: "group", groupId: GROUP, userId }, ...rest }]);
 const say = (text: string, userId = GUY) => event(userId, { type: "message", message: { type: "text", id: "1", text } });
@@ -362,9 +363,22 @@ describe("the strict rule: no Member name and no ฿ figure in anything a LINE g
     await pay(tripId, collectionId, "กาย");
     await recordPoolExpense.execute(prae(), { tripId, note: "", chargedTo: "all", spentOn: "2026-12-03", title: "ราเมน", amount: "300", categoryId: "food" });
     await recordPoolExpense.execute(prae(), { tripId, note: "", chargedTo: "all", spentOn: "2026-12-03", title: "แท็กซี่", amount: "450", categoryId: "transport" });
-    expect(await sendPoolDigests({ db: fake.db, line, links }, new Date("2026-12-03T13:05:00.000Z"))).toEqual({ sent: 1, skipped: 0 });
+    expect(await sendPoolDigests({ db: fake.db, line, links, countdownImageUrl: "https://trippuan.example/cards/countdown-v1.png" }, new Date("2026-12-03T13:05:00.000Z"))).toEqual({ sent: 1, skipped: 0 });
     expect(words()).toContain("เงินออกจากกองกลาง");
     expect(words()).toContain("2 รายการ");
+    expectStrictRule(1);
+  });
+
+  // SUC-116: the Countdown card goes out with the digest, among real names, amounts and a rejected Slip.
+  it("the Countdown card: counts and the Collection's name only, and nothing says a Slip was rejected", async () => {
+    const { tripId } = await linkedTrip();
+    for (const [ref, userId] of [["REF9101", GUY], ["REF9102", MINT]] as const) await sendSlip(ref, userId);
+    await rejectSlip.execute(prae(), { tripId, slipId: fake.tables("slips").find((s) => s.memberId === memberIdOf("กาย"))!.$id, reason: "ยอดไม่ตรง" });
+    toGroup = [];
+    expect(await sendPoolDigests({ db: fake.db, line, links, countdownImageUrl: "https://trippuan.example/cards/countdown-v1.png" }, new Date("2026-12-03T13:05:00.000Z"))).toEqual({ sent: 1, skipped: 0 });
+    expect(words()).toContain("วันนี้ส่งสลิปเพิ่มอีก 2 คน");
+    expect(words()).toContain("ส่งแล้ว 2 จาก 5 คน");
+    expect(words()).not.toMatch(/ไม่ผ่าน|ยอดไม่ตรง|จ่ายแล้ว|ยืนยัน/);
     expectStrictRule(1);
   });
 

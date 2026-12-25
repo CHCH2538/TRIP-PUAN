@@ -11,6 +11,14 @@ import type { Scope } from "../oauth/scopes";
 import { callTool, type CallerApp, type Tool, type ToolOutcome } from "./registry";
 import { confirmSlipTool, TOOLS, type SlipProof } from "./tools";
 
+/** The 1:1 LINE messages the tools ask for (SUC-116): what, the Trip and the record. */
+const told = vi.fn<(...args: string[]) => Promise<void>>(async () => undefined);
+vi.mock("../line/payment-notices", () => ({
+  afterTransferSent: (...args: string[]) => told("transfer", ...args),
+  afterSlipRejected: (...args: string[]) => told("rejected", ...args),
+  afterSlipConfirmed: (...args: string[]) => told("confirmed", ...args),
+}));
+
 /** The write tools (SUC-29 PR 3, SUC-89) against real mutations in the fake DB, through the ctx the MCP route builds. */
 
 /** The scope each consent box grants (ADR 0007 section 4), written out here on purpose: the names a stored connection holds. */
@@ -117,6 +125,7 @@ const EXCLUDED = [
 ];
 
 beforeEach(() => {
+  told.mockClear();
   resetSlipTrip();
 });
 
@@ -509,12 +518,17 @@ describe("SUC-61's six history actions, written through Claude (security conditi
     expect(await written(guy(), "mark_transfer_sent", { tripId, transferId: mine.transferId, version: view.version })).toEqual(
       one("settlement_transfer_sent"),
     );
+    // SUC-116: the receiver is told as from the app, once; the AI app sees nothing of that.
+    expect(told.mock.calls).toEqual([["transfer", tripId, `${mine.transferId}-0`]]);
+    expect(dataOf(await run(guy(), "mark_transfer_sent", { tripId, transferId: mine.transferId, version: view.version }))).toEqual({ transferId: mine.transferId });
+    expect(told).toHaveBeenCalledTimes(1);
   });
 
   it("reject_slip writes exactly one slip_rejected row with the app's host, and get_change_history keeps it from other Members", async () => {
     const { tripId, collectionId } = await setup();
     await send(guy(), { tripId, collectionId, image: await slipImage("REF0500") });
     expect(await written(prae(), "reject_slip", { tripId, slipId: slipRow().$id, reason: "ยอดไม่ตรง" })).toEqual(one("slip_rejected"));
+    expect(told.mock.calls).toEqual([["rejected", tripId, slipRow().$id]]);
 
     const read = async (ctx: MutationContext) =>
       JSON.stringify(dataOf(await callTool(TOOLS, "get_change_history", { tripId }, { ctx, grantId: randomUUID(), scopes: ["trips:read"], app: CLAUDE })));

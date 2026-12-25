@@ -16,6 +16,7 @@ import { listSideExpensesFor, recordSideExpense, updateSideExpense } from "../da
 import { confirmSlip, listSlipsToReviewFor, rejectSlip } from "../data/slip-review";
 import { getTripHomeFor } from "../data/trip-home";
 import { listTripsFor } from "../data/trips";
+import { afterSlipConfirmed, afterSlipRejected, afterTransferSent } from "../line/payment-notices";
 import { READ_SCOPE, WRITE_SCOPE, type WriteBox } from "../oauth/scopes";
 import { defineTool, type Tool } from "./registry";
 import { settlementWithoutAccounts } from "./unverified-app";
@@ -192,7 +193,10 @@ export const confirmSlipTool = (proofOf: SlipProofReader): Tool =>
       if (!proof?.receiverIsPoolWallet || proof.amountSatang === null) {
         throw new InvalidInputError("confirm_slip", [{ path: "slipId", code: "slip_check_unproven" }]);
       }
-      return confirmSlip.execute(ctx, { tripId, slipId, amount: bahtText(proof.amountSatang) });
+      const confirmed = await confirmSlip.execute(ctx, { tripId, slipId, amount: bahtText(proof.amountSatang) });
+      // SUC-116: the same 1:1 message as from the app. Never throws. Also below, for a reject and a sent transfer.
+      await afterSlipConfirmed(tripId, slipId);
+      return confirmed;
     },
   });
 
@@ -594,7 +598,11 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
       title: "Reject a Slip",
       description: describeWrite("For the Money holder: rejects a waiting Slip with a reason only its sender sees. Nothing is counted; the Member shows as unpaid again."),
       args: z.object({ tripId: id, slipId: id.describe("From list_slips_to_review."), reason: text.describe("1 to 200 characters.") }).strict(),
-      handler: async (ctx, args) => (await rejectSlip.execute(ctx, args), done),
+      handler: async (ctx, args) => {
+        await rejectSlip.execute(ctx, args);
+        await afterSlipRejected(args.tripId, args.slipId);
+        return done;
+      },
     }),
   ],
 
@@ -716,7 +724,11 @@ export const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
           version: z.string().regex(/^[0-9a-f]{16}$/).describe("get_settlement's version: refused as changed when the Settlement moved on since."),
         })
         .strict(),
-      handler: (ctx, args) => markTransferSent.execute(ctx, args),
+      handler: async (ctx, args) => {
+        const { transferId, sentRowId } = await markTransferSent.execute(ctx, args);
+        if (sentRowId) await afterTransferSent(args.tripId, sentRowId);
+        return { transferId };
+      },
     }),
   ],
 ]);

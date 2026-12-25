@@ -1,16 +1,19 @@
 import "server-only";
 import type { TablesDB } from "node-appwrite";
-import { countOutflows, digestDayOf, outflowTotal } from "@/domain/pool-digest";
+import { countOutflows, digestDayOf, digestWindow, outflowTotal } from "@/domain/pool-digest";
 import { claimDigest, markDigest } from "../data/digests-sent";
 import { tablesDb } from "../data/db";
 import { listRepaymentRows } from "../data/advance-repayments";
 import { listExpenseRows } from "../data/pool-expenses";
 import { listLinkedTripIds } from "../data/group-links";
+import { listSlipRowsSentIn } from "../data/slips";
 import { getTripRecord } from "../data/trips";
 import { isCronRequest } from "../cron-auth";
 import { readAppOriginEnv, readCronEnv, readLineBotEnv } from "../env";
+import { COUNTDOWN_IMAGE_PATH } from "./cards/countdown";
 import { poolDigestCard } from "./cards/pool-digest";
-import { createLineClient, type LineClient } from "./client";
+import { createLineClient, type LineClient, type LineMessage } from "./client";
+import { countdownCards } from "./countdown";
 import { appLinks, type AppLinks } from "./links";
 import { tripThemeKey } from "./messages";
 import { sendPush } from "./push";
@@ -21,20 +24,24 @@ import { sendPush } from "./push";
  * expense paid from the Pool, a pay-back, a take-back (src/domain/pool-digest.ts). Not for an Archived
  * Trip; a Closed Trip's last day still gets its digest while the group is linked.
  *
+ * SUC-116: the same push carries the Countdown cards (countdown.ts) on a day someone sent a first Slip. A day
+ * with no money out still gets those, as a push of its own that stops much sooner in the month (push.ts).
+ *
  * Idempotent: a marker row (digests_sent, unique on Trip and Bangkok day) is written before the push, so
  * a rerun on the same day, or two runs at once, never sends twice. A push skipped for the quota (the
- * digest stops at 250 of the month's 300, push.ts) or refused by LINE keeps its marker and is not retried.
+ * digest stops at 240 of the month's 300, push.ts) or refused by LINE keeps its marker and is not retried.
  *
  * Logs counts only: never a group ID, a name, an amount or a message.
  */
 
-type Deps = { db: TablesDB; line: LineClient; links: AppLinks };
+type Deps = { db: TablesDB; line: LineClient; links: AppLinks; /** Absolute HTTPS URL of the Countdown card's picture. */ countdownImageUrl: string };
 export type DigestRun = { sent: number; skipped: number };
 
 export async function sendPoolDigests(deps: Deps, now: Date = new Date()): Promise<DigestRun> {
   const { db } = deps;
   const day = digestDayOf(now);
-  const linked = await listLinkedTripIds(db);
+  const window = digestWindow(day);
+  const [linked, sentSlips] = await Promise.all([listLinkedTripIds(db), orNone(() => listSlipRowsSentIn(db, window))]);
   const run: DigestRun = { sent: 0, skipped: 0 };
 
   for (const tripId of linked) {
@@ -44,18 +51,19 @@ export async function sendPoolDigests(deps: Deps, now: Date = new Date()): Promi
     const [expenses, repayments] = await Promise.all([listExpenseRows(db, tripId), listRepaymentRows(db, tripId)]);
     // listExpenseRows leaves out every Advance, an own-money cost too: that one counts only when taken back.
     const counts = countOutflows({ expenses, repayments }, day);
-    if (outflowTotal(counts) === 0) continue;
+    const outflowCount = outflowTotal(counts);
+    const countdown = await orNone(() => countdownCards(deps, trip, sentSlips, window));
+    if (outflowCount === 0 && countdown.length === 0) continue;
 
     const marker = await claimDigest(db, { tripId, date: day, ...counts });
     if (!marker) continue;
 
-    const card = poolDigestCard({
-      tripName: trip.name,
-      themeKey: tripThemeKey(trip.look),
-      outflowCount: outflowTotal(counts),
-      poolLogUrl: deps.links.poolLog(tripId, day),
-    });
-    const result = await sendPush({ db, line: deps.line }, { tripId, type: "pool-digest", messages: [card] });
+    const digest: LineMessage[] =
+      outflowCount === 0
+        ? []
+        : [poolDigestCard({ tripName: trip.name, themeKey: tripThemeKey(trip.look), outflowCount, poolLogUrl: deps.links.poolLog(tripId, day) })];
+    // The Countdown last: the newest message is the one a group sees. Its push type follows what matters more.
+    const result = await sendPush({ db, line: deps.line }, { tripId, type: outflowCount === 0 ? "countdown" : "pool-digest", messages: [...digest, ...countdown] });
     await markDigest(db, marker, result.sent ? "sent" : result.reason);
     if (result.sent) run.sent += 1;
     else run.skipped += 1;
@@ -64,12 +72,24 @@ export async function sendPoolDigests(deps: Deps, now: Date = new Date()): Promi
   return run;
 }
 
+/** The Countdown is for fun: a failure there never costs a group its Pool digest. Logs the error's name only. */
+async function orNone<T>(read: () => Promise<T[]>): Promise<T[]> {
+  try {
+    return await read();
+  } catch (error) {
+    console.error("Countdown failed:", error instanceof Error ? error.name : "unknown error");
+    return [];
+  }
+}
+
 function defaultJob(): Promise<DigestRun> {
   const env = readLineBotEnv();
+  const origin = readAppOriginEnv().APP_ORIGIN;
   return sendPoolDigests({
     db: tablesDb(),
     line: createLineClient({ channelAccessToken: env.channelAccessToken }),
-    links: appLinks({ liffId: env.liffId, origin: readAppOriginEnv().APP_ORIGIN }),
+    links: appLinks({ liffId: env.liffId, origin }),
+    countdownImageUrl: new URL(COUNTDOWN_IMAGE_PATH, origin).toString(),
   });
 }
 

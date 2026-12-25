@@ -2,11 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import type { ActionResult } from "@/lib/action-result";
 import { getDataContext, runAction } from "@/server/data";
 import { approveAdvance, deleteAdvance, recordAdvance, recordAdvanceRepayment, recordOwnMoneyCost, rejectAdvance, updateAdvance } from "@/server/data/advances";
 import { isClosedTripFor } from "@/server/data/pool-expenses";
 import { appwriteReceiptImages } from "@/server/data/receipt-images";
+import { afterAdvanceRepaid } from "@/server/line/payment-notices";
 import { poolExpenseInput } from "../expenses/form-data";
 import type { AdvanceActionResult } from "./types";
 
@@ -128,5 +130,8 @@ export async function recordAdvanceRepaymentAction(
     }
     return refused(tripId, result);
   }
-  saved(`${advancePath(tripId, expenseId)}?paidBack=${encodeURIComponent(result.data.repaymentId)}`);
+  const { repaymentId } = result.data;
+  // SUC-116: the Member paid back hears it 1:1, after the response. Never throws.
+  after(() => afterAdvanceRepaid(tripId, repaymentId));
+  saved(`${advancePath(tripId, expenseId)}?paidBack=${encodeURIComponent(repaymentId)}`);
 }

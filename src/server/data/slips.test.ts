@@ -37,7 +37,7 @@ describe("sendSlip: a readable, new Slip (SUC-12, SUC-13)", () => {
     const withExif = await sharp(await fakeSlipJpeg(slipQrText("014", "REF0001"))).withMetadata({ exif: { IFD0: { Make: "Phone" } } }).jpeg().toBuffer();
     // The request carries no amount the server would use.
     const result = await send(guy(), { tripId, collectionId, image: new Uint8Array(withExif), amount: 1 });
-    expect(result).toEqual({ outcome: "sent", sentAt: "2026-12-03T03:00:00.000Z" });
+    expect(result).toEqual({ outcome: "sent", sentAt: "2026-12-03T03:00:00.000Z", slipId: slipRow().$id });
 
     expect(slipRow()).toMatchObject({ status: "waiting", qrStatus: "ok", memberId: memberIdOf("กาย"), holderMemberId: memberIdOf("แพร"), holderChanged: false });
     expect(slipRow().qrKey).toMatch(/^[0-9a-f]{64}$/);
@@ -100,7 +100,7 @@ describe("unreadable Slips: retake or send anyway (SUC-12, SUC-13)", () => {
     expect(bucket.files.has(slipRow().$id)).toBe(true);
 
     const sent = await sendUnreadableSlip.execute(guy(), { tripId, collectionId, slipId: slipRow().$id });
-    expect(sent).toEqual({ outcome: "sent", sentAt: "2026-12-03T03:00:00.000Z" });
+    expect(sent).toEqual({ outcome: "sent", sentAt: "2026-12-03T03:00:00.000Z", slipId: slipRow().$id });
     expect(slipRow()).toMatchObject({ status: "waiting", qrStatus: "unreadable" });
     expect(fake.tables("payments")).toEqual([expect.objectContaining({ amountSatang: 1_000_000, status: "waiting" })]);
   });
@@ -156,6 +156,7 @@ describe("receiveSlip: the shared intake (app and bot, SUC-17)", () => {
     expect(await receiveSlip(fake.db, { tripId, collectionId, memberId, bytes: await slipImage("REF0600"), now }, slipDeps())).toEqual({
       outcome: "sent",
       sentAt: "2026-12-03T05:00:00.000Z",
+      slipId: expect.any(String),
     });
     expect(fake.tables("payments").at(-1)).toMatchObject({ collectionId, amountSatang: 1_000_000, status: "waiting", receivedDate: "2026-12-03" });
     expect(await receiveSlip(fake.db, { tripId, collectionId, memberId: memberIdOf("มิ้นท์"), bytes: await slipImage(null), now }, slipDeps())).toMatchObject({

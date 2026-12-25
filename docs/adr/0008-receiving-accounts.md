@@ -121,7 +121,7 @@ The notices in section 6 are the controls that make the 1-hour wait safe, so the
 
 - LINE's free plan gives 300 pushes a month, shared by all Trips. A push to a group counts once per Member.
 - **A reserve of 50.** Pushes 251 to 300 of the month are for the receiving-account notices only: the 1:1 Personal account notices and the Trip account notices (push type `receiving-account`).
-- **Everything else stops at 250 used:** reminders, celebrations, the daily Pool digest, and any push type added later. It is an allow-list: a new type is capped at 250 until this section names it.
+- **Everything else stops at 250 used:** reminders, celebrations, the daily Pool digest, and any push type added later. It is an allow-list: a new type is capped at 250 until this section names it. SUC-116 (25 Dec 2026) made some of them stop sooner, in a set order with reminders last (ADR 0009 section 7).
 - **A group push that would pass 250 is refused whole,** never sent to part of the group. A notice is refused only when it would pass 300.
 - The rule lives in one place, the quota check in `src/server/line/push.ts` (`MONTHLY_PUSH_CAP`, `PUSH_RESERVE`), so no caller can skip it.
 - The app stays on the free plan (300).

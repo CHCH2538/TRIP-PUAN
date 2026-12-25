@@ -5,6 +5,17 @@ const redirect = vi.fn((url: string) => {
   throw new Error(`redirect ${url}`);
 });
 vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
+/** What `after` was given: the work that runs once the response is out. */
+const later: Array<() => unknown> = [];
+vi.mock("next/server", () => ({ after: (task: () => unknown) => void later.push(task) }));
+const afterSidePaymentSent = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+const afterSidePaymentConfirmed = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+const afterSidePaymentNotReceived = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+vi.mock("@/server/line/payment-notices", () => ({
+  afterSidePaymentSent: (...args: unknown[]) => afterSidePaymentSent(...args),
+  afterSidePaymentConfirmed: (...args: unknown[]) => afterSidePaymentConfirmed(...args),
+  afterSidePaymentNotReceived: (...args: unknown[]) => afterSidePaymentNotReceived(...args),
+}));
 const runAction = vi.fn();
 vi.mock("@/server/data", () => ({ runAction: (...args: unknown[]) => runAction(...args) }));
 vi.mock("@/server/data/side-payments", () => ({
@@ -27,6 +38,8 @@ const refusedWith = (path: string, code: string) => ({ ok: false, error: "invali
 
 beforeEach(() => {
   runAction.mockReset();
+  later.length = 0;
+  for (const notice of [afterSidePaymentSent, afterSidePaymentConfirmed, afterSidePaymentNotReceived]) notice.mockClear();
   redirect.mockClear();
 });
 
@@ -98,6 +111,29 @@ describe("the moves", () => {
     expect(runAction).toHaveBeenLastCalledWith({ name: "undo" }, { tripId: "t1", paymentId: "p1", step: 2 });
     await notReceivedAction("t1", null, move);
     expect(runAction).toHaveBeenLastCalledWith({ name: "notReceived" }, { tripId: "t1", paymentId: "p1", step: 2 });
+  });
+
+  it("tell the other side 1:1 after sent, not received and confirm (SUC-116), and only then", async () => {
+    runAction.mockResolvedValue({ ok: true, data: { round: "first" } });
+    await markSentAction("t1", null, move);
+    await notReceivedAction("t1", null, move);
+    await confirmSidePaymentAction("t1", null, move).catch(() => undefined);
+    expect(afterSidePaymentSent).not.toHaveBeenCalled();
+    expect(later).toHaveLength(3);
+    for (const task of later) await task();
+    expect(afterSidePaymentSent.mock.calls).toEqual([["t1", "p1", "first"]]);
+    expect(afterSidePaymentNotReceived.mock.calls).toEqual([["t1", "p1"]]);
+    expect(afterSidePaymentConfirmed.mock.calls).toEqual([["t1", "p1"]]);
+
+    later.length = 0;
+    await undoSentAction("t1", null, move);
+    await cancelSidePaymentAction("t1", null, move).catch(() => undefined);
+    await soloConfirmAction("t1", null, move).catch(() => undefined);
+    runAction.mockResolvedValue({ ok: false, error: "forbidden" });
+    await markSentAction("t1", null, move);
+    await notReceivedAction("t1", null, move);
+    await confirmSidePaymentAction("t1", null, move);
+    expect(later).toHaveLength(0);
   });
 
   it("confirm opens the payment with confirmed=1, cancel with cancelled=1", async () => {

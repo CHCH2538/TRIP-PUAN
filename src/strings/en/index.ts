@@ -9,7 +9,9 @@ import { bot } from "./bot";
 import { botCelebration } from "./bot-celebration";
 import { botMoney } from "./bot-money";
 import { botReceivingAccount } from "./bot-receiving-account";
+import { botCountdown } from "./bot-countdown";
 import { botDigest } from "./bot-digest";
+import { botPayment } from "./bot-payment";
 import { botReminder } from "./bot-reminder";
 import { botSlip } from "./bot-slip";
 import { claudeConnection } from "./claude-connection";
@@ -103,6 +105,8 @@ export const en = {
   botSlip,
   botReminder,
   botDigest,
+  botCountdown,
+  botPayment,
   botCelebration,
   lineGroup,
   share,

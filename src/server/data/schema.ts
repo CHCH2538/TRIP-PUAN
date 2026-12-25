@@ -456,6 +456,7 @@ export const SCHEMA: TableSpec[] = [
       { key: "month", type: "varchar", size: 7, required: true },
       // How many people the push reached: LINE counts a push to a group once per person in it.
       { key: "recipientCount", type: "integer", required: true, min: 1, max: 100000 },
+      // SUC-116: "payment-sent" and "countdown" are logged as "slip-confirmed" and "pool-digest" (push-log.ts).
       { key: "messageType", type: "enum", required: true, elements: ["reminder", "slip-confirmed", "slip-rejected", "celebration", "receiving-account", "pool-digest"] },
       // SUC-95: own-account (Personal account) 1:1 notices only: `<sha256 hex of the LINE user ID>:<Bangkok day
       // YYYY-MM-DD>`, to cap them at 5 a person a day and 20 a month (equal, and startsWith on `<sha256>:<YYYY-MM>`). No LINE ID is stored. Unset on every other row.

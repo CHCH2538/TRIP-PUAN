@@ -5,7 +5,7 @@ import { addNameOnlyMember } from "../data/members";
 import type { MutationContext } from "../data/mutation";
 import { createTrip } from "../data/trips";
 import { createLineClient } from "./client";
-import { MONTHLY_PUSH_CAP, MONTHLY_PUSH_QUOTA, PUSH_RESERVE, sendDirectPush, sendPush } from "./push";
+import { MONTHLY_PUSH_CAP, MONTHLY_PUSH_QUOTA, PUSH_CAPS, PUSH_RESERVE, sendDirectPush, sendPush } from "./push";
 
 const CREATOR_ID = "U0123456789abcdef0123456789abcdef";
 const GROUP_ID = "C00000000000000000000000000000000";
@@ -64,7 +64,7 @@ describe("sendPush", () => {
     expect(fake.tables("push_log")).toEqual([expect.objectContaining({ month: "2027-02", recipientCount: 6, messageType: "reminder" })]);
   });
 
-  it.each(["slip-confirmed", "slip-rejected"] as const)("refuses %s: that message type is switched off", async (type) => {
+  it.each(["slip-confirmed", "slip-rejected", "payment-sent"] as const)("refuses %s in a group: it has a name and an amount (SUC-77, SUC-116)", async (type) => {
     const tripId = await linkedTrip(2);
     expect(await sendPush({ db: fake.db, line: line() }, { tripId, type, messages: MESSAGES })).toEqual({ sent: false, reason: "type-off" });
     expect(calls).toHaveLength(0);
@@ -103,29 +103,30 @@ describe("sendPush", () => {
   });
 });
 
-// SUC-84, ADR 0009 section 7 and test 39: the Pool digest is the first push type to stop, at 250 of the 300.
-describe("the Pool digest's cap at 250 (SUC-84)", () => {
+// SUC-84, ADR 0009 section 7 and test 39: the Pool digest stops before the reminders, at 240 of the 300 (SUC-116; it was 250).
+describe("the Pool digest's cap at 240 (SUC-84, SUC-116)", () => {
   const digest = (tripId: string) => sendPush({ db: fake.db, line: line() }, { tripId, type: "pool-digest", messages: MESSAGES });
 
-  it("is refused once the month has used 250, while a receiving-account notice is still sent", async () => {
+  it("is refused once the month has used 240, while a reminder and a receiving-account notice are still sent", async () => {
     const tripId = await linkedTrip(1);
-    logged("2027-02", 250);
+    logged("2027-02", 240);
     expect(await digest(tripId)).toEqual({ sent: false, reason: "quota" });
     expect(calls).toHaveLength(0);
     // The refused digest took its log entry back.
     expect(fake.tables("push_log")).toHaveLength(1);
+    expect(await sendPush({ db: fake.db, line: line() }, { tripId, type: "reminder", messages: MESSAGES })).toEqual({ sent: true });
     expect(await sendPush({ db: fake.db, line: line() }, { tripId, type: "receiving-account", messages: MESSAGES })).toEqual({ sent: true });
   });
 
-  it("with 248 used, a digest to a group of 5 is refused; with 245 used, it is sent and the month stands at 250", async () => {
+  it("with 238 used, a digest to a group of 5 is refused; with 235 used, it is sent and the month stands at 240", async () => {
     const tripId = await linkedTrip(5);
-    logged("2027-02", 248);
+    logged("2027-02", 238);
     expect(await digest(tripId)).toEqual({ sent: false, reason: "quota" });
     expect(calls).toHaveLength(0);
 
-    fake.tables("push_log")[0]!.recipientCount = 245;
+    fake.tables("push_log")[0]!.recipientCount = 235;
     expect(await digest(tripId)).toEqual({ sent: true });
-    expect(fake.tables("push_log").reduce((sum, row) => sum + (row.recipientCount as number), 0)).toBe(250);
+    expect(fake.tables("push_log").reduce((sum, row) => sum + (row.recipientCount as number), 0)).toBe(240);
     expect(fake.tables("push_log").at(-1)).toEqual(expect.objectContaining({ recipientCount: 5, messageType: "pool-digest" }));
   });
 
@@ -187,6 +188,46 @@ describe("the reserve of 50 (SUC-95)", () => {
   });
 });
 
+// SUC-116: what stops first as the month fills up. Due-date reminders are the last of the capped ones.
+describe("the order pushes stop in (SUC-116)", () => {
+  const one = async (type: keyof typeof PUSH_CAPS, tripId: string) =>
+    type === "payment-sent" || type === "slip-confirmed" || type === "slip-rejected"
+      ? sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type, messages: MESSAGES })
+      : sendPush({ db: fake.db, line: line() }, { tripId, type, messages: MESSAGES });
+
+  it("is the Countdown, then confirmed, then paid and refused, then the group's cards, then reminders, then the account notices", () => {
+    expect(PUSH_CAPS).toEqual({
+      countdown: 150,
+      "slip-confirmed": 180,
+      "payment-sent": 220,
+      "slip-rejected": 220,
+      celebration: 240,
+      "pool-digest": 240,
+      reminder: 250,
+      "receiving-account": 300,
+    });
+  });
+
+  it.each(Object.entries({ countdown: 150, "slip-confirmed": 180, "payment-sent": 220, "slip-rejected": 220, celebration: 240, "pool-digest": 240, reminder: 250, "receiving-account": 300 }) as Array<[keyof typeof PUSH_CAPS, number]>)(
+    "%s is sent up to %i in the month and refused past it",
+    async (type, cap) => {
+      const tripId = await linkedTrip(1);
+      logged("2027-02", cap - 1);
+      expect(await one(type, tripId)).toEqual({ sent: true });
+      expect(await one(type, tripId)).toEqual({ sent: false, reason: "quota" });
+      expect(calls).toHaveLength(1);
+      expect(fake.tables("push_log").reduce((sum, row) => sum + (row.recipientCount as number), 0)).toBe(cap);
+    },
+  );
+
+  it("logs the two types the live table has no value for as the nearest it has", async () => {
+    const tripId = await linkedTrip(1);
+    await one("payment-sent", tripId);
+    await one("countdown", tripId);
+    expect(fake.tables("push_log").map((row) => row.messageType)).toEqual(["slip-confirmed", "pool-digest"]);
+  });
+});
+
 describe("sendDirectPush (SUC-62: 1:1 notices)", () => {
   it("pushes to one person, counted as one recipient", async () => {
     const result = await sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type: "receiving-account", messages: MESSAGES });
@@ -208,9 +249,28 @@ describe("sendDirectPush (SUC-62: 1:1 notices)", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("refuses a switched-off type", async () => {
-    expect(await sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type: "slip-confirmed", messages: MESSAGES })).toEqual({ sent: false, reason: "type-off" });
+  it("refuses the Countdown card: it is the group's (SUC-116)", async () => {
+    expect(await sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type: "countdown", messages: MESSAGES })).toEqual({ sent: false, reason: "type-off" });
     expect(calls).toHaveLength(0);
+  });
+
+  it("with a `once` key, pushes the same event one time only, and stores nothing readable about it (SUC-116)", async () => {
+    const push = (once: string) => sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type: "payment-sent", messages: MESSAGES, once });
+    expect(await push("slip|abc123")).toEqual({ sent: true });
+    expect(await push("slip|abc123")).toEqual({ sent: false, reason: "duplicate" });
+    expect(await push("slip|def456")).toEqual({ sent: true });
+    expect(calls).toHaveLength(2);
+    expect(fake.tables("push_log")).toHaveLength(2);
+    expect(fake.tables("push_log")[0]!.$id).toMatch(/^pay-[0-9a-f]{28}$/);
+    expect(JSON.stringify(fake.tables("push_log"))).not.toMatch(/abc123|def456/);
+  });
+
+  it("an event the quota refused can be told later: its key is given back (SUC-116)", async () => {
+    const push = () => sendDirectPush({ db: fake.db, line: line() }, { to: CREATOR_ID, type: "payment-sent", messages: MESSAGES, once: "slip|abc123" });
+    logged("2027-02", 220);
+    expect(await push()).toEqual({ sent: false, reason: "quota" });
+    fake.tables("push_log").length = 0;
+    expect(await push()).toEqual({ sent: true });
   });
 
   // SUC-91: a 1:1 card may carry names and ฿, so it only ever goes to a LINE user ID.

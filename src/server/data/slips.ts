@@ -101,6 +101,22 @@ export async function listSlipRows(db: Db, queries: string[]): Promise<SlipRow[]
   return rows;
 }
 
+/** SUC-116: every Slip ever sent for one Collection, whatever became of it, drafts included. */
+export const listCollectionSlipRows = (db: Db, collectionId: string): Promise<SlipRow[]> => listSlipRows(db, [Query.equal("collectionId", collectionId)]);
+
+/**
+ * SUC-116, for the 20:00 job only: the Slips sent in [start, end), of every Trip, in one read, so no Trip is
+ * read unless someone sent one. By `$createdAt`, which Appwrite indexes: a Slip is sent when it is made, or up
+ * to DRAFT_TTL_MS later from a draft.
+ */
+export async function listSlipRowsSentIn(db: Db, { start, end }: { start: Date; end: Date }): Promise<SlipRow[]> {
+  const rows = await listSlipRows(db, [
+    Query.greaterThan("$createdAt", new Date(start.getTime() - DRAFT_TTL_MS).toISOString()),
+    Query.lessThan("$createdAt", end.toISOString()),
+  ]);
+  return rows.filter((s) => s.status !== "draft" && s.sentAt !== null && Date.parse(s.sentAt) >= start.getTime() && Date.parse(s.sentAt) < end.getTime());
+}
+
 type MemberRow = Models.Row & { tripId: string; name: string; leftAt?: string | null };
 
 /** The Member, only when they belong to this Trip. */
@@ -257,7 +273,8 @@ async function usedOutcome(db: Db, tripId: string, qrKey: string): Promise<SlipO
 
 /** What intake reports. Unreadable and used are results for the Member, not input errors. */
 export type SlipOutcome =
-  | { outcome: "sent"; sentAt: string }
+  /** slipId: for the message to the Money holder (SUC-116). */
+  | { outcome: "sent"; sentAt: string; slipId: string }
   | { outcome: "unreadable"; slipId: string }
   /** usedForCollectionId: with usedOn only; null when the earlier Slip had no Collection. */
   | { outcome: "used"; usedOn?: string; usedForCollectionId?: string | null };
@@ -317,7 +334,7 @@ export async function receiveSlip(db: Db, rawInput: z.input<typeof receiveInput>
       return { outcome: "unreadable", slipId };
     }
     const sentAt = await sendForChecking(db, input, facts, { slipId, create, update: {} }, input.now);
-    return { outcome: "sent", sentAt };
+    return { outcome: "sent", sentAt, slipId };
   } catch (error) {
     await deps.images.remove(slipId).catch(() => undefined);
     // The same transfer was sent at the same moment (the unique qrKey index decided).
@@ -378,7 +395,7 @@ export const sendUnreadableSlip = defineMutation({
       create: null,
       update: holderFacts(facts, { qr: "unreadable" }),
     }, new Date());
-    return { outcome: "sent", sentAt };
+    return { outcome: "sent", sentAt, slipId: input.slipId };
   },
 });
 

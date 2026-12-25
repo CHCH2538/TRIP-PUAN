@@ -36,6 +36,7 @@ const deps = (withLiff = true): BotDeps => ({
   localeOf: async (lineUserId) => languages.get(lineUserId) ?? "th",
   links: appLinks({ liffId: withLiff ? "1234567890-AbCdEfGh" : undefined, origin: "https://trippuan.example" }),
   slips: { images: fakeSlipImages().images, check: async () => ({ qr: "unreadable" }) },
+  slipSent: () => {},
 });
 const as = (actor: Actor): MutationContext => ({ actor, db: fake.db });
 

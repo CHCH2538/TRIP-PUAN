@@ -36,7 +36,6 @@ const c3: CollectionReminderInput = {
   dueDate: "2027-01-15",
   paidCount: 4,
   memberCount: 6,
-  unpaidCount: 2,
   payUrl: "https://liff.line.me/1234567890-AbCdEfGh/t/t1/pay/c1",
 };
 
@@ -57,15 +56,17 @@ describe("collectionReminderCard (C3)", () => {
   });
 
   it("has altText that leads with the Trip and the days left, then the counts", () => {
-    expect(card().altText).toBe("โตเกียว 5 วัน: อีก 3 วันครบกำหนด · เก็บเงินรอบที่ 1 ภายใน 15 ม.ค. · จ่ายแล้ว 4 จาก 6 คน · ยังไม่จ่าย 2 คน");
+    expect(card().altText).toBe("โตเกียว 5 วัน: อีก 3 วันครบกำหนด · เก็บเงินรอบที่ 1 ภายใน 15 ม.ค. · จ่ายแล้ว 4 จาก 6 คน");
   });
 
-  it("shows the Collection, the due date, the paid count in words and how many are unpaid", () => {
+  it("shows the Collection, the due date, and the paid count in words, never how many are unpaid (SUC-116)", () => {
     const text = readable(contents());
     expect(text).toContain("ทริปป่วน · โตเกียว 5 วัน");
     expect(text).toContain("เก็บเงินรอบที่ 1 · ภายใน 15 ม.ค.");
     expect(text).toContain("จ่ายแล้ว 4 จาก 6 คน");
-    expect(text).toContain("ยังไม่จ่าย · 2 คน");
+    // Next to the Countdown card's "left", that number would tell the group a Slip was rejected.
+    expect(JSON.stringify(card())).not.toMatch(/ยังไม่จ่าย/);
+    expect(JSON.stringify(collectionReminderCard(c3, "en"))).not.toMatch(/not paid/i);
     expect(text).toContain("กดจ่ายเลยเพื่อดูว่าคุณต้องจ่ายเท่าไร");
   });
 
@@ -76,15 +77,15 @@ describe("collectionReminderCard (C3)", () => {
 
     it("draws one segment per Member, the paid ones filled, with the count also in words", () => {
       expect(segments({})).toEqual(["paid", "paid", "paid", "paid", "unpaid", "unpaid"]);
-      expect(segments({ paidCount: 0, unpaidCount: 6 })).toEqual(Array(6).fill("unpaid"));
-      expect(segments({ memberCount: COUNT_BAR_MAX_SEGMENTS, paidCount: 1, unpaidCount: 11 })).toHaveLength(12);
+      expect(segments({ paidCount: 0 })).toEqual(Array(6).fill("unpaid"));
+      expect(segments({ memberCount: COUNT_BAR_MAX_SEGMENTS, paidCount: 1 })).toHaveLength(12);
     });
 
     it("from 13 Members is one continuous bar, filled by the paid share", () => {
-      expect(segments({ memberCount: 13, paidCount: 6, unpaidCount: 7 })).toEqual([]);
-      expect(fill({ memberCount: 13, paidCount: 6, unpaidCount: 7 })).toBe("46%");
-      expect(fill({ memberCount: 20, paidCount: 0, unpaidCount: 20 })).toBeUndefined();
-      expect(fill({ memberCount: 20, paidCount: 20, unpaidCount: 0 })).toBe("100%");
+      expect(segments({ memberCount: 13, paidCount: 6 })).toEqual([]);
+      expect(fill({ memberCount: 13, paidCount: 6 })).toBe("46%");
+      expect(fill({ memberCount: 20, paidCount: 0 })).toBeUndefined();
+      expect(fill({ memberCount: 20, paidCount: 20 })).toBe("100%");
     });
   });
 
