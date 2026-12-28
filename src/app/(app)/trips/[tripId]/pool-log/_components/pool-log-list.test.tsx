@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { C2, expense, payment } from "./fixtures.test-data";
 import { PoolLogList } from "./pool-log-list";
@@ -60,6 +60,32 @@ describe("PoolLogList", () => {
   it("links a row when the server gives it an href", () => {
     render(<PoolLogList entries={[payment("e1", "นุ่น", "2027-01-15T10:00:00Z", { href: "/trips/t1/collections/c1" })]} />);
     expect(screen.getByRole("link").getAttribute("href")).toBe("/trips/t1/collections/c1");
+  });
+
+  it("puts a Slip's eye beside the row's link, never inside it, and gives every row the same slot (SUC-117)", () => {
+    render(
+      <PoolLogList
+        entries={[
+          payment("e1", "นุ่น", "2027-01-15T10:00:00Z", { href: "/trips/t1/collections/c1", slipSrc: "/api/trips/t1/slips/s1/image" }),
+          payment("e2", "กาย", "2027-01-15T09:00:00Z", { href: "/trips/t1/collections/c1", via: "manual", method: "cash" }),
+        ]}
+      />,
+    );
+    const [withSlip, byHand] = screen.getAllByRole("listitem");
+    const eye = within(withSlip!).getByRole("button", { name: "ดูสลิปของนุ่น" });
+    expect(eye.closest("a")).toBeNull();
+    // The rest of the row still opens its Collection.
+    expect(within(withSlip!).getByRole("link").getAttribute("href")).toBe("/trips/t1/collections/c1");
+    expect(within(byHand!).queryByRole("button")).toBeNull();
+    // Its arrow stands in the slot the eye takes (36px both).
+    expect(byHand!.querySelector("svg.lucide-chevron-right")!.parentElement!.className).toContain("w-9");
+    expect(eye.className).toContain("size-9");
+  });
+
+  it("looks as it did when the viewer may open none of the Slips (SUC-117)", () => {
+    render(<PoolLogList entries={[payment("e1", "นุ่น", "2027-01-15T10:00:00Z", { href: "/x" })]} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByRole("link").querySelector("svg.lucide-chevron-right")!.parentElement!.tagName).toBe("A");
   });
 
   it("grouping none: one list with no day headings, the day leading each row's second line (Trip home)", () => {

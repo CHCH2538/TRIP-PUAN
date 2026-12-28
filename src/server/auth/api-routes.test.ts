@@ -29,7 +29,7 @@ const API_ROUTE_AUTH: Record<string, "none" | "line-signature" | "session" | "cr
   "/api/qr-reader": "none",
   // getReceiptImageFor: any Member of the expense's Trip; 404 for everyone else and another Trip's expense.
   "/api/trips/[tripId]/expenses/[expenseId]/receipt": "session",
-  // getSlipImageFor: the Slip's sender, the Money holder or the Trip creator; 404 for everyone else.
+  // getSlipImageFor: the Slip's sender or the Money holder; 404 for everyone else.
   "/api/trips/[tripId]/slips/[slipId]/image": "session",
 };
 

@@ -11,6 +11,7 @@ import { getReadContext } from "@/server/data";
 import { getNewAdvanceFor, getTakeBackFor } from "@/server/data/advances";
 import { canVoidPaymentsFor, getVoidPaymentFor } from "@/server/data/payments";
 import { canRecordPoolExpenseFor, getNewPoolExpenseFor } from "@/server/data/pool-expenses";
+import { listConfirmedSlipsFor } from "@/server/data/confirmed-slips";
 import { getPoolLogFor } from "@/server/data/pool-log";
 import { acceptsSlips } from "@/server/data/settlement";
 import { listSideExpensesFor } from "@/server/data/side-expenses";
@@ -60,7 +61,7 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
   const isAddingAdvance = !isAdding && query.advance === "new";
   const voiding = !isAdding && !isAddingAdvance && typeof query.void === "string" ? query.void : null;
   const isTakingBack = !isAdding && !isAddingAdvance && !voiding && query.takeback === "1";
-  const [view, canRecord, form, advanceForm, canVoid, voidForm, take, home, side, badges] = await Promise.all([
+  const [view, canRecord, form, advanceForm, canVoid, voidForm, take, home, side, badges, slips] = await Promise.all([
     getPoolLogFor(ctx, tripId, readPoolLogFilters(query)),
     canRecordPoolExpenseFor(ctx, tripId),
     isAdding ? getNewPoolExpenseFor(ctx, tripId) : null,
@@ -75,6 +76,8 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
     listSideExpensesFor(ctx, tripId),
     // SUC-104: สมาชิก on the bar: a Money holder request waiting for the viewer (no extra read: the wallet is read already).
     getTripTabBadgesFor(ctx, tripId),
+    // SUC-117: the Slips this viewer may open, for the eye on their rows (the same rows the log reads).
+    listConfirmedSlipsFor(ctx, tripId),
   ]);
   if (!view || !home) notFound();
   // SUC-113: a no-pool Trip has no Pool log. An old link lands on what stands in its place.
@@ -98,6 +101,8 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
         : { state: "empty" };
   const collectionHref = (collectionId: string) => `${tripPath}/collections/${encodeURIComponent(collectionId)}`;
 
+  const slipOf = new Map(slips.map((s) => [s.paymentId, s.imageSrc]));
+
   const entries = view.entries.map((entry) =>
     entry.kind === "advanceRepayment"
       ? advancePaybackEntry(entry, advanceHref(tripId, entry.expenseId, "pool-log"))
@@ -108,6 +113,7 @@ export default async function PoolLogPage({ params, searchParams }: PageProps<"/
             entry
           : {
               ...entry,
+              ...(entry.kind === "collectionPayment" && slipOf.has(entry.entryId) && { slipSrc: slipOf.get(entry.entryId) }),
               href:
                 entry.kind === "poolExpense"
                   ? `${tripPath}/expenses/${encodeURIComponent(entry.expenseId)}`

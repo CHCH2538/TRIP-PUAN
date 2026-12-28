@@ -23,3 +23,12 @@ export function isHolderChangeFlagged({ holderSince, collectionCreatedAt, verifi
   const verified = verifiedTransferAt !== undefined && receiver?.matchesHolder === true && Date.parse(verifiedTransferAt) >= since;
   return !verified;
 }
+
+/**
+ * Who may open the picture of a sent Slip (SUC-117, the owner: "Only sender and money holder"): the Member who
+ * sent it and the Trip's current Money holder. The Trip creator has no access of their own. The one place the rule
+ * lives: the image route, the Pool log, a Collection and a Balance all ask it. A draft is its sender's alone.
+ */
+export function mayOpenSlip({ viewerMemberId, senderMemberId, holderMemberId }: { viewerMemberId: string; senderMemberId: string; holderMemberId: string | null }): boolean {
+  return viewerMemberId === senderMemberId || viewerMemberId === holderMemberId;
+}

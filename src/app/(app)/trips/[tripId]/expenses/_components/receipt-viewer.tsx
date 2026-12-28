@@ -22,6 +22,8 @@ export type ReceiptViewerProps = {
   onOpenChange?: (open: boolean) => void;
   /** SUC-75: the viewer's own words for a picture that is not a Receipt (a Slip). */
   labels?: { title: string; close: string; failed: string; failedBody: string };
+  /** SUC-117: between the photo and the close button: a way to the other photos, when there are more. */
+  controls?: ReactNode;
 };
 
 const fade = "data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none";
@@ -44,7 +46,7 @@ type Swipe = { x: number; y: number; dy: number; lastY: number; lastAt: number; 
  * drag) is left to the photo, so pinch zoom and the browser's own long-press save still work in LINE. The
  * image is a plain <img> (the route is private and no-store; next/image would cache it on our server).
  */
-export function ReceiptViewer({ src, alt, trigger, open, onOpenChange, labels }: ReceiptViewerProps) {
+export function ReceiptViewer({ src, alt, trigger, open, onOpenChange, labels, controls }: ReceiptViewerProps) {
   const t = { ...useText("receipts", thReceipts).viewer, ...labels };
   const safeSrc = safeReceiptSrc(src);
   // Keyed by src, so a new src (a fresh signed URL) tries again.
@@ -156,6 +158,7 @@ export function ReceiptViewer({ src, alt, trigger, open, onOpenChange, labels }:
             )}
           </div>
           <div className="shrink-0 pt-3 pr-[max(16px,env(safe-area-inset-right))] pb-[max(16px,env(safe-area-inset-bottom))] pl-[max(16px,env(safe-area-inset-left))]">
+            {controls}
             <Dialog.Close
               ref={closeRef}
               // Glass is always round: a lens over the navy, so the label reads on any photo edge.

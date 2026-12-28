@@ -19,6 +19,12 @@ export type ListRowProps = {
   href?: string;
   /** Defaults to on for a row with `href` (a row that opens something shows it); pass false to drop it. */
   chevron?: boolean;
+  /**
+   * SUC-117: in a list where some rows carry a small round button at the very end (a Slip's eye), every row ends in
+   * the same 36px slot, so amounts and pills line up. The button itself (it sits beside the link, never inside it),
+   * or "empty" for a row without one: its chevron, if any, stands in the middle of the slot.
+   */
+  trail?: ReactNode | "empty";
   /** Title and second line stay on one line each and end in "…", so every row of the list is as tall as the next. */
   oneLine?: boolean;
   /** On the link (or plain row): lets a sheet this row opened hand focus back to it on close. */
@@ -27,7 +33,10 @@ export type ListRowProps = {
 };
 
 /** A list row for expenses, Pool log entries, Members and approvals. 60px min, split by hairlines. */
-export function ListRow({ lead, title, sub, end, href, chevron = Boolean(href), oneLine = false, id, className }: ListRowProps) {
+export function ListRow({ lead, title, sub, end, href, chevron = Boolean(href), trail, oneLine = false, id, className }: ListRowProps) {
+  const hasSlot = trail !== undefined;
+  const button = hasSlot && trail !== "empty" ? trail : null;
+  const arrow = chevron && !button ? <Icon icon={ChevronRight} size={18} className="text-ink-muted" /> : null;
   const inner = (
     <>
       {lead}
@@ -44,18 +53,20 @@ export function ListRow({ lead, title, sub, end, href, chevron = Boolean(href), 
         </span>
         {sub ? <span className={cn("block text-small text-ink-muted", oneLine ? "truncate" : "[overflow-wrap:anywhere]")}>{sub}</span> : null}
       </span>
-      {end ? <span className="flex shrink-0 flex-col items-end gap-1 text-right">{end}</span> : null}
-      {chevron ? <Icon icon={ChevronRight} size={18} className="text-ink-muted" /> : null}
+      {end ? <span className={cn("flex shrink-0 flex-col items-end gap-1 text-right", hasSlot && "-ml-1")}>{end}</span> : null}
+      {hasSlot && !button ? <span className="-ml-1 grid w-9 shrink-0 place-items-center">{arrow}</span> : arrow}
       {/* A oneLine row that opens nothing keeps the arrow's space, so its amount ends where its neighbours' do. */}
-      {!chevron && oneLine ? <span aria-hidden="true" className="w-[18px] shrink-0" /> : null}
+      {!chevron && oneLine && !hasSlot ? <span aria-hidden="true" className="w-[18px] shrink-0" /> : null}
     </>
   );
   const rowClass = cn(
-    "flex min-h-[60px] items-center gap-3 border-b border-line py-2 text-inherit no-underline",
+    "flex min-h-[60px] min-w-0 items-center gap-3 border-b border-line py-2 text-inherit no-underline",
+    button && "min-h-[59px] flex-1 border-b-0",
     className,
   );
+  // With a button beside it, the row's rule moves to the <li>, so it still runs the full width.
   return (
-    <li>
+    <li className={button ? "flex items-center gap-2 border-b border-line" : undefined}>
       {href ? (
         <Link id={id} href={href} className={cn("group/row active:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)]", rowClass)}>
           {inner}
@@ -65,6 +76,7 @@ export function ListRow({ lead, title, sub, end, href, chevron = Boolean(href), 
           {inner}
         </div>
       )}
+      {button}
     </li>
   );
 }

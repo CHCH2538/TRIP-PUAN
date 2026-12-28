@@ -56,6 +56,24 @@ describe("CollectionDetail", () => {
     expect(names).toEqual(["นุ่น", "บอม", "กาย", "มิ้นท์", "ต้น", "ชิน"]);
   });
 
+  it("puts an eye on a paid row whose Slip the viewer may open, keeping the pill, and none on the others (SUC-117)", () => {
+    const slipSrcs = ["/api/trips/t1/slips/s1/image"];
+    renderDetail({
+      members: [
+        row("นุ่น", "paid", { paidVia: "slip", confirmedAt: "2027-01-03T05:00:00Z", slipSrcs }),
+        row("กาย", "paid", { paidVia: "manual", method: "cash", recordedByName: "แพร", confirmedAt: "2027-01-03T05:00:00Z" }),
+        // Part paid: its Slips open from the Pool log.
+        row("บอม", "partial", { paidSatang: 500_000, remainingSatang: 500_000, paidVia: "slip", confirmedAt: "2027-01-03T05:00:00Z", slipSrcs }),
+      ],
+    });
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["ดูสลิปของนุ่น"]);
+    const item = (name: string) => screen.getAllByRole("listitem").find((li) => li.textContent!.includes(name))!;
+    expect(item("นุ่น").textContent).toContain("จ่ายแล้ว");
+    // กาย's row keeps the empty slot, so the two pills line up; บอม's section has no eye, so it keeps none.
+    expect(item("กาย").querySelector(".w-9")).not.toBeNull();
+    expect(item("บอม").querySelector(".w-9")).toBeNull();
+  });
+
   it("says each status in words, not colour alone", () => {
     renderDetail({
       members: [

@@ -12,6 +12,7 @@ import { appUrl } from "@/server/app-url";
 import { requireActor } from "@/server/auth/session";
 import { getDataContext } from "@/server/data";
 import { getCollectionFor } from "@/server/data/collections";
+import { listConfirmedSlipsFor } from "@/server/data/confirmed-slips";
 import { getAccountChangedNotice, getReceivingAccountStatusFor } from "@/server/data/pool-wallets";
 import { acceptsSlips } from "@/server/data/settlement";
 import { getTripFor } from "@/server/data/trips";
@@ -50,7 +51,12 @@ export default async function CollectionPage({ params, searchParams }: PageProps
   await requireActor(path);
   const today = bangkokToday();
   const ctx = await getDataContext();
-  const [view, trip] = await Promise.all([getCollectionFor(ctx, tripId, collectionId, today), getTripFor(ctx, tripId)]);
+  const [view, trip, slips] = await Promise.all([
+    getCollectionFor(ctx, tripId, collectionId, today),
+    getTripFor(ctx, tripId),
+    // SUC-117: only the Slips this viewer may open.
+    listConfirmedSlipsFor(ctx, tripId),
+  ]);
   if (!view || !trip) notFound();
 
   const strings = getRequestStrings();
@@ -175,7 +181,10 @@ export default async function CollectionPage({ params, searchParams }: PageProps
           overdueDays: view.isOverdue ? daysBetween(view.dueDate, today) : undefined,
           ...view.totals,
         }}
-        members={view.members}
+        members={view.members.map((m) => {
+          const slipSrcs = slips.filter((s) => s.collectionId === view.id && s.memberId === m.memberId).map((s) => s.imageSrc);
+          return slipSrcs.length > 0 ? { ...m, slipSrcs } : m;
+        })}
         canRecord={canRecord}
         justCreated={query.created === "1"}
         shareSlot={shareSlot}

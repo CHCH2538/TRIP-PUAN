@@ -6,7 +6,7 @@ import { Icon } from "@/components/tp/icon";
 import { buttonVariants } from "@/components/tp/button-variants";
 import { cn } from "@/lib/utils";
 import { format } from "@/strings";
-import { memberName } from "./pool-log-list";
+import { memberName } from "./names";
 import type { PoolOwedBox } from "./types";
 import { useStrings } from "@/strings/use-strings";
 

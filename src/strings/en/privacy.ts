@@ -6,7 +6,7 @@ import type { Strings } from "@/strings";
 export const privacy = {
   pageTitle: "What we collect",
   heading: "What Trip Puan collects and how we use it",
-  updated: "Last updated 12 Dec 2026",
+  updated: "Last updated 28 Dec 2026",
   lead: "Trip Puan keeps track of money on a Trip with friends. We keep only what the Trip needs to work, we don't sell data and there are no ads.",
   sections: [
     {
@@ -32,7 +32,7 @@ export const privacy = {
       title: "Who sees what",
       items: [
         "Members of a Trip see that Trip's money",
-        "A Slip photo is seen only by the person who sent it, the Money holder and the Trip creator",
+        "A Slip photo is seen only by the person who sent it and the Money holder",
         "Cards the bot sends to a LINE group never name a Member or show an amount",
       ],
     },

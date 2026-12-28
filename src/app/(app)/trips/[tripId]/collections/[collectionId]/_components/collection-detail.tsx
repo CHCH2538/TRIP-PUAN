@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { format, getStrings } from "@/strings";
 import { bangkokDay } from "@/domain/thai-date";
 import { formatDate } from "@/domain/dates";
+import { SlipEye } from "../../../_components/slip-eye";
 import { LeftPill } from "../../../../_components/left-pill";
 import { SavedToast } from "./saved-toast";
 import type { CollectionMemberRow, CollectionSummary, PaymentStatus } from "./types";
@@ -98,15 +99,21 @@ function rowTitle(member: CollectionMemberRow, t: Strings): string {
 
 const join = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(" · ");
 
+/** SUC-117: only on a paid row. A part-paid Member's Slips open from the Pool log, one per payment. */
+const hasEye = (member: CollectionMemberRow) => member.status === "paid" && Boolean(member.slipSrcs?.length);
+
 function MemberRow({
   member,
   isOverdue,
   recordHref,
+  hasEyes,
   t,
 }: {
   member: CollectionMemberRow;
   isOverdue: boolean;
   recordHref?: (memberId: string) => string;
+  /** SUC-117: a row of this section has a Slip's eye, so every row keeps its slot and the pills line up. */
+  hasEyes: boolean;
   t: Strings;
 }) {
   const locale = useLocale();
@@ -182,6 +189,7 @@ function MemberRow({
       }
       sub={sub || undefined}
       end={end}
+      trail={hasEyes ? hasEye(member) ? <SlipEye srcs={member.slipSrcs!} name={member.displayName} /> : "empty" : undefined}
     />
   );
 }
@@ -308,6 +316,7 @@ export function CollectionDetail({
                   member={member}
                   isOverdue={summary.isOverdue}
                   recordHref={canRecord ? recordHref : undefined}
+                  hasEyes={rows.some(hasEye)}
                   t={t}
                 />
               ))}

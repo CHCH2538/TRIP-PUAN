@@ -190,13 +190,13 @@ describe("a confirmed payment with no Collection (a Slip sent in chat while none
     expect(view.totals.paidInSatang).toBe(150_000);
   });
 
-  it("links its Slip only for whoever may see the Slip: the sender, the Money holder and the Trip creator", async () => {
+  it("links its Slip only for whoever may see the Slip: the sender and the Money holder, not the Trip creator (SUC-117)", async () => {
     const { tripId } = await withChatSlip();
     const guyId = memberIdOf("Guy");
     const slipOf = async (ctx: MutationContext) => (await getBalanceFor(ctx, tripId, guyId))!.items.find((i) => i.kind === "poolPayment");
     expect(await slipOf(guy())).toMatchObject({ slipId: "slip1" });
     expect(await slipOf(prae())).toMatchObject({ slipId: "slip1" });
-    expect(await slipOf(ton())).toMatchObject({ slipId: "slip1" });
+    expect(await slipOf(ton())).toMatchObject({ slipId: null });
     await joinTrip.execute(stranger(), { token: fake.tables("invites")[0]!.token as string });
     expect(await slipOf(stranger())).toMatchObject({ slipId: null });
   });

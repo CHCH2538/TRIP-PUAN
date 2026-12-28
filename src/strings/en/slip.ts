@@ -11,7 +11,7 @@ export const slip = {
   fromGallery: "Choose from photos",
   fromCamera: "Take a photo",
   pickHelp: "Use the full Slip image, with the QR clear",
-  privacy: "Only you, the Money holder and the Trip creator can see the Slip.",
+  privacy: "Only you and the Money holder can see the Slip.",
   notPaidYet: "Not paid yet? See QR",
   lastRejected: "Your last Slip didn't pass · Reason from {name}",
 

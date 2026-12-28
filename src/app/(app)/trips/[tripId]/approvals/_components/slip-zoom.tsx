@@ -3,7 +3,8 @@
 import { Maximize2 } from "lucide-react";
 import { Icon } from "@/components/tp/icon";
 import { ReceiptViewer } from "../../expenses/_components/receipt-viewer";
-import { SlipThumb, safeSlipSrc } from "../../collections/[collectionId]/slip/_components/slip-result";
+import { SlipThumb } from "../../collections/[collectionId]/slip/_components/slip-result";
+import { safeSlipSrc } from "../../collections/[collectionId]/slip/_components/safe-slip-src";
 import { useText } from "@/strings/text";
 import { approvals as thApprovals } from "@/strings/th/approvals";
 

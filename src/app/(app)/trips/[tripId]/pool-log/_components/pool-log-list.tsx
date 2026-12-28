@@ -4,24 +4,13 @@ import { Amount } from "@/components/tp/amount";
 import { List, ListRow, RowIcon } from "@/components/tp/list-row";
 import { bangkokDay } from "@/domain/thai-date";
 import { formatDate } from "@/domain/dates";
-import { hasOwnCollectionName } from "@/domain/collection-name";
-import { format, getStrings } from "@/strings";
+import { format } from "@/strings";
+import { SlipEye } from "../../_components/slip-eye";
 import { ReceiptMarkedTitle } from "../../expenses/_components/receipt-mark";
 import { DayHeading, groupByDay } from "./day-group";
-import { ENTRY_DIRECTION, type PoolLogMemberRef, type PoolLogRowEntry } from "./types";
+import { customCollectionName, memberName } from "./names";
+import { ENTRY_DIRECTION, type PoolLogRowEntry } from "./types";
 import { useLocale, useStrings } from "@/strings/use-strings";
-
-type Strings = ReturnType<typeof getStrings>;
-
-/** "นุ่น" or "นุ่น (ฉัน)". */
-export function memberName(member: PoolLogMemberRef, t: Strings["poolLog"]): string {
-  return member.isViewer ? format(t.viewer, { name: member.displayName }) : member.displayName;
-}
-
-/** A Collection's own name, only when it is not the default "เก็บเงินรอบที่ n" (SUC-30: in any language). */
-export function customCollectionName(collection: { collectionNumber: number; name: string }): string | null {
-  return hasOwnCollectionName(collection.name, collection.collectionNumber) ? collection.name : null;
-}
 
 const join = (...parts: Array<string | null | false | undefined>) => parts.filter(Boolean).join(" · ");
 
@@ -29,10 +18,12 @@ export type PoolLogRowProps = {
   entry: PoolLogRowEntry;
   /** Compact lists have no day headings, so the day leads the second line. */
   showDay?: boolean;
+  /** SUC-117: another row of this list has a Slip's eye, so this one keeps the same slot at its end. */
+  hasEyes?: boolean;
 };
 
 /** One movement: tile (round in, square out), who and what, the signed amount and its direction in words. */
-export function PoolLogRow({ entry, showDay }: PoolLogRowProps) {
+export function PoolLogRow({ entry, showDay, hasEyes }: PoolLogRowProps) {
   const locale = useLocale();
   const strings = useStrings();
   const t = strings.poolLog;
@@ -93,10 +84,13 @@ export function PoolLogRow({ entry, showDay }: PoolLogRowProps) {
   // SUC-56 M5: a voided payment stays in the list, its amount struck through; the second line says why.
   const isVoided = entry.kind === "collectionPayment" && entry.isVoided;
 
+  const slipSrc = entry.kind === "collectionPayment" ? entry.slipSrc : undefined;
+
   return (
     <ListRow
       href={entry.href}
       chevron={Boolean(entry.href)}
+      trail={slipSrc && entry.kind === "collectionPayment" ? <SlipEye srcs={[slipSrc]} name={entry.member.displayName} /> : hasEyes ? "empty" : undefined}
       lead={<RowIcon icon={direction === null ? HandCoins : direction === "in" ? ArrowDownLeft : ArrowUpRight} direction={direction ?? "out"} />}
       title={title}
       sub={sub}
@@ -120,11 +114,12 @@ export type PoolLogListProps = {
 /** The Pool log's rows. Renders nothing when there are none: the screen shows the empty state. */
 export function PoolLogList({ entries, grouping = "day" }: PoolLogListProps) {
   if (entries.length === 0) return null;
+  const hasEyes = entries.some((entry) => entry.kind === "collectionPayment" && entry.slipSrc);
   if (grouping === "none") {
     return (
       <List>
         {entries.map((entry) => (
-          <PoolLogRow key={entry.entryId} entry={entry} showDay />
+          <PoolLogRow key={entry.entryId} entry={entry} showDay hasEyes={hasEyes} />
         ))}
       </List>
     );
@@ -136,7 +131,7 @@ export function PoolLogList({ entries, grouping = "day" }: PoolLogListProps) {
           <DayHeading day={group.day} />
           <List>
             {group.items.map((entry) => (
-              <PoolLogRow key={entry.entryId} entry={entry} />
+              <PoolLogRow key={entry.entryId} entry={entry} hasEyes={hasEyes} />
             ))}
           </List>
         </section>

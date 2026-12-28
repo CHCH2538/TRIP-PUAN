@@ -24,6 +24,7 @@ const BANNED_NAMES = [
   "getSlipRow",
   "getPayeePromptPayFor",
   "getSlipImageFor",
+  "listConfirmedSlipsFor",
 ];
 const DATA_VALUES = /^((get|list)[A-Za-z]+For|ForbiddenError|InvalidInputError)$/;
 /**
