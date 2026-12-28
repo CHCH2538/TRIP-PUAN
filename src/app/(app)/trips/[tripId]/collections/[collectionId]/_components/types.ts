@@ -47,4 +47,6 @@ export type CollectionMemberRow = {
   isMoneyHolder?: boolean;
   /** SUC-26: a Left member. Their row stays as it was, with "ออกจากทริปแล้ว" by the name. */
   isLeft?: boolean;
+  /** SUC-117: their confirmed Slips' image routes, newest first, only those the viewer may open. A paid row then gets an eye. */
+  slipSrcs?: string[];
 };

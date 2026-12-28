@@ -43,6 +43,8 @@ export type CollectionPaymentEntry = PoolLogEntryBase & {
   confirmedByName: string;
   /** SUC-56 M5: the Money holder voided it. The amount is struck through, "ยกเลิกแล้ว"; no total counts it. */
   isVoided?: boolean;
+  /** SUC-117: the Slip's image route, only when the viewer may open it (its sender or the Money holder): the row gets an eye. */
+  slipSrc?: string;
 };
 
 /** A category as the Pool log names it ("อาหาร"). */

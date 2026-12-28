@@ -3,6 +3,7 @@ import { getStrings } from "@/strings";
 import { memberBalances, type MemberBalance } from "@/domain/balance";
 import type { Satang } from "@/domain/money";
 import { poolWalletFigures } from "@/domain/pool-wallet";
+import { mayOpenSlip } from "@/domain/slips";
 import { bangkokDay } from "@/domain/thai-date";
 import { bangkokToday, tripPhaseInfo, type TripPhaseInfo } from "@/domain/trip-phase";
 import { repaidSatangOf } from "./advance-repayments";
@@ -103,7 +104,7 @@ export type BalanceItemView =
       /** YYYY-MM-DD, the Bangkok day the money arrived. */
       receivedDate: string;
       via: "slip" | "manual";
-      /** Set only when the viewer may open the Slip's image: its sender, the Money holder or the Trip creator. */
+      /** Set only when the viewer may open the Slip's image: its sender or the Money holder (mayOpenSlip). */
       slipId: string | null;
     }
   | {
@@ -236,7 +237,7 @@ export async function getBalanceFor(ctx: Ctx, tripId: string, memberId: string, 
   const categoryOf = (categoryId: string) => categoryName.get(categoryId) ?? getStrings().expenses.categories.other;
   const nameOf = (id: string) => members.find((m) => m.$id === id)?.name ?? getStrings().account.formerMember;
 
-  const maySeeSlips = member.$id === me.$id || me.$id === holderId || me.userId === trip.creatorUserId;
+  const maySeeSlips = mayOpenSlip({ viewerMemberId: me.$id, senderMemberId: member.$id, holderMemberId: holderId });
   const paid = mine.flatMap((p): BalanceItemView[] => {
     if (p.status !== "confirmed") return [];
     const at = p.confirmedAt ?? p.$createdAt;

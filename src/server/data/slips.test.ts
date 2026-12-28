@@ -224,13 +224,23 @@ describe("receiveSlip: a daily cap on stored Slip images per Trip (SUC-60)", () 
 
 describe("reads", () => {
 
-  it("opens a Slip image only for its sender, the Money holder and the Trip creator", async () => {
+  it("opens a Slip image only for its sender and the Money holder, not the Trip creator (SUC-117)", async () => {
     const { tripId, collectionId } = await setup();
     await send(guy(), { tripId, collectionId, image: await slipImage("REF0600") });
     const slipId = slipRow().$id;
-    for (const who of [guy(), prae(), ton()]) expect(await getSlipImageFor(who, bucket.images, tripId, slipId)).toBeInstanceOf(Uint8Array);
-    for (const who of [mint(), stranger(), as(null)]) expect(await getSlipImageFor(who, bucket.images, tripId, slipId)).toBeNull();
+    for (const who of [guy(), prae()]) expect(await getSlipImageFor(who, bucket.images, tripId, slipId)).toBeInstanceOf(Uint8Array);
+    for (const who of [ton(), mint(), stranger(), as(null)]) expect(await getSlipImageFor(who, bucket.images, tripId, slipId)).toBeNull();
     expect(await getSlipImageFor(guy(), bucket.images, "otherTrip", slipId)).toBeNull();
+  });
+
+  it("goes by who is Money holder now: a Trip creator who holds the money sees it, an earlier holder does not (SUC-117)", async () => {
+    const { tripId, collectionId } = await setup();
+    await send(guy(), { tripId, collectionId, image: await slipImage("REF0601") });
+    fake.tables("pool_wallets")[0]!.moneyHolderMemberId = memberIdOf("ต้น");
+    expect(await getSlipImageFor(ton(), bucket.images, tripId, slipRow().$id)).toBeInstanceOf(Uint8Array);
+    expect(await getSlipImageFor(prae(), bucket.images, tripId, slipRow().$id)).toBeNull();
+    // Their own Slip stays theirs, whatever their role.
+    expect(await getSlipImageFor(guy(), bucket.images, tripId, slipRow().$id)).toBeInstanceOf(Uint8Array);
   });
 
   it("keeps a draft's image to its sender", async () => {

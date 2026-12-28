@@ -18,6 +18,7 @@ Check Slips in the app, with no outside service:
 ## Consequences
 
 - No per-Slip cost and no third-party account or API keys. SlipOK keys are not needed.
+- The image is private: only the Member who sent it and the Trip's current Money holder can open it, before and after it is confirmed (`mayOpenSlip`, SUC-117, owner 28 Dec 2026: "Only sender and money holder"). The Trip creator could too until then. Nothing in the app needed it: only the Money holder checks Slips, and a Trip always has one (the creator, until someone else accepts).
 - An edited Slip image would pass the app's check, so the Money holder's confirmation is what makes a payment count. The QR carries no amount or receiver, so the app can't check those.
 - Payment is never automatic: Members wait for the Money holder. The UI says so plainly ("ส่งสลิปให้แพรแล้ว").
 - A bank-confirmed service (SlipOK, Thunder, EasySlip) can be added later behind the same Slip check if Trips grow beyond friends.

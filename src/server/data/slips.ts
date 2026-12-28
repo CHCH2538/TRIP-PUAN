@@ -2,7 +2,7 @@ import "server-only";
 import { ID, Query, type Models } from "node-appwrite";
 import { z } from "zod";
 import type { Satang } from "@/domain/money";
-import { isHolderChangeFlagged } from "@/domain/slips";
+import { isHolderChangeFlagged, mayOpenSlip } from "@/domain/slips";
 import { bangkokDay } from "@/domain/thai-date";
 import { bangkokToday } from "@/domain/trip-phase";
 import { checkLimit, SLIP_IMAGES_PER_TRIP_PER_DAY } from "../limits";
@@ -498,8 +498,9 @@ export async function myRejectionsFor(ctx: Ctx, tripId: string): Promise<Map<str
 }
 
 /**
- * A Slip's image for the image route: only the Member who sent it, the current Money holder and the
- * Trip creator; a draft only for its sender. Null for anyone else and for anything missing (a 404).
+ * A Slip's image for the image route: only the Member who sent it and the current Money holder
+ * (mayOpenSlip, SUC-117: not the Trip creator); a draft only for its sender. Null for anyone else and for
+ * anything missing (a 404).
  */
 export async function getSlipImageFor(ctx: Ctx, images: SlipImages, tripId: string, slipId: string): Promise<Uint8Array | null> {
   if (!ctx.actor || !rowId.safeParse(tripId).success || !rowId.safeParse(slipId).success) return null;
@@ -511,9 +512,8 @@ export async function getSlipImageFor(ctx: Ctx, images: SlipImages, tripId: stri
   ]);
   if (!trip || !me || !slip || slip.tripId !== tripId) return null;
   const isSender = slip.memberId === me.$id;
-  const isHolder = wallet?.moneyHolderMemberId === me.$id;
-  const isCreator = me.userId === trip.creatorUserId;
-  if (!(isSender || ((isHolder || isCreator) && slip.status !== "draft"))) return null;
+  if (slip.status === "draft" && !isSender) return null;
+  if (!mayOpenSlip({ viewerMemberId: me.$id, senderMemberId: slip.memberId, holderMemberId: wallet?.moneyHolderMemberId ?? null })) return null;
   return images.get(slipId);
 }
 

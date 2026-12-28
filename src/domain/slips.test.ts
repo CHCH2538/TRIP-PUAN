@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isHolderChangeFlagged } from "./slips";
+import { isHolderChangeFlagged, mayOpenSlip } from "./slips";
 
 const collectionCreatedAt = "2027-01-10T05:00:00.000+00:00";
 
@@ -22,5 +22,20 @@ describe("isHolderChangeFlagged", () => {
     expect(verified("2027-01-11T23:59:59.000Z", true)).toBe(true);
     expect(verified("2027-01-13T00:00:00.000Z", false)).toBe(true);
     expect(isHolderChangeFlagged({ holderSince, collectionCreatedAt, verifiedTransferAt: "2027-01-13T00:00:00.000Z" })).toBe(true);
+  });
+});
+
+describe("mayOpenSlip (SUC-117)", () => {
+  const rule = (viewerMemberId: string, holderMemberId: string | null = "holder") => mayOpenSlip({ viewerMemberId, senderMemberId: "sender", holderMemberId });
+
+  it("is the sender and the Money holder, nobody else", () => {
+    expect(rule("sender")).toBe(true);
+    expect(rule("holder")).toBe(true);
+    expect(rule("creator")).toBe(false);
+  });
+
+  it("is the sender alone when no Pool wallet names a holder", () => {
+    expect(rule("sender", null)).toBe(true);
+    expect(rule("holder", null)).toBe(false);
   });
 });

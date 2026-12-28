@@ -25,7 +25,7 @@ import {
 } from "../../../pool-log/_components/day-group";
 import { LeftMemberBanner } from "../../../../_components/left-member-banner";
 import { LeftPill } from "../../../../_components/left-pill";
-import { customCollectionName } from "../../../pool-log/_components/pool-log-list";
+import { customCollectionName } from "../../../pool-log/_components/names";
 import { balanceWord, type BalanceWord } from "./balance-word";
 import {
   BALANCE_EFFECT,

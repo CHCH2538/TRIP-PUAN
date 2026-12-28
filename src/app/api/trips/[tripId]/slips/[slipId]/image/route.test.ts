@@ -46,8 +46,8 @@ beforeEach(() => {
 });
 
 describe("GET a Slip image (the thumbnail and the full screen)", () => {
-  it("serves the Money holder, the sender and the Trip creator a private, uncached JPEG", async () => {
-    for (const who of [HOLDER, SENDER, CREATOR]) {
+  it("serves the Money holder and the sender a private, uncached JPEG", async () => {
+    for (const who of [HOLDER, SENDER]) {
       actor = as(who);
       const response = await get("t1", "s1");
       expect(response.status).toBe(200);
@@ -56,9 +56,10 @@ describe("GET a Slip image (the thumbnail and the full screen)", () => {
     }
   });
 
-  it("is the same bare 404 for a non-Member, a Member who is not allowed, no session, and through another Trip's path", async () => {
+  it("is the same bare 404 for a non-Member, the Trip creator (SUC-117), another Member, no session, and through another Trip's path", async () => {
     const cases: Array<[Actor | null, string]> = [
       [as(STRANGER), "t1"],
+      [as(CREATOR), "t1"],
       [as(MEMBER), "t1"],
       [null, "t1"],
       // The stranger's own Trip in the path does not reach t1's Slip.

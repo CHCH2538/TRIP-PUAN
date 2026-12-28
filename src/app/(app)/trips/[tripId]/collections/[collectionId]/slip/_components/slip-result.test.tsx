@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { SlipThumb, safeSlipSrc } from "./slip-result";
+import { SlipThumb } from "./slip-result";
+import { safeSlipSrc } from "./safe-slip-src";
 
 afterEach(cleanup);
 

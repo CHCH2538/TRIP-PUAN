@@ -38,6 +38,7 @@ import { share } from "./share";
 import { sideExpenses } from "./side-expenses";
 import { signIn } from "./sign-in";
 import { reauth } from "./reauth";
+import { paidSlip } from "./paid-slip";
 import { slip } from "./slip";
 import { spending } from "./spending";
 import { stickers } from "./stickers";
@@ -79,6 +80,7 @@ export const th = {
   collections,
   pay,
   payScreen,
+  paidSlip,
   slip,
   approvals,
   poolLog,

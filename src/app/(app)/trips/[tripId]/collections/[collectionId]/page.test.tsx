@@ -21,6 +21,8 @@ const loadCelebrationShare = vi.fn<(...args: unknown[]) => Promise<CelebrationTo
 vi.mock("../../_components/load-celebration-share", () => ({ loadCelebrationShare: (...args: unknown[]) => loadCelebrationShare(...args) }));
 const getCollectionFor = vi.fn(async (): Promise<CollectionView | null> => null);
 vi.mock("@/server/data/collections", () => ({ getCollectionFor: () => getCollectionFor() }));
+const listConfirmedSlipsFor = vi.fn<() => Promise<{ paymentId: string; memberId: string; collectionId: string | null; imageSrc: string }[]>>(async () => []);
+vi.mock("@/server/data/confirmed-slips", () => ({ listConfirmedSlipsFor: () => listConfirmedSlipsFor() }));
 const accountChanged = vi.fn(async (): Promise<{ holderName: string; changedOn: string; bank?: boolean } | null> => null);
 vi.mock("@/server/data/pool-wallets", () => ({ getAccountChangedNotice: () => accountChanged(), getReceivingAccountStatusFor: async () => ({ waiting: null, recent: null }), getWaitingReceivingAccountFor: async () => null }));
 const acceptsSlips = vi.fn(async () => true);
@@ -101,6 +103,22 @@ afterEach(() => {
 describe("Collection page (S08)", () => {
   it("is not found for anyone who isn't a Member", async () => {
     await expect(CollectionPage(props())).rejects.toBeInstanceOf(NotFound);
+  });
+
+  it("puts the eye on the paid Member whose Slip of this Collection the viewer may open (SUC-117)", async () => {
+    getCollectionFor.mockResolvedValueOnce(
+      view({
+        members: [
+          row({ memberId: "m1", displayName: "แพร", status: "paid", isViewer: true, isMoneyHolder: true }),
+          row({ memberId: "m2", displayName: "กาย", status: "paid", paidVia: "slip" }),
+        ],
+      }),
+    );
+    const slip = (paymentId: string, memberId: string, collectionId: string | null) => ({ paymentId, memberId, collectionId, imageSrc: `/api/trips/t1/slips/${paymentId}/image` });
+    // แพร's Slip is of another Collection, and one was sent with none.
+    listConfirmedSlipsFor.mockResolvedValueOnce([slip("p1", "m2", "c1"), slip("p2", "m1", "c2"), slip("p3", "m1", null)]);
+    render(await CollectionPage(props()));
+    expect(screen.getAllByRole("button", { name: /^ดูสลิปของ/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["ดูสลิปของกาย"]);
   });
 
   it("offers the Money holder the share prompt after creating, with the pay link and no Balance", async () => {

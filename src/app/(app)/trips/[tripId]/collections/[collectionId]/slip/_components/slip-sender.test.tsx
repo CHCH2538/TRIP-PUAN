@@ -63,7 +63,7 @@ describe("SlipSender pick (S09 upload)", () => {
     expect(screen.getByText("โอนให้แพร (คนถือเงิน)")).toBeTruthy();
     expect(screen.getByRole("button", { name: "เลือกรูปจากคลังรูปภาพ" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "ถ่ายรูปสลิป" })).toBeTruthy();
-    expect(screen.getByText("รูปสลิปเห็นได้แค่คุณ คนถือเงิน และคนสร้างทริป")).toBeTruthy();
+    expect(screen.getByText("รูปสลิปเห็นได้แค่คุณกับคนถือเงิน")).toBeTruthy();
     expect(screen.getByRole("link", { name: "ยังไม่ได้โอน ดู QR" }).getAttribute("href")).toBe(context.payHref);
     expect(gallery.accept).toBe("image/*");
     expect(gallery.hasAttribute("capture")).toBe(false);

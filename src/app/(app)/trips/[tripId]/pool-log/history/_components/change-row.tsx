@@ -10,7 +10,7 @@ import { formatBaht } from "@/domain/money";
 import { bangkokDay } from "@/domain/thai-date";
 import { dateLabel, formatDate, formatDateRange, formatTime } from "@/domain/dates";
 import { format, getStrings, type Strings as AllStrings } from "@/strings";
-import { customCollectionName, memberName } from "../../_components/pool-log-list";
+import { customCollectionName, memberName } from "../../_components/names";
 import type { ChangeEntry, ChangeField, ChangeSubject } from "../../_components/types";
 import { useLocale, useStrings } from "@/strings/use-strings";
 import type { Locale } from "@/strings/locale";

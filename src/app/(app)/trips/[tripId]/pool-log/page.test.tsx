@@ -33,6 +33,8 @@ const getPoolLogFor = vi.fn<(ctx: unknown, tripId: string, query: PoolLogQuery) 
 vi.mock("@/server/data/pool-log", () => ({
   getPoolLogFor: (ctx: unknown, tripId: string, query: PoolLogQuery) => getPoolLogFor(ctx, tripId, query),
 }));
+const listConfirmedSlipsFor = vi.fn<() => Promise<{ paymentId: string; memberId: string; collectionId: string | null; imageSrc: string }[]>>(async () => []);
+vi.mock("@/server/data/confirmed-slips", () => ({ listConfirmedSlipsFor: () => listConfirmedSlipsFor() }));
 const canRecord = vi.fn(async () => false);
 const getNewPoolExpenseFor = vi.fn<() => Promise<PoolExpenseForm | null>>(async () => null);
 vi.mock("@/server/data/pool-expenses", () => ({
@@ -157,6 +159,13 @@ beforeAll(() => {
 });
 
 describe("Pool log page (S12)", () => {
+  it("puts the eye on the payments whose Slip the viewer may open, matched by payment (SUC-117)", async () => {
+    getPoolLogFor.mockResolvedValueOnce(view());
+    listConfirmedSlipsFor.mockResolvedValueOnce([{ paymentId: "p2", memberId: "m2", collectionId: "c1", imageSrc: "/api/trips/t1/slips/s2/image" }]);
+    render(await PoolLogPage({ params: Promise.resolve({ tripId: "t1" }), searchParams: Promise.resolve({}) } as PageProps<"/trips/[tripId]/pool-log">));
+    expect(screen.getAllByRole("button", { name: /^ดูสลิปของ/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["ดูสลิปของคน2"]);
+  });
+
   it("asks for sign-in back to the Pool log, and is not found for anyone who isn't a Member", async () => {
     await expect(PoolLogPage(props())).rejects.toBeInstanceOf(NotFound);
     expect(requireActor).toHaveBeenCalledWith("/trips/t1/pool-log");
